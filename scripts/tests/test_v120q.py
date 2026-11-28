@@ -175,10 +175,6 @@ class SummaryTest(unittest.TestCase):
         self.assertIsNone(s["q3"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class QEvaluatorLayoutTest(unittest.TestCase):
     """knotrel#182 attempt 1: run_q.sh writes block Q into ``{run}/Q`` (``{run}`` is run_cf5.py's
     ``delegated/Q-attempt<k>``), and the evaluator refused that name, so the session's own
@@ -498,3 +494,100 @@ class ArmLockTest(unittest.TestCase):
         tampered = with_nohash.replace('version = "0.2.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "2bf5',
                                        'version = "0.2.1"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "2bf5')
         self.assertTrue(p0.derived_lock_disallowed_differences(tampered, without))
+
+
+class FollowUpV1Test(unittest.TestCase):
+    """FU-V1 (plan 14.9): n = 48 in four extension blocks, interval [r(16), r(33)]."""
+
+    CELLS = ["http_lifecycle_compact_bfs_small", "http_standalone_batch_b256_compact_bfs"]
+
+    def setUp(self):
+        import test_analyze_bc_qualification as afix
+        self.afix = afix
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def blocks(self, ratios=None, cells=None):
+        dirs = []
+        for block in range(4):
+            d = self.root / f"raw-b{block + 1}"
+            for index, cell_id in enumerate(cells or self.CELLS):
+                per = (ratios or {}).get(cell_id)
+                r = {k: v[12 * block:12 * block + 12] for k, v in per.items()} if per else {self.afix.primary(cell_id): [1.0] * 12}
+                self.afix.write_cell(d, cell_id, r, first_pair_id=1000 * (block + 1) + 12 * index, phase="extension")
+            dirs.append(d)
+        return dirs
+
+    def test_n48_interval_and_coverage(self):
+        import math
+        import analyze_v120q_fu as fu
+        self.assertEqual(fu.PAIRS_PER_CELL, 48)
+        self.assertEqual(fu.INTERVAL_RANKS, (16, 33))
+        self.assertAlmostEqual(fu.coverage(48, 16), 0.9867, places=4)
+        cell = self.CELLS[0]
+        values = [1.0 + 0.004 * ((7 * i) % 48 - 24) / 24 for i in range(48)]
+        report = fu.analyze(self.blocks({cell: {self.afix.primary(cell): values}}), self.CELLS)
+        decided = self.afix.cell_of(report, cell)
+        logs = sorted(math.log(v) for v in values)
+        self.assertEqual(decided["pairs"], 48)
+        self.assertEqual(decided["blocks"], {"block1": 12, "block2": 12, "block3": 12, "block4": 12})
+        self.assertAlmostEqual(decided["primary"]["interval_log"][0], logs[15])
+        self.assertAlmostEqual(decided["primary"]["interval_log"][1], logs[32])
+        self.assertEqual(decided["status"], "PASS")
+        self.assertNotIn("extension_required", decided)
+
+    def test_final_ladder(self):
+        import analyze_v120q_fu as fu
+        cell = self.CELLS[0]
+        wide = [1.0 + 0.5 * ((7 * i) % 48 - 24) / 24 for i in range(48)]
+        decided = self.afix.cell_of(fu.analyze(self.blocks({cell: {self.afix.primary(cell): wide}}), self.CELLS), cell)
+        self.assertEqual(decided["status"], "INCONCLUSIVE_DISCLOSED")
+        high = [v * 1.2 for v in wide]
+        decided = self.afix.cell_of(fu.analyze(self.blocks({cell: {self.afix.primary(cell): high}}), self.CELLS), cell)
+        self.assertEqual(decided["status"], "REGRESSION")
+        base = {"primary": {"status": "PASS", "median_exceeds_tolerance": False},
+                "supporting": [{"status": "INCONCLUSIVE"}, {"status": "REPORT_ONLY"}]}
+        self.assertEqual(fu.final_status(base), "UNRESOLVED")
+        base["supporting"][0]["status"] = "PASS"
+        self.assertEqual(fu.final_status(base), "PASS")
+
+    def test_refusals(self):
+        import analyze_bc_qualification as bc
+        import analyze_v120q_fu as fu
+        dirs = self.blocks()
+        with self.assertRaisesRegex(bc.AnalysisError, "expected 4"):
+            fu.analyze(dirs[:3], self.CELLS)
+        with self.assertRaisesRegex(bc.AnalysisError, "given twice"):
+            fu.analyze([dirs[0], dirs[0], dirs[2], dirs[3]], self.CELLS)
+        with self.assertRaisesRegex(bc.AnalysisError, "subset"):
+            fu.analyze(dirs, ["http_standalone_batch_b8_compact_bfs"])
+        with self.assertRaisesRegex(bc.AnalysisError, "not the follow-up cells"):
+            fu.analyze(dirs, self.CELLS[:1])
+        with self.assertRaisesRegex(bc.AnalysisError, "launched before block"):
+            fu.analyze([dirs[1], dirs[0], dirs[2], dirs[3]], self.CELLS)
+
+    def test_cli_writes_once(self):
+        import analyze_v120q_fu as fu
+        from unittest import mock
+        dirs = self.blocks()
+        out = self.root / "fu.json"
+        argv = [a for d in dirs for a in ("--block", str(d))] + ["--cells", *self.CELLS, "--output", str(out)]
+        with mock.patch.dict(os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": str(self.root)}), mock.patch("sys.stdout"):
+            self.assertEqual(fu.main(argv), 0)
+            with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+                fu.main(argv)
+        self.assertEqual(json.loads(out.read_text())["pairs_per_cell"], 48)
+
+    def test_collector_seeds_and_cells(self):
+        text = (SCRIPTS.parent / "results" / "v1.2.0-qualification" / "run_fu_v1.sh").read_text()
+        self.assertIn("SEED=182330", text)
+        self.assertIn("--phase extension", text)
+        self.assertIn("for N in 1 2 3 4", text)
+        self.assertNotIn("b64_compact_bfs", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
