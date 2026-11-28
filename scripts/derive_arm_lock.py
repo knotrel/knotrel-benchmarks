@@ -7,9 +7,13 @@ The tooling's lockfiles serve both arms of a campaign. They differ from what eac
 ``knotrel-core`` needs in two ways only:
 
 - the ``knotrel-core`` version line (as the A harness derivation of ``prepare_v120q.sh``);
-- ``nohash-hasher``: v1.1.0's core depends on it, the candidate's does not (knotrel#210).
+- ``nohash-hasher``: v1.1.0's core depends on it, the candidate's does not (knotrel#210);
+- since knotrel#215 (attempt 4), the rest of ``knotrel-core``'s dependency list: the candidate's
+  core no longer depends on ``fixedbitset`` (a dev-dependency now), v1.1.0's does. A package
+  dropped from the list whose stanza nothing else in the lockfile references is dropped too;
+  a package added to it must already have exactly one stanza in the lockfile.
 
-This script rewrites exactly those two things to match KNOTREL_CHECKOUT's
+This script rewrites exactly those things to match KNOTREL_CHECKOUT's
 ``crates/knotrel-core/Cargo.toml`` and ``Cargo.toml`` and leaves every other byte as it is, so
 ``cargo build --locked`` accepts the result. The ``nohash-hasher`` entry it inserts is the one
 of the published 0.2.0 crate (the version every knotrel release up to v1.1.0 locks). A
@@ -36,6 +40,17 @@ def core_needs_nohash(knotrel: Path) -> bool:
     return re.search(r"^nohash-hasher\b", deps, re.M) is not None
 
 
+def core_dependencies(knotrel: Path) -> set:
+    """The names in ``[dependencies]`` of the arm's ``crates/knotrel-core/Cargo.toml``."""
+    manifest = (knotrel / "crates" / "knotrel-core" / "Cargo.toml").read_text()
+    deps = manifest.split("[dependencies]", 1)[1].split("\n[", 1)[0]
+    return set(re.findall(r"^([A-Za-z0-9_-]+)\s*(?:\.|=)", deps, re.M))
+
+
+def _dep_name(line: str) -> str:
+    return line.strip().strip('",').split(" ")[0]
+
+
 def core_version(knotrel: Path) -> str:
     match = re.search(r'^version = "([^"]+)"', (knotrel / "Cargo.toml").read_text(), re.M)
     if not match:
@@ -43,9 +58,12 @@ def core_version(knotrel: Path) -> str:
     return match.group(1)
 
 
-def derive(text: str, version: str, nohash: bool) -> str:
+def derive(text: str, version: str, nohash: bool, deps: "set | None" = None) -> str:
+    """``deps``: the arm's core dependency names (``core_dependencies``); when given, core
+    dependency lines not among them are dropped, with any stanza left unreferenced."""
     blocks = text.split("\n\n")
     out = []
+    dropped: set = set()
     has_stanza = any(b.startswith('[[package]]\nname = "nohash-hasher"\n') for b in blocks)
     core_seen = 0
     for block in blocks:
@@ -63,6 +81,18 @@ def derive(text: str, version: str, nohash: bool) -> str:
             items, _, tail = rest.partition("]")
             names = [line for line in items.split("\n") if line.strip()]
             names = [n for n in names if n.strip() != '"nohash-hasher",']
+            if deps is not None:
+                dropped = {_dep_name(n) for n in names if _dep_name(n) not in deps}
+                names = [n for n in names if _dep_name(n) in deps]
+                present = {_dep_name(n) for n in names}
+                for name in sorted(deps - present - {"nohash-hasher"}):
+                    # A core dependency the lockfile already carries (one version), such as
+                    # fixedbitset for v1.1.0 when the tooling lock follows the candidate.
+                    versions = re.findall(rf'^\[\[package\]\]\nname = "{re.escape(name)}"\nversion = "([^"]+)"',
+                                          text, re.M)
+                    if len(versions) != 1:
+                        raise SystemExit(f"core dependency {name}: {len(versions)} packages in the lockfile")
+                    names.append(f' "{name}",')
             if nohash:
                 names.append(' "nohash-hasher",')
             names.sort(key=lambda n: n.strip().strip('",'))
@@ -70,6 +100,10 @@ def derive(text: str, version: str, nohash: bool) -> str:
         out.append(block)
     if core_seen != 1:
         raise SystemExit(f"expected one knotrel-core package, found {core_seen}")
+    for name in sorted(dropped):
+        referenced = any(re.search(rf'^ "{re.escape(name)}( [^"]*)?",$', b, re.M) for b in out)
+        if not referenced:
+            out = [b for b in out if not b.startswith(f'[[package]]\nname = "{name}"\n')]
     if nohash and not has_stanza:
         # Insert in cargo's order (packages sorted by name).
         stanza = NOHASH_STANZA.rstrip("\n")
@@ -91,7 +125,8 @@ def main(argv: list[str]) -> int:
     lock_out = confined(Path(argv[1]), "LOCK_OUT")
     knotrel = confined_directory(Path(argv[2]), "KNOTREL_CHECKOUT")
     text = lock_in.read_text()
-    lock_out.write_text(derive(text, core_version(knotrel), core_needs_nohash(knotrel)))
+    lock_out.write_text(derive(text, core_version(knotrel), core_needs_nohash(knotrel),
+                               core_dependencies(knotrel)))
     return 0
 
 

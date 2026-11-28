@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -170,18 +171,57 @@ Q_JOINT_A2 = {"Q": {"q3": [0.219, 0.116], "q5_rps": [1.072, 1.013], "q5_p99": [1
               "Q-K4": {"q3": [0.555, 0.549], "q5_rps": [0.851, 0.880], "q5_p99": [0.294, 0.292]}}
 
 
-def q_joint(cell: str, evaluation: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Plan section 14.8: the feeder's recovery (Q3 shares) next to the query cost (Q5
-    throughput and p99 ratios against v1.1.0), for one mode."""
-    row: Dict[str, Any] = {"cell": cell, "977e54d": Q_JOINT_A2[cell]}
+#: Attempt 3's Q values for 24c2602 (attempt3/REPORT.md), shown in their own column in attempt 4.
+Q_JOINT_A3 = {"Q": {"q3": [0.495, 0.409], "q5_rps": [44.227, 45.646], "q5_p99": [0.018, 0.019]},
+              "Q-K4": {"q3": [0.584, 0.623], "q5_rps": [43.133, 45.873], "q5_p99": [0.012, 0.011]}}
+#: Plan section 15.1: attempt 3's seven REGRESSION items on 24c2602, with their intervals
+#: (% change against v1.1.0). Their classes stay with 24c2602.
+REGRESSIONS_A3 = [
+    {"item": "K1-sustained-churn-blocks-v1-100000/workload_wall_ns", "interval_24c2602": [26.1, 27.2]},
+    {"item": "K2-d4-1000000/update_ns", "interval_24c2602": [12.7, 13.4]},
+    {"item": "K3-l1-t1/latency_p50_ns", "interval_24c2602": [17.3, 27.0]},
+    {"item": "K3-l2-t1/latency_p50_ns", "interval_24c2602": [13.0, 31.9]},
+    {"item": "K3-l3-t1/latency_p50_ns", "interval_24c2602": [16.2, 21.2]},
+    {"item": "K3-s2-t1/latency_p99_ns", "interval_24c2602": [470.9, 499.3]},
+    {"item": "K3-s2-t16/latency_p99_ns", "interval_24c2602": [347.5, 461.1]},
+]
+#: Plan section 15.4: the items without a verdict on 24c2602 (attempt 3).
+OPEN_ITEMS_A3 = [
+    {"item": "B4-http-metrics-ops-compact-bfs-sparse-10000", "block": "B4",
+     "class_24c2602": "no class (B4 run refused: probes without a source revision)"},
+    {"item": "http_lifecycle_compact_bfs_small", "block": "V1",
+     "class_24c2602": "INCONCLUSIVE_DISCLOSED (n = 24 and n = 48)"},
+    {"item": "http_standalone_batch_b1_compact_bfs", "block": "V1",
+     "class_24c2602": "UNRESOLVED (n = 24), PASS (n = 48)"},
+    {"item": "http_standalone_batch_b64_compact_bfs", "block": "V1",
+     "class_24c2602": "UNRESOLVED (n = 24)"},
+    {"item": "http_standalone_batch_b256_compact_bfs", "block": "V1",
+     "class_24c2602": "UNRESOLVED (n = 24), PASS (n = 48)"},
+]
+
+
+def _pct(interval_log: Optional[List[float]]) -> Optional[List[float]]:
+    if not interval_log:
+        return None
+    return [round((math.exp(x) - 1) * 100, 1) for x in interval_log]
+
+
+def q_joint(cell: str, evaluation: Optional[Dict[str, Any]], current: str = "24c2602",
+            earlier: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Plan sections 14.8 and 15.3: the feeder's recovery (Q3 shares) next to the query cost
+    (Q5 throughput and p99 ratios against v1.1.0), for one mode, with earlier candidates'
+    values in their own columns."""
+    row: Dict[str, Any] = {"cell": cell, current: None}
+    for label, values in (earlier or {"977e54d": Q_JOINT_A2}).items():
+        row[label] = values[cell]
     if evaluation is None:
-        row["24c2602"] = None
+        row[current] = None
         return row
     q3 = evaluation["criteria"]["Q3"]
     q5 = evaluation["criteria"]["Q5"].get("cells") or {}
     def ratios(key: str) -> List[Optional[float]]:
         return [q5.get(f"L1 G100k C={c}", {}).get(key) for c in (16, 64)]
-    row["24c2602"] = {"q3": [q3.get("ratio_c16"), q3.get("ratio_c64")],
+    row[current] = {"q3": [q3.get("ratio_c16"), q3.get("ratio_c64")],
                       "q3_status": q3.get("status"),
                       "q5_rps": ratios("rps_ratio"), "q5_p99": ratios("p99_ratio"),
                       "q5_status": evaluation["criteria"]["Q5"].get("status")}
@@ -195,12 +235,13 @@ def summarize(matrix: Dict[str, Any], cf5: Optional[Dict[str, Any]], v1: Optiona
     by_id = {c["id"]: c for c in matrix["cells"]}
     sets = by_id["B4"]["b4"]
     attempt = matrix.get("attempt", 1)
-    attempt2 = attempt in (2, 3)
+    attempt2 = attempt in (2, 3, 4)
     items: List[Dict[str, Any]] = []
     missing: List[str] = []
     tool_errors = sorted(cid for cid, s in ((status or {}).get("cells") or {}).items()
                          if s.get("state") == "TOOL_ERROR")
-    paired_blocks = {1: "V2, K1, K2", 2: "V2", 3: "V2, K1, K2, K3, K4, M1, M2"}[attempt]
+    paired_blocks = {1: "V2, K1, K2", 2: "V2", 3: "V2, K1, K2, K3, K4, M1, M2",
+                     4: "V2, K1, K2, K3, K4, M1, M2"}[attempt]
     if cf5 is not None:
         items += cf5_items(cf5)
     else:
@@ -238,9 +279,21 @@ def summarize(matrix: Dict[str, Any], cf5: Optional[Dict[str, Any]], v1: Optiona
         extra["open_items"] = [dict(o, outcome_24c2602=(found[o["item"]]["outcome"]
                                                         if o["item"] in found else "MISSING"))
                                for o in OPEN_ITEMS_A2]
+    if attempt == 4:
+        earlier = {"24c2602": Q_JOINT_A3, "977e54d": Q_JOINT_A2}
+        extra["q_joint"] = [q_joint("Q", q, "96c0689", earlier), q_joint("Q-K4", q_k4, "96c0689", earlier)]
+        found = {i["item"]: i for i in items}
+        extra["regressions_24c2602"] = [
+            dict(r, outcome_96c0689=found[r["item"]]["outcome"] if r["item"] in found else "MISSING",
+                 interval_96c0689=_pct(found[r["item"]].get("interval_log")) if r["item"] in found else None)
+            for r in REGRESSIONS_A3]
+        extra["open_items_24c2602"] = [
+            dict(o, outcome_96c0689=found[o["item"]]["outcome"] if o["item"] in found else "MISSING")
+            for o in OPEN_ITEMS_A3]
     return {
         **extra,
-        "schema": {1: "v120q-summary-1", 2: "v120q-summary-2", 3: "v120q-summary-3"}[attempt],
+        "schema": {1: "v120q-summary-1", 2: "v120q-summary-2", 3: "v120q-summary-3",
+                   4: "v120q-summary-4"}[attempt],
         "plan": matrix.get("plan"),
         "reference": matrix.get("reference"),
         "deciding_by_outcome": dict(sorted(by_outcome.items())),
@@ -297,7 +350,7 @@ def markdown(summary: Dict[str, Any]) -> str:
                   "| Mode | Candidate | Q3 share C=16 / C=64 | Q5 throughput ratio C=16 / C=64 "
                   "| Q5 p99 ratio C=16 / C=64 |", "|---|---|---|---|---|"]
         for row in joint:
-            for cand in ("24c2602", "977e54d"):
+            for cand in [k for k in row if k != "cell"]:
                 v = row.get(cand) or {}
                 lines.append(f"| {row['cell']} | {cand} | {pair(v.get('q3'), True)} | "
                              f"{pair(v.get('q5_rps'), False)} | {pair(v.get('q5_p99'), False)} |")
@@ -307,6 +360,19 @@ def markdown(summary: Dict[str, Any]) -> str:
                   "| Item | 977e54d | Cause on 977e54d | 24c2602 |", "|---|---|---|---|"]
         lines += [f"| `{o['item']}` | {o['class_977e54d']} | {o['cause_977e54d']} | "
                   f"{o['outcome_24c2602']} |" for o in open_items]
+    regressions = summary.get("regressions_24c2602")
+    if regressions:
+        def iv(v: Optional[List[float]]) -> str:
+            return f"[{v[0]:+.1f}, {v[1]:+.1f}] %" if v else "—"
+        lines += ["", "## Attempt 3's seven REGRESSION items, against v1.1.0 (plan section 15.1)", "",
+                  "| Item | 24c2602 | 96c0689 | Interval on 96c0689 |", "|---|---|---|---|"]
+        lines += [f"| `{r['item']}` | REGRESSION {iv(r['interval_24c2602'])} | {r['outcome_96c0689']} | "
+                  f"{iv(r['interval_96c0689'])} |" for r in regressions]
+    open_a3 = summary.get("open_items_24c2602")
+    if open_a3:
+        lines += ["", "## Items without a verdict on 24c2602 (plan section 15.4)", "",
+                  "| Item | 24c2602 | 96c0689 |", "|---|---|---|"]
+        lines += [f"| `{o['item']}` | {o['class_24c2602']} | {o['outcome_96c0689']} |" for o in open_a3]
     atomic = summary.get("ops_atomic")
     if atomic:
         lines += ["", "## `ops-atomic` (hub 10k, deciding)", "",

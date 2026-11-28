@@ -50,10 +50,12 @@ frozen.INTERVAL_RANKS.setdefault(PAIRS_PER_CELL, INTERVAL_RANKS)
 if frozen.INTERVAL_RANKS[PAIRS_PER_CELL] != INTERVAL_RANKS:  # pragma: no cover - import-time guard
     raise RuntimeError("frozen interval table disagrees on n = 48")
 
-# Plan 14.9: the V1 cells that may enter FU-V1 (only those not PASS on the candidate do).
+# Plans 14.9 and 15.5: the V1 cells that may enter FU-V1 (only those not PASS on the
+# candidate do; b64 is listed from attempt 4, which run_fu_v1.sh enforces).
 LISTED_CELLS = (
     "http_lifecycle_compact_bfs_small",
     "http_standalone_batch_b1_compact_bfs",
+    "http_standalone_batch_b64_compact_bfs",
     "http_standalone_batch_b256_compact_bfs",
 )
 

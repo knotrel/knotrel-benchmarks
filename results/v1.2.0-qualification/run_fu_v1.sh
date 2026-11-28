@@ -2,14 +2,17 @@
 # FU-V1 of the v1.2.0 release qualification (knotrel#182; knotrel
 # docs/releases/v1.2.0-qualification-plan.md, section 14.9, pre-authorized by the maintainer).
 #
-# Usage: run_fu_v1.sh CAMP CELL [CELL...]
+# Usage: run_fu_v1.sh CAMP [--attempt 3|4] CELL [CELL...]
 #   CAMP  the attempt's campaign directory (its A/identities.json and binaries are reused
 #         unchanged: the same candidate and v1.1.0 builds as the session's V1)
-#   CELL  a V1 cell of section 14.9 that is not PASS on the candidate
+#   --attempt  3 (default; section 14.9: seeds from 182330) or 4 (section 15.5: seeds from
+#              182430, and b64 may be listed)
+#   CELL  a listed V1 cell that is not PASS on the candidate
 #
 # Each cell runs 48 more pairs with the frozen A rules: four blocks, each a v0.4.0
 # extension plan (three sessions of two B->C and two C->B pairs per cell), so 12 pairs per
-# cell and block. Session seeds: 182330-182341, three per block in order. Section 14.9
+# cell and block. Session seeds: attempt 3 182330-182341, attempt 4 182430-182441 (section
+# 15.5), three per block in order. Section 14.9
 # lists 182330-182335, which covers two blocks only; the four blocks that 48 pairs need
 # continue the same series (disclosed in the attempt-3 report).
 #
@@ -19,9 +22,15 @@
 # non-zero swap deltas make the follow-up NONCONFORMING and the script exits 5.
 # Analysis: scripts/analyze_v120q_fu.py --block raw-b1 ... --block raw-b4 --cells CELL...
 set -eu
-CAMP=${1:?usage: run_fu_v1.sh CAMP CELL [CELL...]}
+CAMP=${1:?usage: run_fu_v1.sh CAMP [--attempt 3|4] CELL [CELL...]}
 CAMP=${CAMP%/}
 shift
+ATTEMPT=3
+if [ "${1:-}" = --attempt ]; then
+  ATTEMPT=${2:?--attempt needs 3 or 4}
+  shift 2
+fi
+case "$ATTEMPT" in 3) SEED=182330 ;; 4) SEED=182430 ;; *) echo "--attempt must be 3 or 4" >&2; exit 3 ;; esac
 [ $# -ge 1 ] || { echo "at least one cell" >&2; exit 3; }
 B=$(cd "$(dirname "$0")/../.." && pwd)
 EVIDENCE=${EVIDENCE_ROOT:-/Users/rt/workspace/knotrel/evidence}
@@ -30,7 +39,8 @@ SOURCE_MANIFEST_SHA256=95dfdabd165863c832473cd756441c0b825a846a64be45367b52901e2
 for C in "$@"; do
   case "$C" in
     http_lifecycle_compact_bfs_small|http_standalone_batch_b1_compact_bfs|http_standalone_batch_b256_compact_bfs) ;;
-    *) echo "$C is not a section 14.9 V1 cell" >&2; exit 3 ;;
+    http_standalone_batch_b64_compact_bfs) [ "$ATTEMPT" = 4 ] || { echo "$C is listed only in attempt 4 (section 15.5)" >&2; exit 3; } ;;
+    *) echo "$C is not a listed V1 cell" >&2; exit 3 ;;
   esac
 done
 [ "$(shasum -a 256 "$SOURCE_MANIFEST" | cut -d' ' -f1)" = "$SOURCE_MANIFEST_SHA256" ] \
@@ -42,14 +52,13 @@ mkdir -p "$FU"
 git -C "$B" rev-parse HEAD > "$FU/tooling-rev.txt"
 LIFECYCLE_QUALIFICATION_ROOTS="$CAMP:$(dirname "$SOURCE_MANIFEST")"
 export LIFECYCLE_QUALIFICATION_ROOTS
-SEED=182330
 for N in 1 2 3 4; do
   S="$SEED $((SEED + 1)) $((SEED + 2))"
   SEED=$((SEED + 3))
   # shellcheck disable=SC2086 # three seeds, one word each
   ( cd "$B" && python3 scripts/prepare_bc_qualification.py "$FU/plan-b$N" --identities "$CAMP/A/identities.json" \
       --source-manifest "$SOURCE_MANIFEST" --phase extension --cells "$@" \
-      --checkpoint "v1.2.0-RQ3-FU-V1-Block$N" --session-seeds $S ) > "$FU/plan-b$N.log" 2>&1
+      --checkpoint "v1.2.0-RQ$ATTEMPT-FU-V1-Block$N" --session-seeds $S ) > "$FU/plan-b$N.log" 2>&1
   ( cd "$B" && python3 scripts/run_p0_aa.py --manifest "$FU/plan-b$N/manifest.json" \
       --schedule "$FU/plan-b$N/schedule.json" --dry-run ) > "$FU/dry-run-b$N.log" 2>&1
 done
