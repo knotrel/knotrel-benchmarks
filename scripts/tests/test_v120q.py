@@ -512,6 +512,12 @@ class ArmLockTest(unittest.TestCase):
         self.assertIn('name = "fixedbitset"', cand)  # petgraph still uses it
         core = cand.split('name = "knotrel-core"')[1].split("]")[0]
         self.assertNotIn('"fixedbitset"', core)
+        # The tooling lock follows the candidate; v1.1.0's arm gets fixedbitset back.
+        self.assertEqual(cand, root)
+        base_core = base.split('name = "knotrel-core"')[1].split("]")[0]
+        self.assertIn(' "fixedbitset",', base_core)
+        with self.assertRaises(SystemExit):
+            dl.derive(root, "1.1.0", False, cand_deps | {"no-such-crate"})
         self.assertEqual(p0.derived_lock_disallowed_differences(base, cand), [])
         bumped = cand.replace('name = "fixedbitset"\nversion = "', 'name = "fixedbitset"\nversion = "9')
         self.assertTrue(p0.derived_lock_disallowed_differences(base, bumped))

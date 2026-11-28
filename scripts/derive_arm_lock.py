@@ -9,8 +9,9 @@ The tooling's lockfiles serve both arms of a campaign. They differ from what eac
 - the ``knotrel-core`` version line (as the A harness derivation of ``prepare_v120q.sh``);
 - ``nohash-hasher``: v1.1.0's core depends on it, the candidate's does not (knotrel#210);
 - since knotrel#215 (attempt 4), the rest of ``knotrel-core``'s dependency list: the candidate's
-  core no longer depends on ``fixedbitset`` (a dev-dependency now). A package dropped from the
-  list whose stanza nothing else in the lockfile references is dropped too.
+  core no longer depends on ``fixedbitset`` (a dev-dependency now), v1.1.0's does. A package
+  dropped from the list whose stanza nothing else in the lockfile references is dropped too;
+  a package added to it must already have exactly one stanza in the lockfile.
 
 This script rewrites exactly those things to match KNOTREL_CHECKOUT's
 ``crates/knotrel-core/Cargo.toml`` and ``Cargo.toml`` and leaves every other byte as it is, so
@@ -83,6 +84,15 @@ def derive(text: str, version: str, nohash: bool, deps: "set | None" = None) -> 
             if deps is not None:
                 dropped = {_dep_name(n) for n in names if _dep_name(n) not in deps}
                 names = [n for n in names if _dep_name(n) in deps]
+                present = {_dep_name(n) for n in names}
+                for name in sorted(deps - present - {"nohash-hasher"}):
+                    # A core dependency the lockfile already carries (one version), such as
+                    # fixedbitset for v1.1.0 when the tooling lock follows the candidate.
+                    versions = re.findall(rf'^\[\[package\]\]\nname = "{re.escape(name)}"\nversion = "([^"]+)"',
+                                          text, re.M)
+                    if len(versions) != 1:
+                        raise SystemExit(f"core dependency {name}: {len(versions)} packages in the lockfile")
+                    names.append(f' "{name}",')
             if nohash:
                 names.append(' "nohash-hasher",')
             names.sort(key=lambda n: n.strip().strip('",'))
