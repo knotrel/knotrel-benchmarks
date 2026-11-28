@@ -147,18 +147,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error(f"{args.output} already exists")
     if not args.output.parent.is_dir():
         parser.error(f"{args.output.parent} is not a directory")
+    malformed = (TypeError, AttributeError, KeyError, ValueError, ArithmeticError, RecursionError)
     try:
         report = analyze(args.block, args.cells)
-    except frozen.AnalysisError as error:
-        print(f"analysis refused: {error}", file=sys.stderr)
-        return 2
-    except (TypeError, AttributeError, KeyError, ValueError, ArithmeticError, RecursionError) as error:
-        print(f"analysis refused: malformed input ({type(error).__name__}: {error})", file=sys.stderr)
-        return 2
-    try:
         text = json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n"
-    except ValueError as error:
-        print(f"analysis refused: non-finite value in the report ({error})", file=sys.stderr)
+    except (frozen.AnalysisError, *malformed) as error:
+        cause = "" if isinstance(error, frozen.AnalysisError) else f"malformed input ({type(error).__name__}): "
+        print(f"analysis refused: {cause}{error}", file=sys.stderr)
         return 2
     with args.output.open("x") as handle:
         handle.write(text)
