@@ -1,0 +1,6216 @@
+{
+  "analysis": "knotrel-v1.0.0-qualification-A",
+  "cells": [
+    {
+      "B_median": 4545520.5,
+      "C_median": 3943417.0,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "core_sparse_traversal_10k_compact-bfs_warmed",
+      "family": "core",
+      "median_change_pct": -13.567618849710739,
+      "pairs": 24,
+      "primary": {
+        "B_median": 4545520.5,
+        "C_median": 3943417.0,
+        "gated": true,
+        "interval_log": [
+          -0.1752199588304348,
+          -0.10400236741598654
+        ],
+        "interval_pct": [
+          -16.072760490951275,
+          -9.877683615144628
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": -13.567618849710739,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": -0.14580779855919812,
+        "metric": "workload_wall_ns",
+        "pair_values": [
+          {
+            "B": 4791792.0,
+            "C": 4369208.0,
+            "pair_id": 8,
+            "phase": "main"
+          },
+          {
+            "B": 4762834.0,
+            "C": 3967500.0,
+            "pair_id": 12,
+            "phase": "main"
+          },
+          {
+            "B": 4559583.0,
+            "C": 4450416.0,
+            "pair_id": 24,
+            "phase": "main"
+          },
+          {
+            "B": 4856042.0,
+            "C": 4075542.0,
+            "pair_id": 26,
+            "phase": "main"
+          },
+          {
+            "B": 4606542.0,
+            "C": 3970083.0,
+            "pair_id": 48,
+            "phase": "main"
+          },
+          {
+            "B": 6721500.0,
+            "C": 3998250.0,
+            "pair_id": 52,
+            "phase": "main"
+          },
+          {
+            "B": 4512875.0,
+            "C": 3990917.0,
+            "pair_id": 54,
+            "phase": "main"
+          },
+          {
+            "B": 4610250.0,
+            "C": 3876917.0,
+            "pair_id": 58,
+            "phase": "main"
+          },
+          {
+            "B": 4409042.0,
+            "C": 4078584.0,
+            "pair_id": 94,
+            "phase": "main"
+          },
+          {
+            "B": 4531458.0,
+            "C": 3985250.0,
+            "pair_id": 95,
+            "phase": "main"
+          },
+          {
+            "B": 4325375.0,
+            "C": 3919334.0,
+            "pair_id": 101,
+            "phase": "main"
+          },
+          {
+            "B": 4297500.0,
+            "C": 3898333.0,
+            "pair_id": 105,
+            "phase": "main"
+          },
+          {
+            "B": 4389125.0,
+            "C": 3884583.0,
+            "pair_id": 17,
+            "phase": "extension"
+          },
+          {
+            "B": 4606333.0,
+            "C": 4151334.0,
+            "pair_id": 18,
+            "phase": "extension"
+          },
+          {
+            "B": 4524708.0,
+            "C": 3888167.0,
+            "pair_id": 24,
+            "phase": "extension"
+          },
+          {
+            "B": 4446500.0,
+            "C": 3809542.0,
+            "pair_id": 28,
+            "phase": "extension"
+          },
+          {
+            "B": 4521417.0,
+            "C": 3919250.0,
+            "pair_id": 46,
+            "phase": "extension"
+          },
+          {
+            "B": 4523500.0,
+            "C": 3889125.0,
+            "pair_id": 48,
+            "phase": "extension"
+          },
+          {
+            "B": 4388791.0,
+            "C": 5078292.0,
+            "pair_id": 52,
+            "phase": "extension"
+          },
+          {
+            "B": 4620500.0,
+            "C": 3752750.0,
+            "pair_id": 57,
+            "phase": "extension"
+          },
+          {
+            "B": 4230500.0,
+            "C": 3781375.0,
+            "pair_id": 75,
+            "phase": "extension"
+          },
+          {
+            "B": 6638083.0,
+            "C": 4128208.0,
+            "pair_id": 77,
+            "phase": "extension"
+          },
+          {
+            "B": 4766375.0,
+            "C": 3824833.0,
+            "pair_id": 80,
+            "phase": "extension"
+          },
+          {
+            "B": 4793708.0,
+            "C": 3778875.0,
+            "pair_id": 102,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": -13.246084799309566,
+        "status": "PASS",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        -16.072760490951275,
+        -9.877683615144628
+      ],
+      "primary_metric": "workload_wall_ns",
+      "primary_status": "PASS",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": -13.246084799309566,
+      "report_only_metrics": [
+        "link_p99_ns",
+        "cut_p99_ns"
+      ],
+      "status": "PASS",
+      "supporting": [
+        {
+          "B_median": 40500.5,
+          "C_median": 32270.5,
+          "gated": true,
+          "interval_log": [
+            -0.26508332006984325,
+            -0.20870855642860037
+          ],
+          "interval_pct": [
+            -23.28579710144928,
+            -18.836825396825397
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": -20.092419399114092,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": -0.22429946161010889,
+          "metric": "connected_p99_ns",
+          "pair_values": [
+            {
+              "B": 42292.0,
+              "C": 36750.0,
+              "pair_id": 8,
+              "phase": "main"
+            },
+            {
+              "B": 43125.0,
+              "C": 33083.0,
+              "pair_id": 12,
+              "phase": "main"
+            },
+            {
+              "B": 42458.0,
+              "C": 38500.0,
+              "pair_id": 24,
+              "phase": "main"
+            },
+            {
+              "B": 42750.0,
+              "C": 34000.0,
+              "pair_id": 26,
+              "phase": "main"
+            },
+            {
+              "B": 41042.0,
+              "C": 34542.0,
+              "pair_id": 48,
+              "phase": "main"
+            },
+            {
+              "B": 50250.0,
+              "C": 32958.0,
+              "pair_id": 52,
+              "phase": "main"
+            },
+            {
+              "B": 40250.0,
+              "C": 32333.0,
+              "pair_id": 54,
+              "phase": "main"
+            },
+            {
+              "B": 40542.0,
+              "C": 32334.0,
+              "pair_id": 58,
+              "phase": "main"
+            },
+            {
+              "B": 40167.0,
+              "C": 31708.0,
+              "pair_id": 94,
+              "phase": "main"
+            },
+            {
+              "B": 40458.0,
+              "C": 32500.0,
+              "pair_id": 95,
+              "phase": "main"
+            },
+            {
+              "B": 38250.0,
+              "C": 32042.0,
+              "pair_id": 101,
+              "phase": "main"
+            },
+            {
+              "B": 39917.0,
+              "C": 31958.0,
+              "pair_id": 105,
+              "phase": "main"
+            },
+            {
+              "B": 40375.0,
+              "C": 31208.0,
+              "pair_id": 17,
+              "phase": "extension"
+            },
+            {
+              "B": 40459.0,
+              "C": 35208.0,
+              "pair_id": 18,
+              "phase": "extension"
+            },
+            {
+              "B": 41959.0,
+              "C": 32250.0,
+              "pair_id": 24,
+              "phase": "extension"
+            },
+            {
+              "B": 41708.0,
+              "C": 30500.0,
+              "pair_id": 28,
+              "phase": "extension"
+            },
+            {
+              "B": 39125.0,
+              "C": 31667.0,
+              "pair_id": 46,
+              "phase": "extension"
+            },
+            {
+              "B": 39375.0,
+              "C": 31958.0,
+              "pair_id": 48,
+              "phase": "extension"
+            },
+            {
+              "B": 39917.0,
+              "C": 42458.0,
+              "pair_id": 52,
+              "phase": "extension"
+            },
+            {
+              "B": 40084.0,
+              "C": 30583.0,
+              "pair_id": 57,
+              "phase": "extension"
+            },
+            {
+              "B": 40750.0,
+              "C": 30708.0,
+              "pair_id": 75,
+              "phase": "extension"
+            },
+            {
+              "B": 50416.0,
+              "C": 32208.0,
+              "pair_id": 77,
+              "phase": "extension"
+            },
+            {
+              "B": 39833.0,
+              "C": 32291.0,
+              "pair_id": 80,
+              "phase": "extension"
+            },
+            {
+              "B": 44125.0,
+              "C": 31375.0,
+              "pair_id": 102,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": -20.320736781027392,
+          "status": "PASS",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 42.0,
+          "C_median": 42.0,
+          "gated": false,
+          "interval_log": [
+            0.0,
+            0.0
+          ],
+          "interval_pct": [
+            0.0,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": null,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": null,
+          "median_log_ratio": 0.0,
+          "metric": "link_p99_ns",
+          "pair_values": [
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 8,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 12,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 24,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 26,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 48,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 52,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 54,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 58,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 94,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 95,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 101,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 105,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 17,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 18,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 24,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 28,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 46,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 48,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 52,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 57,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 75,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 77,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 80,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 102,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "report_only_reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established",
+          "status": "REPORT_ONLY",
+          "tolerance_log": null,
+          "tolerance_pct": null
+        },
+        {
+          "B_median": 42.0,
+          "C_median": 42.0,
+          "gated": false,
+          "interval_log": [
+            0.0,
+            0.0
+          ],
+          "interval_pct": [
+            0.0,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": null,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": null,
+          "median_log_ratio": 0.0,
+          "metric": "cut_p99_ns",
+          "pair_values": [
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 8,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 12,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 24,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 26,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 48,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 52,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 54,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 58,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 94,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 95,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 101,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 105,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 17,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 18,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 24,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 28,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 46,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 48,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 52,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 57,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 75,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 77,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 80,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 102,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "report_only_reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established",
+          "status": "REPORT_ONLY",
+          "tolerance_log": null,
+          "tolerance_pct": null
+        },
+        {
+          "B_median": 5677056.0,
+          "C_median": 5685248.0,
+          "gated": true,
+          "interval_log": [
+            0.0,
+            0.005763704716750134
+          ],
+          "interval_pct": [
+            0.0,
+            0.5780346820809301
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 0.14440440735590254,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.0014430024445674257,
+          "metric": "peak_rss_bytes",
+          "pair_values": [
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 8,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 12,
+              "phase": "main"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5701632.0,
+              "pair_id": 24,
+              "phase": "main"
+            },
+            {
+              "B": 5619712.0,
+              "C": 5636096.0,
+              "pair_id": 26,
+              "phase": "main"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5685248.0,
+              "pair_id": 48,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5652480.0,
+              "pair_id": 52,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 54,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 58,
+              "phase": "main"
+            },
+            {
+              "B": 5701632.0,
+              "C": 5685248.0,
+              "pair_id": 94,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5636096.0,
+              "pair_id": 95,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5636096.0,
+              "pair_id": 101,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 105,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 17,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5652480.0,
+              "pair_id": 18,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 24,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 28,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 46,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5652480.0,
+              "pair_id": 48,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 52,
+              "phase": "extension"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5701632.0,
+              "pair_id": 57,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 75,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5701632.0,
+              "pair_id": 77,
+              "phase": "extension"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5685248.0,
+              "pair_id": 80,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 102,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.1443001443001357,
+          "status": "PASS",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    },
+    {
+      "B_median": 5430562.5,
+      "C_median": 5074812.5,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "core_sparse_traversal_10k_compact-workspace_warmed",
+      "family": "core",
+      "median_change_pct": -4.3444609656956175,
+      "pairs": 24,
+      "primary": {
+        "B_median": 5430562.5,
+        "C_median": 5074812.5,
+        "gated": true,
+        "interval_log": [
+          -0.09160279478299149,
+          -0.005406829869280997
+        ],
+        "interval_pct": [
+          -8.753248556920267,
+          -0.5392239272798305
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": -4.3444609656956175,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": -0.04441658237648198,
+        "metric": "workload_wall_ns",
+        "pair_values": [
+          {
+            "B": 5549500.0,
+            "C": 5334708.0,
+            "pair_id": 17,
+            "phase": "main"
+          },
+          {
+            "B": 5134917.0,
+            "C": 5480333.0,
+            "pair_id": 19,
+            "phase": "main"
+          },
+          {
+            "B": 5651042.0,
+            "C": 5355541.0,
+            "pair_id": 25,
+            "phase": "main"
+          },
+          {
+            "B": 5773208.0,
+            "C": 5402083.0,
+            "pair_id": 35,
+            "phase": "main"
+          },
+          {
+            "B": 5001000.0,
+            "C": 4872334.0,
+            "pair_id": 40,
+            "phase": "main"
+          },
+          {
+            "B": 5462125.0,
+            "C": 5009000.0,
+            "pair_id": 49,
+            "phase": "main"
+          },
+          {
+            "B": 5675125.0,
+            "C": 4985542.0,
+            "pair_id": 51,
+            "phase": "main"
+          },
+          {
+            "B": 5791041.0,
+            "C": 5113375.0,
+            "pair_id": 68,
+            "phase": "main"
+          },
+          {
+            "B": 5685375.0,
+            "C": 4992875.0,
+            "pair_id": 76,
+            "phase": "main"
+          },
+          {
+            "B": 5098750.0,
+            "C": 4970208.0,
+            "pair_id": 77,
+            "phase": "main"
+          },
+          {
+            "B": 5760250.0,
+            "C": 5256041.0,
+            "pair_id": 86,
+            "phase": "main"
+          },
+          {
+            "B": 4589792.0,
+            "C": 4920125.0,
+            "pair_id": 99,
+            "phase": "main"
+          },
+          {
+            "B": 5086709.0,
+            "C": 5090042.0,
+            "pair_id": 6,
+            "phase": "extension"
+          },
+          {
+            "B": 5660000.0,
+            "C": 5596500.0,
+            "pair_id": 15,
+            "phase": "extension"
+          },
+          {
+            "B": 4844041.0,
+            "C": 5101166.0,
+            "pair_id": 16,
+            "phase": "extension"
+          },
+          {
+            "B": 5785917.0,
+            "C": 4775416.0,
+            "pair_id": 26,
+            "phase": "extension"
+          },
+          {
+            "B": 4949500.0,
+            "C": 4955625.0,
+            "pair_id": 49,
+            "phase": "extension"
+          },
+          {
+            "B": 5070792.0,
+            "C": 4991375.0,
+            "pair_id": 50,
+            "phase": "extension"
+          },
+          {
+            "B": 4772916.0,
+            "C": 4866959.0,
+            "pair_id": 53,
+            "phase": "extension"
+          },
+          {
+            "B": 5399000.0,
+            "C": 5080250.0,
+            "pair_id": 68,
+            "phase": "extension"
+          },
+          {
+            "B": 5677375.0,
+            "C": 5094875.0,
+            "pair_id": 84,
+            "phase": "extension"
+          },
+          {
+            "B": 5325875.0,
+            "C": 5069375.0,
+            "pair_id": 94,
+            "phase": "extension"
+          },
+          {
+            "B": 5669083.0,
+            "C": 4784041.0,
+            "pair_id": 99,
+            "phase": "extension"
+          },
+          {
+            "B": 5115500.0,
+            "C": 5087916.0,
+            "pair_id": 107,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": -6.550886763571917,
+        "status": "PASS",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        -8.753248556920267,
+        -0.5392239272798305
+      ],
+      "primary_metric": "workload_wall_ns",
+      "primary_status": "PASS",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": -6.550886763571917,
+      "report_only_metrics": [
+        "link_p99_ns",
+        "cut_p99_ns"
+      ],
+      "status": "PASS",
+      "supporting": [
+        {
+          "B_median": 41521.0,
+          "C_median": 41000.5,
+          "gated": true,
+          "interval_log": [
+            -0.10347333063843514,
+            0.0
+          ],
+          "interval_pct": [
+            -9.829992981361613,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": -0.9285504699013236,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": -0.009328883737436594,
+          "metric": "connected_p99_ns",
+          "pair_values": [
+            {
+              "B": 44459.0,
+              "C": 43708.0,
+              "pair_id": 17,
+              "phase": "main"
+            },
+            {
+              "B": 44166.0,
+              "C": 43750.0,
+              "pair_id": 19,
+              "phase": "main"
+            },
+            {
+              "B": 48875.0,
+              "C": 43959.0,
+              "pair_id": 25,
+              "phase": "main"
+            },
+            {
+              "B": 51292.0,
+              "C": 45958.0,
+              "pair_id": 35,
+              "phase": "main"
+            },
+            {
+              "B": 40292.0,
+              "C": 42250.0,
+              "pair_id": 40,
+              "phase": "main"
+            },
+            {
+              "B": 42125.0,
+              "C": 40500.0,
+              "pair_id": 49,
+              "phase": "main"
+            },
+            {
+              "B": 40875.0,
+              "C": 40708.0,
+              "pair_id": 51,
+              "phase": "main"
+            },
+            {
+              "B": 47917.0,
+              "C": 40959.0,
+              "pair_id": 68,
+              "phase": "main"
+            },
+            {
+              "B": 41333.0,
+              "C": 40708.0,
+              "pair_id": 76,
+              "phase": "main"
+            },
+            {
+              "B": 40833.0,
+              "C": 41083.0,
+              "pair_id": 77,
+              "phase": "main"
+            },
+            {
+              "B": 51292.0,
+              "C": 46250.0,
+              "pair_id": 86,
+              "phase": "main"
+            },
+            {
+              "B": 41375.0,
+              "C": 40750.0,
+              "pair_id": 99,
+              "phase": "main"
+            },
+            {
+              "B": 41041.0,
+              "C": 45792.0,
+              "pair_id": 6,
+              "phase": "extension"
+            },
+            {
+              "B": 42250.0,
+              "C": 47083.0,
+              "pair_id": 15,
+              "phase": "extension"
+            },
+            {
+              "B": 40833.0,
+              "C": 40959.0,
+              "pair_id": 16,
+              "phase": "extension"
+            },
+            {
+              "B": 50167.0,
+              "C": 40959.0,
+              "pair_id": 26,
+              "phase": "extension"
+            },
+            {
+              "B": 40791.0,
+              "C": 40708.0,
+              "pair_id": 49,
+              "phase": "extension"
+            },
+            {
+              "B": 41250.0,
+              "C": 41083.0,
+              "pair_id": 50,
+              "phase": "extension"
+            },
+            {
+              "B": 41667.0,
+              "C": 46375.0,
+              "pair_id": 53,
+              "phase": "extension"
+            },
+            {
+              "B": 41084.0,
+              "C": 40708.0,
+              "pair_id": 68,
+              "phase": "extension"
+            },
+            {
+              "B": 41042.0,
+              "C": 41042.0,
+              "pair_id": 84,
+              "phase": "extension"
+            },
+            {
+              "B": 45292.0,
+              "C": 40709.0,
+              "pair_id": 94,
+              "phase": "extension"
+            },
+            {
+              "B": 41000.0,
+              "C": 40875.0,
+              "pair_id": 99,
+              "phase": "extension"
+            },
+            {
+              "B": 45042.0,
+              "C": 40583.0,
+              "pair_id": 107,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": -1.2535825245056698,
+          "status": "PASS",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 42.0,
+          "C_median": 42.0,
+          "gated": false,
+          "interval_log": [
+            0.0,
+            0.0
+          ],
+          "interval_pct": [
+            0.0,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": null,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": null,
+          "median_log_ratio": 0.0,
+          "metric": "link_p99_ns",
+          "pair_values": [
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 17,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 19,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 25,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 35,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 40,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 49,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 51,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 68,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 76,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 77,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 86,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 99,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 6,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 15,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 16,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 26,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 49,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 50,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 53,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 68,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 84,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 94,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 99,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 107,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "report_only_reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established",
+          "status": "REPORT_ONLY",
+          "tolerance_log": null,
+          "tolerance_pct": null
+        },
+        {
+          "B_median": 42.0,
+          "C_median": 42.0,
+          "gated": false,
+          "interval_log": [
+            0.0,
+            0.0
+          ],
+          "interval_pct": [
+            0.0,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": null,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": null,
+          "median_log_ratio": 0.0,
+          "metric": "cut_p99_ns",
+          "pair_values": [
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 17,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 19,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 25,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 35,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 40,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 49,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 51,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 68,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 76,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 77,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 86,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 99,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 6,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 15,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 16,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 26,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 49,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 50,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 53,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 68,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 84,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 94,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 99,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 107,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "report_only_reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established",
+          "status": "REPORT_ONLY",
+          "tolerance_log": null,
+          "tolerance_pct": null
+        },
+        {
+          "B_median": 5685248.0,
+          "C_median": 5685248.0,
+          "gated": true,
+          "interval_log": [
+            -0.0028860048891349867,
+            0.008683122573460857
+          ],
+          "interval_pct": [
+            -0.2881844380403509,
+            0.8720930232558155
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.0,
+          "metric": "peak_rss_bytes",
+          "pair_values": [
+            {
+              "B": 5685248.0,
+              "C": 5652480.0,
+              "pair_id": 17,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5636096.0,
+              "pair_id": 19,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 25,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 35,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 40,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 49,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 51,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 68,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 76,
+              "phase": "main"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5636096.0,
+              "pair_id": 77,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 86,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 99,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5652480.0,
+              "pair_id": 6,
+              "phase": "extension"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5685248.0,
+              "pair_id": 15,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 16,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5619712.0,
+              "pair_id": 26,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 49,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 50,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 53,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 68,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5718016.0,
+              "pair_id": 84,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 94,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 99,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 107,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "status": "PASS",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    },
+    {
+      "B_median": 669437.5,
+      "C_median": 598583.5,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "core_sustained_churn_10k_compact-bfs_warmed",
+      "family": "core",
+      "median_change_pct": -10.430318602000177,
+      "pairs": 24,
+      "primary": {
+        "B_median": 669437.5,
+        "C_median": 598583.5,
+        "gated": true,
+        "interval_log": [
+          -0.11258640336383836,
+          -0.10145831501645874
+        ],
+        "interval_pct": [
+          -10.647985937269366,
+          -9.648115827471615
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": -10.430318602000177,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": -0.11015330052417396,
+        "metric": "workload_wall_ns",
+        "pair_values": [
+          {
+            "B": 861042.0,
+            "C": 808667.0,
+            "pair_id": 0,
+            "phase": "main"
+          },
+          {
+            "B": 713167.0,
+            "C": 602000.0,
+            "pair_id": 16,
+            "phase": "main"
+          },
+          {
+            "B": 670625.0,
+            "C": 687750.0,
+            "pair_id": 23,
+            "phase": "main"
+          },
+          {
+            "B": 713125.0,
+            "C": 637917.0,
+            "pair_id": 27,
+            "phase": "main"
+          },
+          {
+            "B": 657750.0,
+            "C": 606708.0,
+            "pair_id": 36,
+            "phase": "main"
+          },
+          {
+            "B": 672458.0,
+            "C": 594875.0,
+            "pair_id": 37,
+            "phase": "main"
+          },
+          {
+            "B": 666958.0,
+            "C": 596250.0,
+            "pair_id": 43,
+            "phase": "main"
+          },
+          {
+            "B": 705375.0,
+            "C": 636541.0,
+            "pair_id": 45,
+            "phase": "main"
+          },
+          {
+            "B": 665375.0,
+            "C": 597750.0,
+            "pair_id": 78,
+            "phase": "main"
+          },
+          {
+            "B": 671375.0,
+            "C": 638959.0,
+            "pair_id": 88,
+            "phase": "main"
+          },
+          {
+            "B": 670709.0,
+            "C": 599292.0,
+            "pair_id": 96,
+            "phase": "main"
+          },
+          {
+            "B": 671084.0,
+            "C": 601833.0,
+            "pair_id": 106,
+            "phase": "main"
+          },
+          {
+            "B": 664583.0,
+            "C": 596917.0,
+            "pair_id": 1,
+            "phase": "extension"
+          },
+          {
+            "B": 680916.0,
+            "C": 599875.0,
+            "pair_id": 7,
+            "phase": "extension"
+          },
+          {
+            "B": 661875.0,
+            "C": 607375.0,
+            "pair_id": 14,
+            "phase": "extension"
+          },
+          {
+            "B": 662917.0,
+            "C": 598958.0,
+            "pair_id": 23,
+            "phase": "extension"
+          },
+          {
+            "B": 668250.0,
+            "C": 597417.0,
+            "pair_id": 44,
+            "phase": "extension"
+          },
+          {
+            "B": 667417.0,
+            "C": 595375.0,
+            "pair_id": 56,
+            "phase": "extension"
+          },
+          {
+            "B": 671750.0,
+            "C": 595083.0,
+            "pair_id": 60,
+            "phase": "extension"
+          },
+          {
+            "B": 738291.0,
+            "C": 596750.0,
+            "pair_id": 67,
+            "phase": "extension"
+          },
+          {
+            "B": 666125.0,
+            "C": 596416.0,
+            "pair_id": 79,
+            "phase": "extension"
+          },
+          {
+            "B": 660708.0,
+            "C": 598209.0,
+            "pair_id": 90,
+            "phase": "extension"
+          },
+          {
+            "B": 662125.0,
+            "C": 593292.0,
+            "pair_id": 95,
+            "phase": "extension"
+          },
+          {
+            "B": 668000.0,
+            "C": 596917.0,
+            "pair_id": 100,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": -10.58410979367006,
+        "status": "PASS",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        -10.647985937269366,
+        -9.648115827471615
+      ],
+      "primary_metric": "workload_wall_ns",
+      "primary_status": "PASS",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": -10.58410979367006,
+      "report_only_metrics": [
+        "link_p99_ns",
+        "cut_p99_ns"
+      ],
+      "status": "PASS",
+      "supporting": [
+        {
+          "B_median": 5041.5,
+          "C_median": 5416.0,
+          "gated": true,
+          "interval_log": [
+            0.06395574524799835,
+            0.11028835389412306
+          ],
+          "interval_pct": [
+            6.604522015073377,
+            11.660000000000004
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 7.448918407505789,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.07184537104237401,
+          "metric": "connected_p99_ns",
+          "pair_values": [
+            {
+              "B": 6500.0,
+              "C": 7333.0,
+              "pair_id": 0,
+              "phase": "main"
+            },
+            {
+              "B": 5125.0,
+              "C": 4666.0,
+              "pair_id": 16,
+              "phase": "main"
+            },
+            {
+              "B": 5042.0,
+              "C": 6208.0,
+              "pair_id": 23,
+              "phase": "main"
+            },
+            {
+              "B": 5375.0,
+              "C": 5792.0,
+              "pair_id": 27,
+              "phase": "main"
+            },
+            {
+              "B": 5000.0,
+              "C": 5583.0,
+              "pair_id": 36,
+              "phase": "main"
+            },
+            {
+              "B": 5166.0,
+              "C": 5375.0,
+              "pair_id": 37,
+              "phase": "main"
+            },
+            {
+              "B": 5084.0,
+              "C": 5416.0,
+              "pair_id": 43,
+              "phase": "main"
+            },
+            {
+              "B": 5375.0,
+              "C": 5375.0,
+              "pair_id": 45,
+              "phase": "main"
+            },
+            {
+              "B": 5041.0,
+              "C": 5375.0,
+              "pair_id": 78,
+              "phase": "main"
+            },
+            {
+              "B": 5041.0,
+              "C": 6166.0,
+              "pair_id": 88,
+              "phase": "main"
+            },
+            {
+              "B": 5084.0,
+              "C": 5541.0,
+              "pair_id": 96,
+              "phase": "main"
+            },
+            {
+              "B": 4292.0,
+              "C": 5500.0,
+              "pair_id": 106,
+              "phase": "main"
+            },
+            {
+              "B": 5042.0,
+              "C": 5375.0,
+              "pair_id": 1,
+              "phase": "extension"
+            },
+            {
+              "B": 5167.0,
+              "C": 5292.0,
+              "pair_id": 7,
+              "phase": "extension"
+            },
+            {
+              "B": 5041.0,
+              "C": 5375.0,
+              "pair_id": 14,
+              "phase": "extension"
+            },
+            {
+              "B": 5000.0,
+              "C": 5375.0,
+              "pair_id": 23,
+              "phase": "extension"
+            },
+            {
+              "B": 5084.0,
+              "C": 5458.0,
+              "pair_id": 44,
+              "phase": "extension"
+            },
+            {
+              "B": 4250.0,
+              "C": 5375.0,
+              "pair_id": 56,
+              "phase": "extension"
+            },
+            {
+              "B": 5000.0,
+              "C": 5334.0,
+              "pair_id": 60,
+              "phase": "extension"
+            },
+            {
+              "B": 5584.0,
+              "C": 5417.0,
+              "pair_id": 67,
+              "phase": "extension"
+            },
+            {
+              "B": 5041.0,
+              "C": 5417.0,
+              "pair_id": 79,
+              "phase": "extension"
+            },
+            {
+              "B": 5000.0,
+              "C": 5500.0,
+              "pair_id": 90,
+              "phase": "extension"
+            },
+            {
+              "B": 4084.0,
+              "C": 5333.0,
+              "pair_id": 95,
+              "phase": "extension"
+            },
+            {
+              "B": 5041.0,
+              "C": 5416.0,
+              "pair_id": 100,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 7.428344738669046,
+          "status": "PASS",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 42.0,
+          "C_median": 42.0,
+          "gated": false,
+          "interval_log": [
+            0.0,
+            0.0
+          ],
+          "interval_pct": [
+            0.0,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": null,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": null,
+          "median_log_ratio": 0.0,
+          "metric": "link_p99_ns",
+          "pair_values": [
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 0,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 16,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 23,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 83.0,
+              "pair_id": 27,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 36,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 37,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 43,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 45,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 78,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 88,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 96,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 106,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 1,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 7,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 14,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 23,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 44,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 56,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 60,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 67,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 79,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 90,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 95,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 100,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "report_only_reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established",
+          "status": "REPORT_ONLY",
+          "tolerance_log": null,
+          "tolerance_pct": null
+        },
+        {
+          "B_median": 42.0,
+          "C_median": 42.0,
+          "gated": false,
+          "interval_log": [
+            0.0,
+            0.0
+          ],
+          "interval_pct": [
+            0.0,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": null,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": null,
+          "median_log_ratio": 0.0,
+          "metric": "cut_p99_ns",
+          "pair_values": [
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 0,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 16,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 23,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 27,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 36,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 37,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 43,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 45,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 78,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 88,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 96,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 106,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 1,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 7,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 14,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 23,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 44,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 56,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 60,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 67,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 79,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 90,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 95,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 100,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "report_only_reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established",
+          "status": "REPORT_ONLY",
+          "tolerance_log": null,
+          "tolerance_pct": null
+        },
+        {
+          "B_median": 5685248.0,
+          "C_median": 5685248.0,
+          "gated": true,
+          "interval_log": [
+            -0.005780362915499425,
+            0.0028860048891348514
+          ],
+          "interval_pct": [
+            -0.5763688760806907,
+            0.28901734104045396
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 0.14398855549959677,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.0014388499138075978,
+          "metric": "peak_rss_bytes",
+          "pair_values": [
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 0,
+              "phase": "main"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5685248.0,
+              "pair_id": 16,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5652480.0,
+              "pair_id": 23,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 27,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5701632.0,
+              "pair_id": 36,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5652480.0,
+              "pair_id": 37,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 43,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5701632.0,
+              "pair_id": 45,
+              "phase": "main"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5636096.0,
+              "pair_id": 78,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5636096.0,
+              "pair_id": 88,
+              "phase": "main"
+            },
+            {
+              "B": 5652480.0,
+              "C": 5685248.0,
+              "pair_id": 96,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5701632.0,
+              "pair_id": 106,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5636096.0,
+              "pair_id": 1,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5636096.0,
+              "pair_id": 7,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5636096.0,
+              "pair_id": 14,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 23,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 44,
+              "phase": "extension"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5685248.0,
+              "pair_id": 56,
+              "phase": "extension"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5685248.0,
+              "pair_id": 60,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5652480.0,
+              "pair_id": 67,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5701632.0,
+              "pair_id": 79,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 90,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 95,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5701632.0,
+              "pair_id": 100,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "status": "PASS",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    },
+    {
+      "B_median": 470812.5,
+      "C_median": 479312.5,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "core_sustained_churn_10k_compact-workspace_warmed",
+      "family": "core",
+      "median_change_pct": 2.1953160184784215,
+      "pairs": 24,
+      "primary": {
+        "B_median": 470812.5,
+        "C_median": 479312.5,
+        "gated": true,
+        "interval_log": [
+          0.008620806750439148,
+          0.032158807082846116
+        ],
+        "interval_pct": [
+          0.8658072916114534,
+          3.2681489418698195
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": 2.1953160184784215,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": 0.021715659209478776,
+        "metric": "workload_wall_ns",
+        "pair_values": [
+          {
+            "B": 487500.0,
+            "C": 515000.0,
+            "pair_id": 10,
+            "phase": "main"
+          },
+          {
+            "B": 498375.0,
+            "C": 519000.0,
+            "pair_id": 13,
+            "phase": "main"
+          },
+          {
+            "B": 481000.0,
+            "C": 511333.0,
+            "pair_id": 21,
+            "phase": "main"
+          },
+          {
+            "B": 467750.0,
+            "C": 554958.0,
+            "pair_id": 31,
+            "phase": "main"
+          },
+          {
+            "B": 497250.0,
+            "C": 475666.0,
+            "pair_id": 41,
+            "phase": "main"
+          },
+          {
+            "B": 468709.0,
+            "C": 474458.0,
+            "pair_id": 57,
+            "phase": "main"
+          },
+          {
+            "B": 521625.0,
+            "C": 477084.0,
+            "pair_id": 60,
+            "phase": "main"
+          },
+          {
+            "B": 481834.0,
+            "C": 477500.0,
+            "pair_id": 70,
+            "phase": "main"
+          },
+          {
+            "B": 470042.0,
+            "C": 479000.0,
+            "pair_id": 81,
+            "phase": "main"
+          },
+          {
+            "B": 468167.0,
+            "C": 477208.0,
+            "pair_id": 91,
+            "phase": "main"
+          },
+          {
+            "B": 468000.0,
+            "C": 479000.0,
+            "pair_id": 93,
+            "phase": "main"
+          },
+          {
+            "B": 466625.0,
+            "C": 481875.0,
+            "pair_id": 103,
+            "phase": "main"
+          },
+          {
+            "B": 471583.0,
+            "C": 475666.0,
+            "pair_id": 2,
+            "phase": "extension"
+          },
+          {
+            "B": 472375.0,
+            "C": 479625.0,
+            "pair_id": 8,
+            "phase": "extension"
+          },
+          {
+            "B": 534917.0,
+            "C": 484709.0,
+            "pair_id": 12,
+            "phase": "extension"
+          },
+          {
+            "B": 468208.0,
+            "C": 484417.0,
+            "pair_id": 27,
+            "phase": "extension"
+          },
+          {
+            "B": 468042.0,
+            "C": 480083.0,
+            "pair_id": 40,
+            "phase": "extension"
+          },
+          {
+            "B": 467834.0,
+            "C": 477500.0,
+            "pair_id": 47,
+            "phase": "extension"
+          },
+          {
+            "B": 466875.0,
+            "C": 477916.0,
+            "pair_id": 51,
+            "phase": "extension"
+          },
+          {
+            "B": 480708.0,
+            "C": 481167.0,
+            "pair_id": 62,
+            "phase": "extension"
+          },
+          {
+            "B": 469417.0,
+            "C": 483917.0,
+            "pair_id": 83,
+            "phase": "extension"
+          },
+          {
+            "B": 492875.0,
+            "C": 547291.0,
+            "pair_id": 86,
+            "phase": "extension"
+          },
+          {
+            "B": 521041.0,
+            "C": 475666.0,
+            "pair_id": 104,
+            "phase": "extension"
+          },
+          {
+            "B": 466000.0,
+            "C": 476833.0,
+            "pair_id": 105,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": 1.8053896190096896,
+        "status": "PASS",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        0.8658072916114534,
+        3.2681489418698195
+      ],
+      "primary_metric": "workload_wall_ns",
+      "primary_status": "PASS",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": 1.8053896190096896,
+      "report_only_metrics": [
+        "link_p99_ns",
+        "cut_p99_ns"
+      ],
+      "status": "PASS",
+      "supporting": [
+        {
+          "B_median": 4375.0,
+          "C_median": 4417.0,
+          "gated": true,
+          "interval_log": [
+            -0.009239502349287691,
+            0.019200589856617153
+          ],
+          "interval_pct": [
+            -0.9196949304620894,
+            1.938610662358653
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 0.9460083064144031,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.009415616695410496,
+          "metric": "connected_p99_ns",
+          "pair_values": [
+            {
+              "B": 4375.0,
+              "C": 4750.0,
+              "pair_id": 10,
+              "phase": "main"
+            },
+            {
+              "B": 4583.0,
+              "C": 4791.0,
+              "pair_id": 13,
+              "phase": "main"
+            },
+            {
+              "B": 4375.0,
+              "C": 4625.0,
+              "pair_id": 21,
+              "phase": "main"
+            },
+            {
+              "B": 4375.0,
+              "C": 5041.0,
+              "pair_id": 31,
+              "phase": "main"
+            },
+            {
+              "B": 4541.0,
+              "C": 4417.0,
+              "pair_id": 41,
+              "phase": "main"
+            },
+            {
+              "B": 4416.0,
+              "C": 4375.0,
+              "pair_id": 57,
+              "phase": "main"
+            },
+            {
+              "B": 4875.0,
+              "C": 4375.0,
+              "pair_id": 60,
+              "phase": "main"
+            },
+            {
+              "B": 4458.0,
+              "C": 4417.0,
+              "pair_id": 70,
+              "phase": "main"
+            },
+            {
+              "B": 4292.0,
+              "C": 4417.0,
+              "pair_id": 81,
+              "phase": "main"
+            },
+            {
+              "B": 4417.0,
+              "C": 4375.0,
+              "pair_id": 91,
+              "phase": "main"
+            },
+            {
+              "B": 4375.0,
+              "C": 4417.0,
+              "pair_id": 93,
+              "phase": "main"
+            },
+            {
+              "B": 4458.0,
+              "C": 4500.0,
+              "pair_id": 103,
+              "phase": "main"
+            },
+            {
+              "B": 4334.0,
+              "C": 4375.0,
+              "pair_id": 2,
+              "phase": "extension"
+            },
+            {
+              "B": 4375.0,
+              "C": 4417.0,
+              "pair_id": 8,
+              "phase": "extension"
+            },
+            {
+              "B": 5000.0,
+              "C": 4375.0,
+              "pair_id": 12,
+              "phase": "extension"
+            },
+            {
+              "B": 4375.0,
+              "C": 4375.0,
+              "pair_id": 27,
+              "phase": "extension"
+            },
+            {
+              "B": 4375.0,
+              "C": 4375.0,
+              "pair_id": 40,
+              "phase": "extension"
+            },
+            {
+              "B": 4375.0,
+              "C": 4417.0,
+              "pair_id": 47,
+              "phase": "extension"
+            },
+            {
+              "B": 4334.0,
+              "C": 4375.0,
+              "pair_id": 51,
+              "phase": "extension"
+            },
+            {
+              "B": 4375.0,
+              "C": 4417.0,
+              "pair_id": 62,
+              "phase": "extension"
+            },
+            {
+              "B": 4333.0,
+              "C": 4417.0,
+              "pair_id": 83,
+              "phase": "extension"
+            },
+            {
+              "B": 4666.0,
+              "C": 5041.0,
+              "pair_id": 86,
+              "phase": "extension"
+            },
+            {
+              "B": 4875.0,
+              "C": 4416.0,
+              "pair_id": 104,
+              "phase": "extension"
+            },
+            {
+              "B": 4334.0,
+              "C": 4375.0,
+              "pair_id": 105,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.9600000000000053,
+          "status": "PASS",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 42.0,
+          "C_median": 42.0,
+          "gated": false,
+          "interval_log": [
+            0.0,
+            0.0
+          ],
+          "interval_pct": [
+            0.0,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": null,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": null,
+          "median_log_ratio": 0.0,
+          "metric": "link_p99_ns",
+          "pair_values": [
+            {
+              "B": 42.0,
+              "C": 83.0,
+              "pair_id": 10,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 83.0,
+              "pair_id": 13,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 21,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 31,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 41,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 83.0,
+              "pair_id": 57,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 60,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 70,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 81,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 91,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 93,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 103,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 2,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 8,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 12,
+              "phase": "extension"
+            },
+            {
+              "B": 166.0,
+              "C": 42.0,
+              "pair_id": 27,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 40,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 47,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 51,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 62,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 83,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 86,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 104,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 105,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "report_only_reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established",
+          "status": "REPORT_ONLY",
+          "tolerance_log": null,
+          "tolerance_pct": null
+        },
+        {
+          "B_median": 42.0,
+          "C_median": 42.0,
+          "gated": false,
+          "interval_log": [
+            0.0,
+            0.0
+          ],
+          "interval_pct": [
+            0.0,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": null,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": null,
+          "median_log_ratio": 0.0,
+          "metric": "cut_p99_ns",
+          "pair_values": [
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 10,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 13,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 21,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 31,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 41,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 57,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 60,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 70,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 81,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 91,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 93,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 103,
+              "phase": "main"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 2,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 8,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 12,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 27,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 40,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 47,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 51,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 62,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 83,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 86,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 104,
+              "phase": "extension"
+            },
+            {
+              "B": 42.0,
+              "C": 42.0,
+              "pair_id": 105,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "report_only_reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established",
+          "status": "REPORT_ONLY",
+          "tolerance_log": null,
+          "tolerance_pct": null
+        },
+        {
+          "B_median": 5685248.0,
+          "C_median": 5685248.0,
+          "gated": true,
+          "interval_log": [
+            -0.0028860048891349867,
+            0.0
+          ],
+          "interval_pct": [
+            -0.2881844380403509,
+            0.0
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 0.0,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.0,
+          "metric": "peak_rss_bytes",
+          "pair_values": [
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 10,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 13,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5701632.0,
+              "pair_id": 21,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 31,
+              "phase": "main"
+            },
+            {
+              "B": 5701632.0,
+              "C": 5652480.0,
+              "pair_id": 41,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 57,
+              "phase": "main"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 60,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 70,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 81,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 91,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5701632.0,
+              "pair_id": 93,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5636096.0,
+              "pair_id": 103,
+              "phase": "main"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5652480.0,
+              "pair_id": 2,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 8,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 12,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5734400.0,
+              "pair_id": 27,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5668864.0,
+              "pair_id": 40,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5636096.0,
+              "pair_id": 47,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 51,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5685248.0,
+              "pair_id": 62,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5652480.0,
+              "pair_id": 83,
+              "phase": "extension"
+            },
+            {
+              "B": 5636096.0,
+              "C": 5636096.0,
+              "pair_id": 86,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 104,
+              "phase": "extension"
+            },
+            {
+              "B": 5685248.0,
+              "C": 5685248.0,
+              "pair_id": 105,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.0,
+          "status": "PASS",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    },
+    {
+      "B_median": 4.148124999999999,
+      "C_median": 4.491979499999999,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "http_lifecycle_compact_bfs_small",
+      "family": "lifecycle",
+      "median_change_pct": 6.5721091233531315,
+      "pairs": 24,
+      "primary": {
+        "B_median": 4.148124999999999,
+        "C_median": 4.491979499999999,
+        "gated": true,
+        "interval_log": [
+          -0.21019012479206034,
+          0.20255333005615309
+        ],
+        "interval_pct": [
+          -18.956985154168247,
+          22.452538738828288
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": 6.5721091233531315,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": 0.06365165101593434,
+        "metric": "time_to_ready_ms",
+        "pair_values": [
+          {
+            "B": 5.086791,
+            "C": 4.020833,
+            "pair_id": 22,
+            "phase": "main"
+          },
+          {
+            "B": 3.974833,
+            "C": 4.793292,
+            "pair_id": 28,
+            "phase": "main"
+          },
+          {
+            "B": 3.0256250000000002,
+            "C": 5.173959,
+            "pair_id": 30,
+            "phase": "main"
+          },
+          {
+            "B": 5.025,
+            "C": 3.179125,
+            "pair_id": 34,
+            "phase": "main"
+          },
+          {
+            "B": 3.903209,
+            "C": 4.746042,
+            "pair_id": 38,
+            "phase": "main"
+          },
+          {
+            "B": 3.929625,
+            "C": 4.698916,
+            "pair_id": 59,
+            "phase": "main"
+          },
+          {
+            "B": 4.885375,
+            "C": 4.221375,
+            "pair_id": 62,
+            "phase": "main"
+          },
+          {
+            "B": 5.254,
+            "C": 4.258,
+            "pair_id": 64,
+            "phase": "main"
+          },
+          {
+            "B": 3.963917,
+            "C": 4.853917,
+            "pair_id": 73,
+            "phase": "main"
+          },
+          {
+            "B": 5.0355,
+            "C": 3.759792,
+            "pair_id": 84,
+            "phase": "main"
+          },
+          {
+            "B": 3.929167,
+            "C": 4.881082999999999,
+            "pair_id": 97,
+            "phase": "main"
+          },
+          {
+            "B": 4.298541999999999,
+            "C": 4.082833999999999,
+            "pair_id": 107,
+            "phase": "main"
+          },
+          {
+            "B": 3.53925,
+            "C": 4.680167,
+            "pair_id": 11,
+            "phase": "extension"
+          },
+          {
+            "B": 5.159541,
+            "C": 3.054125,
+            "pair_id": 20,
+            "phase": "extension"
+          },
+          {
+            "B": 3.9080829999999995,
+            "C": 4.882917,
+            "pair_id": 25,
+            "phase": "extension"
+          },
+          {
+            "B": 4.8950000000000005,
+            "C": 3.0418749999999997,
+            "pair_id": 33,
+            "phase": "extension"
+          },
+          {
+            "B": 3.030958,
+            "C": 4.728000000000001,
+            "pair_id": 37,
+            "phase": "extension"
+          },
+          {
+            "B": 4.463792000000001,
+            "C": 4.051334,
+            "pair_id": 42,
+            "phase": "extension"
+          },
+          {
+            "B": 3.9629160000000003,
+            "C": 4.9396249999999995,
+            "pair_id": 54,
+            "phase": "extension"
+          },
+          {
+            "B": 4.666291,
+            "C": 4.303792,
+            "pair_id": 66,
+            "phase": "extension"
+          },
+          {
+            "B": 3.9230419999999997,
+            "C": 4.709416999999999,
+            "pair_id": 85,
+            "phase": "extension"
+          },
+          {
+            "B": 4.76225,
+            "C": 3.9887910000000004,
+            "pair_id": 87,
+            "phase": "extension"
+          },
+          {
+            "B": 4.770167,
+            "C": 3.7390000000000003,
+            "pair_id": 101,
+            "phase": "extension"
+          },
+          {
+            "B": 3.997708,
+            "C": 4.804958,
+            "pair_id": 103,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": 8.289395811360546,
+        "status": "INCONCLUSIVE",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        -18.956985154168247,
+        22.452538738828288
+      ],
+      "primary_metric": "time_to_ready_ms",
+      "primary_status": "INCONCLUSIVE",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": 8.289395811360546,
+      "report_only_metrics": [],
+      "status": "INCONCLUSIVE_DISCLOSED",
+      "supporting": [
+        {
+          "B_median": 168021.0,
+          "C_median": 164208.0,
+          "gated": true,
+          "interval_log": [
+            -0.10309650556140111,
+            0.019117983568077583
+          ],
+          "interval_pct": [
+            -9.796008258774947,
+            1.9301902398676685
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": -5.694755485022074,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": -0.058633382677991244,
+          "metric": "query_latency_p99_ns",
+          "pair_values": [
+            {
+              "B": 161167.0,
+              "C": 171292.0,
+              "pair_id": 22,
+              "phase": "main"
+            },
+            {
+              "B": 181625.0,
+              "C": 163833.0,
+              "pair_id": 28,
+              "phase": "main"
+            },
+            {
+              "B": 114208.0,
+              "C": 172333.0,
+              "pair_id": 30,
+              "phase": "main"
+            },
+            {
+              "B": 179417.0,
+              "C": 111708.0,
+              "pair_id": 34,
+              "phase": "main"
+            },
+            {
+              "B": 165125.0,
+              "C": 164583.0,
+              "pair_id": 38,
+              "phase": "main"
+            },
+            {
+              "B": 164208.0,
+              "C": 182291.0,
+              "pair_id": 59,
+              "phase": "main"
+            },
+            {
+              "B": 181583.0,
+              "C": 169292.0,
+              "pair_id": 62,
+              "phase": "main"
+            },
+            {
+              "B": 186958.0,
+              "C": 173500.0,
+              "pair_id": 64,
+              "phase": "main"
+            },
+            {
+              "B": 165166.0,
+              "C": 166584.0,
+              "pair_id": 73,
+              "phase": "main"
+            },
+            {
+              "B": 176875.0,
+              "C": 138333.0,
+              "pair_id": 84,
+              "phase": "main"
+            },
+            {
+              "B": 169958.0,
+              "C": 167750.0,
+              "pair_id": 97,
+              "phase": "main"
+            },
+            {
+              "B": 176417.0,
+              "C": 159750.0,
+              "pair_id": 107,
+              "phase": "main"
+            },
+            {
+              "B": 146542.0,
+              "C": 171458.0,
+              "pair_id": 11,
+              "phase": "extension"
+            },
+            {
+              "B": 181875.0,
+              "C": 100000.0,
+              "pair_id": 20,
+              "phase": "extension"
+            },
+            {
+              "B": 175417.0,
+              "C": 165542.0,
+              "pair_id": 25,
+              "phase": "extension"
+            },
+            {
+              "B": 165209.0,
+              "C": 106333.0,
+              "pair_id": 33,
+              "phase": "extension"
+            },
+            {
+              "B": 112791.0,
+              "C": 172208.0,
+              "pair_id": 37,
+              "phase": "extension"
+            },
+            {
+              "B": 152792.0,
+              "C": 167666.0,
+              "pair_id": 42,
+              "phase": "extension"
+            },
+            {
+              "B": 166875.0,
+              "C": 153167.0,
+              "pair_id": 54,
+              "phase": "extension"
+            },
+            {
+              "B": 151125.0,
+              "C": 154042.0,
+              "pair_id": 66,
+              "phase": "extension"
+            },
+            {
+              "B": 168541.0,
+              "C": 158833.0,
+              "pair_id": 85,
+              "phase": "extension"
+            },
+            {
+              "B": 172083.0,
+              "C": 146000.0,
+              "pair_id": 87,
+              "phase": "extension"
+            },
+            {
+              "B": 167792.0,
+              "C": 158417.0,
+              "pair_id": 101,
+              "phase": "extension"
+            },
+            {
+              "B": 168250.0,
+              "C": 133541.0,
+              "pair_id": 103,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": -2.2693591872444463,
+          "status": "PASS",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 8126464.0,
+          "C_median": 8167424.0,
+          "gated": true,
+          "interval_log": [
+            -0.003952574315823358,
+            0.01212136053234482
+          ],
+          "interval_pct": [
+            -0.39447731755424265,
+            1.2195121951219523
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 0.3994159957946053,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.003986204477665905,
+          "metric": "sampled_max_rss_bytes",
+          "pair_values": [
+            {
+              "B": 8060928.0,
+              "C": 8142848.0,
+              "pair_id": 22,
+              "phase": "main"
+            },
+            {
+              "B": 8142848.0,
+              "C": 8306688.0,
+              "pair_id": 28,
+              "phase": "main"
+            },
+            {
+              "B": 8011776.0,
+              "C": 7995392.0,
+              "pair_id": 30,
+              "phase": "main"
+            },
+            {
+              "B": 8306688.0,
+              "C": 8273920.0,
+              "pair_id": 34,
+              "phase": "main"
+            },
+            {
+              "B": 8126464.0,
+              "C": 8175616.0,
+              "pair_id": 38,
+              "phase": "main"
+            },
+            {
+              "B": 8060928.0,
+              "C": 8159232.0,
+              "pair_id": 59,
+              "phase": "main"
+            },
+            {
+              "B": 8257536.0,
+              "C": 8224768.0,
+              "pair_id": 62,
+              "phase": "main"
+            },
+            {
+              "B": 7979008.0,
+              "C": 8192000.0,
+              "pair_id": 64,
+              "phase": "main"
+            },
+            {
+              "B": 8323072.0,
+              "C": 8175616.0,
+              "pair_id": 73,
+              "phase": "main"
+            },
+            {
+              "B": 8060928.0,
+              "C": 8028160.0,
+              "pair_id": 84,
+              "phase": "main"
+            },
+            {
+              "B": 8192000.0,
+              "C": 8093696.0,
+              "pair_id": 97,
+              "phase": "main"
+            },
+            {
+              "B": 8142848.0,
+              "C": 8306688.0,
+              "pair_id": 107,
+              "phase": "main"
+            },
+            {
+              "B": 8142848.0,
+              "C": 8208384.0,
+              "pair_id": 11,
+              "phase": "extension"
+            },
+            {
+              "B": 8142848.0,
+              "C": 8159232.0,
+              "pair_id": 20,
+              "phase": "extension"
+            },
+            {
+              "B": 7979008.0,
+              "C": 8110080.0,
+              "pair_id": 25,
+              "phase": "extension"
+            },
+            {
+              "B": 8224768.0,
+              "C": 8273920.0,
+              "pair_id": 33,
+              "phase": "extension"
+            },
+            {
+              "B": 8192000.0,
+              "C": 8208384.0,
+              "pair_id": 37,
+              "phase": "extension"
+            },
+            {
+              "B": 8110080.0,
+              "C": 8290304.0,
+              "pair_id": 42,
+              "phase": "extension"
+            },
+            {
+              "B": 8126464.0,
+              "C": 8077312.0,
+              "pair_id": 54,
+              "phase": "extension"
+            },
+            {
+              "B": 8126464.0,
+              "C": 8339456.0,
+              "pair_id": 66,
+              "phase": "extension"
+            },
+            {
+              "B": 8273920.0,
+              "C": 8060928.0,
+              "pair_id": 85,
+              "phase": "extension"
+            },
+            {
+              "B": 8126464.0,
+              "C": 8142848.0,
+              "pair_id": 87,
+              "phase": "extension"
+            },
+            {
+              "B": 7995392.0,
+              "C": 7995392.0,
+              "pair_id": 101,
+              "phase": "extension"
+            },
+            {
+              "B": 7815168.0,
+              "C": 7864320.0,
+              "pair_id": 103,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.504032258064524,
+          "status": "PASS",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    },
+    {
+      "B_median": 161305000.0,
+      "C_median": 165136042.0,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "http_standalone_batch_b1_compact_bfs",
+      "family": "standalone-batch",
+      "median_change_pct": 2.1401334060972665,
+      "pairs": 24,
+      "primary": {
+        "B_median": 161305000.0,
+        "C_median": 165136042.0,
+        "gated": true,
+        "interval_log": [
+          -0.012510353687077964,
+          0.07470661701370394
+        ],
+        "interval_pct": [
+          -1.2432424524696617,
+          7.756796439769964
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": 2.1401334060972665,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": 0.021175541340767563,
+        "metric": "window_duration_ns",
+        "pair_values": [
+          {
+            "B": 158071584.0,
+            "C": 170332875.0,
+            "pair_id": 4,
+            "phase": "main"
+          },
+          {
+            "B": 158218583.0,
+            "C": 172219917.0,
+            "pair_id": 9,
+            "phase": "main"
+          },
+          {
+            "B": 183351167.0,
+            "C": 164171584.0,
+            "pair_id": 29,
+            "phase": "main"
+          },
+          {
+            "B": 178602709.0,
+            "C": 164882167.0,
+            "pair_id": 32,
+            "phase": "main"
+          },
+          {
+            "B": 177193625.0,
+            "C": 159056208.0,
+            "pair_id": 39,
+            "phase": "main"
+          },
+          {
+            "B": 165239541.0,
+            "C": 177638417.0,
+            "pair_id": 44,
+            "phase": "main"
+          },
+          {
+            "B": 158810334.0,
+            "C": 163441584.0,
+            "pair_id": 46,
+            "phase": "main"
+          },
+          {
+            "B": 162769708.0,
+            "C": 178439042.0,
+            "pair_id": 66,
+            "phase": "main"
+          },
+          {
+            "B": 158932208.0,
+            "C": 177958250.0,
+            "pair_id": 85,
+            "phase": "main"
+          },
+          {
+            "B": 161265084.0,
+            "C": 163576458.0,
+            "pair_id": 87,
+            "phase": "main"
+          },
+          {
+            "B": 159524042.0,
+            "C": 163289041.0,
+            "pair_id": 89,
+            "phase": "main"
+          },
+          {
+            "B": 162448375.0,
+            "C": 164431625.0,
+            "pair_id": 90,
+            "phase": "main"
+          },
+          {
+            "B": 157233791.0,
+            "C": 169556375.0,
+            "pair_id": 5,
+            "phase": "extension"
+          },
+          {
+            "B": 172502542.0,
+            "C": 162427375.0,
+            "pair_id": 13,
+            "phase": "extension"
+          },
+          {
+            "B": 159484334.0,
+            "C": 170173416.0,
+            "pair_id": 19,
+            "phase": "extension"
+          },
+          {
+            "B": 167472000.0,
+            "C": 165389917.0,
+            "pair_id": 32,
+            "phase": "extension"
+          },
+          {
+            "B": 157299750.0,
+            "C": 168998834.0,
+            "pair_id": 36,
+            "phase": "extension"
+          },
+          {
+            "B": 166492584.0,
+            "C": 163749250.0,
+            "pair_id": 59,
+            "phase": "extension"
+          },
+          {
+            "B": 161344916.0,
+            "C": 177525375.0,
+            "pair_id": 69,
+            "phase": "extension"
+          },
+          {
+            "B": 162522041.0,
+            "C": 165555750.0,
+            "pair_id": 70,
+            "phase": "extension"
+          },
+          {
+            "B": 170015333.0,
+            "C": 159403084.0,
+            "pair_id": 72,
+            "phase": "extension"
+          },
+          {
+            "B": 159073000.0,
+            "C": 159119958.0,
+            "pair_id": 73,
+            "phase": "extension"
+          },
+          {
+            "B": 161172542.0,
+            "C": 176747042.0,
+            "pair_id": 96,
+            "phase": "extension"
+          },
+          {
+            "B": 160770583.0,
+            "C": 163858334.0,
+            "pair_id": 98,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": 2.3750299122779817,
+        "status": "PASS",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        -1.2432424524696617,
+        7.756796439769964
+      ],
+      "primary_metric": "window_duration_ns",
+      "primary_status": "PASS",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": 2.3750299122779817,
+      "report_only_metrics": [],
+      "status": "UNRESOLVED",
+      "supporting": [
+        {
+          "B_median": 99541.5,
+          "C_median": 102437.5,
+          "gated": true,
+          "interval_log": [
+            -0.4017127584896139,
+            0.5430158076809828
+          ],
+          "interval_pct": [
+            -33.08270676691729,
+            72.11898203346627
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 3.5724096829882646,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.035100792567669334,
+          "metric": "request_latency_p99_ns",
+          "pair_values": [
+            {
+              "B": 96500.0,
+              "C": 168875.0,
+              "pair_id": 4,
+              "phase": "main"
+            },
+            {
+              "B": 100792.0,
+              "C": 169834.0,
+              "pair_id": 9,
+              "phase": "main"
+            },
+            {
+              "B": 207041.0,
+              "C": 101708.0,
+              "pair_id": 29,
+              "phase": "main"
+            },
+            {
+              "B": 173625.0,
+              "C": 100625.0,
+              "pair_id": 32,
+              "phase": "main"
+            },
+            {
+              "B": 213375.0,
+              "C": 96833.0,
+              "pair_id": 39,
+              "phase": "main"
+            },
+            {
+              "B": 98708.0,
+              "C": 175416.0,
+              "pair_id": 44,
+              "phase": "main"
+            },
+            {
+              "B": 96584.0,
+              "C": 99500.0,
+              "pair_id": 46,
+              "phase": "main"
+            },
+            {
+              "B": 101959.0,
+              "C": 184125.0,
+              "pair_id": 66,
+              "phase": "main"
+            },
+            {
+              "B": 99500.0,
+              "C": 202667.0,
+              "pair_id": 85,
+              "phase": "main"
+            },
+            {
+              "B": 102250.0,
+              "C": 99000.0,
+              "pair_id": 87,
+              "phase": "main"
+            },
+            {
+              "B": 98333.0,
+              "C": 101500.0,
+              "pair_id": 89,
+              "phase": "main"
+            },
+            {
+              "B": 101334.0,
+              "C": 103167.0,
+              "pair_id": 90,
+              "phase": "main"
+            },
+            {
+              "B": 96333.0,
+              "C": 170458.0,
+              "pair_id": 5,
+              "phase": "extension"
+            },
+            {
+              "B": 176208.0,
+              "C": 99542.0,
+              "pair_id": 13,
+              "phase": "extension"
+            },
+            {
+              "B": 96417.0,
+              "C": 157625.0,
+              "pair_id": 19,
+              "phase": "extension"
+            },
+            {
+              "B": 153042.0,
+              "C": 100166.0,
+              "pair_id": 32,
+              "phase": "extension"
+            },
+            {
+              "B": 97292.0,
+              "C": 167458.0,
+              "pair_id": 36,
+              "phase": "extension"
+            },
+            {
+              "B": 149625.0,
+              "C": 100125.0,
+              "pair_id": 59,
+              "phase": "extension"
+            },
+            {
+              "B": 99583.0,
+              "C": 171375.0,
+              "pair_id": 69,
+              "phase": "extension"
+            },
+            {
+              "B": 99041.0,
+              "C": 103833.0,
+              "pair_id": 70,
+              "phase": "extension"
+            },
+            {
+              "B": 167875.0,
+              "C": 92792.0,
+              "pair_id": 72,
+              "phase": "extension"
+            },
+            {
+              "B": 90209.0,
+              "C": 93750.0,
+              "pair_id": 73,
+              "phase": "extension"
+            },
+            {
+              "B": 96166.0,
+              "C": 171625.0,
+              "pair_id": 96,
+              "phase": "extension"
+            },
+            {
+              "B": 94500.0,
+              "C": 95708.0,
+              "pair_id": 98,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 2.9093393207858087,
+          "status": "INCONCLUSIVE",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 7659520.0,
+          "C_median": 7815168.0,
+          "gated": true,
+          "interval_log": [
+            0.008456710018223458,
+            0.046129771727501365
+          ],
+          "interval_pct": [
+            0.849256900212314,
+            4.7210300429184615
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 1.873360108951716,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.01856028835333133,
+          "metric": "sampled_max_rss_bytes",
+          "pair_values": [
+            {
+              "B": 7897088.0,
+              "C": 8093696.0,
+              "pair_id": 4,
+              "phase": "main"
+            },
+            {
+              "B": 7602176.0,
+              "C": 8011776.0,
+              "pair_id": 9,
+              "phase": "main"
+            },
+            {
+              "B": 7503872.0,
+              "C": 7651328.0,
+              "pair_id": 29,
+              "phase": "main"
+            },
+            {
+              "B": 7651328.0,
+              "C": 7733248.0,
+              "pair_id": 32,
+              "phase": "main"
+            },
+            {
+              "B": 7372800.0,
+              "C": 7733248.0,
+              "pair_id": 39,
+              "phase": "main"
+            },
+            {
+              "B": 7585792.0,
+              "C": 8060928.0,
+              "pair_id": 44,
+              "phase": "main"
+            },
+            {
+              "B": 7667712.0,
+              "C": 7733248.0,
+              "pair_id": 46,
+              "phase": "main"
+            },
+            {
+              "B": 7913472.0,
+              "C": 7979008.0,
+              "pair_id": 66,
+              "phase": "main"
+            },
+            {
+              "B": 7913472.0,
+              "C": 7749632.0,
+              "pair_id": 85,
+              "phase": "main"
+            },
+            {
+              "B": 7634944.0,
+              "C": 7995392.0,
+              "pair_id": 87,
+              "phase": "main"
+            },
+            {
+              "B": 7356416.0,
+              "C": 8011776.0,
+              "pair_id": 89,
+              "phase": "main"
+            },
+            {
+              "B": 7667712.0,
+              "C": 8060928.0,
+              "pair_id": 90,
+              "phase": "main"
+            },
+            {
+              "B": 7634944.0,
+              "C": 8060928.0,
+              "pair_id": 5,
+              "phase": "extension"
+            },
+            {
+              "B": 7897088.0,
+              "C": 8060928.0,
+              "pair_id": 13,
+              "phase": "extension"
+            },
+            {
+              "B": 7667712.0,
+              "C": 7520256.0,
+              "pair_id": 19,
+              "phase": "extension"
+            },
+            {
+              "B": 7716864.0,
+              "C": 7782400.0,
+              "pair_id": 32,
+              "phase": "extension"
+            },
+            {
+              "B": 7913472.0,
+              "C": 8011776.0,
+              "pair_id": 36,
+              "phase": "extension"
+            },
+            {
+              "B": 7913472.0,
+              "C": 7454720.0,
+              "pair_id": 59,
+              "phase": "extension"
+            },
+            {
+              "B": 7634944.0,
+              "C": 7766016.0,
+              "pair_id": 69,
+              "phase": "extension"
+            },
+            {
+              "B": 7356416.0,
+              "C": 7487488.0,
+              "pair_id": 70,
+              "phase": "extension"
+            },
+            {
+              "B": 7684096.0,
+              "C": 7847936.0,
+              "pair_id": 72,
+              "phase": "extension"
+            },
+            {
+              "B": 7634944.0,
+              "C": 7471104.0,
+              "pair_id": 73,
+              "phase": "extension"
+            },
+            {
+              "B": 7864320.0,
+              "C": 7700480.0,
+              "pair_id": 96,
+              "phase": "extension"
+            },
+            {
+              "B": 7634944.0,
+              "C": 7979008.0,
+              "pair_id": 98,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 2.032085561497321,
+          "status": "PASS",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    },
+    {
+      "B_median": 2939104.0,
+      "C_median": 2928167.0,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "http_standalone_batch_b256_compact_bfs",
+      "family": "standalone-batch",
+      "median_change_pct": -0.2000295189736323,
+      "pairs": 24,
+      "primary": {
+        "B_median": 2939104.0,
+        "C_median": 2928167.0,
+        "gated": true,
+        "interval_log": [
+          -0.014806227367275765,
+          0.012931750805127188
+        ],
+        "interval_pct": [
+          -1.4697154167268356,
+          1.3015727492670992
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": -0.2000295189736323,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": -0.0020022984520157157,
+        "metric": "window_duration_ns",
+        "pair_values": [
+          {
+            "B": 2582292.0,
+            "C": 2989875.0,
+            "pair_id": 2,
+            "phase": "main"
+          },
+          {
+            "B": 3019292.0,
+            "C": 2974917.0,
+            "pair_id": 3,
+            "phase": "main"
+          },
+          {
+            "B": 3083375.0,
+            "C": 2779750.0,
+            "pair_id": 7,
+            "phase": "main"
+          },
+          {
+            "B": 2936583.0,
+            "C": 2934250.0,
+            "pair_id": 14,
+            "phase": "main"
+          },
+          {
+            "B": 2930542.0,
+            "C": 2902041.0,
+            "pair_id": 50,
+            "phase": "main"
+          },
+          {
+            "B": 2938208.0,
+            "C": 2928792.0,
+            "pair_id": 55,
+            "phase": "main"
+          },
+          {
+            "B": 2935417.0,
+            "C": 2963459.0,
+            "pair_id": 61,
+            "phase": "main"
+          },
+          {
+            "B": 3401458.0,
+            "C": 3554292.0,
+            "pair_id": 65,
+            "phase": "main"
+          },
+          {
+            "B": 2055750.0,
+            "C": 2076875.0,
+            "pair_id": 92,
+            "phase": "main"
+          },
+          {
+            "B": 2916583.0,
+            "C": 3241542.0,
+            "pair_id": 100,
+            "phase": "main"
+          },
+          {
+            "B": 2940000.0,
+            "C": 2920875.0,
+            "pair_id": 102,
+            "phase": "main"
+          },
+          {
+            "B": 3007959.0,
+            "C": 2926708.0,
+            "pair_id": 104,
+            "phase": "main"
+          },
+          {
+            "B": 2983042.0,
+            "C": 2927542.0,
+            "pair_id": 0,
+            "phase": "extension"
+          },
+          {
+            "B": 2869916.0,
+            "C": 2974834.0,
+            "pair_id": 3,
+            "phase": "extension"
+          },
+          {
+            "B": 2972958.0,
+            "C": 2500625.0,
+            "pair_id": 22,
+            "phase": "extension"
+          },
+          {
+            "B": 3002958.0,
+            "C": 2833208.0,
+            "pair_id": 29,
+            "phase": "extension"
+          },
+          {
+            "B": 2961208.0,
+            "C": 2976875.0,
+            "pair_id": 41,
+            "phase": "extension"
+          },
+          {
+            "B": 2971917.0,
+            "C": 2937250.0,
+            "pair_id": 63,
+            "phase": "extension"
+          },
+          {
+            "B": 2951583.0,
+            "C": 2990000.0,
+            "pair_id": 64,
+            "phase": "extension"
+          },
+          {
+            "B": 3009750.0,
+            "C": 3070375.0,
+            "pair_id": 65,
+            "phase": "extension"
+          },
+          {
+            "B": 2672375.0,
+            "C": 2880958.0,
+            "pair_id": 76,
+            "phase": "extension"
+          },
+          {
+            "B": 2841959.0,
+            "C": 2874125.0,
+            "pair_id": 78,
+            "phase": "extension"
+          },
+          {
+            "B": 2901334.0,
+            "C": 2625750.0,
+            "pair_id": 82,
+            "phase": "extension"
+          },
+          {
+            "B": 2927291.0,
+            "C": 2890834.0,
+            "pair_id": 106,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": -0.37212021078533164,
+        "status": "PASS",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        -1.4697154167268356,
+        1.3015727492670992
+      ],
+      "primary_metric": "window_duration_ns",
+      "primary_status": "PASS",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": -0.37212021078533164,
+      "report_only_metrics": [],
+      "status": "UNRESOLVED",
+      "supporting": [
+        {
+          "B_median": 282041.5,
+          "C_median": 284437.5,
+          "gated": true,
+          "interval_log": [
+            -0.029086738301834267,
+            0.05317992667626273
+          ],
+          "interval_pct": [
+            -2.866779089376059,
+            5.461938220962526
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 0.8447046716471451,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.008411570059342479,
+          "metric": "request_latency_p99_ns",
+          "pair_values": [
+            {
+              "B": 244833.0,
+              "C": 283625.0,
+              "pair_id": 2,
+              "phase": "main"
+            },
+            {
+              "B": 296500.0,
+              "C": 288000.0,
+              "pair_id": 3,
+              "phase": "main"
+            },
+            {
+              "B": 286917.0,
+              "C": 251666.0,
+              "pair_id": 7,
+              "phase": "main"
+            },
+            {
+              "B": 281083.0,
+              "C": 283917.0,
+              "pair_id": 14,
+              "phase": "main"
+            },
+            {
+              "B": 276959.0,
+              "C": 311167.0,
+              "pair_id": 50,
+              "phase": "main"
+            },
+            {
+              "B": 268791.0,
+              "C": 279792.0,
+              "pair_id": 55,
+              "phase": "main"
+            },
+            {
+              "B": 296917.0,
+              "C": 286875.0,
+              "pair_id": 61,
+              "phase": "main"
+            },
+            {
+              "B": 332458.0,
+              "C": 349042.0,
+              "pair_id": 65,
+              "phase": "main"
+            },
+            {
+              "B": 170708.0,
+              "C": 171750.0,
+              "pair_id": 92,
+              "phase": "main"
+            },
+            {
+              "B": 289209.0,
+              "C": 526125.0,
+              "pair_id": 100,
+              "phase": "main"
+            },
+            {
+              "B": 271209.0,
+              "C": 287625.0,
+              "pair_id": 102,
+              "phase": "main"
+            },
+            {
+              "B": 297417.0,
+              "C": 283042.0,
+              "pair_id": 104,
+              "phase": "main"
+            },
+            {
+              "B": 277500.0,
+              "C": 277375.0,
+              "pair_id": 0,
+              "phase": "extension"
+            },
+            {
+              "B": 278542.0,
+              "C": 312583.0,
+              "pair_id": 3,
+              "phase": "extension"
+            },
+            {
+              "B": 292125.0,
+              "C": 220125.0,
+              "pair_id": 22,
+              "phase": "extension"
+            },
+            {
+              "B": 277542.0,
+              "C": 290709.0,
+              "pair_id": 29,
+              "phase": "extension"
+            },
+            {
+              "B": 283000.0,
+              "C": 288458.0,
+              "pair_id": 41,
+              "phase": "extension"
+            },
+            {
+              "B": 277667.0,
+              "C": 292833.0,
+              "pair_id": 63,
+              "phase": "extension"
+            },
+            {
+              "B": 292167.0,
+              "C": 284958.0,
+              "pair_id": 64,
+              "phase": "extension"
+            },
+            {
+              "B": 293500.0,
+              "C": 295500.0,
+              "pair_id": 65,
+              "phase": "extension"
+            },
+            {
+              "B": 242125.0,
+              "C": 268875.0,
+              "pair_id": 76,
+              "phase": "extension"
+            },
+            {
+              "B": 267750.0,
+              "C": 266291.0,
+              "pair_id": 78,
+              "phase": "extension"
+            },
+            {
+              "B": 296750.0,
+              "C": 251500.0,
+              "pair_id": 82,
+              "phase": "extension"
+            },
+            {
+              "B": 297209.0,
+              "C": 275000.0,
+              "pair_id": 106,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.8495203720019884,
+          "status": "PASS",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 6184960.0,
+          "C_median": 7405568.0,
+          "gated": true,
+          "interval_log": [
+            0.0,
+            0.2084813282867696
+          ],
+          "interval_pct": [
+            0.0,
+            23.180592991913752
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 1.4486924029439407,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.014382991121751084,
+          "metric": "sampled_max_rss_bytes",
+          "pair_values": [
+            {
+              "B": 6078464.0,
+              "C": 7241728.0,
+              "pair_id": 2,
+              "phase": "main"
+            },
+            {
+              "B": 7405568.0,
+              "C": 7405568.0,
+              "pair_id": 3,
+              "phase": "main"
+            },
+            {
+              "B": 5865472.0,
+              "C": 5881856.0,
+              "pair_id": 7,
+              "phase": "main"
+            },
+            {
+              "B": 7127040.0,
+              "C": 7487488.0,
+              "pair_id": 14,
+              "phase": "main"
+            },
+            {
+              "B": 5652480.0,
+              "C": 7520256.0,
+              "pair_id": 50,
+              "phase": "main"
+            },
+            {
+              "B": 7421952.0,
+              "C": 7520256.0,
+              "pair_id": 55,
+              "phase": "main"
+            },
+            {
+              "B": 7176192.0,
+              "C": 5881856.0,
+              "pair_id": 61,
+              "phase": "main"
+            },
+            {
+              "B": 7290880.0,
+              "C": 6111232.0,
+              "pair_id": 65,
+              "phase": "main"
+            },
+            {
+              "B": 5652480.0,
+              "C": 7241728.0,
+              "pair_id": 92,
+              "phase": "main"
+            },
+            {
+              "B": 6078464.0,
+              "C": 7421952.0,
+              "pair_id": 100,
+              "phase": "main"
+            },
+            {
+              "B": 5652480.0,
+              "C": 7405568.0,
+              "pair_id": 102,
+              "phase": "main"
+            },
+            {
+              "B": 7307264.0,
+              "C": 5881856.0,
+              "pair_id": 104,
+              "phase": "main"
+            },
+            {
+              "B": 5652480.0,
+              "C": 5668864.0,
+              "pair_id": 0,
+              "phase": "extension"
+            },
+            {
+              "B": 5668864.0,
+              "C": 5668864.0,
+              "pair_id": 3,
+              "phase": "extension"
+            },
+            {
+              "B": 5881856.0,
+              "C": 7520256.0,
+              "pair_id": 22,
+              "phase": "extension"
+            },
+            {
+              "B": 5865472.0,
+              "C": 7405568.0,
+              "pair_id": 29,
+              "phase": "extension"
+            },
+            {
+              "B": 7405568.0,
+              "C": 7405568.0,
+              "pair_id": 41,
+              "phase": "extension"
+            },
+            {
+              "B": 7127040.0,
+              "C": 7520256.0,
+              "pair_id": 63,
+              "phase": "extension"
+            },
+            {
+              "B": 6078464.0,
+              "C": 7487488.0,
+              "pair_id": 64,
+              "phase": "extension"
+            },
+            {
+              "B": 7290880.0,
+              "C": 7405568.0,
+              "pair_id": 65,
+              "phase": "extension"
+            },
+            {
+              "B": 7192576.0,
+              "C": 6324224.0,
+              "pair_id": 76,
+              "phase": "extension"
+            },
+            {
+              "B": 6291456.0,
+              "C": 5668864.0,
+              "pair_id": 78,
+              "phase": "extension"
+            },
+            {
+              "B": 6062080.0,
+              "C": 7487488.0,
+              "pair_id": 82,
+              "phase": "extension"
+            },
+            {
+              "B": 7405568.0,
+              "C": 5881856.0,
+              "pair_id": 106,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 19.735099337748352,
+          "status": "INCONCLUSIVE",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    },
+    {
+      "B_median": 7014354.0,
+      "C_median": 7032000.0,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "http_standalone_batch_b64_compact_bfs",
+      "family": "standalone-batch",
+      "median_change_pct": -1.4352607575302656,
+      "pairs": 24,
+      "primary": {
+        "B_median": 7014354.0,
+        "C_median": 7032000.0,
+        "gated": true,
+        "interval_log": [
+          -0.03299447879470807,
+          0.032325182424371345
+        ],
+        "interval_pct": [
+          -3.2456098417205537,
+          3.285331644768097
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": -1.4352607575302656,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": -0.014456602512434158,
+        "metric": "window_duration_ns",
+        "pair_values": [
+          {
+            "B": 3897000.0,
+            "C": 3839333.0,
+            "pair_id": 5,
+            "phase": "main"
+          },
+          {
+            "B": 4009375.0,
+            "C": 12701833.0,
+            "pair_id": 6,
+            "phase": "main"
+          },
+          {
+            "B": 7205834.0,
+            "C": 7195708.0,
+            "pair_id": 15,
+            "phase": "main"
+          },
+          {
+            "B": 3948125.0,
+            "C": 4077834.0,
+            "pair_id": 33,
+            "phase": "main"
+          },
+          {
+            "B": 5683750.0,
+            "C": 6993542.0,
+            "pair_id": 42,
+            "phase": "main"
+          },
+          {
+            "B": 6940583.0,
+            "C": 7026667.0,
+            "pair_id": 56,
+            "phase": "main"
+          },
+          {
+            "B": 7722792.0,
+            "C": 8322125.0,
+            "pair_id": 63,
+            "phase": "main"
+          },
+          {
+            "B": 7392541.0,
+            "C": 7345667.0,
+            "pair_id": 71,
+            "phase": "main"
+          },
+          {
+            "B": 6819458.0,
+            "C": 6598125.0,
+            "pair_id": 72,
+            "phase": "main"
+          },
+          {
+            "B": 8149333.0,
+            "C": 7347500.0,
+            "pair_id": 74,
+            "phase": "main"
+          },
+          {
+            "B": 7135916.0,
+            "C": 7037333.0,
+            "pair_id": 82,
+            "phase": "main"
+          },
+          {
+            "B": 8504416.0,
+            "C": 7803083.0,
+            "pair_id": 98,
+            "phase": "main"
+          },
+          {
+            "B": 6993375.0,
+            "C": 6858500.0,
+            "pair_id": 4,
+            "phase": "extension"
+          },
+          {
+            "B": 7355167.0,
+            "C": 7231083.0,
+            "pair_id": 30,
+            "phase": "extension"
+          },
+          {
+            "B": 7800000.0,
+            "C": 8422750.0,
+            "pair_id": 34,
+            "phase": "extension"
+          },
+          {
+            "B": 7747750.0,
+            "C": 7336084.0,
+            "pair_id": 35,
+            "phase": "extension"
+          },
+          {
+            "B": 6837167.0,
+            "C": 6695500.0,
+            "pair_id": 39,
+            "phase": "extension"
+          },
+          {
+            "B": 7968167.0,
+            "C": 7464541.0,
+            "pair_id": 43,
+            "phase": "extension"
+          },
+          {
+            "B": 8356750.0,
+            "C": 7688667.0,
+            "pair_id": 55,
+            "phase": "extension"
+          },
+          {
+            "B": 3990375.0,
+            "C": 4174042.0,
+            "pair_id": 61,
+            "phase": "extension"
+          },
+          {
+            "B": 3882875.0,
+            "C": 3828875.0,
+            "pair_id": 74,
+            "phase": "extension"
+          },
+          {
+            "B": 7035333.0,
+            "C": 6548209.0,
+            "pair_id": 89,
+            "phase": "extension"
+          },
+          {
+            "B": 6353125.0,
+            "C": 6934458.0,
+            "pair_id": 92,
+            "phase": "extension"
+          },
+          {
+            "B": 6974125.0,
+            "C": 6858250.0,
+            "pair_id": 93,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": 0.25156985233423246,
+        "status": "PASS",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        -3.2456098417205537,
+        3.285331644768097
+      ],
+      "primary_metric": "window_duration_ns",
+      "primary_status": "PASS",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": 0.25156985233423246,
+      "report_only_metrics": [],
+      "status": "UNRESOLVED",
+      "supporting": [
+        {
+          "B_median": 220833.5,
+          "C_median": 225958.5,
+          "gated": true,
+          "interval_log": [
+            -0.07411913907765551,
+            0.09788755137795133
+          ],
+          "interval_pct": [
+            -7.143894065718492,
+            10.283876543620263
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": -0.27929862220265056,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": -0.0027968938857747343,
+          "metric": "request_latency_p99_ns",
+          "pair_values": [
+            {
+              "B": 110791.0,
+              "C": 115750.0,
+              "pair_id": 5,
+              "phase": "main"
+            },
+            {
+              "B": 123833.0,
+              "C": 7792875.0,
+              "pair_id": 6,
+              "phase": "main"
+            },
+            {
+              "B": 222458.0,
+              "C": 217333.0,
+              "pair_id": 15,
+              "phase": "main"
+            },
+            {
+              "B": 120334.0,
+              "C": 132709.0,
+              "pair_id": 33,
+              "phase": "main"
+            },
+            {
+              "B": 181375.0,
+              "C": 233292.0,
+              "pair_id": 42,
+              "phase": "main"
+            },
+            {
+              "B": 222750.0,
+              "C": 222458.0,
+              "pair_id": 56,
+              "phase": "main"
+            },
+            {
+              "B": 241542.0,
+              "C": 273125.0,
+              "pair_id": 63,
+              "phase": "main"
+            },
+            {
+              "B": 249125.0,
+              "C": 227000.0,
+              "pair_id": 71,
+              "phase": "main"
+            },
+            {
+              "B": 216250.0,
+              "C": 226417.0,
+              "pair_id": 72,
+              "phase": "main"
+            },
+            {
+              "B": 257083.0,
+              "C": 217875.0,
+              "pair_id": 74,
+              "phase": "main"
+            },
+            {
+              "B": 250583.0,
+              "C": 222292.0,
+              "pair_id": 82,
+              "phase": "main"
+            },
+            {
+              "B": 294250.0,
+              "C": 244875.0,
+              "pair_id": 98,
+              "phase": "main"
+            },
+            {
+              "B": 216000.0,
+              "C": 231791.0,
+              "pair_id": 4,
+              "phase": "extension"
+            },
+            {
+              "B": 240292.0,
+              "C": 223167.0,
+              "pair_id": 30,
+              "phase": "extension"
+            },
+            {
+              "B": 233000.0,
+              "C": 272750.0,
+              "pair_id": 34,
+              "phase": "extension"
+            },
+            {
+              "B": 254875.0,
+              "C": 236667.0,
+              "pair_id": 35,
+              "phase": "extension"
+            },
+            {
+              "B": 216334.0,
+              "C": 225500.0,
+              "pair_id": 39,
+              "phase": "extension"
+            },
+            {
+              "B": 257750.0,
+              "C": 245166.0,
+              "pair_id": 43,
+              "phase": "extension"
+            },
+            {
+              "B": 286208.0,
+              "C": 250083.0,
+              "pair_id": 55,
+              "phase": "extension"
+            },
+            {
+              "B": 119542.0,
+              "C": 307500.0,
+              "pair_id": 61,
+              "phase": "extension"
+            },
+            {
+              "B": 120333.0,
+              "C": 110000.0,
+              "pair_id": 74,
+              "phase": "extension"
+            },
+            {
+              "B": 214375.0,
+              "C": 213459.0,
+              "pair_id": 89,
+              "phase": "extension"
+            },
+            {
+              "B": 184416.0,
+              "C": 209375.0,
+              "pair_id": 92,
+              "phase": "extension"
+            },
+            {
+              "B": 219209.0,
+              "C": 215708.0,
+              "pair_id": 93,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 2.3207529654694525,
+          "status": "PASS",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 7094272.0,
+          "C_median": 7348224.0,
+          "gated": true,
+          "interval_log": [
+            0.0068728792877620504,
+            0.21284814745310995
+          ],
+          "interval_pct": [
+            0.6896551724137945,
+            23.71967654986522
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 3.892038286295074,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.038182080560130956,
+          "metric": "sampled_max_rss_bytes",
+          "pair_values": [
+            {
+              "B": 5832704.0,
+              "C": 7503872.0,
+              "pair_id": 5,
+              "phase": "main"
+            },
+            {
+              "B": 7159808.0,
+              "C": 7290880.0,
+              "pair_id": 6,
+              "phase": "main"
+            },
+            {
+              "B": 7127040.0,
+              "C": 7503872.0,
+              "pair_id": 15,
+              "phase": "main"
+            },
+            {
+              "B": 5832704.0,
+              "C": 7503872.0,
+              "pair_id": 33,
+              "phase": "main"
+            },
+            {
+              "B": 7405568.0,
+              "C": 5668864.0,
+              "pair_id": 42,
+              "phase": "main"
+            },
+            {
+              "B": 5652480.0,
+              "C": 7405568.0,
+              "pair_id": 56,
+              "phase": "main"
+            },
+            {
+              "B": 5832704.0,
+              "C": 6111232.0,
+              "pair_id": 63,
+              "phase": "main"
+            },
+            {
+              "B": 6078464.0,
+              "C": 7520256.0,
+              "pair_id": 71,
+              "phase": "main"
+            },
+            {
+              "B": 6078464.0,
+              "C": 7405568.0,
+              "pair_id": 72,
+              "phase": "main"
+            },
+            {
+              "B": 7405568.0,
+              "C": 5881856.0,
+              "pair_id": 74,
+              "phase": "main"
+            },
+            {
+              "B": 5865472.0,
+              "C": 5865472.0,
+              "pair_id": 82,
+              "phase": "main"
+            },
+            {
+              "B": 7356416.0,
+              "C": 6111232.0,
+              "pair_id": 98,
+              "phase": "main"
+            },
+            {
+              "B": 7307264.0,
+              "C": 5881856.0,
+              "pair_id": 4,
+              "phase": "extension"
+            },
+            {
+              "B": 7290880.0,
+              "C": 7421952.0,
+              "pair_id": 30,
+              "phase": "extension"
+            },
+            {
+              "B": 5865472.0,
+              "C": 7405568.0,
+              "pair_id": 34,
+              "phase": "extension"
+            },
+            {
+              "B": 7143424.0,
+              "C": 7520256.0,
+              "pair_id": 35,
+              "phase": "extension"
+            },
+            {
+              "B": 6291456.0,
+              "C": 7241728.0,
+              "pair_id": 39,
+              "phase": "extension"
+            },
+            {
+              "B": 5652480.0,
+              "C": 7176192.0,
+              "pair_id": 43,
+              "phase": "extension"
+            },
+            {
+              "B": 5832704.0,
+              "C": 7405568.0,
+              "pair_id": 55,
+              "phase": "extension"
+            },
+            {
+              "B": 7127040.0,
+              "C": 7176192.0,
+              "pair_id": 61,
+              "phase": "extension"
+            },
+            {
+              "B": 7061504.0,
+              "C": 7274496.0,
+              "pair_id": 74,
+              "phase": "extension"
+            },
+            {
+              "B": 7323648.0,
+              "C": 7520256.0,
+              "pair_id": 89,
+              "phase": "extension"
+            },
+            {
+              "B": 7372800.0,
+              "C": 6324224.0,
+              "pair_id": 92,
+              "phase": "extension"
+            },
+            {
+              "B": 7372800.0,
+              "C": 7471104.0,
+              "pair_id": 93,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 3.5796766743648956,
+          "status": "INCONCLUSIVE",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    },
+    {
+      "B_median": 30936979.5,
+      "C_median": 29689125.0,
+      "blocks": {
+        "block1": 12,
+        "block2": 12
+      },
+      "cell_id": "http_standalone_batch_b8_compact_bfs",
+      "family": "standalone-batch",
+      "median_change_pct": 1.9072811775543208,
+      "pairs": 24,
+      "primary": {
+        "B_median": 30936979.5,
+        "C_median": 29689125.0,
+        "gated": true,
+        "interval_log": [
+          -0.09753333734709156,
+          0.042453450877113094
+        ],
+        "interval_pct": [
+          -9.292789832574478,
+          4.336748740187812
+        ],
+        "lower_bound_exceeds_tolerance": false,
+        "median_change_pct": 1.9072811775543208,
+        "median_exceeds_tolerance": false,
+        "median_log_ratio": 0.018893205834616785,
+        "metric": "window_duration_ns",
+        "pair_values": [
+          {
+            "B": 36830416.0,
+            "C": 28068334.0,
+            "pair_id": 1,
+            "phase": "main"
+          },
+          {
+            "B": 20585000.0,
+            "C": 21157792.0,
+            "pair_id": 11,
+            "phase": "main"
+          },
+          {
+            "B": 32072333.0,
+            "C": 33935125.0,
+            "pair_id": 18,
+            "phase": "main"
+          },
+          {
+            "B": 33292833.0,
+            "C": 30199000.0,
+            "pair_id": 20,
+            "phase": "main"
+          },
+          {
+            "B": 20391292.0,
+            "C": 20921625.0,
+            "pair_id": 47,
+            "phase": "main"
+          },
+          {
+            "B": 30630833.0,
+            "C": 33198792.0,
+            "pair_id": 53,
+            "phase": "main"
+          },
+          {
+            "B": 21258375.0,
+            "C": 21402334.0,
+            "pair_id": 67,
+            "phase": "main"
+          },
+          {
+            "B": 21122834.0,
+            "C": 21380209.0,
+            "pair_id": 69,
+            "phase": "main"
+          },
+          {
+            "B": 35016041.0,
+            "C": 29351917.0,
+            "pair_id": 75,
+            "phase": "main"
+          },
+          {
+            "B": 33074500.0,
+            "C": 30278917.0,
+            "pair_id": 79,
+            "phase": "main"
+          },
+          {
+            "B": 28728167.0,
+            "C": 29788250.0,
+            "pair_id": 80,
+            "phase": "main"
+          },
+          {
+            "B": 31196000.0,
+            "C": 33484083.0,
+            "pair_id": 83,
+            "phase": "main"
+          },
+          {
+            "B": 33671625.0,
+            "C": 28355875.0,
+            "pair_id": 9,
+            "phase": "extension"
+          },
+          {
+            "B": 26811875.0,
+            "C": 29590000.0,
+            "pair_id": 10,
+            "phase": "extension"
+          },
+          {
+            "B": 36849500.0,
+            "C": 32752917.0,
+            "pair_id": 21,
+            "phase": "extension"
+          },
+          {
+            "B": 33090250.0,
+            "C": 34525291.0,
+            "pair_id": 31,
+            "phase": "extension"
+          },
+          {
+            "B": 32247500.0,
+            "C": 33465834.0,
+            "pair_id": 38,
+            "phase": "extension"
+          },
+          {
+            "B": 30677959.0,
+            "C": 35342584.0,
+            "pair_id": 45,
+            "phase": "extension"
+          },
+          {
+            "B": 33312000.0,
+            "C": 29013458.0,
+            "pair_id": 58,
+            "phase": "extension"
+          },
+          {
+            "B": 21517042.0,
+            "C": 21465875.0,
+            "pair_id": 71,
+            "phase": "extension"
+          },
+          {
+            "B": 30301583.0,
+            "C": 29942792.0,
+            "pair_id": 81,
+            "phase": "extension"
+          },
+          {
+            "B": 30647875.0,
+            "C": 35567583.0,
+            "pair_id": 88,
+            "phase": "extension"
+          },
+          {
+            "B": 33771333.0,
+            "C": 28758667.0,
+            "pair_id": 91,
+            "phase": "extension"
+          },
+          {
+            "B": 20691500.0,
+            "C": 21430000.0,
+            "pair_id": 97,
+            "phase": "extension"
+          }
+        ],
+        "pairs": 24,
+        "ratio_of_medians_change_pct": -4.033536952112604,
+        "status": "PASS",
+        "tolerance_log": 0.09531017980432493,
+        "tolerance_pct": 10
+      },
+      "primary_interval_pct": [
+        -9.292789832574478,
+        4.336748740187812
+      ],
+      "primary_metric": "window_duration_ns",
+      "primary_status": "PASS",
+      "primary_tolerance_pct": 10,
+      "ratio_of_medians_change_pct": -4.033536952112604,
+      "report_only_metrics": [],
+      "status": "PASS",
+      "supporting": [
+        {
+          "B_median": 180333.5,
+          "C_median": 164166.5,
+          "gated": true,
+          "interval_log": [
+            -0.13900663423483178,
+            0.08641537464367896
+          ],
+          "interval_pct": [
+            -12.977774481969572,
+            9.025910024890994
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": -2.5462394239856745,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": -0.025792170979044356,
+          "metric": "request_latency_p99_ns",
+          "pair_values": [
+            {
+              "B": 237667.0,
+              "C": 161583.0,
+              "pair_id": 1,
+              "phase": "main"
+            },
+            {
+              "B": 94125.0,
+              "C": 103625.0,
+              "pair_id": 11,
+              "phase": "main"
+            },
+            {
+              "B": 176875.0,
+              "C": 202292.0,
+              "pair_id": 18,
+              "phase": "main"
+            },
+            {
+              "B": 196167.0,
+              "C": 159875.0,
+              "pair_id": 20,
+              "phase": "main"
+            },
+            {
+              "B": 103125.0,
+              "C": 90000.0,
+              "pair_id": 47,
+              "phase": "main"
+            },
+            {
+              "B": 179583.0,
+              "C": 195792.0,
+              "pair_id": 53,
+              "phase": "main"
+            },
+            {
+              "B": 100750.0,
+              "C": 94417.0,
+              "pair_id": 67,
+              "phase": "main"
+            },
+            {
+              "B": 99875.0,
+              "C": 110666.0,
+              "pair_id": 69,
+              "phase": "main"
+            },
+            {
+              "B": 194000.0,
+              "C": 164042.0,
+              "pair_id": 75,
+              "phase": "main"
+            },
+            {
+              "B": 191042.0,
+              "C": 194667.0,
+              "pair_id": 79,
+              "phase": "main"
+            },
+            {
+              "B": 166416.0,
+              "C": 165167.0,
+              "pair_id": 80,
+              "phase": "main"
+            },
+            {
+              "B": 165042.0,
+              "C": 193167.0,
+              "pair_id": 83,
+              "phase": "main"
+            },
+            {
+              "B": 188792.0,
+              "C": 164291.0,
+              "pair_id": 9,
+              "phase": "extension"
+            },
+            {
+              "B": 164708.0,
+              "C": 160792.0,
+              "pair_id": 10,
+              "phase": "extension"
+            },
+            {
+              "B": 232708.0,
+              "C": 172667.0,
+              "pair_id": 21,
+              "phase": "extension"
+            },
+            {
+              "B": 176875.0,
+              "C": 220208.0,
+              "pair_id": 31,
+              "phase": "extension"
+            },
+            {
+              "B": 201750.0,
+              "C": 186792.0,
+              "pair_id": 38,
+              "phase": "extension"
+            },
+            {
+              "B": 195834.0,
+              "C": 199875.0,
+              "pair_id": 45,
+              "phase": "extension"
+            },
+            {
+              "B": 193125.0,
+              "C": 158750.0,
+              "pair_id": 58,
+              "phase": "extension"
+            },
+            {
+              "B": 112000.0,
+              "C": 102875.0,
+              "pair_id": 71,
+              "phase": "extension"
+            },
+            {
+              "B": 181125.0,
+              "C": 187333.0,
+              "pair_id": 81,
+              "phase": "extension"
+            },
+            {
+              "B": 181084.0,
+              "C": 206583.0,
+              "pair_id": 88,
+              "phase": "extension"
+            },
+            {
+              "B": 195041.0,
+              "C": 162667.0,
+              "pair_id": 91,
+              "phase": "extension"
+            },
+            {
+              "B": 98208.0,
+              "C": 95542.0,
+              "pair_id": 97,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": -8.96505640937485,
+          "status": "PASS",
+          "tolerance_log": 0.22314355131420976,
+          "tolerance_pct": 25
+        },
+        {
+          "B_median": 7667712.0,
+          "C_median": 7725056.0,
+          "gated": true,
+          "interval_log": [
+            0.004246290881451004,
+            0.019007964045176542
+          ],
+          "interval_pct": [
+            0.42553191489360653,
+            1.9189765458422103
+          ],
+          "lower_bound_exceeds_tolerance": false,
+          "median_change_pct": 1.2806844804172268,
+          "median_exceeds_tolerance": false,
+          "median_log_ratio": 0.012725530682895829,
+          "metric": "sampled_max_rss_bytes",
+          "pair_values": [
+            {
+              "B": 7667712.0,
+              "C": 7798784.0,
+              "pair_id": 1,
+              "phase": "main"
+            },
+            {
+              "B": 7061504.0,
+              "C": 7176192.0,
+              "pair_id": 11,
+              "phase": "main"
+            },
+            {
+              "B": 7618560.0,
+              "C": 7749632.0,
+              "pair_id": 18,
+              "phase": "main"
+            },
+            {
+              "B": 7684096.0,
+              "C": 7831552.0,
+              "pair_id": 20,
+              "phase": "main"
+            },
+            {
+              "B": 7290880.0,
+              "C": 7176192.0,
+              "pair_id": 47,
+              "phase": "main"
+            },
+            {
+              "B": 7454720.0,
+              "C": 7749632.0,
+              "pair_id": 53,
+              "phase": "main"
+            },
+            {
+              "B": 7061504.0,
+              "C": 7405568.0,
+              "pair_id": 67,
+              "phase": "main"
+            },
+            {
+              "B": 7061504.0,
+              "C": 7405568.0,
+              "pair_id": 69,
+              "phase": "main"
+            },
+            {
+              "B": 7716864.0,
+              "C": 7553024.0,
+              "pair_id": 75,
+              "phase": "main"
+            },
+            {
+              "B": 7684096.0,
+              "C": 7782400.0,
+              "pair_id": 79,
+              "phase": "main"
+            },
+            {
+              "B": 7667712.0,
+              "C": 7766016.0,
+              "pair_id": 80,
+              "phase": "main"
+            },
+            {
+              "B": 7733248.0,
+              "C": 7831552.0,
+              "pair_id": 83,
+              "phase": "main"
+            },
+            {
+              "B": 7651328.0,
+              "C": 7798784.0,
+              "pair_id": 9,
+              "phase": "extension"
+            },
+            {
+              "B": 7667712.0,
+              "C": 7716864.0,
+              "pair_id": 10,
+              "phase": "extension"
+            },
+            {
+              "B": 7700480.0,
+              "C": 7716864.0,
+              "pair_id": 21,
+              "phase": "extension"
+            },
+            {
+              "B": 7372800.0,
+              "C": 7716864.0,
+              "pair_id": 31,
+              "phase": "extension"
+            },
+            {
+              "B": 7700480.0,
+              "C": 7716864.0,
+              "pair_id": 38,
+              "phase": "extension"
+            },
+            {
+              "B": 7700480.0,
+              "C": 7782400.0,
+              "pair_id": 45,
+              "phase": "extension"
+            },
+            {
+              "B": 7454720.0,
+              "C": 7766016.0,
+              "pair_id": 58,
+              "phase": "extension"
+            },
+            {
+              "B": 7290880.0,
+              "C": 7176192.0,
+              "pair_id": 71,
+              "phase": "extension"
+            },
+            {
+              "B": 7700480.0,
+              "C": 7733248.0,
+              "pair_id": 81,
+              "phase": "extension"
+            },
+            {
+              "B": 7667712.0,
+              "C": 7716864.0,
+              "pair_id": 88,
+              "phase": "extension"
+            },
+            {
+              "B": 7667712.0,
+              "C": 7798784.0,
+              "pair_id": 91,
+              "phase": "extension"
+            },
+            {
+              "B": 7127040.0,
+              "C": 5668864.0,
+              "pair_id": 97,
+              "phase": "extension"
+            }
+          ],
+          "pairs": 24,
+          "ratio_of_medians_change_pct": 0.7478632478632452,
+          "status": "PASS",
+          "tolerance_log": 0.1823215567939546,
+          "tolerance_pct": 20
+        }
+      ],
+      "supporting_regressions": []
+    }
+  ],
+  "design": "fixed n = 24 per cell in two blocks of 12, no interim look (plan section 5.3, option a)",
+  "inputs": {
+    "block1": {
+      "directory": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt3-24c2602-4b71eb9/session1/delegated/V1-attempt1/raw-main",
+      "manifest_sha256": "bb69aff59f376e4b35a7640f1ee3e8ad8866b78cddc1a3aabdf0fae92fe77bca",
+      "pair_files": 108,
+      "pair_files_digest_sha256": "924a679dd08de560bb6f481191d03789a8c21432d94a89ccc290673898598018",
+      "phase": "main"
+    },
+    "block2": {
+      "directory": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt3-24c2602-4b71eb9/session1/delegated/V1-attempt1/extension/raw-extension",
+      "manifest_sha256": "32a972adf4aa58b3a2122a63e1e5354958d0f49e7821041dc81a35f998ae5660",
+      "pair_files": 108,
+      "pair_files_digest_sha256": "f1dec5b440c032889b7f2708475f534604f159956cdaef74c622d1fbce20227c",
+      "phase": "extension"
+    },
+    "frozen_analyzer_sha256": "3fcebe951c95841f2b2c54f2259b71d6a8c98878133b557f70dace0cc2577f21",
+    "script_sha256": "011a1fd9ccb61d9720ad803202239fe582169d0de886a4c440117083706ffd69"
+  },
+  "interval_coverage": 0.9773441553115845,
+  "interval_definition": "paired log ratios ln(C/B); one-based order statistics n=24 r(7),r(18)",
+  "pairs": 216,
+  "pairs_per_cell": 24,
+  "phase": "final",
+  "report_only": {
+    "metrics_by_cell": {
+      "core_sparse_traversal_10k_compact-bfs_warmed": [
+        "link_p99_ns",
+        "cut_p99_ns"
+      ],
+      "core_sparse_traversal_10k_compact-workspace_warmed": [
+        "link_p99_ns",
+        "cut_p99_ns"
+      ],
+      "core_sustained_churn_10k_compact-bfs_warmed": [
+        "link_p99_ns",
+        "cut_p99_ns"
+      ],
+      "core_sustained_churn_10k_compact-workspace_warmed": [
+        "link_p99_ns",
+        "cut_p99_ns"
+      ]
+    },
+    "reason": "timer resolution: medians are within two ticks (41.67 ns) of the host timer, so one tick is a 100% change; no percent bound is established"
+  },
+  "rules": "v0.4.0",
+  "tolerances": {
+    "primary": 0.1,
+    "query_tail": 0.25,
+    "rss": 0.2
+  }
+}
