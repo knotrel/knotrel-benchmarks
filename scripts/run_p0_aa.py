@@ -858,8 +858,11 @@ def derived_lock_disallowed_differences(baseline_text: str, candidate_text: str)
     lock only in the local ``knotrel-core`` version. Since knotrel#210 one arm's core may
     depend on ``nohash-hasher`` and the other's not (v1.2.0 attempt 3: v1.1.0 against
     24c2602), so the published ``nohash-hasher`` 0.2.0 entry and its line in knotrel-core's
-    dependency list are also disregarded (``derive_arm_lock.py``); any other difference,
-    including a different ``nohash-hasher`` version or checksum, still counts.
+    dependency list are also disregarded (``derive_arm_lock.py``). Since knotrel#215 (v1.2.0
+    attempt 4) the candidate's core no longer depends on ``fixedbitset``, so that line of
+    knotrel-core's dependency list is disregarded as well; the ``fixedbitset`` package entry
+    itself still counts. Any other difference, including a different ``nohash-hasher``
+    version or checksum, still counts.
     """
     nohash = ['[[package]]', 'name = "nohash-hasher"', 'version = "0.2.0"',
               'source = "registry+https://github.com/rust-lang/crates.io-index"',
@@ -879,7 +882,7 @@ def derived_lock_disallowed_differences(baseline_text: str, candidate_text: str)
                 package = line
             if package == 'name = "knotrel-core"' and line.startswith("version = "):
                 lines.append("<knotrel-core version>")
-            elif package == 'name = "knotrel-core"' and line == ' "nohash-hasher",':
+            elif package == 'name = "knotrel-core"' and line in (' "nohash-hasher",', ' "fixedbitset",'):
                 continue
             else:
                 lines.append(line)

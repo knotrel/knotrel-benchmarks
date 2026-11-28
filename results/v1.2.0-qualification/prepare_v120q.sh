@@ -4,8 +4,16 @@
 # everything, writes the tool map and checks the delegated collectors with their dry runs.
 # It never measures.
 #
-# Usage: prepare_v120q.sh CAND_SHA TOOLING_SHA --pre-freeze [2|3]
-#        prepare_v120q.sh CAND_SHA FREEZE_SHA ATTEMPT        (ATTEMPT: 1, 2 or 3; plan sections 9, 13, 14)
+# Usage: prepare_v120q.sh CAND_SHA TOOLING_SHA --pre-freeze [2|3|4]
+#        prepare_v120q.sh CAND_SHA FREEZE_SHA ATTEMPT        (ATTEMPT: 1-4; plan sections 9, 13, 14, 15)
+#
+# Attempt 4 (plan section 15; "--pre-freeze 4"): attempt 3's builds and checks, under
+# results/v1.2.0-qualification/attempt4/, with V1 seeds 182410-182412 and 182420-182422.
+# The B4 probes, built from build-inputs/cand (no .git), get their source revision from
+# PROBES_REV / PROBES_DIRTY, taken from the clean checkout src/cand/knotrel-benchmarks
+# (TOOLING_SHA). Then the B4 smoke (plan section 15.6): one B4 collector run, deciding
+# nothing, into CAMP/B4-smoke, analyzed with --expect-probes-rev TOOLING_SHA. A refusal
+# stops the preparation (exit 4), so no session starts.
 #
 # Attempt 3 (plan section 14; "--pre-freeze 3"): freeze record and matrix under
 # results/v1.2.0-qualification/attempt3/; the K harness and cf5-core builds again (K1, K2, K4),
@@ -53,7 +61,7 @@ CAND=$1
 TOOLING=$2
 MODE=${3:-}
 SCOPE=1
-case "$MODE" in 2) SCOPE=2 ;; 3) SCOPE=3 ;; --pre-freeze) case "${4:-}" in 2|3) SCOPE=$4 ;; esac ;; esac
+case "$MODE" in 2) SCOPE=2 ;; 3) SCOPE=3 ;; 4) SCOPE=4 ;; --pre-freeze) case "${4:-}" in 2|3|4) SCOPE=$4 ;; esac ;; esac
 MIN_FREE_GB=${MIN_FREE_GB:-8}
 REF=57c35e8d4b17bfce2d9941419ef251a2a2a1d69c          # knotrel v1.1.0 (published tag b0a19fd5, commit)
 HARNESS=df635a1e872fd9e2d556b166ac23f342ee45d675      # core harness used by A since v0.4.0
@@ -73,7 +81,7 @@ done
 case "$MODE" in
   --pre-freeze) LABEL=prefreeze
        [ "$SCOPE" = 1 ] || LABEL=prefreeze-a$SCOPE ;;
-  1|2|3) LABEL=attempt$MODE
+  1|2|3|4) LABEL=attempt$MODE
        F=$QA/FREEZE.json
        git -C "$BREPO" cat-file -e "$TOOLING:$F" 2>/dev/null \
          || { echo "$TOOLING has no $F" >&2; exit 3; }
@@ -98,13 +106,13 @@ if not record.get('cap_hours'):
 for p in problems: print(p, file=sys.stderr)
 sys.exit(1 if problems else 0)
 " "$CAND" "$TOOLING" "$(git -C "$BREPO" rev-parse "$TOOLING^")" "$BREPO" "$QA" || exit 3 ;;
-  *) echo "third argument: --pre-freeze, 1, 2 or 3" >&2; exit 3 ;;
+  *) echo "third argument: --pre-freeze, 1, 2, 3 or 4" >&2; exit 3 ;;
 esac
 # The tooling's lockfiles must name the candidate's knotrel version (--locked builds).
 CAND_VERSION=$(git -C "$KREPO" show "$CAND:Cargo.toml" | grep -m1 '^version' | cut -d'"' -f2)
 REF_VERSION=$(git -C "$KREPO" show "$REF:Cargo.toml" | grep -m1 '^version' | cut -d'"' -f2)
 LOCKS="Cargo.lock tools/lifecycle-probes/Cargo.lock"
-[ "$SCOPE" = 3 ] && LOCKS="$LOCKS tools/query-shape-probe/Cargo.lock"
+[ "$SCOPE" -ge 3 ] && LOCKS="$LOCKS tools/query-shape-probe/Cargo.lock"
 for LOCK in $LOCKS; do
   git -C "$BREPO" show "$TOOLING:$LOCK" | python3 -c "
 import re, sys
@@ -175,8 +183,8 @@ if [ "$SCOPE" = 1 ]; then
   ( cd "$B" && CARGO_TARGET_DIR=$T/cand-harness $CB -p knotrel-benchmarks --bin knotrel-benchmarks --bin cf5-core ) > "$L/build-cand-harness.log" 2>&1
   ( cd "$CAMP/src/base/knotrel-benchmarks" && CARGO_TARGET_DIR=$T/base-harness $CB -p knotrel-benchmarks --bin knotrel-benchmarks --bin cf5-core ) > "$L/build-base-harness.log" 2>&1
 fi
-if [ "$SCOPE" = 3 ]; then
-  # Attempt 3: v1.1.0 still locks nohash-hasher and the candidate does not (knotrel#210), so
+if [ "$SCOPE" -ge 3 ]; then
+  # Attempts 3 and 4: v1.1.0 still locks nohash-hasher and the candidate does not (knotrel#210), so
   # each arm builds the tooling from build-inputs/<arm>: the tooling sources with lockfiles
   # derived for that arm (derive_arm_lock.py) and knotrel linked next to them.
   for X in cand base; do
@@ -193,10 +201,20 @@ if [ "$SCOPE" = 3 ]; then
     ( cd "$I/tools/query-shape-probe" && CARGO_TARGET_DIR=$T/$X-qsp $CB ) > "$L/build-$X-qsp.log" 2>&1
   done
 fi
-# Attempt 3: the B4 probes build from build-inputs/cand (lockfile derived for the candidate).
-[ "$SCOPE" = 3 ] && P=$CAMP/build-inputs/cand/knotrel-benchmarks/tools/lifecycle-probes
-( cd "$P" && CARGO_TARGET_DIR=$T/cand-probes $CB --bin core-lifecycle --bin http-lifecycle ) > "$L/build-cand-probes.log" 2>&1
-( cd "$P" && CARGO_TARGET_DIR=$T/cand-probes-count $CB --features count-alloc --bin core-lifecycle ) > "$L/build-cand-probes-count.log" 2>&1
+# Attempts 3 and 4: the B4 probes build from build-inputs/cand (lockfile derived for the
+# candidate). Attempt 4 passes the source revision of that copy: the clean checkout it was
+# copied from (plan section 15.6).
+[ "$SCOPE" -ge 3 ] && P=$CAMP/build-inputs/cand/knotrel-benchmarks/tools/lifecycle-probes
+PROBES_ENV=""
+if [ "$SCOPE" = 4 ]; then
+  [ "$(git -C "$B" rev-parse HEAD)" = "$TOOLING" ] || { echo "src/cand/knotrel-benchmarks is not $TOOLING" >&2; exit 3; }
+  [ -z "$(git -C "$B" status --porcelain)" ] || { echo "src/cand/knotrel-benchmarks is dirty" >&2; exit 3; }
+  PROBES_ENV="PROBES_REV=$TOOLING PROBES_DIRTY=false"
+fi
+# shellcheck disable=SC2086 # PROBES_ENV holds two assignments without spaces
+( cd "$P" && env $PROBES_ENV CARGO_TARGET_DIR=$T/cand-probes $CB --bin core-lifecycle --bin http-lifecycle ) > "$L/build-cand-probes.log" 2>&1
+# shellcheck disable=SC2086
+( cd "$P" && env $PROBES_ENV CARGO_TARGET_DIR=$T/cand-probes-count $CB --features count-alloc --bin core-lifecycle ) > "$L/build-cand-probes-count.log" 2>&1
 ( cd "$B/tools/contention-probe" && CARGO_TARGET_DIR=$T/contention $CB ) > "$L/build-contention.log" 2>&1
 ( cd "$CAMP/src/cand/knotrel/integrations/postgres-feeder" && CARGO_TARGET_DIR=$T/feeder $CB --bin knotrel-pg-feeder --example load ) > "$L/build-feeder.log" 2>&1
 
@@ -205,7 +223,7 @@ for X in ref cand; do
   bash "$CAMP/src/cand/knotrel/scripts/smoke-test-release-binary.sh" "$T/$X-server/release/knotrel-server" > "$L/smoke-$X-server.log" 2>&1
 done
 
-# --- Attempts 2 and 3: the K = 4 server variant for cell Q-K4 (plan sections 13, 14.8) ---
+# --- Attempts 2 to 4: the K = 4 server variant for cell Q-K4 (plan sections 13, 14.8) ---
 if [ "$SCOPE" != 1 ]; then
   V=$CAMP/variant-k4
   mkdir -p "$V/targets/cand-server/release" "$V/targets/ref-server/release" "$V/targets/feeder/release/examples"
@@ -268,7 +286,9 @@ CELLS=$(cd "$B" && python3 -c "import sys; sys.path.insert(0, 'scripts'); import
 # Paths are confined (cli_paths): the campaign directory and the A source manifest's directory.
 LIFECYCLE_QUALIFICATION_ROOTS="$CAMP:$(dirname "$SOURCE_MANIFEST")"
 export LIFECYCLE_QUALIFICATION_ROOTS
-if [ "$SCOPE" = 3 ]; then
+if [ "$SCOPE" = 4 ]; then
+  CK=v1.2.0-RQ4-V1; S1="182410 182411 182412"; S2="182420 182421 182422"
+elif [ "$SCOPE" = 3 ]; then
   CK=v1.2.0-RQ3-V1; S1="182310 182311 182312"; S2="182320 182321 182322"
 elif [ "$SCOPE" = 2 ]; then
   CK=v1.2.0-RQ2-V1; S1="182210 182211 182212"; S2="182220 182221 182222"
@@ -297,6 +317,20 @@ EOF
 B4_ARGS="--profile final --core $T/cand-probes/release/core-lifecycle --core-count $T/cand-probes-count/release/core-lifecycle --http $T/cand-probes/release/http-lifecycle --order-seed 182400 --knotrel $CAMP/src/cand/knotrel --only B4 --lifecycle-engines compact-bfs --equivalent-references --atomic-references --window-multipliers $B/$Q/window-multipliers.json"
 # shellcheck disable=SC2086 # B4_ARGS holds paths without spaces
 ( cd "$B" && python3 scripts/run_lifecycle_qualification.py --out "$CAMP/B4-dry" $B4_ARGS --dry-run ) > "$L/B4-dry-run.log" 2>&1
+if [ "$SCOPE" = 4 ]; then
+  # B4 smoke (plan section 15.6; decides nothing, never a result): the probes built above run
+  # once, and the B4 analyzer must accept the revision they recorded.
+  # shellcheck disable=SC2086 # B4_ARGS holds paths without spaces
+  ( cd "$B" && python3 scripts/run_lifecycle_qualification.py --out "$CAMP/B4-smoke" $B4_ARGS ) > "$L/B4-smoke-run.log" 2>&1 \
+    || { echo "B4 smoke run failed: $L/B4-smoke-run.log" >&2; exit 4; }
+  MS=$(shasum -a 256 "$B/$Q/window-multipliers.json" | cut -d' ' -f1)
+  ( cd "$B" && python3 scripts/analyze_lifecycle_qualification.py "$CAMP/B4-smoke" --expect-only B4 \
+      --expect-equivalent-references --expect-atomic-references --expect-lifecycle-engines compact-bfs \
+      --expect-multipliers-sha256 "$MS" --expect-knotrel-rev "$CAND" --expect-probes-rev "$TOOLING" \
+      --json "$L/B4-smoke-analysis.json" --markdown "$L/B4-smoke-analysis.md" ) > "$L/B4-smoke-analysis.log" 2>&1 \
+    || { echo "B4 smoke: the analyzer refused the probes ($L/B4-smoke-analysis.log)" >&2; exit 4; }
+  echo "B4 smoke: analyzer accepted probes_rev $TOOLING" > "$L/B4-smoke.txt"
+fi
 ( cd "$B" && python3 scripts/run_v100q_q.py --check-cells "$CAMP/src/cand/knotrel/integrations/postgres-feeder/examples/load.rs" ) > "$L/Q-cells-check.log" 2>&1
 # Q prerequisites: Docker Desktop, the pinned PostgreSQL image (pulled by digest if absent) and
 # one container cycle (start, SELECT 1, removal); Docker Desktop is left as it was.
@@ -336,8 +370,8 @@ tools = {
                    f"{camp}/A/build-inputs/B/knotrel-benchmarks/Cargo.lock",
                    f"{camp}/A/build-inputs/C/knotrel-benchmarks/Cargo.lock"],
 }
-if scope == "3":
-    # Attempt 3 (plan section 14): query-shape-probe against each arm (K3, M1).
+if scope in ("3", "4"):
+    # Attempts 3 and 4 (plan section 14): query-shape-probe against each arm (K3, M1).
     tools["qsp_cand"] = [f"{t}/cand-qsp/release/query-shape-probe"]
     tools["qsp_base"] = [f"{t}/base-qsp/release/query-shape-probe"]
     tools["_lockfiles"].append(f"{b}/tools/query-shape-probe/Cargo.lock")
@@ -349,7 +383,7 @@ if scope == "2":
     # Attempt 2 (plan section 13): no K1 or K2 tools.
     for key in ("harness_cand", "harness_base", "cf5_core_cand", "cf5_core_base"):
         del tools[key]
-if scope in ("2", "3"):
+if scope in ("2", "3", "4"):
     # Both Q cells map exit 6 (the evaluation failed after the measurement) to TOOL_ERROR,
     # never rerun and never a verdict.
     q_spec = tools["_delegated"]["Q"]

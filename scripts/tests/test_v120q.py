@@ -495,6 +495,34 @@ class ArmLockTest(unittest.TestCase):
                                        'version = "0.2.1"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "2bf5')
         self.assertTrue(p0.derived_lock_disallowed_differences(tampered, without))
 
+    def test_core_dependency_list_follows_the_arm(self):
+        """Attempt 4 (knotrel#215): the candidate's core drops fixedbitset; its stanza goes
+        only where nothing else references it, and V1's check disregards only the core line."""
+        import run_p0_aa as p0
+        import derive_arm_lock as dl
+        base_deps = {"fixedbitset", "nohash-hasher", "rustc-hash", "tinyvec"}
+        cand_deps = {"rustc-hash", "tinyvec"}
+        qsp = (SCRIPTS.parent / "tools/query-shape-probe/Cargo.lock").read_text()
+        cand = dl.derive(qsp, "1.1.0", False, cand_deps)
+        self.assertNotIn('name = "fixedbitset"', cand)
+        self.assertNotIn('name = "nohash-hasher"', cand)
+        self.assertEqual(dl.derive(qsp, "1.1.0", True, base_deps), qsp)
+        root = (SCRIPTS.parent / "Cargo.lock").read_text()
+        base, cand = dl.derive(root, "1.1.0", True, base_deps), dl.derive(root, "1.1.0", False, cand_deps)
+        self.assertIn('name = "fixedbitset"', cand)  # petgraph still uses it
+        core = cand.split('name = "knotrel-core"')[1].split("]")[0]
+        self.assertNotIn('"fixedbitset"', core)
+        self.assertEqual(p0.derived_lock_disallowed_differences(base, cand), [])
+        bumped = cand.replace('name = "fixedbitset"\nversion = "', 'name = "fixedbitset"\nversion = "9')
+        self.assertTrue(p0.derived_lock_disallowed_differences(base, bumped))
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "crates" / "knotrel-core"
+            manifest.mkdir(parents=True)
+            (manifest / "Cargo.toml").write_text(
+                "[package]\nname = \"knotrel-core\"\n\n[dependencies]\nrustc-hash.workspace = true\n"
+                "tinyvec = \"1\"\n\n[dev-dependencies]\nfixedbitset.workspace = true\n")
+            self.assertEqual(dl.core_dependencies(Path(tmp)), cand_deps)
+
 
 class FollowUpV1Test(unittest.TestCase):
     """FU-V1 (plan 14.9): n = 48 in four extension blocks, interval [r(16), r(33)]."""
@@ -583,10 +611,83 @@ class FollowUpV1Test(unittest.TestCase):
 
     def test_collector_seeds_and_cells(self):
         text = (SCRIPTS.parent / "results" / "v1.2.0-qualification" / "run_fu_v1.sh").read_text()
-        self.assertIn("SEED=182330", text)
+        self.assertIn("3) SEED=182330", text)
+        self.assertIn("4) SEED=182430", text)
         self.assertIn("--phase extension", text)
         self.assertIn("for N in 1 2 3 4", text)
-        self.assertNotIn("b64_compact_bfs", text)
+        self.assertIn('v1.2.0-RQ$ATTEMPT-FU-V1-Block$N', text)
+        # b64 is listed only in attempt 4 (plan section 15.5).
+        self.assertIn('[ "$ATTEMPT" = 4 ] || { echo "$C is listed only in attempt 4', text)
+
+
+
+class Attempt4Test(unittest.TestCase):
+    """Plan section 15: candidate 96c0689 (#215) against v1.1.0, attempt 3's matrix."""
+
+    def test_matrix_differs_from_attempt3_only_in_m1_bound_v1_seeds_and_plan(self):
+        a3, a4 = mx.build(cap_hours=9.0, attempt=3), mx.build(cap_hours=9.0, attempt=4)
+        self.assertEqual(a4["attempt"], 4)
+        self.assertIn("section 15", a4["plan"])
+        self.assertEqual((a4["counts"], a4["rules"]), (a3["counts"], a3["rules"]))
+        changed = [c4["id"] for c3, c4 in zip(a3["cells"], a4["cells"]) if c3 != c4]
+        self.assertEqual(changed, ["M1-large-then-small-t16", "M1-large-then-small-t64", "V1"])
+        for cell in a4["cells"]:
+            if cell["block"] == "M1":
+                rules = {r["name"]: r["max"] for r in cell["absolute"]}
+                self.assertEqual(rules, {"retained_scratch_max_bytes": 262144,
+                                         "small_query_allocations_max": 25})
+        v1 = next(c for c in a4["cells"] if c["id"] == "V1")
+        self.assertEqual(v1["seeds"], {"block1": [182410, 182411, 182412],
+                                       "block2": [182420, 182421, 182422]})
+
+    def test_attempt3_matrix_is_unchanged(self):
+        frozen = (SCRIPTS.parent / "results/v1.2.0-qualification/attempt3/v120q-matrix.json").read_text()
+        self.assertEqual(json.dumps(mx.build(cap_hours=9.0, attempt=3), indent=1, sort_keys=True) + "\n", frozen)
+
+    def test_prepare_scope4_stamps_probes_and_smokes_b4(self):
+        script = (SCRIPTS.parent / "results/v1.2.0-qualification/prepare_v120q.sh").read_text()
+        for needle in ("4) SCOPE=4", "182410 182411 182412", "182420 182421 182422",
+                       'PROBES_ENV="PROBES_REV=$TOOLING PROBES_DIRTY=false"',
+                       "src/cand/knotrel-benchmarks is dirty",
+                       '--out "$CAMP/B4-smoke"', '--expect-probes-rev "$TOOLING"',
+                       '--expect-knotrel-rev "$CAND"', "the analyzer refused the probes",
+                       'if scope in ("3", "4"):', 'if scope in ("2", "3", "4"):'):
+            self.assertIn(needle, script)
+        # The smoke runs before the delegated collectors are written, and exits non-zero.
+        self.assertLess(script.index('"$CAMP/B4-smoke"'), script.index("# --- Tool map ---"))
+        self.assertIn("exit 4", script[script.index('"$CAMP/B4-smoke"'):script.index("# --- Tool map ---")])
+
+    def test_probes_build_takes_the_revision_from_the_environment_only_without_git(self):
+        build = (SCRIPTS.parent / "tools/lifecycle-probes/build.rs").read_text()
+        body = build[build.index("fn probes_source"):build.index("fn main")]
+        self.assertLess(body.index('bench_git(&["rev-parse", "HEAD"])'), body.index('std::env::var("PROBES_REV")'))
+        self.assertIn('if rev != "unknown"', body)
+        self.assertIn('_ => ("unknown".to_owned(), true)', body)
+        self.assertIn("env_rev.len() == 40", body)
+        self.assertIn("cargo:rerun-if-env-changed=PROBES_REV", build)
+
+    def test_summary_lists_the_seven_regressions_and_open_items(self):
+        m = mx.build(cap_hours=9.0, attempt=4)
+        b4 = next(c for c in m["cells"] if c["id"] == "B4")["b4"]
+        timing = [{"id": c, "status": "PASS", "interval_pct": [-1, 1]} for c in b4["all"]]
+        cf5 = {"cells": {"K3-s2-t1": {"block": "K3", "state": "COMPLETE", "metrics": {
+            "latency_p99_ns": {"class": "PASS", "interval_log": [-0.5, -0.4]}}}}}
+        v1 = {"cells": [{"cell_id": c, "status": "PASS"} for c in mx.V1_HTTP_CELLS + mx.V1_CORE_CELLS]}
+        ev = Attempt3SummaryTest().evaluation(0.6, 0.6)
+        s = sm.summarize(m, cf5, v1, ev, {"timing": timing}, q_k4=ev)
+        self.assertEqual(s["schema"], "v120q-summary-4")
+        regs = {r["item"]: r for r in s["regressions_24c2602"]}
+        self.assertEqual(len(regs), 7)
+        self.assertEqual(regs["K3-s2-t1/latency_p99_ns"]["outcome_96c0689"], "PASS")
+        self.assertEqual(regs["K3-s2-t1/latency_p99_ns"]["interval_96c0689"], [-39.3, -33.0])
+        self.assertEqual(regs["K2-d4-1000000/update_ns"]["outcome_96c0689"], "MISSING")
+        opens = {o["item"]: o for o in s["open_items_24c2602"]}
+        self.assertEqual(len(opens), 5)
+        self.assertEqual(opens["B4-http-metrics-ops-compact-bfs-sparse-10000"]["outcome_96c0689"], "PASS")
+        self.assertEqual(list(s["q_joint"][0])[:4], ["cell", "96c0689", "24c2602", "977e54d"])
+        md = sm.markdown(s)
+        self.assertIn("seven REGRESSION items", md)
+        self.assertIn("| 96c0689 |", md)
 
 
 if __name__ == "__main__":

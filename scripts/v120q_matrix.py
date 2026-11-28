@@ -19,6 +19,10 @@ the server blocks and drops K1 and K2 (written dispositions):
   approved for B2 (design option B);
 - B4 unchanged.
 
+**Attempt 4** (plan section 15) qualifies ``main`` at 96c0689 (knotrel#215 on top of
+attempt 3's candidate) with attempt 3's matrix, fresh V1 seeds and the M1 allocation bound 25
+(both search sides share one mark array).
+
 **Attempt 3** (plan section 14) qualifies ``main`` at 24c2602: attempt 2's candidate plus
 knotrel#209 (bidirectional ``Graph::connected``), #210 (FxHash ID maps in every engine) and
 #211 (per-thread reused query scratch, at most 256 KiB per thread). The matrix keeps the
@@ -94,6 +98,8 @@ V1_CORE_CELLS = ["core_sparse_traversal_10k_compact-bfs_warmed",
                  "core_sustained_churn_10k_compact-workspace_warmed"]
 #: Attempt 3 (plan section 14.4): fresh seeds, declared before the freeze.
 V1_SEEDS_A3 = {"block1": [182310, 182311, 182312], "block2": [182320, 182321, 182322]}
+#: Attempt 4 (plan section 15.3): fresh seeds, declared before the freeze.
+V1_SEEDS_A4 = {"block1": [182410, 182411, 182412], "block2": [182420, 182421, 182422]}
 K3_SHAPES = ("s1", "s2", "l1", "l2", "l3")
 K3_THREADS = (1, 16)
 K3_VERTICES = 100_000
@@ -106,6 +112,9 @@ SCRATCH_CAP_BYTES = 256 * 1024
 #: short queries, from the code. Per side, a queue that restarts empty grows 4 -> 8192 entries
 #: (12 allocations) and is kept; the marks grow once for the 10^5 graph: 2 x (12 + 1).
 SMALL_ALLOCATIONS_MAX = 26
+#: Plan section 15.2 (attempt 4, knotrel#215): both sides share one mark array, so the code
+#: bound is 2 x 12 + 1.
+SMALL_ALLOCATIONS_MAX_A4 = 25
 K4_ENGINES = {"connectivity-compact-bfs": "knotrel-core/connectivity-graph/compact-bfs",
               "compact-workspace": "knotrel-core/compact-workspace-v2",
               "connectivity-ett": "knotrel-core/connectivity-graph/ett",
@@ -279,7 +288,7 @@ def k3() -> List[Dict[str, Any]]:
     return cells
 
 
-def m1() -> List[Dict[str, Any]]:
+def m1(small_allocations_max: int = SMALL_ALLOCATIONS_MAX) -> List[Dict[str, Any]]:
     """Reused scratch after a large query (plan section 14.7): absolute rules on the
     candidate, regression on small-query latency."""
     pct = cf5.measurement("percentile")
@@ -301,7 +310,7 @@ def m1() -> List[Dict[str, Any]]:
             {"name": "retained_scratch_max_bytes", "path": "retained_after_small_bytes.max",
              "max": SCRATCH_CAP_BYTES, "arm": "cf"},
             {"name": "small_query_allocations_max", "path": "small_allocations_after_100.max",
-             "max": SMALL_ALLOCATIONS_MAX, "arm": "cf"}]
+             "max": small_allocations_max, "arm": "cf"}]
         cells.append(cell)
     return cells
 
@@ -361,6 +370,13 @@ def delegated_a3() -> List[Dict[str, Any]]:
     return cells
 
 
+def delegated_a4() -> List[Dict[str, Any]]:
+    """Attempt 4's delegated cells (plan section 15.3): attempt 3's with fresh V1 seeds."""
+    cells = delegated_a3()
+    cells[0]["seeds"] = V1_SEEDS_A4
+    return cells
+
+
 def _v1_cell_ids() -> List[str]:
     import run_p0_aa  # noqa: PLC0415
     return list(run_p0_aa.QUALIFICATION_CELL_IDS)
@@ -384,14 +400,17 @@ def window_multipliers() -> Dict[str, int]:
 def build(cap_hours: Optional[float] = None, attempt: int = 1) -> Dict[str, Any]:
     if cap_hours is not None and not 0 < cap_hours < PLACEHOLDER_CAP:
         raise SystemExit(f"--cap-hours must be in (0, {PLACEHOLDER_CAP}), got {cap_hours}")
-    if attempt not in (1, 2, 3):
-        raise SystemExit(f"--attempt must be 1, 2 or 3, got {attempt}")
+    if attempt not in (1, 2, 3, 4):
+        raise SystemExit(f"--attempt must be 1, 2, 3 or 4, got {attempt}")
     if attempt == 1:
         cells = v2() + k2() + k1() + delegated()
     elif attempt == 2:
         cells = v2() + delegated_a2()
-    else:
+    elif attempt == 3:
         cells = v2() + k2() + k1() + k3() + k4() + m1() + m2() + delegated_a3()
+    else:
+        cells = (v2() + k2() + k1() + k3() + k4() + m1(SMALL_ALLOCATIONS_MAX_A4) + m2()
+                 + delegated_a4())
     ids = [c["id"] for c in cells]
     assert len(ids) == len(set(ids)), "cell ids are unique"
     counts: Dict[str, int] = {}
@@ -400,7 +419,8 @@ def build(cap_hours: Optional[float] = None, attempt: int = 1) -> Dict[str, Any]
     matrix = {
         "schema": "cf5-matrix-1",
         "plan": {1: PLAN, 2: PLAN + ", section 13 (attempt 2)",
-                 3: PLAN + ", section 14 (attempt 3)"}[attempt],
+                 3: PLAN + ", section 14 (attempt 3)",
+                 4: PLAN + ", section 15 (attempt 4)"}[attempt],
         "reference": REFERENCE,
         "cap": "set" if cap_hours is not None else "unset",
         "rules": {"pairs": 24, "warmup_pairs": 2, "interval_order_statistics": [7, 18],
@@ -421,8 +441,8 @@ def build(cap_hours: Optional[float] = None, attempt: int = 1) -> Dict[str, Any]
     if attempt == 2:
         matrix["attempt"] = 2
         matrix["rules"]["block_order"] = [["V1", "V2"], ["Q", "B4"]]
-    if attempt == 3:
-        matrix["attempt"] = 3
+    if attempt in (3, 4):
+        matrix["attempt"] = attempt
         # Plan section 14.11: K2, the longest block, last, so a cap cuts it first.
         matrix["rules"]["block_order"] = [["V1", "V2"],
                                           ["K1", "K3", "M1", "M2", "K4", "Q", "B4", "K2"]]
@@ -433,7 +453,7 @@ def build(cap_hours: Optional[float] = None, attempt: int = 1) -> Dict[str, Any]
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--attempt", type=int, choices=(1, 2, 3), default=1)
+    parser.add_argument("--attempt", type=int, choices=(1, 2, 3, 4), default=1)
     parser.add_argument("--cap-hours", type=float)
     parser.add_argument("--window-multipliers", type=Path,
                         help="also write the B4 window multipliers (plan section 4.2) here")
