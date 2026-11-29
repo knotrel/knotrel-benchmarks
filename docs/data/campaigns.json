@@ -6,9 +6,9 @@
    "title": "v1.2.0 release qualification",
    "kind": "release qualification",
    "release": "1.2.0",
-   "status": "in progress",
+   "status": "complete",
    "scope": "Knotrel 1.2.0 candidates against v1.1.0 (57c35e8) on one host: server and core regression checks, query shapes, ID patterns, reused query scratch, server memory, feeder under query load (Q) and the B4 lifecycle cells.",
-   "decision_url": "https://github.com/knotrel/knotrel/issues/182",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/182#issuecomment-7254911856",
    "summary": [
     "Current candidate: 96c0689 (knotrel main with #215), attempt 4 under plan section 15 plus its supplement.",
     "Attempt 4 ran 59 of 66 cells. The disk floor stopped its session before K2 (six cells) and B4, which stay NOT_RUN in attempt 4.",
@@ -21,7 +21,10 @@
     "- The V1 lifecycle cell is accepted with disclosure as INCONCLUSIVE_DISCLOSED.",
     "- Q3 with K=4 stays FAIL.",
     "- K3 L1-L3 (INCONCLUSIVE) and the TIMER_LIMITED items keep their verdicts.",
-    "The release decision stays with knotrel#182."
+    "Release decision (maintainer, 2026-11-29): 96c0689 is accepted for v1.2.0 with exceptions.",
+    "- Q3 with K=4 stays FAIL at 16 clients; the default configuration (60.2 % / 47.7 %) is recommended for the qualified load; knotrel#87 stays open.",
+    "- The four K3 INCONCLUSIVE results and the eleven TIMER_LIMITED metrics are accepted with disclosure, with their medians and intervals.",
+    "- The B4 descriptive disclosures and the hub 10k wording are confirmed; hub 10k events stays unqualified."
    ],
    "plans": [
     {
@@ -347,13 +350,13 @@
  "history": [
   {
    "label": "Performance by version",
-   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/3035c8f031f791c2e5aa8a39f520e2e5359794d9/history/performance-by-version.md",
-   "description": "the user-facing summary of the latest performance-qualified release (v1.1.0 compared with v1.0.0), maintained here from 2026-11-29; earlier revisions are listed in its header."
+   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/510c5a5130d24bbfb41a97a3392e4e90f90331eb/history/performance-by-version.md",
+   "description": "the user-facing summary of the latest performance-qualified release (v1.2.0 compared with v1.1.0), maintained here from 2026-11-29; earlier revisions are listed in its header."
   },
   {
    "label": "Performance history",
-   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/3035c8f031f791c2e5aa8a39f520e2e5359794d9/history/performance-history.md",
-   "description": "earlier release-to-release comparisons, from v0.3.0 to v1.0.0, each with its own conditions; maintained here from 2026-11-29."
+   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/510c5a5130d24bbfb41a97a3392e4e90f90331eb/history/performance-history.md",
+   "description": "earlier release-to-release comparisons, from v0.3.0 to v1.1.0, each with its own conditions; maintained here from 2026-11-29."
   }
  ]
 }
