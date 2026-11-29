@@ -193,7 +193,9 @@ knotrel revision as a permalink:
   v1.1.0 CF5, v1.2.0);
 - the v1.0 criterion-3 evidence, as `results/v1.0-criterion-3/EVIDENCE.md`;
 - performance by version, the performance history and the archived v0.3.0
-  plan, under `history/`.
+  plan, under `history/`. Performance by version and the performance history
+  are maintained here for each release (see `AGENTS.md`); the other migrated
+  documents are not amended.
 
 A release entry may name its campaign with `campaign_page`. The release page
 then links the campaign page, and a planned entry may do so as well. A planned
