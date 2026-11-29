@@ -152,6 +152,34 @@ placeholders to satisfy the table.
 links and reject incomplete evidence. Historical corrections must be versioned
 and explained, keeping earlier campaign artifacts available.
 
+## Campaigns
+
+`docs/data/campaigns.json` holds one entry per measurement campaign. Under the
+maintainer convention in `AGENTS.md`, every campaign is reachable from the
+site's navigation. The generator renders `campaigns.html` and one
+`campaigns/<id>.html` page per entry. The page summarizes; the linked reports
+are canonical, and it copies no measurement table.
+
+Schema 1 (`schema_version: 1`), checked by `validate_campaigns`:
+
+- a slug `id`, `title`, `kind`, `scope`, an exact `release` version, a
+  `status` (`planned`, `in progress`, `complete`) and the `decision_url` of the
+  release decision record (for v1.2.0, knotrel#182);
+- `summary`: nonempty lines of text. They state outcomes as the reports
+  classify them and never turn a verdict into PASS;
+- `plans`: the plan and protocols, each a commit permalink;
+- `attempts`: per attempt or supplement, the `candidate`, a `status`
+  (`planned`, `frozen`, `collecting`, `reported`, `superseded`), the `outcome`
+  as its report states it, and `documents` given as commit permalinks. A
+  `reported` attempt links its report;
+- `evidence`: where the canonical evidence is kept.
+
+A release entry may name its campaign with `campaign_page`. The release page
+then links the campaign page, and a planned entry may do so as well. A planned
+entry still carries no measurement. The planned 1.2.0 entry exists for this
+link: it states that the qualification is in progress and lists no release that
+was made.
+
 ## Engine comparisons
 
 `docs/data/engine-comparisons.json` holds comparisons of engines on **one

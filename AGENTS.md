@@ -21,6 +21,26 @@
   `^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9_./-]+\))?!?: .+$`
   Examples: `feat(bench): add HDT profile`, `fix(adapter): handle disconnected components`, `chore: update dependencies`.
 
+## Where benchmark documentation lives (maintainer convention, 2026-11-29)
+
+- Open **every** benchmark documentation pull request in `knotrel/knotrel-benchmarks`
+  only. This covers qualification plans, amendments, protocols, measurement
+  criteria, comparisons between versions, results and limitations. Do not open a
+  documentation pull request in `knotrel` for any of these, not even to add a
+  paragraph to an older plan kept there.
+- The product repository (`knotrel`) keeps release criteria and release decisions.
+  On the release issue (for v1.2.0, knotrel#182), post a comment with the
+  maintainer's authorization, the link to the plan and, once available, the link
+  to the results. Product release notes may link the public campaign page.
+- Every campaign gets a page reachable from the public site's navigation
+  (`docs/data/campaigns.json`, rendered under **Campaigns**). The page holds the
+  summary and links the plan, the reports and the canonical evidence by commit
+  permalinks. A file that exists only under `results/`, with no path from the
+  site, is not enough. Link the campaign from its release entry (`campaign_page`).
+- Update the campaign page in the same pull request as the plan, protocol or
+  report it describes. A freeze commit is the exception: it adds only its freeze
+  record.
+
 ## Release performance evidence and website
 
 - Maintain the performance website in `docs/`, publishable by GitHub Pages from

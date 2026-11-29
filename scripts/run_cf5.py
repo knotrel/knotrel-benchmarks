@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CF5 runner (knotrel ``docs/releases/v1.1.0-cf5-qualification-plan.md``, sections 2, 5, 8-10).
 
-    run_cf5.py --matrix M --tools T --out DIR [--session 2 --resume-from DIR1]
+    run_cf5.py --matrix M --tools T --out DIR [--session 2 --resume-from DIR1 [--supplement R]]
     run_cf5.py --matrix M --tools T --out DIR --preparatory [--pairs N] [--warmup N]
                [--blocks B,..] [--cells-per-block K] [--cap-hours H] [--order-seed S]
 
@@ -37,6 +37,12 @@ Rules:
 - **Second session:** only after a session 1 that is not failed, within 14 days, with the
   same matrix and binaries; exactly the INCOMPLETE and NOT_RUN cells, from scratch, in
   session 1's schedule order restricted to them; complete cells are never repeated.
+- **Supplement (v1.2.0 attempt 4, knotrel-benchmarks
+  ``results/v1.2.0-qualification/attempt4-supplement/PROTOCOL.md``):** ``--supplement R`` with
+  ``--session 2`` also admits a session 1 stopped by the disk floor. The supplement record R
+  (a frozen JSON file) must name the matrix SHA-256 and exactly the session's INCOMPLETE and
+  NOT_RUN cells, and sets the session's cap (``cap_hours``); every other session-2 rule holds
+  (same binaries and checkouts, the session-1 order seed and schedule, one second session).
 - **Per-cell timeout and disk floor (v1.2.0 attempt 3):** a cell's ``timeout_s`` replaces the
   default observation timeout; with ``rules.min_free_disk_gb`` the session stops before a
   step when the output volume has less free space (the remaining cells are NOT_RUN).
@@ -416,6 +422,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--session", type=int, choices=(1, 2), default=1)
     parser.add_argument("--resume-from", type=Path)
+    parser.add_argument("--supplement", type=Path,
+                        help="Session 2 only: frozen supplement record admitting a session 1 "
+                             "stopped by the disk floor (see the module docstring).")
     parser.add_argument("--preparatory", action="store_true")
     parser.add_argument("--order-seed", type=int)
     parser.add_argument("--cap-hours", type=float)
@@ -438,6 +447,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     args.out = confined(args.out, "--out")
     if args.resume_from:
         args.resume_from = confined_directory(args.resume_from, "--resume-from")
+    supplement = None
+    if args.supplement:
+        if args.session != 2:
+            parser.error("--supplement is for --session 2")
+        args.supplement = confined(args.supplement, "--supplement")
+        supplement_text = args.supplement.read_bytes()
+        supplement = json.loads(supplement_text)
     matrix_text = args.matrix.read_bytes()
     matrix = json.loads(matrix_text)
     matrix_sha = sha256_bytes(matrix_text)
@@ -494,10 +510,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             parser.error("--resume-from must be a session 1 directory: no third session")
         if status1["campaign"] == "failed":
             parser.error("session 1 failed the correctness gate: no second session")
-        if status1["campaign"] != "incomplete" or \
-                not str(status1.get("end_cause", "")).startswith("cap"):
+        ended = str(status1.get("end_cause", ""))
+        if status1["campaign"] != "incomplete" or not (
+                ended.startswith("cap") or (supplement is not None and ended.startswith("disk"))):
             parser.error(f"session 1 ended {status1['campaign']} ({status1.get('end_cause')}); "
-                         "only cells cut by the cap go to a second session")
+                         "only cells cut by the cap (or, with --supplement, by the disk floor) "
+                         "go to a second session")
         if record1["matrix_sha256"] != matrix_sha:
             parser.error("the matrix differs from session 1's")
         if record1["provenance"]["executables"] != prov["executables"] or \
@@ -510,6 +528,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         seed = record1["order_seed"]
         todo = {cid for cid, s in status1["cells"].items() if s["state"] in ("INCOMPLETE",
                                                                             "NOT_RUN")}
+        if supplement is not None:
+            if supplement.get("matrix_sha256") != matrix_sha:
+                parser.error("the supplement record names another matrix")
+            if sorted(supplement.get("cells", [])) != sorted(todo):
+                parser.error(f"the supplement record names cells {sorted(supplement.get('cells', []))}"
+                             f", not the open cells {sorted(todo)}")
+            cap = supplement.get("cap_hours")
+            if not isinstance(cap, (int, float)) or isinstance(cap, bool) or cap <= 0:
+                parser.error("the supplement record has no positive cap_hours")
+            cap_hours = float(cap)
         cells = [c for c in cells if c["id"] in todo]
         first_steps = json.loads((args.resume_from / "schedule.json").read_text())
     elif args.resume_from:
@@ -542,6 +570,8 @@ def main(argv: Optional[List[str]] = None) -> int:
               "pairs": pairs, "warmup_pairs": warmup, "cap_hours": cap_hours,
               "cells": [c["id"] for c in cells], "host": host_description(),
               "resume_from": str(args.resume_from) if args.resume_from else None,
+              "supplement": ({"path": str(args.supplement), "sha256": sha256_bytes(supplement_text)}
+                             if supplement is not None else None),
               "start": host_snapshot("start")}
     (args.out / "record.json").write_text(json.dumps(record, indent=1) + "\n")
     (args.out / "schedule.json").write_text(json.dumps(steps) + "\n")

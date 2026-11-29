@@ -157,8 +157,14 @@ def build(a: Dict[str, Any], cf5: Dict[str, Any]) -> Dict[str, Any]:
 def merge(data: Dict[str, Any], entry: Dict[str, Any]) -> Dict[str, Any]:
     out = copy.deepcopy(data)
     out['schema_version'] = max(out['schema_version'], 2)
-    out['releases'] = [entry] + [r for r in out['releases'] if r['version'] != VERSION]
-    build_site.validate(out)
+    versions = [r['version'] for r in out['releases']]
+    if VERSION in versions:  # replaced in place, so other entries keep their order
+        out['releases'][versions.index(VERSION)] = entry
+    else:
+        out['releases'] = [entry] + out['releases']
+    campaigns = REPO / 'docs/data/campaigns.json'
+    build_site.validate(out, build_site.validate_campaigns(json.loads(campaigns.read_text()))
+                        if campaigns.exists() else None)
     return out
 
 
