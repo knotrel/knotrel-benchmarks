@@ -1,0 +1,104 @@
+{
+ "schema_version": 1,
+ "campaigns": [
+  {
+   "id": "v1.2.0-qualification",
+   "title": "v1.2.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.2.0",
+   "status": "in progress",
+   "scope": "Knotrel 1.2.0 candidates against v1.1.0 (57c35e8) on one host: server and core regression checks, query shapes, ID patterns, reused query scratch, server memory, feeder under query load (Q) and the B4 lifecycle cells.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/182",
+   "summary": [
+    "Current candidate: 96c0689 (knotrel main with #215), attempt 4 under plan section 15.",
+    "Attempt 4 ran 59 of 66 cells. The disk floor stopped its session before K2 (six cells) and B4, which stay NOT_RUN in attempt 4.",
+    "Among the attempt-4 cells that ran, no deciding item is REGRESSION. One deciding item is FAIL: Q3 with K=4 at 16 clients.",
+    "Attempt 3's seven REGRESSION items on 96c0689: two PASS, three INCONCLUSIVE, one TIMER_LIMITED and one not run (K2 d4 10^6 updates).",
+    "The attempt-4 supplement measures exactly the seven NOT_RUN cells with the frozen attempt-4 binaries, under its own freeze and with its own outcome.",
+    "Maintainer dispositions on knotrel#182 (2026-11-29):",
+    "- V1 b1 and b256 are accepted on their 48-pair PASS; their 24-pair UNRESOLVED stays visible.",
+    "- The V1 lifecycle cell is accepted with disclosure as INCONCLUSIVE_DISCLOSED.",
+    "- Q3 with K=4 stays FAIL.",
+    "- K3 L1-L3 (INCONCLUSIVE) and the TIMER_LIMITED items keep their verdicts.",
+    "The release decision stays with knotrel#182."
+   ],
+   "plans": [
+    {
+     "label": "Qualification plan, sections 1-15 (knotrel, as approved for attempt 4)",
+     "url": "https://github.com/knotrel/knotrel/blob/ef435486c891c306bb1a4f12db252e591afb6315/docs/releases/v1.2.0-qualification-plan.md"
+    },
+    {
+     "label": "Attempt-4 supplement protocol",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/9ab350bf7d0106d162ead353f6b589d964961684/results/v1.2.0-qualification/attempt4-supplement/PROTOCOL.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Attempt 1",
+     "candidate": "9faf168",
+     "status": "reported",
+     "outcome": "Not qualified: 10 REGRESSION, Q3 FAIL.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a5558b28844fe0871dd206c53da67f4bc1428301/results/v1.2.0-qualification/REPORT.md"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 2",
+     "candidate": "977e54d",
+     "status": "reported",
+     "outcome": "No REGRESSION and no FAIL; four deciding items without a verdict; Q3 PASS with K=4.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/ab67a2b800c96fc362d92ddf211fe11beb895c02/results/v1.2.0-qualification/attempt2/REPORT.md"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 3",
+     "candidate": "24c2602",
+     "status": "reported",
+     "outcome": "Conforming: seven REGRESSION items. B4 not classed (probes without a source revision). FU-V1 at 48 pairs: b1 and b256 PASS.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/58b43381a8c0bf0e1c4354f2273ce69a054759fd/results/v1.2.0-qualification/attempt3/REPORT.md"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 4",
+     "candidate": "96c0689",
+     "status": "reported",
+     "outcome": "Incomplete: disk stop before K2 and B4 (NOT_RUN). No REGRESSION among the cells that ran. Q3 with K=4 FAIL at 16 clients. FU-V1 at 48 pairs: b1 and b256 PASS.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b5c109d56c059298c62c1699a2e14fc23324c600/results/v1.2.0-qualification/attempt4/REPORT.md"
+      },
+      {
+       "label": "Freeze",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/ce9cf8b2fb3ee73e21d4ce084f1eb3f6018af126/results/v1.2.0-qualification/attempt4/FREEZE.json"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 4 supplement",
+     "candidate": "96c0689",
+     "status": "planned",
+     "outcome": "K2 (six cells) and B4 with the attempt-4 frozen binaries. No result yet.",
+     "documents": [
+      {
+       "label": "Protocol",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/9ab350bf7d0106d162ead353f6b589d964961684/results/v1.2.0-qualification/attempt4-supplement/PROTOCOL.md"
+      }
+     ]
+    }
+   ],
+   "evidence": "Analyses and reports are versioned under results/v1.2.0-qualification/ in this repository. Raw evidence stays on the qualification host, under evidence/v1.2.0-qualification-*, as each report states."
+  }
+ ]
+}

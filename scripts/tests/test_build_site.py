@@ -52,7 +52,8 @@ class SiteTests(unittest.TestCase):
 
     def test_links_and_generated_files(self):
         engines = json.loads((site.DOCS / 'data/engine-comparisons.json').read_text())
-        for name, output in site.generate(self.live, engines).items():
+        campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
+        for name, output in site.generate(self.live, engines, campaigns).items():
             self.assertEqual((site.DOCS / name).read_text(), output)
             parser = Links()
             parser.feed(output)
@@ -222,7 +223,8 @@ class SchemaTwoTests(unittest.TestCase):
 
     def test_old_entries_still_valid(self):
         old = json.loads((site.DOCS / 'data/releases.json').read_text())
-        site.validate(old)
+        campaign_ids = site.validate_campaigns(json.loads((site.DOCS / 'data/campaigns.json').read_text()))
+        site.validate(old, campaign_ids)
         legacy = dict(scenario='legacy', metric='latency', unit='ms', direction='lower', candidate=11, reference=10,
                       delta_pct=10, runs=12, verdict='REGRESSION', ci_method='paired bootstrap',
                       candidate_ci95=[10, 12], reference_ci95=[9, 11], delta_ci95=[5, 15],
@@ -431,7 +433,8 @@ class Release110Tests(unittest.TestCase):
                 self.assertEqual(r['class_without_limit'], 'PASS')
 
     def test_page_shows_the_decision_and_the_limitation(self):
-        page = site.generate(self.live)['releases/1.1.0.html']
+        campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
+        page = site.generate(self.live, None, campaigns)['releases/1.1.0.html']
         self.assertIn('accepted with exceptions', page)
         self.assertIn('Host swap activity not verifiable', page)
         self.assertIn('sonic-rs 0.5.11 to 0.5.12', page)
@@ -445,3 +448,46 @@ class Release110Tests(unittest.TestCase):
         cf5['cells']['V2-chain-split-rejoin-v1-100000-hdt']['metrics']['workload_wall_ns']['class'] = 'INCONCLUSIVE'
         with self.assertRaisesRegex(self.exporter.ExportError, 'without a recorded disposition'):
             self.exporter.build(self.a, cf5)
+
+
+class CampaignTests(unittest.TestCase):
+    """Campaign pages: reachable from the navigation, linked from their release, permalinks only."""
+
+    def setUp(self):
+        self.campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
+        self.releases = json.loads((site.DOCS / 'data/releases.json').read_text())
+
+    def test_every_campaign_is_reachable_from_the_navigation(self):
+        out = site.generate(self.releases, None, self.campaigns)
+        self.assertIn('href="campaigns.html"', out['index.html'])
+        for c in self.campaigns['campaigns']:
+            self.assertIn(f'href="campaigns/{c["id"]}.html"', out['campaigns.html'])
+            page = out[f'campaigns/{c["id"]}.html']
+            for doc in c['plans'] + [d for a in c['attempts'] for d in a.get('documents', [])]:
+                self.assertIn(doc['url'], page)
+
+    def test_release_links_its_campaign(self):
+        out = site.generate(self.releases, None, self.campaigns)
+        for r in self.releases['releases']:
+            if r.get('campaign_page'):
+                self.assertIn(f'../campaigns/{r["campaign_page"]}.html', out[f'releases/{r["version"]}.html'])
+
+    def test_planned_release_with_a_campaign_shows_no_measurement(self):
+        out = site.generate(self.releases, None, self.campaigns)
+        planned = [r for r in self.releases['releases'] if r['status'] == 'planned']
+        for r in planned:
+            self.assertIn('No measurements published yet', out[f'releases/{r["version"]}.html'])
+
+    def test_refuses_moving_links_unknown_status_and_dangling_campaign(self):
+        bad = copy.deepcopy(self.campaigns)
+        bad['campaigns'][0]['plans'][0]['url'] = 'https://github.com/knotrel/knotrel/blob/main/x.md'
+        with self.assertRaises(AssertionError):
+            site.validate_campaigns(bad)
+        bad = copy.deepcopy(self.campaigns)
+        bad['campaigns'][0]['attempts'][0]['status'] = 'passed'
+        with self.assertRaises(AssertionError):
+            site.validate_campaigns(bad)
+        releases = copy.deepcopy(self.releases)
+        releases['releases'][0]['campaign_page'] = 'no-such-campaign'
+        with self.assertRaises(AssertionError):
+            site.validate(releases, site.validate_campaigns(self.campaigns))
