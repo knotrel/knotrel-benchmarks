@@ -295,7 +295,8 @@ validated JSON by `scripts/build_site.py`, never written by hand.
   `scripts/export_cf5_release_site.py`. **1.2.0 compared with v1.1.0** holds
   the v1.2.0 qualification of candidate `96c0689` (attempt 4 and its K2/B4
   supplement); its qualification is **accepted with exceptions**
-  ([1.2.0 page](docs/releases/1.2.0.html)), exported by
+  ([1.2.0 page](docs/releases/1.2.0.html),
+  [decision record](results/v1.2.0-qualification/DECISION.md)), exported by
   `scripts/export_v120q_release_site.py`. 1.2.0 is the
   latest published release.
 - **Engine comparisons.** Engines measured on one build, not one release
