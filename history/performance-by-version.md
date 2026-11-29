@@ -1,5 +1,7 @@
 > **Migrated from knotrel** `docs/performance-by-version.md` on 2026-11-29 (maintainer decision on knotrel#182: benchmark
-> documentation lives only in knotrel-benchmarks). Historical record: it is not amended here.
+> documentation lives only in knotrel-benchmarks). Maintained here from that date: each performance-qualified release adds its
+> comparison first, and the previous one moves unchanged to `performance-history.md` (knotrel release
+> procedure and release surfaces).
 >
 > The text below is the last knotrel revision, [`57c35e8`](https://github.com/knotrel/knotrel/blob/57c35e8d4b17bfce2d9941419ef251a2a2a1d69c/docs/performance-by-version.md), unchanged except:
 > - the relative links are absolute: to the migrated copy in this repository when the target moved too, otherwise to the knotrel file at `57c35e8`.
