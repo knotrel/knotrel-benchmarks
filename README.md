@@ -53,7 +53,19 @@ checks, trace interchange and further limitations.
 
 ## Evidence by release and purpose
 
-### Latest published release: v1.1.0
+### Latest published release: v1.2.0
+
+v1.2.0 is compared with v1.1.0 on its candidate `96c0689`, whose release code
+it ships: attempt 4 of the v1.2.0 qualification and its K2/B4 supplement. No
+deciding result is REGRESSION; Q3 with the experimental
+`KNOTREL_MAX_CONCURRENT_QUERIES=4` is FAIL at 16 clients, and the results
+without a PASS keep their classes with the maintainer's dispositions. The
+qualification is **accepted with exceptions**
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.2.0-qualification.html),
+[1.2.0 page](docs/releases/1.2.0.html),
+[decision](https://github.com/knotrel/knotrel/issues/182#issuecomment-7254911856)).
+
+### Earlier evidence: v1.1.0 regression qualification
 
 v1.1.0 is compared with v1.0.0 by the regression checks of the existing
 engines in the CF5 campaign (V1 under the frozen v1.0.0 experiment A protocol,
@@ -115,7 +127,7 @@ repository. `ett` and `hdt` were not re-qualified.
 
 The hot-path and metrics-overhead campaigns above, and the v0.5.0–v0.7.0
 qualifications, are kept at their release tags; the current release's
-qualification is [`results/v1.1.0-cf5`](results/v1.1.0-cf5/DECISION.md).
+qualification is [`results/v1.2.0-qualification`](results/v1.2.0-qualification/attempt4-supplement/REPORT.md).
 See [results/README.md](results/README.md#earlier-release-evidence-at-tags).
 
 ### Historical engine and competitor comparison
@@ -280,7 +292,11 @@ validated JSON by `scripts/build_site.py`, never written by hand.
   from the CF5 campaign (V1, V2); its qualification is **accepted with
   exceptions** ([1.1.0 page](docs/releases/1.1.0.html),
   [decision record](results/v1.1.0-cf5/DECISION.md)), exported by
-  `scripts/export_cf5_release_site.py`. 1.1.0 is the
+  `scripts/export_cf5_release_site.py`. **1.2.0 compared with v1.1.0** holds
+  the v1.2.0 qualification of candidate `96c0689` (attempt 4 and its K2/B4
+  supplement); its qualification is **accepted with exceptions**
+  ([1.2.0 page](docs/releases/1.2.0.html)), exported by
+  `scripts/export_v120q_release_site.py`. 1.2.0 is the
   latest published release.
 - **Engine comparisons.** Engines measured on one build, not one release
   against another. The first is the v1.1.0 CF5 qualification of

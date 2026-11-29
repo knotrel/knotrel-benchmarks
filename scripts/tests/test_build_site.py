@@ -450,6 +450,65 @@ class Release110Tests(unittest.TestCase):
             self.exporter.build(self.a, cf5)
 
 
+class Release120Tests(unittest.TestCase):
+    """The 1.2.0 entry: attempt 4 and its supplement against v1.1.0, exported, never hand-copied."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('export_v120q_release_site',
+                                                      site.ROOT / 'scripts/export_v120q_release_site.py')
+        self.exporter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.exporter)
+        self.inputs = self.exporter.inputs()
+        self.live = json.loads((site.DOCS / 'data/releases.json').read_text())
+
+    def rows(self, inputs=None):
+        return self.exporter.build(*(inputs or self.inputs))['comparisons'][0]['results']
+
+    def test_exporter_reproduces_the_entry(self):
+        entry = self.exporter.build(*self.inputs)
+        self.assertEqual([r for r in self.live['releases'] if r['version'] == '1.2.0'], [entry])
+        self.assertEqual(self.exporter.merge(self.live, entry), self.live)
+
+    def test_classes_as_measured_with_dispositions(self):
+        rows = self.rows()
+        decisive = [r for r in rows if r['category'] == 'decisive']
+        counts = {}
+        for r in decisive:
+            counts[r['verdict']] = counts.get(r['verdict'], 0) + 1
+        self.assertNotIn('REGRESSION', counts)
+        self.assertEqual(counts['FAIL'], 1)
+        self.assertEqual(counts['TIMER_LIMITED'], 11)
+        for r in decisive:
+            self.assertEqual('disposition' in r, r['verdict'] != 'PASS', (r['scenario'], r['metric']))
+        q3 = [r for r in rows if r.get('criterion') == 'Q3' and r['experiment'] == 'Q-K4']
+        self.assertEqual(sorted(r['verdict'] for r in q3), ['FAIL', 'PASS'])
+        self.assertTrue(all(r['criterion_verdict'] == 'FAIL' for r in q3))
+
+    def test_b4_descriptive_cells_are_disclosures(self):
+        rows = [r for r in self.rows() if r.get('experiment') == 'B4']
+        self.assertEqual(sum(r['category'] == 'decisive' for r in rows), 23)
+        bad = sorted(r['verdict'] for r in rows if r['verdict'] != 'PASS')
+        self.assertEqual(bad, ['INCONCLUSIVE', 'REGRESSION'])
+        self.assertTrue(all(r['category'] == 'disclosure' for r in rows if r['verdict'] != 'PASS'))
+
+    def test_page_shows_the_decision(self):
+        campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
+        page = site.generate(self.live, None, campaigns)['releases/1.2.0.html']
+        self.assertIn('accepted with exceptions', page)
+        self.assertIn('../campaigns/v1.2.0-qualification.html', page)
+
+    def test_unknown_class_and_missing_disposition_are_refused(self):
+        inputs = copy.deepcopy(self.inputs)
+        inputs[0]['cells'][0]['status'] = 'SLOWER'
+        with self.assertRaises(Exception):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        cell = next(c for c in inputs[2]['cells'].values() if c.get('block') == 'K2')
+        next(iter(cell['metrics'].values()))['class'] = 'INCONCLUSIVE'
+        with self.assertRaises(self.exporter.ExportError):
+            self.rows(inputs)
+
+
 class CampaignTests(unittest.TestCase):
     """Campaign pages: reachable from the navigation, linked from their release, permalinks only."""
 
