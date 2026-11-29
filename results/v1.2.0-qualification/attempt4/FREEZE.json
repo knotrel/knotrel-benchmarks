@@ -1,0 +1,26 @@
+{
+ "attempt": 4,
+ "budget": "knotrel docs/releases/v1.2.0-qualification-plan.md section 15 (9.0 h cap); preparatory trial recorded in notes and in the attempt-4 report",
+ "candidate": "96c068936720be02ad0e106215d5fc998ec8c0c7",
+ "cap_hours": 9.0,
+ "frozen_on": "2026-11-29",
+ "matrix": "results/v1.2.0-qualification/attempt4/v120q-matrix.json",
+ "matrix_sha256": "481d8208bdcffa09b5f3d341b288f9a68575c71952613fd7410c341d77471e68",
+ "notes": [
+  "Candidate: knotrel main at 96c0689: the attempt-3 candidate 24c2602 plus #215 (ramped round floor, one shared 2-bit mark array for the query scratch, IdHasher for the Graph ID map, fixedbitset moved to dev-dependencies).",
+  "Scope and matrix as approved in plan section 15 (knotrel#216, merged ef43548): attempt 3's blocks; M1 allows at most 25 allocations per thread after the first 100 short queries; V1 seeds 182410-182412 and 182420-182422.",
+  "Pre-freeze preparation (prefreeze-a4, tooling 90c5aec7, tree equal to the tooling commit) passed: builds on both arms with per-arm lockfiles, smokes, V1 dry runs, limiter activation, Q runner check, disk, and the B4 analyzer smoke, which accepted the probes_rev recorded by probes built with the frozen procedure (90c5aec7, dirty false).",
+  "Preparatory trial (2 pairs, no warm-up, no smoke; decides nothing; no swap activity): CF5 blocks projected to 26 pairs take 3.6 h (K2 111 min, M1 41, M2 30, V2 24, K1 5, K3 4, K4 2 min); with the delegated blocks at their attempt-3 times the session estimate is about 5.3 h, under the 9.0 h cap.",
+  "Follow-ups FU-V1 (b1, b64, b256, lifecycle) and FU-B4 pre-authorized (plan section 15.5); a V1 lifecycle INCONCLUSIVE_DISCLOSED is accepted with disclosure of metric, interval and limit of the conclusion, for that class and cell only.",
+  "Authorized by the maintainer for knotrel#182 on 2026-11-29."
+ ],
+ "plan": "knotrel docs/releases/v1.2.0-qualification-plan.md section 15 (knotrel#216, merged ef43548)",
+ "reference": {
+  "commit": "57c35e8d4b17bfce2d9941419ef251a2a2a1d69c",
+  "tag": "v1.1.0"
+ },
+ "schema": "v120q-freeze-1",
+ "second_session_cap_hours": 0,
+ "tooling": "90c5aec7cfa7658757c4d36f2b1301d2148077b7",
+ "window_multipliers": "results/v1.2.0-qualification/window-multipliers.json"
+}
