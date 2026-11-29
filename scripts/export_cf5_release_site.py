@@ -144,6 +144,10 @@ def add_dispositions(rows: List[Dict[str, Any]]) -> None:
             raise ExportError(f'{r["scenario"]} {r["metric"]}: {r["verdict"]} without a recorded disposition')
 
 
+#: The campaign page of docs/data/campaigns.json (plan, report, decision record, evidence).
+CAMPAIGN_PAGE = 'v1.1.0-cf5'
+
+
 def build(a: Dict[str, Any], cf5: Dict[str, Any]) -> Dict[str, Any]:
     rows = v1_rows(a) + v2_rows(cf5['cells'])
     add_dispositions(rows)
@@ -151,7 +155,8 @@ def build(a: Dict[str, Any], cf5: Dict[str, Any]) -> Dict[str, Any]:
                   'campaign_url': CAMPAIGN_URL, 'environment': ENVIRONMENT, 'results': rows}
     return {'version': VERSION, 'status': 'published', 'release_label': VERSION,
             'qualification_decision': DECISION, 'decision_url': DECISION_URL, 'qualification_note': NOTE,
-            'baseline_policy': BASELINE_POLICY, 'comparisons': [comparison], 'schema_version': 2}
+            'baseline_policy': BASELINE_POLICY, 'comparisons': [comparison], 'schema_version': 2,
+            'campaign_page': CAMPAIGN_PAGE}
 
 
 def merge(data: Dict[str, Any], entry: Dict[str, Any]) -> Dict[str, Any]:

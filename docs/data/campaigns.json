@@ -25,7 +25,11 @@
    ],
    "plans": [
     {
-     "label": "Qualification plan, sections 1-15 (knotrel, as approved for attempt 4)",
+     "label": "Qualification plan, sections 1-15 (canonical copy, migrated from knotrel with every approved revision listed)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/results/v1.2.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan as approved for attempt 4 (knotrel ef43548)",
      "url": "https://github.com/knotrel/knotrel/blob/ef435486c891c306bb1a4f12db252e591afb6315/docs/releases/v1.2.0-qualification-plan.md"
     },
     {
@@ -116,6 +120,240 @@
     }
    ],
    "evidence": "Analyses and reports are versioned under results/v1.2.0-qualification/ in this repository. Raw evidence stays on the qualification host, under evidence/v1.2.0-qualification-*, as each report states."
+  },
+  {
+   "id": "v1.1.0-cf5",
+   "title": "v1.1.0 qualification (CF5)",
+   "kind": "release qualification",
+   "release": "1.1.0",
+   "status": "complete",
+   "scope": "The experimental cluster-forest engine against compact-bfs, ETT and HDT on one build (02cba68), plus the regression checks V1 and V2 of the existing engines against v1.0.0.",
+   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.1.0-cf5/DECISION.md",
+   "summary": [
+    "Candidate 02cba68 (knotrel main after #152); reference v1.0.0 for V1 and V2.",
+    "CF5 attempt 1 is FINAL: one session, all 226 comparisons have an outcome.",
+    "Qualification of the CF5 results for 02cba68: ACCEPTED WITH EXCEPTIONS (maintainer, 2026-11-25), dispositions D1-D5.",
+    "No regression check of the existing engines against v1.0.0 is REGRESSION or FAIL; five stay open (two UNRESOLVED, one INCONCLUSIVE_DISCLOSED, two TIMER_LIMITED).",
+    "Host swap activity was not verifiable (D1); the maintainer accepted the results with this limitation.",
+    "cluster-forest ships opt-in and experimental; compact-bfs stays the default (D4)."
+   ],
+   "plans": [
+    {
+     "label": "CF5 qualification plan (canonical copy, migrated from knotrel with every approved revision listed)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/results/v1.1.0-cf5/PLAN.md"
+    },
+    {
+     "label": "CF5 plan as frozen, with the S3 amendment (knotrel 6aac0e2)",
+     "url": "https://github.com/knotrel/knotrel/blob/6aac0e2e73881e7d9877814a9daeb6d5c745aac2/docs/releases/v1.1.0-cf5-qualification-plan.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Attempt 1",
+     "candidate": "02cba68",
+     "status": "reported",
+     "outcome": "FINAL: all 226 comparisons classed; accepted with exceptions D1-D5.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.1.0-cf5/REPORT.md"
+      },
+      {
+       "label": "Decision record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.1.0-cf5/DECISION.md"
+      },
+      {
+       "label": "Freeze",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.1.0-cf5/FREEZE.json"
+      },
+      {
+       "label": "Analysis",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.1.0-cf5/analysis/attempt1"
+      }
+     ]
+    }
+   ],
+   "evidence": "Analyses, checksums and the cell table are versioned under results/v1.1.0-cf5/ in this repository. Raw evidence stays on the qualification host, under evidence/v1.1.0-cf5-attempt1-02cba68-f4d41f1."
+  },
+  {
+   "id": "v1.0.0-qualification",
+   "title": "v1.0.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.0.0",
+   "status": "complete",
+   "scope": "Knotrel 1.0.0-rc.1 (0c49b2a) against v0.9.0 (223f04c): server regression cells, lifecycle cost (B4), memory (C), restart (R, Rmem), registration (M_reg) and the feeder under query load (Q).",
+   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.0.0-qualification/DECISION.md",
+   "summary": [
+    "Candidate 0c49b2a (1.0.0-rc.1); reference v0.9.0 (223f04c).",
+    "Attempt 1 is CONFORMING in Part 1, and block Q is COMPLETE under its protocol and cap.",
+    "Release qualification: ACCEPTED WITH EXCEPTIONS. No deciding result is REGRESSION or FAIL; four are inconclusive (one UNRESOLVED, three INCONCLUSIVE), accepted with dispositions.",
+    "Q3 of the feeder protocol is FAIL, accepted as a known limit with a documented operating envelope.",
+    "Two requirements (E6) are not qualified and carry no performance claim.",
+    "Release criterion 3 (lifecycle, synchronization, fencing and recovery correctness) has its own evidence record, linked below."
+   ],
+   "plans": [
+    {
+     "label": "Qualification plan (canonical copy, migrated from knotrel with every approved revision listed)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/results/v1.0.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Plan as approved at the freeze (knotrel 0c1da1a)",
+     "url": "https://github.com/knotrel/knotrel/blob/0c1da1ac005e98f9f164ed933c37ee1fd57ee852/docs/releases/v1.0.0-qualification-plan.md"
+    },
+    {
+     "label": "Protocol",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.0.0-qualification/PROTOCOL.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Attempt 1",
+     "candidate": "0c49b2a",
+     "status": "reported",
+     "outcome": "Conforming; accepted with exceptions (four inconclusive deciding results, Q3 FAIL, E6 unqualified).",
+     "documents": [
+      {
+       "label": "Decision record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.0.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Freeze",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.0.0-qualification/FREEZE.json"
+      },
+      {
+       "label": "Matrix",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.0.0-qualification/MATRIX.json"
+      },
+      {
+       "label": "Analysis",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v1.0.0-qualification/analysis"
+      }
+     ]
+    }
+   ],
+   "evidence": "Analyses and checksums are versioned under results/v1.0.0-qualification/ in this repository. Raw evidence stays on the qualification host, under evidence/v1.0.0-qualification-0c49b2a-attempt1.",
+   "related": [
+    {
+     "label": "v1.0 criterion-3 evidence (correctness soak; canonical copy, migrated from knotrel)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/results/v1.0-criterion-3/EVIDENCE.md"
+    }
+   ]
+  },
+  {
+   "id": "v0.9.0-qualification",
+   "title": "v0.9.0 release qualification",
+   "kind": "release qualification",
+   "release": "0.9.0",
+   "status": "complete",
+   "scope": "Knotrel 0.9.0 (e827b2a) against v0.7.0 (deciding) and v0.8.0 (descriptive), with the v0.7.0 qualification-3 method unchanged, plus the feeder under load.",
+   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v0.9.0-qualification/DECISION.md",
+   "summary": [
+    "Candidate e827b2a (main after the 0.9.0 version bump); deciding reference v0.7.0, descriptive reference v0.8.0.",
+    "Campaign execution VALID: attempt 2 is CONFORMING in Part 1 and Part 2, and Part 3 ran to completion. Attempt 1 ran out of budget and is kept, not used.",
+    "Release: ACCEPTED WITH EXCEPTIONS for v0.9.0 only. Five deciding results are not PASS; two requirements are not qualified by comparison; Q3 stays FAIL.",
+    "No exception is a precedent for any other release. This release predates the site's public series, which starts at 1.0.0."
+   ],
+   "plans": [
+    {
+     "label": "Qualification plan (canonical copy, migrated from knotrel with every approved revision listed)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/results/v0.9.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Plan as approved at the freeze (knotrel 23b5f27)",
+     "url": "https://github.com/knotrel/knotrel/blob/23b5f277f8716104ca68d834c7f93ee5efd50941/docs/releases/v0.9.0-qualification-plan.md"
+    },
+    {
+     "label": "Protocol",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v0.9.0-qualification/PROTOCOL.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Attempt 1",
+     "candidate": "e827b2a",
+     "status": "superseded",
+     "outcome": "Not conforming: budget exhausted at the first M_reg unit. Kept, not used.",
+     "documents": [
+      {
+       "label": "Analysis",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v0.9.0-qualification/analysis/attempt1"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 2",
+     "candidate": "e827b2a",
+     "status": "reported",
+     "outcome": "Conforming; accepted with exceptions for v0.9.0 only.",
+     "documents": [
+      {
+       "label": "Decision record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v0.9.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Freeze",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v0.9.0-qualification/FREEZE.json"
+      },
+      {
+       "label": "Analysis",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/142866ed5bb2ec388d6c1c0e2c01282b9f8f7f1f/results/v0.9.0-qualification/analysis/attempt2"
+      }
+     ]
+    }
+   ],
+   "evidence": "Analyses and checksums are versioned under results/v0.9.0-qualification/ in this repository. Raw evidence is in the private bundles v0.9.0-qualification-e827b2a-attempt1 and -attempt2, as the decision record states."
+  },
+  {
+   "id": "v0.3.0-qualification",
+   "title": "v0.3.0 performance qualification",
+   "kind": "release qualification",
+   "release": "0.3.0",
+   "status": "complete",
+   "scope": "The approved reduced-scope v0.3.0 qualification: nine cells on the macOS arm64 measurement host, candidate 6a1267f.",
+   "decision_url": "https://github.com/knotrel/knotrel/blob/fd1c4231101ba0e20c784f6900f80fc4bd5134f7/docs/releases/v0.3.0-release-notes.md",
+   "summary": [
+    "Candidate 6a1267f; nine cells under the approved reduced scope.",
+    "7 PASS and 2 INCONCLUSIVE after the permitted extension (HTTP batch B8, HTTP lifecycle readiness), accepted for release with disclosure under D6.",
+    "Neither inconclusive cell is a PASS, and their intervals do not exclude a regression.",
+    "This release predates the site's public series, which starts at 1.0.0."
+   ],
+   "plans": [
+    {
+     "label": "v0.3.0 performance evaluation plan (canonical copy, migrated from the knotrel archive)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/history/performance-v0.3.0-plan.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Reduced-scope qualification",
+     "candidate": "6a1267f",
+     "status": "reported",
+     "outcome": "7 PASS, 2 INCONCLUSIVE accepted with disclosure (D6).",
+     "documents": [
+      {
+       "label": "Outcome (plan status section)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/history/performance-v0.3.0-plan.md"
+      },
+      {
+       "label": "v0.3.0 release notes, performance qualification",
+       "url": "https://github.com/knotrel/knotrel/blob/fd1c4231101ba0e20c784f6900f80fc4bd5134f7/docs/releases/v0.3.0-release-notes.md#performance-qualification"
+      }
+     ]
+    }
+   ],
+   "evidence": "The decision analysis (288 valid observations) stays on the qualification host, under evidence/v0.3.0-qualification-20261112T224213Z-6a1267f, as the plan states."
+  }
+ ],
+ "history": [
+  {
+   "label": "Performance by version",
+   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/history/performance-by-version.md",
+   "description": "the user-facing summary of v1.1.0 compared with v1.0.0, as last published in knotrel (canonical copy, migrated)."
+  },
+  {
+   "label": "Performance history",
+   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/68e84684bd6c1ab2d5b621fe2301fb767136b72f/history/performance-history.md",
+   "description": "earlier release-to-release comparisons, from v0.3.0 to v1.0.0, each with its own conditions (canonical copy, migrated)."
   }
  ]
 }
