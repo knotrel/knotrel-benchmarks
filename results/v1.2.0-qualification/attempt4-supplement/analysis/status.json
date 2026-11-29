@@ -1,0 +1,139 @@
+{
+ "schema": "cf5-status-3",
+ "preparatory": false,
+ "session": 2,
+ "campaign": "complete",
+ "end_cause": "all steps ran",
+ "cells": {
+  "K2-d4-10000": {
+   "state": "COMPLETE",
+   "pairs": 24
+  },
+  "K2-d4-100000": {
+   "state": "COMPLETE",
+   "pairs": 24
+  },
+  "K2-d4-1000000": {
+   "state": "COMPLETE",
+   "pairs": 24
+  },
+  "K2-d16-10000": {
+   "state": "COMPLETE",
+   "pairs": 24
+  },
+  "K2-d16-100000": {
+   "state": "COMPLETE",
+   "pairs": 24
+  },
+  "K2-d16-1000000": {
+   "state": "COMPLETE",
+   "pairs": 24
+  },
+  "B4": {
+   "state": "DELEGATED_DONE",
+   "attempts": [
+    {
+     "attempt": 1,
+     "argv": [
+      "python3",
+      "scripts/run_lifecycle_qualification.py",
+      "--out",
+      "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/supplement/delegated/B4-attempt1/B4",
+      "--profile",
+      "final",
+      "--core",
+      "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes/release/core-lifecycle",
+      "--core-count",
+      "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes-count/release/core-lifecycle",
+      "--http",
+      "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes/release/http-lifecycle",
+      "--order-seed",
+      "182400",
+      "--knotrel",
+      "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel",
+      "--only",
+      "B4",
+      "--lifecycle-engines",
+      "compact-bfs",
+      "--equivalent-references",
+      "--atomic-references",
+      "--window-multipliers",
+      "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/results/v1.2.0-qualification/window-multipliers.json"
+     ],
+     "exit": 0,
+     "wall_s": 105.39214716700002,
+     "log": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/supplement/delegated/B4-attempt1.log",
+     "run_dir": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/supplement/delegated/B4-attempt1"
+    }
+   ]
+  }
+ },
+ "snapshots": [
+  {
+   "label": "before smoke",
+   "time": 1795939518.2544231,
+   "loadavg": [
+    2.63427734375,
+    1.97314453125,
+    1.85791015625
+   ],
+   "swap": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "after smoke",
+   "time": 1795939762.6218429,
+   "loadavg": [
+    2.11767578125,
+    2.11669921875,
+    1.9501953125
+   ],
+   "swap": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "before B4",
+   "time": 1795939762.631794,
+   "loadavg": [
+    2.11767578125,
+    2.11669921875,
+    1.9501953125
+   ],
+   "swap": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "after B4",
+   "time": 1795939868.032507,
+   "loadavg": [
+    1.962890625,
+    2.06201171875,
+    1.9443359375
+   ],
+   "swap": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "before K2",
+   "time": 1795939868.041471,
+   "loadavg": [
+    1.962890625,
+    2.06201171875,
+    1.9443359375
+   ],
+   "swap": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "end",
+   "time": 1795946347.100971,
+   "loadavg": [
+    11.251953125,
+    12.40771484375,
+    9.126953125
+   ],
+   "swap": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  }
+ ]
+}

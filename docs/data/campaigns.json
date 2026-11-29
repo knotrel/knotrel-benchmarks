@@ -10,11 +10,12 @@
    "scope": "Knotrel 1.2.0 candidates against v1.1.0 (57c35e8) on one host: server and core regression checks, query shapes, ID patterns, reused query scratch, server memory, feeder under query load (Q) and the B4 lifecycle cells.",
    "decision_url": "https://github.com/knotrel/knotrel/issues/182",
    "summary": [
-    "Current candidate: 96c0689 (knotrel main with #215), attempt 4 under plan section 15.",
+    "Current candidate: 96c0689 (knotrel main with #215), attempt 4 under plan section 15 plus its supplement.",
     "Attempt 4 ran 59 of 66 cells. The disk floor stopped its session before K2 (six cells) and B4, which stay NOT_RUN in attempt 4.",
-    "Among the attempt-4 cells that ran, no deciding item is REGRESSION. One deciding item is FAIL: Q3 with K=4 at 16 clients.",
-    "Attempt 3's seven REGRESSION items on 96c0689: two PASS, three INCONCLUSIVE, one TIMER_LIMITED and one not run (K2 d4 10^6 updates).",
-    "The attempt-4 supplement measures exactly the seven NOT_RUN cells with the frozen attempt-4 binaries, under its own freeze and with its own outcome.",
+    "The attempt-4 supplement measured exactly those seven cells with the frozen attempt-4 binaries, under its own freeze: all 12 K2 items and all 23 deciding B4 cells PASS.",
+    "With attempt 4 and the supplement, 96c0689 has a class for every deciding item: 115 PASS, no REGRESSION, one FAIL (Q3 with K=4 at 16 clients, 48.9 % against 50 %), 4 INCONCLUSIVE (K3 L1-L3 at 1 thread), 11 TIMER_LIMITED, V1 b1 and b256 UNRESOLVED at 24 pairs and PASS at 48, V1 lifecycle INCONCLUSIVE_DISCLOSED.",
+    "Attempt 3's seven REGRESSION items on 96c0689: three PASS (K2 d4 10^6 updates, K3 S2 p99 at 1 and 16 threads), three INCONCLUSIVE, one TIMER_LIMITED.",
+    "B4 descriptive cells repeat v1.0.0's two disclosures: import-high sparse 10k REGRESSION (+379 %) and ops sparse 100k INCONCLUSIVE (+22 %), with no release verdict.",
     "Maintainer dispositions on knotrel#182 (2026-11-29):",
     "- V1 b1 and b256 are accepted on their 48-pair PASS; their 24-pair UNRESOLVED stays visible.",
     "- The V1 lifecycle cell is accepted with disclosure as INCONCLUSIVE_DISCLOSED.",
@@ -88,12 +89,28 @@
     {
      "name": "Attempt 4 supplement",
      "candidate": "96c0689",
-     "status": "planned",
-     "outcome": "K2 (six cells) and B4 with the attempt-4 frozen binaries. No result yet.",
+     "status": "reported",
+     "outcome": "Complete and conforming: all 12 K2 items and all 23 deciding B4 cells PASS, including K2 d4 10^6 updates and B4 metrics-ops sparse 10k. FU-B4 not needed.",
      "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/173cc905cb98358e87706bdb72a7f686ad1f5263/results/v1.2.0-qualification/attempt4-supplement/REPORT.md"
+      },
+      {
+       "label": "Release-level summary",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/173cc905cb98358e87706bdb72a7f686ad1f5263/results/v1.2.0-qualification/attempt4-supplement/analysis/summary.md"
+      },
+      {
+       "label": "B4 timing table",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/173cc905cb98358e87706bdb72a7f686ad1f5263/results/v1.2.0-qualification/attempt4-supplement/analysis/b4-analysis.md"
+      },
       {
        "label": "Protocol",
        "url": "https://github.com/knotrel/knotrel-benchmarks/blob/9ab350bf7d0106d162ead353f6b589d964961684/results/v1.2.0-qualification/attempt4-supplement/PROTOCOL.md"
+      },
+      {
+       "label": "Freeze",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/adf6c7f42870c069e481e51c7d2cef702baf6e56/results/v1.2.0-qualification/attempt4-supplement/FREEZE.json"
       }
      ]
     }
