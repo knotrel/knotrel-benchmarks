@@ -1,0 +1,259 @@
+{
+ "schema": "cf5-record-2",
+ "preparatory": false,
+ "session": 2,
+ "order_seed": 1024789621340948045,
+ "order_seed_derived": false,
+ "matrix_sha256": "481d8208bdcffa09b5f3d341b288f9a68575c71952613fd7410c341d77471e68",
+ "tools": {
+  "harness_cand": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-harness/release/knotrel-benchmarks"
+  ],
+  "harness_base": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/base-harness/release/knotrel-benchmarks"
+  ],
+  "cf5_core_cand": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-harness/release/cf5-core"
+  ],
+  "cf5_core_base": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/base-harness/release/cf5-core"
+  ],
+  "contention_cand": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/contention/release/contention-probe",
+   "--server-bin",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-server/release/knotrel-server"
+  ],
+  "contention_base": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/contention/release/contention-probe",
+   "--server-bin",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/ref-server/release/knotrel-server"
+  ],
+  "_delegated": {
+   "V1": {
+    "argv": [
+     "/bin/sh",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/delegated/V1.sh",
+     "{run}"
+    ],
+    "cwd": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks",
+    "env": {
+     "LIFECYCLE_QUALIFICATION_ROOTS": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b"
+    }
+   },
+   "Q": {
+    "argv": [
+     "/bin/sh",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/results/v1.2.0-qualification/run_q.sh",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b",
+     "{run}"
+    ],
+    "cwd": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks",
+    "incomplete_exit": [
+     1
+    ],
+    "tool_error_exit": [
+     6
+    ]
+   },
+   "B4": {
+    "argv": [
+     "python3",
+     "scripts/run_lifecycle_qualification.py",
+     "--out",
+     "{run}/B4",
+     "--profile",
+     "final",
+     "--core",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes/release/core-lifecycle",
+     "--core-count",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes-count/release/core-lifecycle",
+     "--http",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes/release/http-lifecycle",
+     "--order-seed",
+     "182400",
+     "--knotrel",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel",
+     "--only",
+     "B4",
+     "--lifecycle-engines",
+     "compact-bfs",
+     "--equivalent-references",
+     "--atomic-references",
+     "--window-multipliers",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/results/v1.2.0-qualification/window-multipliers.json"
+    ],
+    "cwd": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks",
+    "env": {
+     "LIFECYCLE_QUALIFICATION_ROOTS": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b"
+    }
+   },
+   "Q-K4": {
+    "argv": [
+     "/bin/sh",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/results/v1.2.0-qualification/run_q.sh",
+     "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b",
+     "{run}",
+     "variant-k4"
+    ],
+    "cwd": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks",
+    "incomplete_exit": [
+     1
+    ],
+    "tool_error_exit": [
+     6
+    ]
+   }
+  },
+  "_freeze": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/results/v1.2.0-qualification/attempt4/FREEZE.json",
+  "_checkouts": {
+   "candidate": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel",
+   "benchmarks": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks",
+   "v110": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/base/knotrel",
+   "benchmarks_base": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/base/knotrel-benchmarks",
+   "v110_A": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/A/sources/B/knotrel",
+   "harness_a": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/A/sources/knotrel-benchmarks"
+  },
+  "_lockfiles": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/base/knotrel/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/tools/lifecycle-probes/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/tools/contention-probe/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/A/build-inputs/B/knotrel-benchmarks/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/A/build-inputs/C/knotrel-benchmarks/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/tools/query-shape-probe/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/cand/knotrel-benchmarks/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/cand/knotrel-benchmarks/tools/query-shape-probe/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/cand/knotrel-benchmarks/tools/lifecycle-probes/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/base/knotrel-benchmarks/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/base/knotrel-benchmarks/tools/query-shape-probe/Cargo.lock",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/base/knotrel-benchmarks/tools/lifecycle-probes/Cargo.lock"
+  ],
+  "qsp_cand": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-qsp/release/query-shape-probe"
+  ],
+  "qsp_base": [
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/base-qsp/release/query-shape-probe"
+  ]
+ },
+ "provenance": {
+  "executables": {
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-harness/release/knotrel-benchmarks": "9d341c3d9a0321ae8efff42e7913acb192a547d5868720e68038917dc1fbfeed",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/base-harness/release/knotrel-benchmarks": "883eb55bc16e019f77aaaa663f4d44472c56134d34eb721eb323ea78d517ed9c",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-harness/release/cf5-core": "96dfcd8156cb70322e7bbfe032ac57705de6b2e6d15be08b818d4fc832aceba6",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/base-harness/release/cf5-core": "f2f8c0a0d6d91f4d26a15c0b67892ad13aec281350fbc2831483b83568c25fc2",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/contention/release/contention-probe": "83392b0079f63f680fb09a4121af734dbc99364315994e353029c02eaf6a82e7",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-server/release/knotrel-server": "c15a31e22314d9c42c8fe20995a57c16751c3ec3b567e2a635afb45cc310b8ce",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/ref-server/release/knotrel-server": "2c305ea5c8ec740ec653e71a98f9ccaa26df9e902290062564466388449c549e",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-qsp/release/query-shape-probe": "53c8decb0674c66a1b00b3e40c1adbaef5ffffcbcdb4d1020b99e957ed9a0b08",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/base-qsp/release/query-shape-probe": "b15096f9742fbf492e7cbe8b9737ac5de01630caa0168b0cf55eb129f79325a2"
+  },
+  "checkouts": {
+   "candidate": {
+    "path": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel",
+    "sha": "96c068936720be02ad0e106215d5fc998ec8c0c7",
+    "dirty": false
+   },
+   "benchmarks": {
+    "path": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks",
+    "sha": "ce9cf8b2fb3ee73e21d4ce084f1eb3f6018af126",
+    "dirty": false
+   },
+   "v110": {
+    "path": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/base/knotrel",
+    "sha": "57c35e8d4b17bfce2d9941419ef251a2a2a1d69c",
+    "dirty": false
+   },
+   "benchmarks_base": {
+    "path": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/base/knotrel-benchmarks",
+    "sha": "ce9cf8b2fb3ee73e21d4ce084f1eb3f6018af126",
+    "dirty": false
+   },
+   "v110_A": {
+    "path": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/A/sources/B/knotrel",
+    "sha": "57c35e8d4b17bfce2d9941419ef251a2a2a1d69c",
+    "dirty": false
+   },
+   "harness_a": {
+    "path": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/A/sources/knotrel-benchmarks",
+    "sha": "df635a1e872fd9e2d556b166ac23f342ee45d675",
+    "dirty": false
+   }
+  },
+  "lockfiles": {
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel/Cargo.lock": "d3453ede434b06c6d69db15712465b4f8ce1d4e621789fd8c8573021ec133f67",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/base/knotrel/Cargo.lock": "be4e92449ffe656d9d45e09fe9f93be3f849d116952e03ef8b2b9735361d02d7",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/Cargo.lock": "3e48d4f8b0708d5ccbe910cd9a87016a41db0e333d6aa0948f19d77efe73f637",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/tools/lifecycle-probes/Cargo.lock": "4ca46207b3706992c4bc05b0e840c7edebb0462c2f8ca2f5fa4098a7521170b5",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/tools/contention-probe/Cargo.lock": "d174e1053c51c8029993fc3bb27dec136e97badc5972bc5c7834479240061106",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/A/build-inputs/B/knotrel-benchmarks/Cargo.lock": "526114da6bfa4017292e606f6a0faee3779f21fef675079c973d4fb3d052f519",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/A/build-inputs/C/knotrel-benchmarks/Cargo.lock": "ea21f63dab5a7a7ffce68b1f248f98a54dc71042c94e642a92e4f2ed0a321e63",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/tools/query-shape-probe/Cargo.lock": "726d5c26a00841d0e3478993e23f9f462356d6fd5c065a64728a405bbb04a1a6",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/cand/knotrel-benchmarks/Cargo.lock": "3e48d4f8b0708d5ccbe910cd9a87016a41db0e333d6aa0948f19d77efe73f637",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/cand/knotrel-benchmarks/tools/query-shape-probe/Cargo.lock": "bb6697ada9e0c56681397ba79072e3196e37dbe18301d0890004d44df97381d0",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/cand/knotrel-benchmarks/tools/lifecycle-probes/Cargo.lock": "401d5a320eb3f29ab03e6775d4408ea7404047ad0825697f3bae2aadd470525f",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/base/knotrel-benchmarks/Cargo.lock": "665b7cec8b604ee0152768a1e4c4847adcb969072bfcb054b0bc97a5dccd2721",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/base/knotrel-benchmarks/tools/query-shape-probe/Cargo.lock": "726d5c26a00841d0e3478993e23f9f462356d6fd5c065a64728a405bbb04a1a6",
+   "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/build-inputs/base/knotrel-benchmarks/tools/lifecycle-probes/Cargo.lock": "4ca46207b3706992c4bc05b0e840c7edebb0462c2f8ca2f5fa4098a7521170b5"
+  },
+  "delegated": {
+   "B4": {
+    "scripts/run_lifecycle_qualification.py": "33abef59c9b67da18041152682cf6bd1aaaea808ee48008b4b5a0f4fc4b0590b",
+    "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes/release/core-lifecycle": "d409af0f5e634b783444271ca459630c051f3d69e6439621519d3b9677b13577",
+    "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes-count/release/core-lifecycle": "063e34c112483177fcdae994dc6c608be586c0f1a8471b2c993a8973a5d81780",
+    "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/targets/cand-probes/release/http-lifecycle": "2771d1d50547bff0184c7c1e979c65db6422c25ecd61c965468f7285ed5bcae6",
+    "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/results/v1.2.0-qualification/window-multipliers.json": "a81664bd193a352714460e2e65b5fc05d10be6b1f35a1c86a16666bc5f7503ec"
+   },
+   "Q": {
+    "/bin/sh": "ad5c194b05f83bc5e793c1cd67b148a4b680467b5a5730ab1a31fe4e6460ee9f",
+    "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/results/v1.2.0-qualification/run_q.sh": "db02ca93fb5d1af7ca41ea25fe980b08a69c9948b03cdd29c970e75b9b980d29"
+   },
+   "Q-K4": {
+    "/bin/sh": "ad5c194b05f83bc5e793c1cd67b148a4b680467b5a5730ab1a31fe4e6460ee9f",
+    "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/src/cand/knotrel-benchmarks/results/v1.2.0-qualification/run_q.sh": "db02ca93fb5d1af7ca41ea25fe980b08a69c9948b03cdd29c970e75b9b980d29"
+   },
+   "V1": {
+    "/bin/sh": "ad5c194b05f83bc5e793c1cd67b148a4b680467b5a5730ab1a31fe4e6460ee9f",
+    "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/delegated/V1.sh": "ea376c266bc00ee69f4edb748060079c8aa4e41e01fd7412b12b051e21924d6d"
+   }
+  }
+ },
+ "pairs": 24,
+ "warmup_pairs": 2,
+ "cap_hours": 3.0,
+ "cells": [
+  "K2-d4-10000",
+  "K2-d4-100000",
+  "K2-d4-1000000",
+  "K2-d16-10000",
+  "K2-d16-100000",
+  "K2-d16-1000000",
+  "B4"
+ ],
+ "host": {
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "kernel": "Darwin 192.168.68.111 25.5.0 Darwin Kernel Version 25.5.0: Tue Jun  9 22:19:21 PDT 2026; root:xnu-12377.121.10~1/RELEASE_ARM64_T8122 arm64",
+  "python": "3.9.6",
+  "cpu": "Apple M3",
+  "cores": 8,
+  "memory_bytes": "17179869184",
+  "frequency_policy": "System-wide power settings:\nCurrently in use:\n standby              1\n Sleep On Power Button 1\n hibernatefile        /var/vm/sleepimage\n powernap             1\n networkoversleep     0\n disksleep            10\n sleep                0 (sleep prevented by Claude, caffeinate, caffeinate, powerd)\n hibernatemode        3\n ttyskeepawake        1\n displaysleep         0\n tcpkeepalive         1\n lowpowermode         0\n womp                 1"
+ },
+ "resume_from": "/Users/rt/workspace/knotrel/evidence/v1.2.0-qualification-attempt4-96c0689-ce9cf8b/session1",
+ "supplement": {
+  "path": "/Users/rt/workspace/knotrel/kb-supp/results/v1.2.0-qualification/attempt4-supplement/FREEZE.json",
+  "sha256": "29f01188bf999d1676c8e6ee0d39bc8321a91c480f8b0cb6845bcdc2bab25d40"
+ },
+ "start": {
+  "label": "start",
+  "time": 1795939518.246062,
+  "loadavg": [
+   2.63427734375,
+   1.97314453125,
+   1.85791015625
+  ],
+  "swap": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+  "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+ }
+}

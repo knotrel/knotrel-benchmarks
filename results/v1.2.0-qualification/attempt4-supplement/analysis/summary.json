@@ -1,0 +1,1835 @@
+{
+ "deciding_by_outcome": {
+  "DELEGATED_DONE": [
+   "B4",
+   "Q",
+   "Q-K4",
+   "V1"
+  ],
+  "FAIL": [
+   "Q-K4/Q3"
+  ],
+  "INCONCLUSIVE": [
+   "K3-l1-t1/latency_p50_ns",
+   "K3-l2-t1/latency_p50_ns",
+   "K3-l3-t1/latency_p50_ns",
+   "K3-l3-t1/latency_p99_ns"
+  ],
+  "INCONCLUSIVE_DISCLOSED": [
+   "http_lifecycle_compact_bfs_small"
+  ],
+  "PASS": [
+   "K1-chain-split-rejoin-v1-10000/workload_wall_ns",
+   "K1-chain-split-rejoin-v1-100000/workload_wall_ns",
+   "K1-components-join-split-v1-10000/workload_wall_ns",
+   "K1-components-join-split-v1-100000/workload_wall_ns",
+   "K1-cycle-alternatives-v1-10000/workload_wall_ns",
+   "K1-cycle-alternatives-v1-100000/workload_wall_ns",
+   "K1-dense-bridge-churn-v1-2048/workload_wall_ns",
+   "K1-dense-bridge-churn-v1-512/workload_wall_ns",
+   "K1-hub-alternatives-v1-10000/workload_wall_ns",
+   "K1-hub-alternatives-v1-100000/workload_wall_ns",
+   "K1-redundant-bridge-churn-v1-2048/workload_wall_ns",
+   "K1-redundant-bridge-churn-v1-512/workload_wall_ns",
+   "K1-sustained-churn-path-v1-100000/workload_wall_ns",
+   "K2-d16-10000/query_ns",
+   "K2-d16-10000/update_ns",
+   "K2-d16-100000/query_ns",
+   "K2-d16-100000/update_ns",
+   "K2-d16-1000000/query_ns",
+   "K2-d16-1000000/update_ns",
+   "K2-d4-10000/query_ns",
+   "K2-d4-10000/update_ns",
+   "K2-d4-100000/query_ns",
+   "K2-d4-100000/update_ns",
+   "K2-d4-1000000/query_ns",
+   "K2-d4-1000000/update_ns",
+   "K3-l1-t1/latency_p99_ns",
+   "K3-l1-t16/latency_p50_ns",
+   "K3-l1-t16/latency_p99_ns",
+   "K3-l2-t1/latency_p99_ns",
+   "K3-l2-t16/latency_p50_ns",
+   "K3-l2-t16/latency_p99_ns",
+   "K3-l3-t16/latency_p50_ns",
+   "K3-l3-t16/latency_p99_ns",
+   "K3-s1-t1/latency_p50_ns",
+   "K3-s1-t1/latency_p99_ns",
+   "K3-s1-t16/latency_p50_ns",
+   "K3-s1-t16/latency_p99_ns",
+   "K3-s2-t1/latency_p99_ns",
+   "K3-s2-t16/latency_p99_ns",
+   "K4-compact-workspace-shl16/workload_wall_ns",
+   "K4-compact-workspace-shl32/workload_wall_ns",
+   "K4-connectivity-cluster-forest-random/workload_wall_ns",
+   "K4-connectivity-cluster-forest-sequential/workload_wall_ns",
+   "K4-connectivity-cluster-forest-shl16/workload_wall_ns",
+   "K4-connectivity-cluster-forest-shl32/workload_wall_ns",
+   "K4-connectivity-compact-bfs-shl16/workload_wall_ns",
+   "K4-connectivity-compact-bfs-shl32/workload_wall_ns",
+   "K4-connectivity-ett-shl16/workload_wall_ns",
+   "K4-connectivity-ett-shl32/workload_wall_ns",
+   "K4-connectivity-hdt-random/workload_wall_ns",
+   "K4-connectivity-hdt-sequential/workload_wall_ns",
+   "K4-connectivity-hdt-shl16/workload_wall_ns",
+   "K4-connectivity-hdt-shl32/workload_wall_ns",
+   "M1-large-then-small-t16/retained_scratch_max_bytes",
+   "M1-large-then-small-t16/small_query_allocations_max",
+   "M1-large-then-small-t16/small_latency_p50_ns",
+   "M1-large-then-small-t16/small_latency_p99_ns",
+   "M1-large-then-small-t64/retained_scratch_max_bytes",
+   "M1-large-then-small-t64/small_query_allocations_max",
+   "M1-large-then-small-t64/small_latency_p50_ns",
+   "M1-large-then-small-t64/small_latency_p99_ns",
+   "M2-standalone-off-read95-b8-c16-100k-chain600000/latency_ns.p99",
+   "M2-standalone-off-read95-b8-c16-100k-chain600000/requests_per_s",
+   "M2-standalone-off-read95-b8-c16-100k-chain600000/server_rss_kib",
+   "M2-standalone-off-read95-b8-c64-100k-chain600000/latency_ns.p99",
+   "M2-standalone-off-read95-b8-c64-100k-chain600000/requests_per_s",
+   "M2-standalone-off-read95-b8-c64-100k-chain600000/server_rss_kib",
+   "V2-Mreg-source-managed-off-read100-b8-c16-100k-import/latency_ns.p99",
+   "V2-Mreg-source-managed-off-read100-b8-c16-100k-import/requests_per_s",
+   "V2-Mreg-source-managed-on-read100-b8-c16-100k-events/latency_ns.p99",
+   "V2-Mreg-source-managed-on-read100-b8-c16-100k-events/requests_per_s",
+   "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none/latency_ns.p99",
+   "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none/requests_per_s",
+   "V2-Mreg-standalone-off-read95-b1-c4-10k-none/latency_ns.p99",
+   "V2-Mreg-standalone-off-read95-b1-c4-10k-none/requests_per_s",
+   "V2-Mreg-standalone-off-read95-b8-c16-100k-none/latency_ns.p99",
+   "V2-Mreg-standalone-off-read95-b8-c16-100k-none/requests_per_s",
+   "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none/latency_ns.p99",
+   "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none/requests_per_s",
+   "core_sparse_traversal_10k_compact-bfs_warmed",
+   "core_sparse_traversal_10k_compact-workspace_warmed",
+   "core_sustained_churn_10k_compact-bfs_warmed",
+   "core_sustained_churn_10k_compact-workspace_warmed",
+   "http_standalone_batch_b64_compact_bfs",
+   "http_standalone_batch_b8_compact_bfs",
+   "B4-http-optin-mutation-compact-bfs-sparse-10000",
+   "B4-http-optin-query-compact-bfs-sparse-10000",
+   "B4-http-ops-equivalent-compact-bfs-sparse-10000",
+   "B4-http-ops-query-equivalent-compact-bfs-sparse-10000",
+   "B4-http-events-equivalent-compact-bfs-sparse-10000",
+   "B4-http-import-equivalent-compact-bfs-sparse-10000",
+   "B4-http-import-optin-compact-bfs-sparse-10000",
+   "B4-http-optin-mutation-compact-bfs-hub-10000",
+   "B4-http-optin-query-compact-bfs-hub-10000",
+   "B4-http-ops-atomic-compact-bfs-hub-10000",
+   "B4-http-ops-query-equivalent-compact-bfs-hub-10000",
+   "B4-http-import-equivalent-compact-bfs-hub-10000",
+   "B4-http-import-optin-compact-bfs-hub-10000",
+   "B4-http-import-high-equivalent-compact-bfs-sparse-10000",
+   "B4-http-metrics-ops-compact-bfs-sparse-10000",
+   "B4-http-metrics-legacy-compact-bfs-sparse-10000",
+   "B4-http-metrics-legacy-ett-sparse-10000",
+   "B4-http-metrics-legacy-hdt-sparse-10000",
+   "B4-http-ops-equivalent-compact-bfs-sparse-100000",
+   "B4-http-ops-query-equivalent-compact-bfs-sparse-100000",
+   "B4-http-events-equivalent-compact-bfs-sparse-100000",
+   "B4-http-import-equivalent-compact-bfs-sparse-100000",
+   "B4-http-import-optin-compact-bfs-sparse-100000",
+   "Q/Q1",
+   "Q/Q2",
+   "Q/Q4",
+   "Q/Q5",
+   "Q-K4/Q1",
+   "Q-K4/Q2",
+   "Q-K4/Q4"
+  ],
+  "TIMER_LIMITED": [
+   "K1-sustained-churn-blocks-v1-10000/workload_wall_ns",
+   "K1-sustained-churn-blocks-v1-100000/workload_wall_ns",
+   "K1-sustained-churn-path-v1-10000/workload_wall_ns",
+   "K3-s2-t1/latency_p50_ns",
+   "K3-s2-t16/latency_p50_ns",
+   "K4-compact-workspace-random/workload_wall_ns",
+   "K4-compact-workspace-sequential/workload_wall_ns",
+   "K4-connectivity-compact-bfs-random/workload_wall_ns",
+   "K4-connectivity-compact-bfs-sequential/workload_wall_ns",
+   "K4-connectivity-ett-random/workload_wall_ns",
+   "K4-connectivity-ett-sequential/workload_wall_ns"
+  ],
+  "UNRESOLVED": [
+   "http_standalone_batch_b1_compact_bfs",
+   "http_standalone_batch_b256_compact_bfs"
+  ]
+ },
+ "items": [
+  {
+   "block": "B4",
+   "item": "B4",
+   "outcome": "DELEGATED_DONE"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.257813864190403,
+    -0.15952518339293065
+   ],
+   "item": "K1-chain-split-rejoin-v1-10000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.5231946741309274,
+    -0.4413404966748187
+   ],
+   "item": "K1-chain-split-rejoin-v1-100000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.1725753818790785,
+    -0.1450496659852804
+   ],
+   "item": "K1-components-join-split-v1-10000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.3340152493873198,
+    -0.2988723116176958
+   ],
+   "item": "K1-components-join-split-v1-100000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.07991419254830404,
+    -0.05854605694710158
+   ],
+   "item": "K1-cycle-alternatives-v1-10000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.22333078194960737,
+    -0.20694578587832474
+   ],
+   "item": "K1-cycle-alternatives-v1-100000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.6623055066329853,
+    -0.6611965353390038
+   ],
+   "item": "K1-dense-bridge-churn-v1-2048/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.6638977258253599,
+    -0.6524362365731166
+   ],
+   "item": "K1-dense-bridge-churn-v1-512/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -4.646244991089679,
+    -4.615681287943775
+   ],
+   "item": "K1-hub-alternatives-v1-10000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -4.789905907567307,
+    -4.7825508632185745
+   ],
+   "item": "K1-hub-alternatives-v1-100000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -1.4438549128385616,
+    -1.429871277998554
+   ],
+   "item": "K1-redundant-bridge-churn-v1-2048/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -1.2456932516521677,
+    -1.2323772722104034
+   ],
+   "item": "K1-redundant-bridge-churn-v1-512/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.046874236176303374,
+    -0.02475074839725053
+   ],
+   "item": "K1-sustained-churn-blocks-v1-10000/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    0.047415134265587924,
+    0.06692801815911484
+   ],
+   "item": "K1-sustained-churn-blocks-v1-100000/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    -0.1809926540405584,
+    -0.17180448741510204
+   ],
+   "item": "K1-sustained-churn-path-v1-10000/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K1",
+   "interval_log": [
+    0.020873757126320693,
+    0.03560975050499738
+   ],
+   "item": "K1-sustained-churn-path-v1-100000/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    -3.865397993620501,
+    -3.861838049834046
+   ],
+   "item": "K2-d16-10000/query_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    0.05041608288937355,
+    0.05828109651581418
+   ],
+   "item": "K2-d16-10000/update_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    -4.9046121009017165,
+    -4.884710019588139
+   ],
+   "item": "K2-d16-100000/query_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    0.026251164538711378,
+    0.043188565219457645
+   ],
+   "item": "K2-d16-100000/update_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    -6.041406288243393,
+    -6.016869698854154
+   ],
+   "item": "K2-d16-1000000/query_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    0.03096752977852322,
+    0.04041962561420087
+   ],
+   "item": "K2-d16-1000000/update_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    -3.6032420958277287,
+    -3.5967969748535418
+   ],
+   "item": "K2-d4-10000/query_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    0.041011459623092876,
+    0.060039109003239284
+   ],
+   "item": "K2-d4-10000/update_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    -4.786828583319005,
+    -4.767885623054673
+   ],
+   "item": "K2-d4-100000/query_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    -0.0033200537540237535,
+    0.012754628529067936
+   ],
+   "item": "K2-d4-100000/update_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    -5.801367027200707,
+    -5.784723809833024
+   ],
+   "item": "K2-d4-1000000/query_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K2",
+   "interval_log": [
+    0.040215185318451335,
+    0.0567393874267699
+   ],
+   "item": "K2-d4-1000000/update_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    0.018898200220229554,
+    0.11359836823712209
+   ],
+   "item": "K3-l1-t1/latency_p50_ns",
+   "outcome": "INCONCLUSIVE"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.1117320689977032,
+    0.18970442986032446
+   ],
+   "item": "K3-l1-t1/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.2966176673735888,
+    -0.1485993442196788
+   ],
+   "item": "K3-l1-t16/latency_p50_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.08691817585556987,
+    5.4662231969820786e-05
+   ],
+   "item": "K3-l1-t16/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.032882293796314944,
+    0.10374374138171741
+   ],
+   "item": "K3-l2-t1/latency_p50_ns",
+   "outcome": "INCONCLUSIVE"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.021306966312930692,
+    0.11336898270178206
+   ],
+   "item": "K3-l2-t1/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.07556210292940449,
+    0.010924508748532808
+   ],
+   "item": "K3-l2-t16/latency_p50_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.04707456875735479,
+    0.0366091591568311
+   ],
+   "item": "K3-l2-t16/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    0.015501763450048743,
+    0.17979962106545708
+   ],
+   "item": "K3-l3-t1/latency_p50_ns",
+   "outcome": "INCONCLUSIVE"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.06320667376838257,
+    0.26007749568144345
+   ],
+   "item": "K3-l3-t1/latency_p99_ns",
+   "outcome": "INCONCLUSIVE"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.22917871144975674,
+    -0.1103600261214027
+   ],
+   "item": "K3-l3-t16/latency_p50_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.0609641248834309,
+    0.042161310620470675
+   ],
+   "item": "K3-l3-t16/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -4.878192619358513,
+    -4.866896710508117
+   ],
+   "item": "K3-s1-t1/latency_p50_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -5.084837583804179,
+    -5.063258513919578
+   ],
+   "item": "K3-s1-t1/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -5.050317501796057,
+    -4.985387860954757
+   ],
+   "item": "K3-s1-t16/latency_p50_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -6.964697076965998,
+    -6.875845296693701
+   ],
+   "item": "K3-s1-t16/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": null,
+   "item": "K3-s2-t1/latency_p50_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.6901486775636887,
+    -0.5587599898515268
+   ],
+   "item": "K3-s2-t1/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K3",
+   "interval_log": null,
+   "item": "K3-s2-t16/latency_p50_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K3",
+   "interval_log": [
+    -0.7411376645588129,
+    -0.5307693047333261
+   ],
+   "item": "K3-s2-t16/latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    0.002750441269460626,
+    0.02859958630029703
+   ],
+   "item": "K4-compact-workspace-random/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    0.008314973191115878,
+    0.025662104232818953
+   ],
+   "item": "K4-compact-workspace-sequential/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -2.805730836596975,
+    -2.7921578221196865
+   ],
+   "item": "K4-compact-workspace-shl16/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -2.8019065464039774,
+    -2.791968610819829
+   ],
+   "item": "K4-compact-workspace-shl32/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.0030425053708806955,
+    0.007525189144753989
+   ],
+   "item": "K4-connectivity-cluster-forest-random/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    0.0009781489312841896,
+    0.006321617788644389
+   ],
+   "item": "K4-connectivity-cluster-forest-sequential/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.7207895019390556,
+    -0.7156633320192363
+   ],
+   "item": "K4-connectivity-cluster-forest-shl16/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.7224131238959408,
+    -0.7148951825089618
+   ],
+   "item": "K4-connectivity-cluster-forest-shl32/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.04804324517541433,
+    -0.034544051233118
+   ],
+   "item": "K4-connectivity-compact-bfs-random/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.042355390903152525,
+    -0.03221030667323039
+   ],
+   "item": "K4-connectivity-compact-bfs-sequential/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -2.449974572789083,
+    -2.433291504991889
+   ],
+   "item": "K4-connectivity-compact-bfs-shl16/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -2.4467067462931054,
+    -2.4330241971708126
+   ],
+   "item": "K4-connectivity-compact-bfs-shl32/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.009071254168580227,
+    0.008164235178664863
+   ],
+   "item": "K4-connectivity-ett-random/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    0.004758904928226416,
+    0.01797397298279834
+   ],
+   "item": "K4-connectivity-ett-sequential/workload_wall_ns",
+   "outcome": "TIMER_LIMITED"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -2.4690796955227983,
+    -2.456170332767954
+   ],
+   "item": "K4-connectivity-ett-shl16/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -2.4689174985727673,
+    -2.4610705955267824
+   ],
+   "item": "K4-connectivity-ett-shl32/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.16804825754062322,
+    -0.1608873750255857
+   ],
+   "item": "K4-connectivity-hdt-random/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.16866957934422888,
+    -0.15873528021702746
+   ],
+   "item": "K4-connectivity-hdt-sequential/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.6084444310175408,
+    -0.603574952589477
+   ],
+   "item": "K4-connectivity-hdt-shl16/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "K4",
+   "interval_log": [
+    -0.6107842107169409,
+    -0.6043877183000422
+   ],
+   "item": "K4-connectivity-hdt-shl32/workload_wall_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M1",
+   "item": "M1-large-then-small-t16/retained_scratch_max_bytes",
+   "max": 262144,
+   "outcome": "PASS",
+   "worst": 74152
+  },
+  {
+   "block": "M1",
+   "item": "M1-large-then-small-t16/small_query_allocations_max",
+   "max": 25,
+   "outcome": "PASS",
+   "worst": 2
+  },
+  {
+   "block": "M1",
+   "interval_log": [
+    -5.045900591775997,
+    -4.993375871686893
+   ],
+   "item": "M1-large-then-small-t16/small_latency_p50_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M1",
+   "interval_log": [
+    -6.913441331112566,
+    -6.889997474503665
+   ],
+   "item": "M1-large-then-small-t16/small_latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M1",
+   "item": "M1-large-then-small-t64/retained_scratch_max_bytes",
+   "max": 262144,
+   "outcome": "PASS",
+   "worst": 74152
+  },
+  {
+   "block": "M1",
+   "item": "M1-large-then-small-t64/small_query_allocations_max",
+   "max": 25,
+   "outcome": "PASS",
+   "worst": 3
+  },
+  {
+   "block": "M1",
+   "interval_log": [
+    -4.9461421344247745,
+    -4.924880622832928
+   ],
+   "item": "M1-large-then-small-t64/small_latency_p50_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M1",
+   "interval_log": [
+    -8.484918449151351,
+    -8.456952700537132
+   ],
+   "item": "M1-large-then-small-t64/small_latency_p99_ns",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M2",
+   "interval_log": [
+    -4.211336000287633,
+    -4.163342250861665
+   ],
+   "item": "M2-standalone-off-read95-b8-c16-100k-chain600000/latency_ns.p99",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M2",
+   "interval_log": [
+    -4.389281121935977,
+    -4.350389532376819
+   ],
+   "item": "M2-standalone-off-read95-b8-c16-100k-chain600000/requests_per_s",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M2",
+   "interval_log": [
+    -0.14360704461326423,
+    -0.034881004094248526
+   ],
+   "item": "M2-standalone-off-read95-b8-c16-100k-chain600000/server_rss_kib",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M2",
+   "interval_log": [
+    -3.9751782994133222,
+    -3.882990856189414
+   ],
+   "item": "M2-standalone-off-read95-b8-c64-100k-chain600000/latency_ns.p99",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M2",
+   "interval_log": [
+    -4.266763466619386,
+    -4.19667947019087
+   ],
+   "item": "M2-standalone-off-read95-b8-c64-100k-chain600000/requests_per_s",
+   "outcome": "PASS"
+  },
+  {
+   "block": "M2",
+   "interval_log": [
+    -0.1016195236741621,
+    0.020971066227958864
+   ],
+   "item": "M2-standalone-off-read95-b8-c64-100k-chain600000/server_rss_kib",
+   "outcome": "PASS"
+  },
+  {
+   "block": "Q",
+   "item": "Q",
+   "outcome": "DELEGATED_DONE"
+  },
+  {
+   "block": "Q",
+   "item": "Q-K4",
+   "outcome": "DELEGATED_DONE"
+  },
+  {
+   "block": "V1",
+   "item": "V1",
+   "outcome": "DELEGATED_DONE"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.279410441766275,
+    -4.190198705710318
+   ],
+   "item": "V2-Mreg-source-managed-off-read100-b8-c16-100k-import/latency_ns.p99",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.110286151673995,
+    -4.069539581869669
+   ],
+   "item": "V2-Mreg-source-managed-off-read100-b8-c16-100k-import/requests_per_s",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.13857002268102,
+    -4.041204007606212
+   ],
+   "item": "V2-Mreg-source-managed-on-read100-b8-c16-100k-events/latency_ns.p99",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.05908401006477,
+    -4.033178678944914
+   ],
+   "item": "V2-Mreg-source-managed-on-read100-b8-c16-100k-events/requests_per_s",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.8274008153730925,
+    -4.797844787929872
+   ],
+   "item": "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none/latency_ns.p99",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.7987912980359795,
+    -4.785299169909766
+   ],
+   "item": "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none/requests_per_s",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -0.9250933969765445,
+    -0.9128995909696341
+   ],
+   "item": "V2-Mreg-standalone-off-read95-b1-c4-10k-none/latency_ns.p99",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -0.8248867803199019,
+    -0.811254712202171
+   ],
+   "item": "V2-Mreg-standalone-off-read95-b1-c4-10k-none/requests_per_s",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.269757612741824,
+    -4.205163079077457
+   ],
+   "item": "V2-Mreg-standalone-off-read95-b8-c16-100k-none/latency_ns.p99",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.57396867247097,
+    -4.56272080365731
+   ],
+   "item": "V2-Mreg-standalone-off-read95-b8-c16-100k-none/requests_per_s",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -3.768770237528329,
+    -3.7483048342518366
+   ],
+   "item": "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none/latency_ns.p99",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V2",
+   "interval_log": [
+    -4.481199843668727,
+    -4.4666292155120555
+   ],
+   "item": "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none/requests_per_s",
+   "outcome": "PASS"
+  },
+  {
+   "block": "V1",
+   "item": "core_sparse_traversal_10k_compact-bfs_warmed",
+   "outcome": "PASS",
+   "primary_interval_pct": [
+    -6.109393468999757,
+    1.373693784587382
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "V1",
+   "item": "core_sparse_traversal_10k_compact-workspace_warmed",
+   "outcome": "PASS",
+   "primary_interval_pct": [
+    -4.996529678835648,
+    7.97914019199919
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "V1",
+   "item": "core_sustained_churn_10k_compact-bfs_warmed",
+   "outcome": "PASS",
+   "primary_interval_pct": [
+    -15.77163649845421,
+    -14.892793266701732
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "V1",
+   "item": "core_sustained_churn_10k_compact-workspace_warmed",
+   "outcome": "PASS",
+   "primary_interval_pct": [
+    0.8916028722834035,
+    1.8371551839090783
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "V1",
+   "item": "http_lifecycle_compact_bfs_small",
+   "outcome": "INCONCLUSIVE_DISCLOSED",
+   "primary_interval_pct": [
+    -20.728484688517156,
+    24.366627430489007
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "V1",
+   "item": "http_standalone_batch_b1_compact_bfs",
+   "outcome": "UNRESOLVED",
+   "primary_interval_pct": [
+    -5.114027177554381,
+    7.934271354208122
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "V1",
+   "item": "http_standalone_batch_b256_compact_bfs",
+   "outcome": "UNRESOLVED",
+   "primary_interval_pct": [
+    -5.630873624361577,
+    3.3362120529312866
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "V1",
+   "item": "http_standalone_batch_b64_compact_bfs",
+   "outcome": "PASS",
+   "primary_interval_pct": [
+    -0.8726228359180799,
+    5.292680419939799
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "V1",
+   "item": "http_standalone_batch_b8_compact_bfs",
+   "outcome": "PASS",
+   "primary_interval_pct": [
+    -9.583908591633449,
+    6.075309913922022
+   ],
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    12.299284646495256,
+    13.485512855957982
+   ],
+   "item": "B4-http-optin-mutation-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -2.2131184496531175,
+    2.8233874244726342
+   ],
+   "item": "B4-http-optin-query-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    17.073695918428466,
+    18.48022650398553
+   ],
+   "item": "B4-http-ops-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -0.21604676777090548,
+    1.6174673329250489
+   ],
+   "item": "B4-http-ops-equivalent-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -2.0446868174410215,
+    3.016230191027902
+   ],
+   "item": "B4-http-ops-query-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -3.985259997270374,
+    2.636148139718064
+   ],
+   "item": "B4-http-ops-query-equivalent-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    7.383957337459579,
+    9.37224009385167
+   ],
+   "item": "B4-http-events-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -5.296065981897469,
+    -2.903085366408653
+   ],
+   "item": "B4-http-events-equivalent-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    70.67571138667425,
+    76.3834274230006
+   ],
+   "item": "B4-http-import-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -1.1670190350272946,
+    1.076908397476939
+   ],
+   "item": "B4-http-import-equivalent-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    7.361211254486499,
+    14.84351830493953
+   ],
+   "item": "B4-http-import-optin-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    12.687893993168409,
+    13.472747918243755
+   ],
+   "item": "B4-http-optin-mutation-compact-bfs-hub-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -0.18910896104553654,
+    0.48688089778408106
+   ],
+   "item": "B4-http-optin-query-compact-bfs-hub-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    9.900305554258804,
+    10.647519782398751
+   ],
+   "item": "B4-http-ops-compact-bfs-hub-10000",
+   "outcome": "no verdict (measured: PASS)",
+   "role": "unqualified"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -4.370569016006732,
+    -2.727306183821754
+   ],
+   "item": "B4-http-ops-equivalent-compact-bfs-hub-10000",
+   "outcome": "no verdict (measured: PASS)",
+   "role": "unqualified"
+  },
+  {
+   "atomicity_mode": "application_gate",
+   "block": "B4",
+   "interval_pct": [
+    -4.177853345737448,
+    -2.8808258252706054
+   ],
+   "item": "B4-http-ops-atomic-compact-bfs-hub-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    0.7133365939564928,
+    1.4302806177942218
+   ],
+   "item": "B4-http-ops-query-compact-bfs-hub-10000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -1.0451077943615217,
+    1.1396902328521863
+   ],
+   "item": "B4-http-ops-query-equivalent-compact-bfs-hub-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    3.8599264070333206,
+    6.289919161902846
+   ],
+   "item": "B4-http-events-compact-bfs-hub-10000",
+   "outcome": "no verdict (measured: PASS)",
+   "role": "unqualified"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -7.118612480326336,
+    -5.750452419113694
+   ],
+   "item": "B4-http-events-equivalent-compact-bfs-hub-10000",
+   "outcome": "no verdict (measured: PASS)",
+   "role": "unqualified"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    56.33099514496316,
+    62.81498673740054
+   ],
+   "item": "B4-http-import-compact-bfs-hub-10000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    2.265130382049718,
+    6.128282739898272
+   ],
+   "item": "B4-http-import-equivalent-compact-bfs-hub-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -3.64986544577639,
+    -0.4405439156375701
+   ],
+   "item": "B4-http-import-optin-compact-bfs-hub-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    362.6010050796291,
+    412.2362721957929
+   ],
+   "item": "B4-http-import-high-compact-bfs-sparse-10000",
+   "outcome": "REGRESSION",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    52.34233343163055,
+    58.92099952052507
+   ],
+   "item": "B4-http-import-high-equivalent-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    0.9728467267072549,
+    4.49052087633115
+   ],
+   "item": "B4-http-metrics-ops-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    0.11916599206651668,
+    1.2995950815687607
+   ],
+   "item": "B4-http-metrics-legacy-compact-bfs-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    0.7981054288334954,
+    2.794855149636577
+   ],
+   "item": "B4-http-metrics-legacy-ett-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    0.6172074717631038,
+    5.140480120026636
+   ],
+   "item": "B4-http-metrics-legacy-hdt-sparse-10000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    18.375829918486275,
+    25.9158734689092
+   ],
+   "item": "B4-http-ops-compact-bfs-sparse-100000",
+   "outcome": "INCONCLUSIVE",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -19.28257053745266,
+    -14.42217296283278
+   ],
+   "item": "B4-http-ops-equivalent-compact-bfs-sparse-100000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    3.912083028419522,
+    10.084301668575236
+   ],
+   "item": "B4-http-ops-query-compact-bfs-sparse-100000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -1.298286163908624,
+    7.4775645055666695
+   ],
+   "item": "B4-http-ops-query-equivalent-compact-bfs-sparse-100000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -1.1385126565319093,
+    1.6449641893834244
+   ],
+   "item": "B4-http-events-compact-bfs-sparse-100000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -22.095786517603543,
+    -19.28351767853821
+   ],
+   "item": "B4-http-events-equivalent-compact-bfs-sparse-100000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    75.16238557427624,
+    78.06926347370104
+   ],
+   "item": "B4-http-import-compact-bfs-sparse-100000",
+   "outcome": "PASS",
+   "role": "descriptive"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    -8.07718591976374,
+    -5.7396441688549515
+   ],
+   "item": "B4-http-import-equivalent-compact-bfs-sparse-100000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "B4",
+   "interval_pct": [
+    14.0890251334024,
+    15.853768575220695
+   ],
+   "item": "B4-http-import-optin-compact-bfs-sparse-100000",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q/Q1",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q/Q2",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q/Q3",
+   "outcome": "PASS",
+   "role": "reported"
+  },
+  {
+   "block": "Q",
+   "item": "Q/Q4",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q/Q5",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q-K4/Q1",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q-K4/Q2",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q-K4/Q3",
+   "outcome": "FAIL",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q-K4/Q4",
+   "outcome": "PASS",
+   "role": "deciding"
+  },
+  {
+   "block": "Q",
+   "item": "Q-K4/Q5",
+   "outcome": "PASS",
+   "role": "cost"
+  }
+ ],
+ "missing_evidence": [],
+ "not_passing_deciding": [
+  "B4",
+  "K1-sustained-churn-blocks-v1-10000/workload_wall_ns",
+  "K1-sustained-churn-blocks-v1-100000/workload_wall_ns",
+  "K1-sustained-churn-path-v1-10000/workload_wall_ns",
+  "K3-l1-t1/latency_p50_ns",
+  "K3-l2-t1/latency_p50_ns",
+  "K3-l3-t1/latency_p50_ns",
+  "K3-l3-t1/latency_p99_ns",
+  "K3-s2-t1/latency_p50_ns",
+  "K3-s2-t16/latency_p50_ns",
+  "K4-compact-workspace-random/workload_wall_ns",
+  "K4-compact-workspace-sequential/workload_wall_ns",
+  "K4-connectivity-compact-bfs-random/workload_wall_ns",
+  "K4-connectivity-compact-bfs-sequential/workload_wall_ns",
+  "K4-connectivity-ett-random/workload_wall_ns",
+  "K4-connectivity-ett-sequential/workload_wall_ns",
+  "Q",
+  "Q-K4",
+  "Q-K4/Q3",
+  "V1",
+  "http_lifecycle_compact_bfs_small",
+  "http_standalone_batch_b1_compact_bfs",
+  "http_standalone_batch_b256_compact_bfs"
+ ],
+ "open_items_24c2602": [
+  {
+   "block": "B4",
+   "class_24c2602": "no class (B4 run refused: probes without a source revision)",
+   "item": "B4-http-metrics-ops-compact-bfs-sparse-10000",
+   "outcome_96c0689": "PASS"
+  },
+  {
+   "block": "V1",
+   "class_24c2602": "INCONCLUSIVE_DISCLOSED (n = 24 and n = 48)",
+   "item": "http_lifecycle_compact_bfs_small",
+   "outcome_96c0689": "INCONCLUSIVE_DISCLOSED"
+  },
+  {
+   "block": "V1",
+   "class_24c2602": "UNRESOLVED (n = 24), PASS (n = 48)",
+   "item": "http_standalone_batch_b1_compact_bfs",
+   "outcome_96c0689": "UNRESOLVED"
+  },
+  {
+   "block": "V1",
+   "class_24c2602": "UNRESOLVED (n = 24)",
+   "item": "http_standalone_batch_b64_compact_bfs",
+   "outcome_96c0689": "PASS"
+  },
+  {
+   "block": "V1",
+   "class_24c2602": "UNRESOLVED (n = 24), PASS (n = 48)",
+   "item": "http_standalone_batch_b256_compact_bfs",
+   "outcome_96c0689": "UNRESOLVED"
+  }
+ ],
+ "ops_atomic": {
+  "atomicity_mode": "application_gate",
+  "block": "B4",
+  "interval_pct": [
+   -4.177853345737448,
+   -2.8808258252706054
+  ],
+  "item": "B4-http-ops-atomic-compact-bfs-hub-10000",
+  "outcome": "PASS",
+  "role": "deciding"
+ },
+ "plan": "knotrel docs/releases/v1.2.0-qualification-plan.md, section 15 (attempt 4)",
+ "q": {
+  "Q1": "PASS",
+  "Q2": "PASS",
+  "Q3": "PASS",
+  "Q4": "PASS",
+  "Q5": "PASS"
+ },
+ "q3": {
+  "c16_pass": false,
+  "c16_share": 0.4888067438957152,
+  "c16_threshold": 0.5,
+  "c64_pass": true,
+  "c64_share": 0.5236428865484616,
+  "c64_threshold": 0.25,
+  "next_step": "#87 step B2: bounded concurrent query execution, designed and measured as an impact estimate against Q1-Q5 with unchanged thresholds (plan section 6.3)",
+  "rule": "L2 G100k: C=16 >= 50 % and C=64 >= 25 % of C=0",
+  "status": "FAIL"
+ },
+ "q3_default_mode": {
+  "c16_pass": true,
+  "c16_share": 0.6017638567993584,
+  "c16_threshold": 0.5,
+  "c64_pass": true,
+  "c64_share": 0.47729260306226334,
+  "c64_threshold": 0.25,
+  "next_step": "#87 can close with the #180 ledger row (plan section 6.3)",
+  "rule": "L2 G100k: C=16 >= 50 % and C=64 >= 25 % of C=0",
+  "status": "PASS"
+ },
+ "q3_mode": "KNOTREL_MAX_CONCURRENT_QUERIES=4",
+ "q_joint": [
+  {
+   "24c2602": {
+    "q3": [
+     0.495,
+     0.409
+    ],
+    "q5_p99": [
+     0.018,
+     0.019
+    ],
+    "q5_rps": [
+     44.227,
+     45.646
+    ]
+   },
+   "96c0689": {
+    "q3": [
+     0.6017638567993584,
+     0.47729260306226334
+    ],
+    "q3_status": "PASS",
+    "q5_p99": [
+     0.01665827443385611,
+     0.019673314510945936
+    ],
+    "q5_rps": [
+     47.25693011587465,
+     45.051075036793954
+    ],
+    "q5_status": "PASS"
+   },
+   "977e54d": {
+    "q3": [
+     0.219,
+     0.116
+    ],
+    "q5_p99": [
+     1.035,
+     1.031
+    ],
+    "q5_rps": [
+     1.072,
+     1.013
+    ]
+   },
+   "cell": "Q"
+  },
+  {
+   "24c2602": {
+    "q3": [
+     0.584,
+     0.623
+    ],
+    "q5_p99": [
+     0.012,
+     0.011
+    ],
+    "q5_rps": [
+     43.133,
+     45.873
+    ]
+   },
+   "96c0689": {
+    "q3": [
+     0.4888067438957152,
+     0.5236428865484616
+    ],
+    "q3_status": "FAIL",
+    "q5_p99": [
+     0.012800521168597258,
+     0.011822485669857797
+    ],
+    "q5_rps": [
+     46.4844733284995,
+     47.69413151337395
+    ],
+    "q5_status": "PASS"
+   },
+   "977e54d": {
+    "q3": [
+     0.555,
+     0.549
+    ],
+    "q5_p99": [
+     0.294,
+     0.292
+    ],
+    "q5_rps": [
+     0.851,
+     0.88
+    ]
+   },
+   "cell": "Q-K4"
+  }
+ ],
+ "q_k4": {
+  "Q1": "PASS",
+  "Q2": "PASS",
+  "Q3": "FAIL",
+  "Q4": "PASS",
+  "Q5": "PASS"
+ },
+ "q_k4_run_status": "COMPLETE",
+ "q_run_status": "COMPLETE",
+ "reference": "v1.1.0",
+ "regressions_24c2602": [
+  {
+   "interval_24c2602": [
+    26.1,
+    27.2
+   ],
+   "interval_96c0689": [
+    4.9,
+    6.9
+   ],
+   "item": "K1-sustained-churn-blocks-v1-100000/workload_wall_ns",
+   "outcome_96c0689": "TIMER_LIMITED"
+  },
+  {
+   "interval_24c2602": [
+    12.7,
+    13.4
+   ],
+   "interval_96c0689": [
+    4.1,
+    5.8
+   ],
+   "item": "K2-d4-1000000/update_ns",
+   "outcome_96c0689": "PASS"
+  },
+  {
+   "interval_24c2602": [
+    17.3,
+    27.0
+   ],
+   "interval_96c0689": [
+    1.9,
+    12.0
+   ],
+   "item": "K3-l1-t1/latency_p50_ns",
+   "outcome_96c0689": "INCONCLUSIVE"
+  },
+  {
+   "interval_24c2602": [
+    13.0,
+    31.9
+   ],
+   "interval_96c0689": [
+    -3.2,
+    10.9
+   ],
+   "item": "K3-l2-t1/latency_p50_ns",
+   "outcome_96c0689": "INCONCLUSIVE"
+  },
+  {
+   "interval_24c2602": [
+    16.2,
+    21.2
+   ],
+   "interval_96c0689": [
+    1.6,
+    19.7
+   ],
+   "item": "K3-l3-t1/latency_p50_ns",
+   "outcome_96c0689": "INCONCLUSIVE"
+  },
+  {
+   "interval_24c2602": [
+    470.9,
+    499.3
+   ],
+   "interval_96c0689": [
+    -49.8,
+    -42.8
+   ],
+   "item": "K3-s2-t1/latency_p99_ns",
+   "outcome_96c0689": "PASS"
+  },
+  {
+   "interval_24c2602": [
+    347.5,
+    461.1
+   ],
+   "interval_96c0689": [
+    -52.3,
+    -41.2
+   ],
+   "item": "K3-s2-t16/latency_p99_ns",
+   "outcome_96c0689": "PASS"
+  }
+ ],
+ "schema": "v120q-summary-4",
+ "tool_errors": []
+}
