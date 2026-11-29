@@ -703,6 +703,61 @@ class ReviewRegressionTest(Fixture):
         with self.assertRaises(SystemExit):
             an.load_run(self.dir / "i1")
 
+    def disk_stopped(self, out):
+        """A session 1 stopped by the disk floor before its first step: every cell NOT_RUN."""
+        from unittest import mock
+        m = tiny_matrix()
+        m["rules"]["min_free_disk_gb"] = 2
+        low = mock.Mock(free=1024 ** 3)
+        with mock.patch.object(run_cf5.shutil, "disk_usage", return_value=low):
+            code, path = self.run_matrix(m, out)
+        status = json.loads((self.dir / out / "status.json").read_text())
+        self.assertEqual((code, status["campaign"]), (0, "incomplete"))
+        self.assertTrue(status["end_cause"].startswith("disk"))
+        return path, status
+
+    def supplement(self, path, cells, cap=1.0, matrix_sha=None, name="SUPPLEMENT.json"):
+        record = self.dir / name
+        record.write_text(json.dumps({"cells": cells, "cap_hours": cap,
+                                      "matrix_sha256": matrix_sha or
+                                      run_cf5.sha256_bytes(path.read_bytes())}))
+        return record
+
+    def test_s9_supplement_after_a_disk_stop(self):
+        path, status = self.disk_stopped("k1")
+        open_cells = sorted(c for c, s in status["cells"].items() if s["state"] == "NOT_RUN")
+        # Without a supplement record a disk stop admits no second session.
+        with self.assertRaises(SystemExit):
+            self.session2(path, "k2", "k1")
+        self.assertFalse((self.dir / "k2").exists())
+        record = self.supplement(path, open_cells, cap=3.0)
+        code = run_cf5.main(["--matrix", str(path), "--tools", str(self.tools), "--out",
+                             str(self.dir / "k2"), "--session", "2",
+                             "--resume-from", str(self.dir / "k1"), "--supplement", str(record)])
+        self.assertEqual(code, 0)
+        rec = json.loads((self.dir / "k2" / "record.json").read_text())
+        self.assertEqual((sorted(rec["cells"]), rec["cap_hours"]), (open_cells, 3.0))
+        self.assertEqual(rec["supplement"]["sha256"], run_cf5.sha256_bytes(record.read_bytes()))
+        result = an.analyze(json.loads(path.read_text()),
+                            [an.load_run(self.dir / "k1"), an.load_run(self.dir / "k2")])
+        self.assertEqual(result["cells"]["C1"]["metrics"]["t_ns"]["n"], 24)
+
+    def test_s10_supplement_record_must_match(self):
+        path, status = self.disk_stopped("w1")
+        open_cells = sorted(c for c, s in status["cells"].items() if s["state"] == "NOT_RUN")
+        bad = [self.supplement(path, open_cells[:1], name="S0.json"),            # not every open cell
+               self.supplement(path, open_cells, cap=0, name="S1.json"),         # no cap
+               self.supplement(path, open_cells, matrix_sha="0", name="S2.json")]  # another matrix
+        for n, record in enumerate(bad):
+            with self.assertRaises(SystemExit):
+                run_cf5.main(["--matrix", str(path), "--tools", str(self.tools), "--out",
+                              str(self.dir / f"w2-{n}"), "--session", "2",
+                              "--resume-from", str(self.dir / "w1"), "--supplement", str(record)])
+            self.assertFalse((self.dir / f"w2-{n}").exists())
+        with self.assertRaises(SystemExit):   # only with --session 2
+            run_cf5.main(["--matrix", str(path), "--tools", str(self.tools), "--out",
+                          str(self.dir / "w3"), "--supplement", str(self.dir / "S0.json")])
+
     def test_s6_session_refused_without_matching_freeze(self):
         path = self.dir / "m-z.json"
         path.write_text(json.dumps(tiny_matrix()))
