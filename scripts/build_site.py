@@ -201,6 +201,11 @@ def validate_campaigns(data):
             if a['status'] == 'reported':
                 assert a.get('documents'), 'A reported attempt links its report'
         assert nonempty(c.get('evidence')), 'Evidence location required'
+        for doc in c.get('related', []):
+            assert nonempty(doc['label']) and PERMALINK.fullmatch(doc['url']), 'Related links must be commit permalinks'
+    for doc in data.get('history', []):
+        assert nonempty(doc['label']) and nonempty(doc.get('description')) and PERMALINK.fullmatch(doc['url']), \
+            'History documents need a label, a description and a commit permalink'
     return seen
 
 
@@ -299,8 +304,10 @@ def doc_links(docs):
     return ' · '.join(f'<a href="{esc(d["url"])}">{esc(d["label"])} ↗</a>' for d in docs)
 
 
-def campaign_page(c):
-    """One campaign: its scope, status, summary and links; measurements stay in the linked reports."""
+def campaign_page(c, release_pages=()):
+    """One campaign: its scope, status, summary and links; measurements stay in the linked reports.
+
+    The release page is linked only when the site has one (the public series starts at 1.0.0)."""
     attempts = ''.join(
         f'<tr><th scope="row">{esc(a["name"])}</th><td><code>{esc(a["candidate"])}</code></td>'
         f'<td><span class="badge">{esc(a["status"])}</span></td><td>{esc(a["outcome"])}</td>'
@@ -310,8 +317,9 @@ def campaign_page(c):
                 f'<p class="eyebrow">CAMPAIGN / {esc(c["kind"]).upper()} / {esc(c["status"]).upper()}</p>'
                 f'<h1>{esc(c["title"])}</h1><p class="lead">{esc(c["scope"])}</p>'
                 f'<p><span class="badge">{esc(c["status"])}</span> Release decision: '
-                f'<a href="{esc(c["decision_url"])}">decision record ↗</a> · '
-                f'<a href="../releases/{esc(c["release"])}.html">Release page v{esc(c["release"])}</a></p>'
+                f'<a href="{esc(c["decision_url"])}">decision record ↗</a>'
+                + (f' · <a href="../releases/{esc(c["release"])}.html">Release page v{esc(c["release"])}</a>'
+                   if c['release'] in release_pages else '') + '</p>'
                 f'<h2>Summary</h2><ul>{summary}</ul>'
                 f'<h2>Plan and protocols</h2><p>{doc_links(c["plans"])}</p>'
                 '<h2>Attempts and reports</h2><div class="table-wrap" role="region" aria-label="Scrollable attempt table">'
@@ -320,11 +328,21 @@ def campaign_page(c):
                 '<th scope="col">Status</th><th scope="col">Outcome</th><th scope="col">Documents</th></tr></thead>'
                 f'<tbody>{attempts}</tbody></table></div>'
                 f'<h2>Evidence</h2><p>{esc(c["evidence"])}</p>'
+                + (f'<p>{doc_links(c["related"])}</p>' if c.get('related') else '') +
                 '<p class="note">This page summarizes; the linked reports are canonical. A summary never turns a '
                 'verdict into PASS.</p>', '../', 'Campaigns')
 
 
-def campaigns_index(campaigns):
+def history_section(docs):
+    """Cross-release documents (performance summaries and archives), each with its own conditions."""
+    if not docs:
+        return ''
+    items = ''.join(f'<li><a href="{esc(d["url"])}">{esc(d["label"])} ↗</a>: {esc(d["description"])}</li>' for d in docs)
+    return ('<h2>Cross-release history</h2><ul>' + items + '</ul><p class="note">Each comparison keeps its own '
+            'protocol, baseline and host. Do not combine measurements from different campaigns into a trend.</p>')
+
+
+def campaigns_index(campaigns, history=()):
     if not campaigns:
         body = '<div class="empty"><h2>No campaign published yet.</h2></div>'
     else:
@@ -334,7 +352,7 @@ def campaigns_index(campaigns):
             for c in campaigns) + '</div>'
     return page('Campaigns', '<p class="eyebrow">CAMPAIGNS</p><h1>Every campaign.<br>Its plan and its reports.</h1>'
                 '<p class="lead">Qualification and measurement campaigns, each with its plan, protocols, reports and '
-                f'canonical evidence.</p>{body}', active='Campaigns')
+                f'canonical evidence.</p>{body}{history_section(history)}', active='Campaigns')
 
 
 def interval(value):
@@ -668,9 +686,10 @@ def generate(data, engines=None, campaigns=None):
         outputs[f'releases/{r["version"]}.html'] = page(f'v{release_label(r)}', f'<p class="eyebrow">RELEASE REPORT / {esc(r["status"])}{" / PRERELEASE" if is_prerelease(r) else ""}</p><h1>Knotrel {esc(release_label(r))}</h1><p class="lead">{esc(r["baseline_policy"])}</p>{decision_note(r)}{campaign_link}{detail}<h2>What this comparison covers</h2><div class="grid"><article class="card"><h3>Response & capacity</h3><p>Latency distributions, throughput, failures and concurrent updates.</p></article><article class="card"><h3>Resource footprint</h3><p>Steady/peak memory and CPU cost with explicit measurement boundaries.</p></article><article class="card"><h3>Confidence & provenance</h3><p>Independent runs, interval methods, exact revisions and linked evidence.</p></article></div><p class="note">Missing coverage is not PASS. An accepted exception does not change a failed verdict.</p>', '../', 'Releases')
     outputs['competitors.html'] = page('External comparisons', '''<p class="eyebrow">EXTERNAL COMPARISONS / PLANNED</p><h1>Compare the service.<br>Account for the contract.</h1><p class="lead">The first Neo4j and PostgreSQL campaign follows Knotrel 1.1.0, Cluster Forest and any selected profiling optimizations.</p><div class="grid"><article class="card"><h2>PostgreSQL</h2><p>Direct connectivity queries against indexed authoritative graph tables.</p></article><article class="card"><h2>PostgreSQL + Knotrel</h2><p>Connectivity served by Knotrel, including feeder cost and source-to-query lag.</p></article><article class="card"><h2>Neo4j</h2><p>Reviewed reachability queries with explicit transaction and freshness guarantees.</p></article></div><h2>Periodic, versioned campaigns</h2><p>Review the need for a refresh quarterly or after a relevant minor release. Every campaign pins versions, configurations and hardware. Historical reports remain unchanged.</p><h2>Fair comparisons</h2><p>Use the same logical graph and trace, validate answers independently, include required synchronization or recomputation, and report full-stack resources. Non-equivalent cases are identified separately.</p><div class="empty"><h2>No competitor results published here yet.</h2><p>The experiment is tracked in <a href="https://github.com/knotrel/knotrel-benchmarks/issues/15">benchmark issue #15</a>.</p></div>''', active='Competitors')
     outputs['methodology.html'] = page('Measurement methodology', '''<p class="eyebrow">METHODOLOGY</p><h1>Numbers need context.</h1><p class="lead">A reproducible comparison connects every estimate to its workload, environment and raw observations.</p><h2>01 / Freeze the experiment</h2><p>Pin candidate and reference revisions, binary hashes, backend, graph traces, seeds, resource budgets, warm-up, run order, sample counts, exclusions and analysis. Exploratory profiling does not enter the formal sample.</p><h2>02 / Compare equivalent work</h2><p>Match graph, lifecycle, visibility and atomicity semantics. Validate with an independent oracle. Measure all required work; classify incompatible arms as NOT_EQUIVALENT.</p><h2>03 / Quantify uncertainty</h2><p>Use independent repeated process runs and balanced or randomized ordering. Report 95% confidence intervals for absolute estimates and changes where supported, with the estimand, method and run count. Preserve paired designs and account for correlated observations.</p><p>A p99 describes a latency tail; its confidence interval describes uncertainty in that estimate. Millions of requests in one process are not millions of independent experiments. Deterministic byte counts need no artificial interval. Missing intervals require an explanation.</p><h2>04 / Interpret the whole system</h2><p>Show latency with successful throughput, errors and offered load; CPU with work completed; memory with process boundaries; feeder responses with freshness. Declare open-loop or closed-loop load and avoid coordinated omission.</p><h2>05 / Preserve unfavorable results</h2><p>Keep failed and invalid runs. Thresholds, multiple-comparison policy and rerun rules are declared in advance. Report practical effect sizes and uncertainty; statistical significance alone is not a regression budget.</p><div class="grid"><article class="card"><h3>PASS / FAIL / REGRESSION</h3><p>Campaign-defined verdicts, not recalculated by this website. A qualifier such as PASS (IMPROVED) is kept as written.</p></article><article class="card"><h3>INCONCLUSIVE / UNRESOLVED / INVALID</h3><p>Insufficient precision (including INCONCLUSIVE_DISCLOSED) or invalid evidence must remain visible.</p></article><article class="card"><h3>NOT_EQUIVALENT</h3><p>A contract mismatch cannot establish a comparative performance claim.</p></article><article class="card"><h3>TIMER_LIMITED / EXCEEDS_BUDGET</h3><p>A timer-limited cell or a disclosure category is listed with its numbers, never converted.</p></article><article class="card"><h3>NOT_RUN / no verdict</h3><p>Unmeasured or nonconforming results show their reason and no numbers.</p></article><article class="card"><h3>Category and status</h3><p>Each row also states its role (decisive, descriptive, disclosure) and whether it completed.</p></article></div><p class="note">An exception records a release decision. It never converts a failed measurement to PASS.</p><h2>Inspect the implementation</h2><p><a href="https://github.com/knotrel/knotrel-benchmarks/blob/main/docs/methodology.md">Harness methodology</a> · <a href="https://github.com/knotrel/knotrel-benchmarks/blob/main/AGENTS.md">Repository measurement rules</a></p>''', active='Methodology')
-    outputs['campaigns.html'] = campaigns_index(campaigns['campaigns'])
+    outputs['campaigns.html'] = campaigns_index(campaigns['campaigns'], campaigns.get('history', []))
+    release_pages = {r['version'] for r in releases}
     for c in campaigns['campaigns']:
-        outputs[f'campaigns/{c["id"]}.html'] = campaign_page(c)
+        outputs[f'campaigns/{c["id"]}.html'] = campaign_page(c, release_pages)
     outputs['engines.html'] = engines_index(engines['comparisons'])
     for c in engines['comparisons']:
         outputs[f'engines/{c["id"]}.html'] = engine_page(c)

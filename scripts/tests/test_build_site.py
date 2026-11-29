@@ -478,6 +478,34 @@ class CampaignTests(unittest.TestCase):
         for r in planned:
             self.assertIn('No measurements published yet', out[f'releases/{r["version"]}.html'])
 
+    def test_related_and_history_documents_are_linked(self):
+        out = site.generate(self.releases, None, self.campaigns)
+        for c in self.campaigns['campaigns']:
+            for doc in c.get('related', []):
+                self.assertIn(doc['url'], out[f'campaigns/{c["id"]}.html'])
+        self.assertTrue(self.campaigns.get('history'))
+        for doc in self.campaigns['history']:
+            self.assertIn(doc['url'], out['campaigns.html'])
+
+    def test_release_page_linked_only_when_the_site_has_one(self):
+        out = site.generate(self.releases, None, self.campaigns)
+        versions = {r['version'] for r in self.releases['releases']}
+        for c in self.campaigns['campaigns']:
+            link = f'../releases/{c["release"]}.html'
+            self.assertEqual(link in out[f'campaigns/{c["id"]}.html'], c['release'] in versions, c['id'])
+            if c['release'] in versions:
+                self.assertIn(link[3:], out)
+
+    def test_refuses_moving_related_or_history_links(self):
+        bad = copy.deepcopy(self.campaigns)
+        bad['campaigns'][0]['related'] = [{'label': 'x', 'url': 'https://github.com/knotrel/knotrel/blob/main/x.md'}]
+        with self.assertRaises(AssertionError):
+            site.validate_campaigns(bad)
+        bad = copy.deepcopy(self.campaigns)
+        bad['history'] = [{'label': 'x', 'url': self.campaigns['history'][0]['url']}]
+        with self.assertRaises(AssertionError):
+            site.validate_campaigns(bad)
+
     def test_refuses_moving_links_unknown_status_and_dangling_campaign(self):
         bad = copy.deepcopy(self.campaigns)
         bad['campaigns'][0]['plans'][0]['url'] = 'https://github.com/knotrel/knotrel/blob/main/x.md'

@@ -172,7 +172,30 @@ Schema 1 (`schema_version: 1`), checked by `validate_campaigns`:
   (`planned`, `frozen`, `collecting`, `reported`, `superseded`), the `outcome`
   as its report states it, and `documents` given as commit permalinks. A
   `reported` attempt links its report;
-- `evidence`: where the canonical evidence is kept.
+- `evidence`: where the canonical evidence is kept;
+- optional `related`: other documents of the campaign (for v1.0.0, the
+  criterion-3 evidence), each a commit permalink.
+
+An optional top-level `history` lists cross-release documents (performance by
+version, performance history). Each has a `label`, a `description` and a
+commit permalink. They are rendered under "Cross-release history" on
+`campaigns.html`.
+
+A campaign page links its release page only when `docs/data/releases.json` has
+that release; the public series starts at 1.0.0, so the v0.3.0 and v0.9.0
+campaigns link only their decision records.
+
+Documents migrated from knotrel on 2026-11-29 (knotrel#182) keep the body of
+their last knotrel revision and open with a header that lists every approved
+knotrel revision as a permalink:
+
+- the qualification plans, as `results/<campaign>/PLAN.md` (v0.9.0, v1.0.0,
+  v1.1.0 CF5, v1.2.0);
+- the v1.0 criterion-3 evidence, as `results/v1.0-criterion-3/EVIDENCE.md`;
+- performance by version, the performance history and the archived v0.3.0
+  plan, under `history/`. Performance by version and the performance history
+  are maintained here for each release (see `AGENTS.md`); the other migrated
+  documents are not amended.
 
 A release entry may name its campaign with `campaign_page`. The release page
 then links the campaign page, and a planned entry may do so as well. A planned

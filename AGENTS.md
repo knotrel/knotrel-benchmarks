@@ -37,6 +37,16 @@
   summary and links the plan, the reports and the canonical evidence by commit
   permalinks. A file that exists only under `results/`, with no path from the
   site, is not enough. Link the campaign from its release entry (`campaign_page`).
+- Write a new plan as `results/<campaign>/PLAN.md` (or a protocol next to its
+  results), and cross-release summaries under `history/`. The documents migrated
+  from knotrel on 2026-11-29 are historical records: do not amend them; a change
+  is a new document or a new revision recorded in its campaign page. The
+  exceptions are `history/performance-by-version.md` and
+  `history/performance-history.md`, maintained here for each performance-qualified
+  release: the new comparison first in the former, the previous one moved
+  unchanged to the latter (knotrel release procedure, `release-docs` skill). Update
+  their permalinks in the `history` list of `docs/data/campaigns.json` in the same
+  pull request.
 - Update the campaign page in the same pull request as the plan, protocol or
   report it describes. A freeze commit is the exception: it adds only its freeze
   record.
