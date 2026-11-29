@@ -51,6 +51,54 @@
   report it describes. A freeze commit is the exception: it adds only its freeze
   record.
 
+## Evidence retention and disk space (maintainer convention, 2026-11-29)
+
+The qualification host has a small disk. Raw evidence stays off this
+repository: here go only analyses, reports and checksums. Campaign directories
+live on the host under `evidence/` (next to the checkouts), and closed campaigns
+are archived in the private repository `knotrel/knotrel-qualification-evidence`.
+
+- **Never delete without the maintainer's confirmation:**
+  - evidence directories;
+  - frozen or measured binaries;
+  - manifests, freeze records, logs and the files needed to verify a recorded
+    hash;
+  - Docker data (images, volumes, the Docker Desktop disk image).
+- **Regenerable build output may go when a task ends:** worktrees, scratch
+  clones and cargo intermediates (`target/`, `deps/`, `build/`, `.fingerprint/`,
+  `incremental/`). Look at the target before deleting. Record removals inside
+  campaign directories under `maintenance/` in the archive repository.
+- **Archiving cycle.** A campaign is archived only once its release
+  qualification is closed, and only if no open campaign references it (a later
+  attempt may reuse its binaries or checkouts):
+  1. archive the directory as `<release>/<campaign>/<campaign>.tar.zst` (zstd
+     `--long=27`), with the archive's SHA-256 (`.tar.zst.sha256`) and the
+     SHA-256 of every file computed on the host before upload
+     (`.FILES.sha256`). Leave out `.git` of source snapshots, cargo
+     intermediates and caches; keep measured binaries. Split an archive above
+     95 MB;
+  2. verify it from a fresh clone: both checksum files, then extract;
+  3. only then, with the maintainer's confirmation, delete the local copy.
+     Keep a blobless sparse clone of the archive repository on the host.
+
+  The archive repository's README is the reference for its layout and for
+  verification. Its archives contain host paths: never republish them.
+- **Disk check before a campaign.** Check the free space against the plan's
+  start threshold, after the preparation builds. The space that counts is the
+  whole volume, not only the campaign directory:
+  - blocks that run containers (the Q collectors run PostgreSQL) make the
+    Docker Desktop disk image grow during the session, and that image does not
+    shrink by itself;
+  - operating-system updates can stage snapshots on the same volume.
+
+  Attempt 4 of the v1.2.0 qualification stopped at the 2 GB floor for this
+  reason, although the campaign wrote about 13 MB
+  (`results/v1.2.0-qualification/attempt4/REPORT.md`, "Disk stop"). Give plans
+  a start threshold with a margin for that growth, and reclaim Docker space
+  before a session only with the maintainer's confirmation.
+- **Pending archival** is listed on the campaign page or in the archive
+  repository's README, not kept only in a session.
+
 ## Release performance evidence and website
 
 - Maintain the performance website in `docs/`, publishable by GitHub Pages from
