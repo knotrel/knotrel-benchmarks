@@ -723,7 +723,7 @@ fn start_server(
     for (name, value) in extra {
         command.env(name, value);
     }
-    let child = command
+    let mut child = command
         .env("KNOTREL_ADDR", format!("127.0.0.1:{port}"))
         .env("KNOTREL_MODE", mode)
         .env("KNOTREL_ENGINE", engine)
@@ -744,6 +744,10 @@ fn start_server(
         }
         thread::sleep(Duration::from_millis(20));
     }
+    // Never leave the server running (revision 6: a server whose authenticator
+    // refuses the probe's requests never answers `/health` with 200).
+    let _ = child.kill();
+    let _ = child.wait();
     Err("server did not become healthy within 20 s".into())
 }
 
