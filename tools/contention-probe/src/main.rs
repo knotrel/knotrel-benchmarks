@@ -160,36 +160,33 @@
 //!   `[A-Za-z0-9._-]`. A server without the authenticator ignores the headers,
 //!   so N2 sends them in both arms and the arms differ only by the server
 //!   setting.
-//! - `--idle-graphs K:M` (standalone only, `K <= ` [`IDLE_GRAPH_QUOTA`]): the
+//! - `--idle-graphs K` (standalone only, `K <= ` [`IDLE_GRAPH_QUOTA`]): the
 //!   server starts with `KNOTREL_TENANT_MAX_GRAPHS = ` [`IDLE_GRAPH_QUOTA`]
 //!   (whatever `K`, so arms with different `K` share one environment), and
-//!   setup, after the default graph, creates `K` graph resources with
-//!   `POST /v1/graphs` (body `{"name":"probe-idle-<i>"}`, engine and mode
-//!   from the server's settings), loads `M` nodes and the probe's random graph
-//!   over them (seed `seed + 1 + i`) into each through its per-graph batch
-//!   route `POST /v1/graphs/{id}/batch`, and checks that `GET /v1/graphs`
-//!   lists exactly `K` graphs. Nothing touches them afterwards.
-//! - `--target-graph true` (needs `--idle-graphs`): one more graph resource is
-//!   created and loaded with the configuration's graph (`--nodes`, `--seed`,
-//!   prelude), the default graph stays empty, and every batch of the setup and
-//!   of the clients goes to `POST /v1/graphs/{id}/batch` instead of
-//!   `/v1/batch`.
+//!   setup, after the default graph is loaded, creates `K` registered but
+//!   empty graph resources with `POST /v1/graphs` (body
+//!   `{"name":"probe-idle-<i>"}`, engine and mode from the server's settings).
+//!   Before any window it verifies the registry: `GET /v1/graphs` (all pages)
+//!   lists exactly the `K` created IDs and nothing else, and
+//!   `GET /v1/graphs/{id}` answers 200 with the same ID and status `active`
+//!   for each. A failed check stops the run. Nothing touches the graphs
+//!   afterwards; the load still goes to the default graph through `/v1/batch`.
 //!
-//! **knotrel 1.3 (3d27e5a) has no per-graph data route**: `/v1/graphs` and
+//! **knotrel 1.3 has no per-graph data route**: `/v1/graphs` and
 //! `/v1/graphs/{graph_id}` only manage records (docs/http-api.md, "Graph
 //! resources": "Reading and changing a graph's content ... per graph is not
-//! part of this release yet"). Against such a server `--idle-graphs K:0`
-//! works (empty graphs), while `M > 0` and `--target-graph` stop with an
-//! error naming the missing route; the per-graph route path above is the
-//! natural form of `/v1/batch` under a graph resource and must be checked
-//! against the server that adds those routes.
+//! part of this release yet"). The idle graphs are therefore empty records,
+//! and the probe has no option to load them or to send traffic to them; that
+//! belongs to the release that exposes those operations.
 //!
 //! The `start` record then carries `probe_revision: 6` and, for each option
-//! given, `server_env`, `identity_headers` (the subject), `idle_graphs`
-//! (`{"count": K, "nodes": M}`), `tenant_max_graphs` and `target_graph`; the
-//! `setup` record `server_authentication` (the `authentication` member of
-//! `GET /v1/info`, `null` when the server has none), `idle_graphs_setup_ns`
-//! and `idle_graphs_listed`, and with a target graph `target_graph_id`.
+//! given, `server_env`, `identity_headers` (the subject), `idle_graphs` (`K`)
+//! and `tenant_max_graphs`; the `setup` record `server_authentication` (the
+//! `authentication` member of `GET /v1/info`, `null` when the server has
+//! none), and with `--idle-graphs` `idle_graphs_setup_ns`,
+//! `idle_graphs_created`, `idle_graphs_listed` and `idle_graphs_verified`
+//! (the number of `GET /v1/graphs/{id}` checks that passed). `server_rss_kib`
+//! of the `setup` record is read after the idle graphs exist.
 //!
 //! Correctness of answers is not re-verified here (it is covered by the test
 //! suites and the core oracles); the probe measures timing.
@@ -417,15 +414,6 @@ impl Prelude {
 /// by `--identity-headers` before the server starts.
 static IDENTITY: OnceLock<Vec<(&'static str, String)>> = OnceLock::new();
 
-/// Revision 6: the batch route of the measured graph, set once by
-/// `--target-graph` (default `/v1/batch`).
-static BATCH_PATH: OnceLock<String> = OnceLock::new();
-
-/// The batch route every setup and client batch uses.
-fn batch_path() -> &'static str {
-    BATCH_PATH.get().map_or("/v1/batch", String::as_str)
-}
-
 /// Roles of the revision 6 identity: every action a probe request needs
 /// (knotrel `crates/knotrel-server/src/auth.rs`, `Action::as_str`): `/health`
 /// (`probe`), `/metrics` (`metrics`), batches (`read`, `mutate`), feeder
@@ -517,28 +505,15 @@ fn identity_headers(subject: &str) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// The revision 6 `--idle-graphs K:M` option.
-#[derive(Clone, Debug, PartialEq)]
-struct IdleGraphs {
-    /// Number of graph resources created before the windows.
-    count: u64,
-    /// Nodes loaded into each.
-    nodes: u64,
-}
-
-impl IdleGraphs {
-    fn parse(spec: &str) -> Result<Self, String> {
-        let error =
-            || format!("--idle-graphs must be K:M with 0 <= K <= {IDLE_GRAPH_QUOTA}, got {spec:?}");
-        let (count, nodes) = spec.split_once(':').ok_or_else(error)?;
-        let count: u64 = count.parse().map_err(|_| error())?;
-        let nodes: u64 = nodes.parse().map_err(|_| error())?;
-        // A single node has no random edge; 0 (empty graphs) or at least 2.
-        if count > IDLE_GRAPH_QUOTA || nodes == 1 {
-            return Err(error());
-        }
-        Ok(Self { count, nodes })
-    }
+/// Parses the revision 6 `--idle-graphs K` option: the number of registered
+/// but empty graph resources created before the windows.
+fn parse_idle_graphs(spec: &str) -> Result<u64, String> {
+    spec.parse::<u64>()
+        .ok()
+        .filter(|count| *count <= IDLE_GRAPH_QUOTA && spec.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or_else(|| {
+            format!("--idle-graphs must be K with 0 <= K <= {IDLE_GRAPH_QUOTA}, got {spec:?}")
+        })
 }
 
 /// Creates one graph resource; returns its ID.
@@ -560,50 +535,10 @@ fn create_graph(conn: &mut Conn, name: &str) -> Result<String, String> {
         .ok_or_else(|| "POST /v1/graphs: no id".to_owned())
 }
 
-/// The per-graph batch route of a graph resource.
-fn graph_batch_path(id: &str) -> String {
-    format!("/v1/graphs/{id}/batch")
-}
-
-/// Loads `n` nodes and the probe's random graph over them through `path`,
-/// checking every result. A 404 or 405 names the missing per-graph route.
-fn load_through(
-    conn: &mut Conn,
-    path: &str,
-    n: u64,
-    edges: &[(u64, u64)],
-    what: &str,
-) -> Result<(), String> {
-    let mut ops: Vec<String> = (0..n).map(|v| op_json("add_node", v, None, None)).collect();
-    ops.extend(
-        edges
-            .iter()
-            .map(|&(a, b)| op_json("link", a, Some(b), None)),
-    );
-    for chunk in ops.chunks(1024) {
-        let body = format!(r#"{{"operations":[{}]}}"#, chunk.join(","));
-        let (status, _, reply) = conn
-            .request("POST", path, &[], body.as_bytes())
-            .map_err(|e| e.to_string())?;
-        if matches!(status, 404 | 405) && path != "/v1/batch" {
-            return Err(format!(
-                "{what}: POST {path} answered {status}: the server has no per-graph data route \
-                 (knotrel 1.3 graph resources manage records only)"
-            ));
-        }
-        if status != 200 || batch_error_results(&reply, chunk.len()) > 0 {
-            return Err(format!(
-                "{what} batch: {status} {}",
-                String::from_utf8_lossy(&reply)
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Counts the graph resources `GET /v1/graphs` lists (all pages).
-fn list_graphs(conn: &mut Conn) -> Result<u64, String> {
-    let mut count = 0u64;
+/// The IDs of the graph resources `GET /v1/graphs` lists (all pages), in
+/// listing order.
+fn list_graphs(conn: &mut Conn) -> Result<Vec<String>, String> {
+    let mut ids = Vec::new();
     let mut after: Option<String> = None;
     loop {
         let path = match &after {
@@ -620,32 +555,63 @@ fn list_graphs(conn: &mut Conn) -> Result<u64, String> {
             ));
         }
         let value: Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
-        count += value["graphs"].as_array().map_or(0, Vec::len) as u64;
+        for graph in value["graphs"].as_array().into_iter().flatten() {
+            let id = graph["id"]
+                .as_str()
+                .ok_or_else(|| "GET /v1/graphs: a graph without id".to_owned())?;
+            ids.push(id.to_owned());
+        }
         match value["next_after"].as_str() {
             Some(cursor) => after = Some(cursor.to_owned()),
-            None => return Ok(count),
+            None => return Ok(ids),
         }
     }
 }
 
-/// Revision 6 setup: creates and loads the idle graphs and checks the list.
-/// Returns the number of graphs listed.
-fn create_idle_graphs(address: SocketAddr, idle: &IdleGraphs, seed: u64) -> Result<u64, String> {
-    let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
-    for i in 0..idle.count {
-        let id = create_graph(&mut conn, &format!("probe-idle-{i}"))?;
-        if idle.nodes > 0 {
-            let edges = graph(idle.nodes, seed.wrapping_add(1 + i));
-            load_through(
-                &mut conn,
-                &graph_batch_path(&id),
-                idle.nodes,
-                &edges,
-                "idle graph",
-            )?;
-        }
+/// Checks that the registry holds exactly the `created` graphs: the listing
+/// has the same IDs (no other, no duplicate), and each record reads back with
+/// its ID and status `active`. Returns the number of records read back.
+fn verify_registry(conn: &mut Conn, created: &[String]) -> Result<u64, String> {
+    let listed = list_graphs(conn)?;
+    let mut want: Vec<&String> = created.iter().collect();
+    let mut have: Vec<&String> = listed.iter().collect();
+    want.sort();
+    have.sort();
+    if want != have {
+        return Err(format!(
+            "GET /v1/graphs lists {} graphs, not the {} created ones",
+            listed.len(),
+            created.len()
+        ));
     }
-    list_graphs(&mut conn)
+    let mut verified = 0u64;
+    for id in created {
+        let (status, _, reply) = conn
+            .request("GET", &format!("/v1/graphs/{id}"), &[], b"")
+            .map_err(|e| e.to_string())?;
+        let value: Value = serde_json::from_slice(&reply).unwrap_or(Value::Null);
+        if status != 200 || value["id"] != *id.as_str() || value["status"] != "active" {
+            return Err(format!(
+                "GET /v1/graphs/{id}: {status} {}",
+                String::from_utf8_lossy(&reply)
+            ));
+        }
+        verified += 1;
+    }
+    Ok(verified)
+}
+
+/// Revision 6 setup: creates `count` empty graph resources and verifies the
+/// registry. Returns the created, listed and verified counts.
+fn create_idle_graphs(address: SocketAddr, count: u64) -> Result<(u64, u64, u64), String> {
+    let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
+    let mut created = Vec::new();
+    for i in 0..count {
+        created.push(create_graph(&mut conn, &format!("probe-idle-{i}"))?);
+    }
+    let verified = verify_registry(&mut conn, &created)?;
+    let n = created.len() as u64;
+    Ok((n, n, verified))
 }
 
 /// True when a prelude reply is a 200 batch whose single result is
@@ -1263,15 +1229,11 @@ fn setup(
         for chunk in ops.chunks(1024) {
             let body = format!(r#"{{"operations":[{}]}}"#, chunk.join(","));
             let (status, _, reply) = conn
-                .request("POST", batch_path(), &[], body.as_bytes())
+                .request("POST", "/v1/batch", &[], body.as_bytes())
                 .map_err(|e| e.to_string())?;
             if status != 200 {
-                // Revision 6 names a per-graph route; the default message is unchanged.
-                let route = BATCH_PATH
-                    .get()
-                    .map_or(String::new(), |path| format!(" ({path})"));
                 return Err(format!(
-                    "setup batch{route}: {status} {}",
+                    "setup batch: {status} {}",
                     String::from_utf8_lossy(&reply)
                 ));
             }
@@ -1326,7 +1288,7 @@ fn load_chain(address: SocketAddr, prelude: &Prelude) -> Result<(), String> {
     for chunk in prelude.ops().chunks(1024) {
         let body = format!(r#"{{"operations":[{}]}}"#, chunk.join(","));
         let (status, _, reply) = conn
-            .request("POST", batch_path(), &[], body.as_bytes())
+            .request("POST", "/v1/batch", &[], body.as_bytes())
             .map_err(|e| e.to_string())?;
         if status != 200 || batch_error_results(&reply, chunk.len()) > 0 {
             return Err(format!(
@@ -1417,7 +1379,7 @@ fn run_config(
                 let sent = Instant::now();
                 let mut refused = 0u64;
                 let ok = loop {
-                    match conn.request("POST", batch_path(), &[], body.as_bytes()) {
+                    match conn.request("POST", "/v1/batch", &[], body.as_bytes()) {
                         // An admission refusal is resent unchanged (as in the
                         // window) until the prelude deadline.
                         Ok((503, _, _)) if sent.elapsed() < PRELUDE_DEADLINE => {
@@ -1473,7 +1435,7 @@ fn run_config(
                     let ops: Vec<String> = (0..batch).map(|_| workload.next_op()).collect();
                     format!(r#"{{"operations":[{}]}}"#, ops.join(","))
                 });
-                let result = conn.request("POST", batch_path(), &[], body.as_bytes());
+                let result = conn.request("POST", "/v1/batch", &[], body.as_bytes());
                 let done = Instant::now();
                 let in_window = due >= measure_start;
                 match result {
@@ -1880,19 +1842,16 @@ fn main() {
         .map(|subject| parse_identity_subject(subject).unwrap_or_else(|e| fail(e)));
     let idle = args
         .get("idle-graphs")
-        .map(|spec| IdleGraphs::parse(spec).unwrap_or_else(|e| fail(e)));
-    let target_graph = match args.get("target-graph").map(String::as_str) {
-        None | Some("false") => false,
-        Some("true") => true,
-        Some(other) => fail(format!(
-            "--target-graph must be true or false, got {other:?}"
-        )),
-    };
-    if (idle.is_some() || target_graph) && mode != "standalone" {
-        fail("--idle-graphs and --target-graph need --mode standalone".into());
+        .map(|spec| parse_idle_graphs(spec).unwrap_or_else(|e| fail(e)));
+    if args.contains_key("target-graph") {
+        // Removed before release: knotrel 1.3 has no per-graph data route.
+        fail(
+            "--target-graph is not supported: knotrel 1.3 graph resources have no data routes"
+                .into(),
+        );
     }
-    if target_graph && idle.is_none() {
-        fail("--target-graph needs --idle-graphs (the graph quota setting)".into());
+    if idle.is_some() && mode != "standalone" {
+        fail("--idle-graphs needs --mode standalone".into());
     }
     if identity.is_some() && idle.is_some() {
         // Graph resource routes take the tenant from the principal, and this
@@ -1938,10 +1897,9 @@ fn main() {
         if let Some(subject) = &identity {
             start["identity_headers"] = json!(subject);
         }
-        if let Some(idle) = &idle {
-            start["idle_graphs"] = json!({"count": idle.count, "nodes": idle.nodes});
+        if let Some(count) = idle {
+            start["idle_graphs"] = json!(count);
             start["tenant_max_graphs"] = json!(IDLE_GRAPH_QUOTA);
-            start["target_graph"] = json!(target_graph);
         }
     }
     println!("{start}");
@@ -1958,17 +1916,6 @@ fn main() {
     let edges = Arc::new(graph(n, seed));
     let outcome = (|| -> Result<(), String> {
         let setup_start = Instant::now();
-        // Revision 6: the target graph exists before the setup loads it.
-        let target_id = if target_graph {
-            let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
-            let id = create_graph(&mut conn, "probe-target")?;
-            BATCH_PATH
-                .set(graph_batch_path(&id))
-                .expect("batch path set once");
-            Some(id)
-        } else {
-            None
-        };
         let mut feeder = setup(address, &mode, n, &edges)?;
         let mut prelude_setup_ns = None;
         if let Some(prelude) = &prelude {
@@ -1977,28 +1924,21 @@ fn main() {
             prelude_setup_ns = Some(chain_start.elapsed().as_nanos() as u64);
         }
         let mut idle_setup = None;
-        if let Some(idle) = &idle {
+        if let Some(count) = idle {
             let idle_start = Instant::now();
-            let listed = create_idle_graphs(address, idle, seed)?;
-            let expected = idle.count + u64::from(target_graph);
-            if listed != expected {
-                return Err(format!(
-                    "GET /v1/graphs lists {listed} graphs, expected {expected}"
-                ));
-            }
-            idle_setup = Some((idle_start.elapsed().as_nanos() as u64, listed));
+            let counts = create_idle_graphs(address, count)?;
+            idle_setup = Some((idle_start.elapsed().as_nanos() as u64, counts));
         }
         let mut setup_record = json!({"kind": "setup", "edges": edges.len(), "setup_ns": setup_start.elapsed().as_nanos() as u64, "server_rss_kib": rss_kib(child.id())});
         if let Some(prelude) = &prelude {
             setup_record["prelude"] = json!(prelude.spec);
             setup_record["prelude_setup_ns"] = json!(prelude_setup_ns);
         }
-        if let Some((idle_ns, listed)) = idle_setup {
+        if let Some((idle_ns, (created, listed, verified))) = idle_setup {
             setup_record["idle_graphs_setup_ns"] = json!(idle_ns);
+            setup_record["idle_graphs_created"] = json!(created);
             setup_record["idle_graphs_listed"] = json!(listed);
-        }
-        if let Some(id) = &target_id {
-            setup_record["target_graph_id"] = json!(id);
+            setup_record["idle_graphs_verified"] = json!(verified);
         }
         if revision6 {
             // The authentication mode the server reports (`null` when off), so
@@ -2531,34 +2471,20 @@ mod tests {
 
     #[test]
     fn idle_graphs_option_parses_and_rejects() {
+        assert_eq!(parse_idle_graphs("64").unwrap(), 64);
+        assert_eq!(parse_idle_graphs("0").unwrap(), 0);
         assert_eq!(
-            IdleGraphs::parse("64:10000").unwrap(),
-            IdleGraphs {
-                count: 64,
-                nodes: 10_000
-            }
+            parse_idle_graphs(&IDLE_GRAPH_QUOTA.to_string()).unwrap(),
+            IDLE_GRAPH_QUOTA
         );
-        assert_eq!(
-            IdleGraphs::parse("0:10000").unwrap(),
-            IdleGraphs {
-                count: 0,
-                nodes: 10_000
-            }
-        );
-        assert_eq!(IdleGraphs::parse("3:0").unwrap().nodes, 0);
-        assert!(IdleGraphs::parse(&format!("{IDLE_GRAPH_QUOTA}:2")).is_ok());
-        for bad in [
-            "", "64", "64:", ":10", "x:10", "-1:10", "64:1", "257:10", "64:10:1",
-        ] {
-            assert!(IdleGraphs::parse(bad).is_err(), "{bad}");
+        for bad in ["", "64:10000", "64:0", "x", "-1", "+3", "257", " 3"] {
+            assert!(parse_idle_graphs(bad).is_err(), "{bad}");
         }
-        assert_eq!(graph_batch_path("g_1"), "/v1/graphs/g_1/batch");
-        assert_eq!(batch_path(), "/v1/batch");
     }
 
-    #[test]
-    fn graph_listing_follows_cursors() {
-        // Two pages: 2 graphs then 1, read on one keep-alive connection.
+    /// A one-connection HTTP server answering `replies` in order (status and
+    /// body); returns its address and the request lines it saw.
+    fn scripted_server(replies: Vec<(u16, &'static str)>) -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -2567,12 +2493,11 @@ mod tests {
             let (stream, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut writer = stream;
-            for reply in [
-                r#"{"graphs":[{"id":"g_a"},{"id":"g_b"}],"next_after":"g_b"}"#,
-                r#"{"graphs":[{"id":"g_c"}],"next_after":null}"#,
-            ] {
+            for (status, reply) in replies {
                 let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
+                if reader.read_line(&mut line).unwrap() == 0 {
+                    return;
+                }
                 log.lock().unwrap().push(line.trim_end().to_owned());
                 loop {
                     let mut header = String::new();
@@ -2583,14 +2508,27 @@ mod tests {
                 }
                 write!(
                     writer,
-                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{reply}",
+                    "HTTP/1.1 {status} X\r\ncontent-length: {}\r\n\r\n{reply}",
                     reply.len()
                 )
                 .unwrap();
             }
         });
+        (address, seen)
+    }
+
+    #[test]
+    fn graph_listing_follows_cursors() {
+        // Two pages: 2 graphs then 1, read on one keep-alive connection.
+        let (address, seen) = scripted_server(vec![
+            (
+                200,
+                r#"{"graphs":[{"id":"g_a"},{"id":"g_b"}],"next_after":"g_b"}"#,
+            ),
+            (200, r#"{"graphs":[{"id":"g_c"}],"next_after":null}"#),
+        ]);
         let mut conn = Conn::connect(address).unwrap();
-        assert_eq!(list_graphs(&mut conn).unwrap(), 3);
+        assert_eq!(list_graphs(&mut conn).unwrap(), ["g_a", "g_b", "g_c"]);
         assert_eq!(
             *seen.lock().unwrap(),
             vec![
@@ -2598,6 +2536,60 @@ mod tests {
                 "GET /v1/graphs?limit=100&after=g_b HTTP/1.1"
             ]
         );
+    }
+
+    #[test]
+    fn registry_check_reads_back_every_created_graph() {
+        let (address, seen) = scripted_server(vec![
+            (
+                200,
+                r#"{"graphs":[{"id":"g_b"},{"id":"g_a"}],"next_after":null}"#,
+            ),
+            (200, r#"{"id":"g_a","status":"active"}"#),
+            (200, r#"{"id":"g_b","status":"active"}"#),
+        ]);
+        let mut conn = Conn::connect(address).unwrap();
+        let created = ["g_a".to_owned(), "g_b".to_owned()];
+        assert_eq!(verify_registry(&mut conn, &created).unwrap(), 2);
+        assert_eq!(
+            seen.lock().unwrap()[1..],
+            ["GET /v1/graphs/g_a HTTP/1.1", "GET /v1/graphs/g_b HTTP/1.1"]
+        );
+    }
+
+    #[test]
+    fn registry_check_rejects_a_missing_extra_or_inactive_graph() {
+        let created = ["g_a".to_owned(), "g_b".to_owned()];
+        for replies in [
+            // One created graph is not listed.
+            vec![(200, r#"{"graphs":[{"id":"g_a"}],"next_after":null}"#)],
+            // An extra graph is listed.
+            vec![(
+                200,
+                r#"{"graphs":[{"id":"g_a"},{"id":"g_b"},{"id":"g_c"}],"next_after":null}"#,
+            )],
+            // A record does not read back as active.
+            vec![
+                (
+                    200,
+                    r#"{"graphs":[{"id":"g_a"},{"id":"g_b"}],"next_after":null}"#,
+                ),
+                (200, r#"{"id":"g_a","status":"active"}"#),
+                (200, r#"{"id":"g_b","status":"loading"}"#),
+            ],
+            // A record is gone.
+            vec![
+                (
+                    200,
+                    r#"{"graphs":[{"id":"g_a"},{"id":"g_b"}],"next_after":null}"#,
+                ),
+                (404, r#"{"error":"not_found"}"#),
+            ],
+        ] {
+            let (address, _) = scripted_server(replies);
+            let mut conn = Conn::connect(address).unwrap();
+            assert!(verify_registry(&mut conn, &created).is_err());
+        }
     }
 
     #[test]
