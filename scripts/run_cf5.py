@@ -46,6 +46,10 @@ Rules:
 - **Per-cell timeout and disk floor (v1.2.0 attempt 3):** a cell's ``timeout_s`` replaces the
   default observation timeout; with ``rules.min_free_disk_gb`` the session stops before a
   step when the output volume has less free space (the remaining cells are NOT_RUN).
+- **Per-cell pair count (v1.3.0, N2 and N3):** a paired cell's ``pairs`` replaces the 24
+  measured pairs for that cell (warmup pairs unchanged; ``--pairs`` in preparatory mode still
+  sets every cell). Rounds stop including a cell once its pairs are scheduled; without any
+  cell-level ``pairs`` the schedule is exactly the one of earlier campaigns.
 - **Preparatory mode:** marked in every file; the analyzer refuses it.
 """
 
@@ -233,10 +237,23 @@ def block_order(matrix: Dict[str, Any]) -> List[str]:
     return [b for tier in matrix["rules"]["block_order"] for b in tier]
 
 
+def cell_pair_counts(cells: List[Dict[str, Any]], pairs: Optional[int]) -> Dict[str, int]:
+    """Measured pairs per paired cell: ``pairs`` (preparatory ``--pairs``) for every cell when
+    given, else the cell's own ``pairs``, else the default 24."""
+    return {c["id"]: pairs if pairs is not None else int(c.get("pairs", PAIRS))
+            for c in cells if c["kind"] == "paired"}
+
+
 def schedule(cells: List[Dict[str, Any]], seed: int, pairs: int, warmup: int,
-             order: List[str]) -> List[Dict[str, Any]]:
+             order: List[str], cell_pairs: Optional[Dict[str, int]] = None
+             ) -> List[Dict[str, Any]]:
     """Smoke first, then blocks in priority order; per block, deterministic cells, then
-    rounds over its paired cells; per cell, exactly half CF-first among measured pairs."""
+    rounds over its paired cells; per cell, exactly half CF-first among measured pairs.
+    ``cell_pairs`` (v1.3.0) gives a cell its own count of measured pairs; a round includes
+    only the cells that still have a pair to run (with equal counts nothing changes)."""
+    def count(cell_id: str) -> int:
+        return cell_pairs.get(cell_id, pairs) if cell_pairs else pairs
+
     rng = random.Random(seed)
     steps: List[Dict[str, Any]] = [{"kind": "smoke", "block": "smoke", "tier": 1}]
     rank = {block: i for i, block in enumerate(order)}
@@ -251,11 +268,13 @@ def schedule(cells: List[Dict[str, Any]], seed: int, pairs: int, warmup: int,
         paired = [c["id"] for c in block_cells if c["kind"] == "paired"]
         flags: Dict[str, List[bool]] = {}
         for cell_id in paired:
-            measured = [True] * (pairs // 2) + [False] * (pairs - pairs // 2)
+            n = count(cell_id)
+            measured = [True] * (n // 2) + [False] * (n - n // 2)
             rng.shuffle(measured)
             flags[cell_id] = [i % 2 == 0 for i in range(warmup)] + measured
-        for index in range(warmup + pairs):
-            round_cells = list(paired)
+        rounds = max((count(c) for c in paired), default=pairs)
+        for index in range(warmup + rounds):
+            round_cells = [c for c in paired if index < warmup + count(c)]
             rng.shuffle(round_cells)
             for cell_id in round_cells:
                 steps.append({"cell": cell_id, "block": block, "tier": tier, "kind": "pair",
@@ -479,6 +498,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if problems:
             parser.error("NOT STARTED: " + "; ".join(problems))
     pairs = args.pairs if args.pairs is not None else PAIRS
+    per_cell = cell_pair_counts(matrix["cells"], args.pairs)
     warmup = args.warmup if args.warmup is not None else WARMUP
     seed = args.order_seed if args.order_seed is not None else derived_seed(matrix_sha,
                                                                             candidate_sha)
@@ -547,7 +567,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ids = {c["id"] for c in cells}
         steps = [s for s in first_steps if s.get("kind") == "smoke" or s.get("cell") in ids]
     else:
-        steps = schedule(cells, seed, pairs, warmup, order)
+        steps = schedule(cells, seed, pairs, warmup, order, per_cell)
     if args.no_smoke:
         steps = [s for s in steps if s["kind"] != "smoke"]
     missing_env = missing_delegated_env(steps, tools)
@@ -568,6 +588,9 @@ def main(argv: Optional[List[str]] = None) -> int:
               "order_seed_derived": args.order_seed is None and args.session == 1,
               "matrix_sha256": matrix_sha, "tools": tools, "provenance": prov,
               "pairs": pairs, "warmup_pairs": warmup, "cap_hours": cap_hours,
+              # Only when a cell has its own count (v1.3.0), so earlier records are unchanged.
+              **({"cell_pairs": per_cell} if any(n != pairs for n in per_cell.values())
+                 else {}),
               "cells": [c["id"] for c in cells], "host": host_description(),
               "resume_from": str(args.resume_from) if args.resume_from else None,
               "supplement": ({"path": str(args.supplement), "sha256": sha256_bytes(supplement_text)}
@@ -636,7 +659,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             current = state[cell["id"]]
             if not step["warmup"]:
                 done = current["pairs"] + 1
-                state[cell["id"]] = {"state": "COMPLETE" if done == pairs else "INCOMPLETE",
+                state[cell["id"]] = {"state": "COMPLETE" if done == per_cell[cell["id"]]
+                                     else "INCOMPLETE",
                                      "pairs": done}
             elif current["state"] == "NOT_RUN":
                 state[cell["id"]] = {"state": "INCOMPLETE", "pairs": 0}
