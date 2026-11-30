@@ -17,28 +17,33 @@ executes it and ``analyze_cf5.py`` classifies it, with no rule change:
   identity headers (``--identity-headers``), so they differ only by the server setting; each arm
   checks the ``authentication`` mode the server reports. ``regression``, V2's thresholds
   (decision D4).
-- **N3** (tier 2, 12 pairs): the same cell on the default graph with 64 idle graph resources of
-  10 000 nodes (``cf``, ``--idle-graphs 64:10000``) against none (``ref``, ``--idle-graphs
-  0:10000``: same server environment, nothing created); ``regression``, V2's thresholds. Plus
-  the descriptive cell ``...-graph-route``: the same load sent to a graph resource through its
-  ``/v1/graphs/{id}`` batch route (``--target-graph true``) against the default-graph arm, both
-  with the 64 idle graphs; rule ``descriptive`` (medians and interval, no class).
+- **N3** (tier 2, 12 pairs): the same cell and load on the default graph, with 64 additional
+  graph resources registered but empty (``cf``, ``--idle-graphs 64``) against none (``ref``,
+  ``--idle-graphs 0``: same server environment, nothing created). Before the windows the probe
+  checks that the registry lists exactly the created records and that each reads back
+  ``active``; the arm checks ``idle_graphs_created``, ``idle_graphs_listed`` and
+  ``idle_graphs_verified``. ``regression`` on ``requests_per_s`` and ``latency_ns.p99`` with
+  V2's thresholds; ``server_rss_kib`` (after the window) is a ``descriptive`` metric: absolute
+  medians, their difference and the paired interval, no class.
+
+**Removed cell (plan amendment 1):** the planned descriptive cell sending the load to one graph
+resource through its own routes. knotrel 1.3 has no per-graph data route (knotrel
+``docs/http-api.md``, "Graph resources": graph content per graph "is not part of this release
+yet"), so graphs cannot be populated or addressed by data traffic. Qualification with populated
+graphs and per-graph data routes is deferred to the release that exposes those operations.
 
 Both arms of N2 and N3 run the same probe and the same candidate server (tool
 ``contention_cand``); they differ only by probe arguments. N2 and N3 cells carry their own
 ``pairs`` (12) and ``interval_order_statistics``: ``[r(3), r(10)]`` of 12 pairs, coverage
 1 - 2 P(Bin(12, 1/2) <= 2) = 96.14 %, the order-statistic interval with coverage closest to
 V2's 97.73 % ``[r(7), r(18)]`` of 24 pairs from above 95 % (the next one, ``[r(2), r(11)]``,
-covers 99.37 %). **This choice is to be confirmed by the maintainer before the freeze.**
+covers 99.37 %). Fixed by the maintainer before collection (plan amendment 1).
 
 The order seed is derived by ``run_cf5.py`` from the matrix SHA-256 and the candidate SHA, as
 in v1.2.0. V1, Q, B4 and N1 are run by their own collectors (``run_p0_aa.py``,
 ``run_v100q_q.py``, ``run_lifecycle_qualification.py``, ``run_v130q_snapshot.py``) and are not
 in this matrix.
 
-**Known gap (knotrel 3d27e5a):** graph resources have no data routes yet (knotrel
-``docs/http-api.md``, "Graph resources"), so the N3 arms that load 10 000 nodes into each idle
-graph, and the graph-route cell, stop at setup with an error naming the missing route.
 ``--cap-hours`` records the budget; without it the matrix carries a placeholder (``cap: unset``).
 """
 
@@ -66,7 +71,9 @@ N_PAIRS = 12
 N_INTERVAL = (3, 10)
 IDENTITY_SUBJECT = "knotrel-qualification"
 IDLE_GRAPHS = 64
-IDLE_NODES = 10_000
+#: Process RSS after the window (KiB), reported per arm in N3 with no threshold.
+RSS_METRIC = {"name": "server_rss_kib", "path": "server_rss_kib", "margin_kind": "memory",
+              "margin": None, "direction": "lower_is_better", "descriptive": True}
 MIN_FREE_DISK_GB = 2
 PLACEHOLDER_CAP = 1_000
 
@@ -102,9 +109,9 @@ def probe(extra: List[str], checks: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def n_cell(cell_id: str, block: str, cf: Dict[str, Any], ref: Dict[str, Any], reference: str,
-           rule: str) -> Dict[str, Any]:
-    cell = cf5.paired(cell_id, block, 2, None, cf, ref, reference, cf5.MREG_METRICS,
-                      rule=rule, check=cf5.MREG_CHECK)
+           metrics: List[Dict[str, Any]]) -> Dict[str, Any]:
+    cell = cf5.paired(cell_id, block, 2, None, cf, ref, reference, metrics,
+                      rule="regression", check=cf5.MREG_CHECK)
     cell["pairs"] = N_PAIRS
     cell["interval_order_statistics"] = list(N_INTERVAL)
     cell["coverage"] = round(order_statistic_coverage(N_PAIRS, *N_INTERVAL), 4)
@@ -121,22 +128,19 @@ def n2() -> List[Dict[str, Any]]:
                    probe(headers + ["--server-env", "KNOTREL_AUTH=gateway-identity"],
                          [setup_check("server_authentication", "gateway-identity")]),
                    probe(headers, [setup_check("server_authentication", None)]),
-                   "authenticator off", "regression")]
+                   "authenticator off", cf5.MREG_METRICS)]
+
+
+def idle_arm(count: int) -> Dict[str, Any]:
+    """An N3 arm: ``count`` empty graph records, verified in the registry before the windows."""
+    return probe(["--idle-graphs", count],
+                 [setup_check(name, count) for name in
+                  ("idle_graphs_created", "idle_graphs_listed", "idle_graphs_verified")])
 
 
 def n3() -> List[Dict[str, Any]]:
-    idle = ["--idle-graphs", f"{IDLE_GRAPHS}:{IDLE_NODES}"]
-    many = probe(idle, [setup_check("idle_graphs_listed", IDLE_GRAPHS)])
-    return [
-        n_cell(f"N3-{N_CELL}-idle{IDLE_GRAPHS}", "N3", many,
-               probe(["--idle-graphs", f"0:{IDLE_NODES}"], [setup_check("idle_graphs_listed", 0)]),
-               "no idle graph", "regression"),
-        n_cell(f"N3-{N_CELL}-graph-route", "N3",
-               probe(idle + ["--target-graph", "true"],
-                     [setup_check("idle_graphs_listed", IDLE_GRAPHS + 1)]),
-               probe(idle, [setup_check("idle_graphs_listed", IDLE_GRAPHS)]),
-               "default graph route", "descriptive"),
-    ]
+    return [n_cell(f"N3-{N_CELL}-idle{IDLE_GRAPHS}", "N3", idle_arm(IDLE_GRAPHS), idle_arm(0),
+                   "no additional graph", cf5.MREG_METRICS + [RSS_METRIC])]
 
 
 def build(cap_hours: Optional[float] = None) -> Dict[str, Any]:

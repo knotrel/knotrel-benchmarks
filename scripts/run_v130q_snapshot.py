@@ -53,12 +53,19 @@ every engine, engines shuffled per round), so engines interleave. ``schedule.jso
 before the first process starts.
 
 **Correctness gate** (outside every timed interval): the snapshot reply's ``node_count`` and
-``edge_count`` equal the source graph's and its ``size_bytes`` the file's size; after each arm
-is ready, ``/v1/stats`` has the snapshot's node and edge counts and the restore arm reports
-``restored_snapshot.snapshot_id`` of that snapshot; and 2 000 seeded node pairs queried with
-``connected`` (``/v1/batch``, 1 024 per request) agree with an independent union-find over the
-source edges. Any failure, or a process that does not start or answer, stops the run: no
-further pair starts, ``status.json`` names the failure, exit 3 (gate) or 1 (infrastructure).
+``edge_count`` equal the source graph's and its ``size_bytes`` the file's size; the restore arm
+reports ``restored_snapshot.snapshot_id`` of that snapshot. After ready, the snapshot process
+and each arm must reach the **source's state**: ``/v1/stats`` with the source's node and edge
+counts, ``source_id``, ``source_epoch`` and ``source_position`` and ``sync_status`` ``ready``,
+and the ``connected`` answers (``/v1/batch``, 1 024 per request) to the oracle pairs equal to an
+independent union-find over the source edges. The oracle pairs are 2 000 seeded node pairs plus
+one separation pair per adjacent couple of components (their smallest nodes, which must be
+disconnected), so a merge of two components is always detected. **Equivalence before timing**
+(plan amendment 1): a pair's restore and rebuild times are written to ``raw.jsonl``, marked
+``equivalent_to_source``, only after both arms reached the same state, position and oracle
+answers (SHA-256 of the answer sequence) as the snapshot process; the summary pairs only such
+records. Any failure, or a process that does not start or answer, stops the run: no further
+pair starts, ``status.json`` names the failure, exit 3 (gate) or 1 (infrastructure).
 
 **Outputs** in ``DIR`` (must not exist): ``record.json`` (server binary SHA-256, arguments,
 host, graph fingerprint, seeds), ``schedule.json``, ``raw.jsonl`` (one record per snapshot,
@@ -195,6 +202,33 @@ def oracle_pairs(n: int, roots: List[int], count: int = ORACLE_PAIRS,
     return out
 
 
+def separation_pairs(roots: List[int]) -> List[Tuple[int, int, bool]]:
+    """One pair per adjacent couple of components: their smallest nodes, in increasing order,
+    are disconnected. With the sampled pairs this detects any merge of two components."""
+    reps = sorted(_component_minima(roots).values())
+    return [(a, b, False) for a, b in zip(reps, reps[1:])]
+
+
+def _component_minima(roots: List[int]) -> Dict[int, int]:
+    minima: Dict[int, int] = {}
+    for node, root in enumerate(roots):
+        if root not in minima:
+            minima[root] = node
+    return minima
+
+
+def expected_state(n: int, edge_count: int, oracle: List[Tuple[int, int, bool]]
+                   ) -> Dict[str, Any]:
+    """The source's state, which both arms must reach before their times are compared."""
+    return {"node_count": n, "edge_count": edge_count, "source_id": SOURCE_ID,
+            "source_epoch": SOURCE_EPOCH, "source_position": SOURCE_POSITION,
+            "sync_status": "ready", "oracle_sha256": answers_digest([e for _, _, e in oracle])}
+
+
+def answers_digest(answers: Sequence[bool]) -> str:
+    return hashlib.sha256(bytes(int(a) for a in answers)).hexdigest()
+
+
 # --- Schedule and summary ---------------------------------------------------------------------
 
 def schedule(engines: Sequence[str], pairs: int, seed: int = ORDER_SEED) -> List[Dict[str, Any]]:
@@ -236,7 +270,9 @@ def summarize(records: List[Dict[str, Any]], engines: Sequence[str]) -> Dict[str
         snaps = [r for r in mine if r["kind"] == "snapshot"]
         restores = {r["pair"]: r for r in mine if r["kind"] == "restore"}
         rebuilds = {r["pair"]: r for r in mine if r["kind"] == "rebuild"}
-        paired = sorted(set(restores) & set(rebuilds))
+        paired = sorted(p for p in set(restores) & set(rebuilds)
+                        if restores[p].get("equivalent_to_source")
+                        and rebuilds[p].get("equivalent_to_source"))
         ratios = [restores[p]["ready_ns"] / rebuilds[p]["ready_ns"] for p in paired]
         entry: Dict[str, Any] = {m: describe([s[m] for s in snaps]) for m in SNAPSHOT_METRICS}
         entry["restore_catching_up_ns"] = describe(
@@ -457,14 +493,14 @@ def import_parts(n: int, edges: Sequence[Tuple[int, int]]) -> Tuple[bytes, bytes
 
 def gate_graph(server: Server, n: int, edge_count: int,
                oracle: List[Tuple[int, int, bool]], what: str) -> Dict[str, Any]:
-    """Counts from ``/v1/stats`` and the sampled connectivity oracle (after ready)."""
+    """After ready: the state the server reached, checked against the source. ``/v1/stats``
+    gives the counts, the source identity and position and ``sync_status``; the oracle pairs
+    (sampled and separation pairs) are queried with ``connected``. Returns the reached state
+    (same keys as :func:`expected_state`) with the oracle counts; raises on any difference."""
     status, _, stats = server.client.request("GET", "/v1/stats")
     if status != 200:
         raise GateFailure(f"{what}: /v1/stats {status}")
-    if stats.get("node_count") != n or stats.get("edge_count") != edge_count:
-        raise GateFailure(f"{what}: counts {stats.get('node_count')}/{stats.get('edge_count')}"
-                          f", expected {n}/{edge_count}")
-    wrong = 0
+    answers: List[bool] = []
     for start in range(0, len(oracle), MAX_BATCH):
         chunk = oracle[start:start + MAX_BATCH]
         body = json.dumps({"operations": [{"op": "connected", "source": str(a),
@@ -473,13 +509,35 @@ def gate_graph(server: Server, n: int, edge_count: int,
         results = reply.get("results") if status == 200 and isinstance(reply, dict) else None
         if not isinstance(results, list) or len(results) != len(chunk):
             raise GateFailure(f"{what}: oracle batch {status} {str(reply)[:300]}")
-        for (_, _, expected), item in zip(chunk, results):
-            if item.get("result") != "connected" or item.get("connected") is not expected:
-                wrong += 1
+        for item in results:
+            if item.get("result") != "connected" or not isinstance(item.get("connected"), bool):
+                raise GateFailure(f"{what}: oracle answer {item}")
+            answers.append(item["connected"])
+    state = {"node_count": stats.get("node_count"), "edge_count": stats.get("edge_count"),
+             "source_id": stats.get("source_id"), "source_epoch": stats.get("source_epoch"),
+             "source_position": stats.get("source_position"),
+             "sync_status": stats.get("sync_status"), "oracle_sha256": answers_digest(answers)}
+    expected = expected_state(n, edge_count, oracle)
+    wrong = sum(a != e for a, (_, _, e) in zip(answers, oracle))
     if wrong:
         raise GateFailure(f"{what}: {wrong} of {len(oracle)} oracle answers differ")
-    return {"node_count": n, "edge_count": edge_count, "oracle_pairs": len(oracle),
+    differing = {k: (state[k], expected[k]) for k in expected if state[k] != expected[k]}
+    if differing:
+        raise GateFailure(f"{what}: state differs from the source: {differing}")
+    return {**state, "oracle_pairs": len(oracle),
             "oracle_connected": sum(e for _, _, e in oracle), "oracle_wrong": 0}
+
+
+def gate_equivalence(snapshot_gate: Dict[str, Any], arms: Dict[str, Dict[str, Any]],
+                     what: str) -> None:
+    """Before the arms' times are compared: restore plus catch-up and rebuild reached the same
+    state and position as the source (the snapshot process's state)."""
+    keys = list(expected_state(0, 0, []))
+    want = {k: snapshot_gate[k] for k in keys}
+    for arm, result in arms.items():
+        got = {k: result["gate"][k] for k in keys}
+        if got != want:
+            raise GateFailure(f"{what}: {arm} state {got} differs from the source {want}")
 
 
 # --- One pair ---------------------------------------------------------------------------------
@@ -498,7 +556,7 @@ def take_snapshot(binary: Path, engine: str, work: Path, n: int, edges, parts,
         load_ns = time.perf_counter_ns() - t
         feeder.barrier(published["generation"], 0, SOURCE_POSITION)
         server.wait_ready()
-        gate_graph(server, n, len(edges), oracle, f"{engine} snapshot process")
+        source_gate = gate_graph(server, n, len(edges), oracle, f"{engine} snapshot process")
         steady = []
         for _ in range(5):
             value = rss_kib(server.proc.pid)
@@ -529,7 +587,7 @@ def take_snapshot(binary: Path, engine: str, work: Path, n: int, edges, parts,
                 "rss_steady_samples_kib": steady, "rss_peak_kib": peak,
                 "rss_peak_over_before_kib": None if peak is None else peak - before,
                 "rss_samples": len(sampler.samples), "load_import_ns": load_ns,
-                "reply": reply, "snapshot_dir": snap_dir}
+                "reply": reply, "gate": source_gate, "snapshot_dir": snap_dir}
     finally:
         server.stop()
 
@@ -624,7 +682,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     out.mkdir(parents=True, exist_ok=False)
     edges = sparse_graph(n, GRAPH_SEED)
     roots = components(n, edges)
-    oracle = oracle_pairs(n, roots)
+    oracle = oracle_pairs(n, roots) + separation_pairs(roots)
     parts = import_parts(n, edges)
     steps = schedule(engines, pairs)
     record = {"schema": "v130q-n1-record-1", "preparatory": profile != "full",
@@ -655,12 +713,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             snap_record = {**base, **{k: v for k, v in snap.items() if k != "snapshot_dir"}}
             raw.write(json.dumps(snap_record) + "\n")
             records.append(snap_record)
+            arms: Dict[str, Dict[str, Any]] = {}
             for arm in step["order"]:
                 if arm == "restore":
-                    result = run_restore(binary, engine, work, snap, n, edges, oracle)
+                    arms[arm] = run_restore(binary, engine, work, snap, n, edges, oracle)
                 else:
-                    result = run_rebuild(binary, engine, work, n, edges, parts, oracle)
-                result = {**base, **result}
+                    arms[arm] = run_rebuild(binary, engine, work, n, edges, parts, oracle)
+            # Times enter raw.jsonl (and the ratio) only once both arms reached the source's
+            # state and position (plan section 4.3, amendment 1).
+            gate_equivalence(snap["gate"], arms, f"{engine} pair {index}")
+            for arm in step["order"]:
+                result = {**base, **arms[arm], "equivalent_to_source": True}
                 raw.write(json.dumps(result) + "\n")
                 records.append(result)
             raw.flush()

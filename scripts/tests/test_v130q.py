@@ -44,15 +44,27 @@ class MatrixTest(unittest.TestCase):
 
     def test_n_cells_have_12_pairs_and_their_interval(self):
         n_cells = [c for c in self.matrix["cells"] if c["block"] in ("N2", "N3")]
-        self.assertEqual([c["block"] for c in n_cells], ["N2", "N3", "N3"])
+        self.assertEqual([c["block"] for c in n_cells], ["N2", "N3"])
         for cell in n_cells:
             self.assertEqual(cell["pairs"], 12)
             self.assertEqual(cell["interval_order_statistics"], [3, 10])
             self.assertAlmostEqual(cell["coverage"], 0.9614, places=4)
             self.assertEqual(cell["check"], {"path": "errors", "equals": 0})
             self.assertEqual({a["tool"] for a in cell["arms"].values()}, {"contention_cand"})
-        self.assertEqual([c["rule"] for c in n_cells], ["regression", "regression",
-                                                         "descriptive"])
+            self.assertEqual(cell["rule"], "regression")
+            self.assertEqual(cell["metrics"][:2], vm.cf5.MREG_METRICS)
+        n2, n3 = n_cells
+        self.assertEqual(len(n2["metrics"]), 2)
+        # N3 reports RSS per arm, with no threshold (amendment 1).
+        self.assertEqual(n3["metrics"][2]["path"], "server_rss_kib")
+        self.assertTrue(n3["metrics"][2]["descriptive"])
+        self.assertIsNone(n3["metrics"][2]["margin"])
+
+    def test_no_cell_addresses_a_graph_resource(self):
+        # Amendment 1: no per-graph data route in knotrel 1.3, so no route cell.
+        text = json.dumps(self.matrix)
+        self.assertNotIn("--target-graph", text)
+        self.assertNotIn("graph-route", text)
 
     def test_coverage_formula(self):
         self.assertAlmostEqual(vm.order_statistic_coverage(24, 7, 18), 0.9773, places=4)
@@ -67,12 +79,13 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(n2["arms"]["cf"]["args"],
                          base + ["--identity-headers", "knotrel-qualification",
                                  "--server-env", "KNOTREL_AUTH=gateway-identity"])
-        idle, route = [c for c in self.matrix["cells"] if c["block"] == "N3"]
-        self.assertEqual(idle["arms"]["cf"]["args"], base + ["--idle-graphs", "64:10000"])
-        self.assertEqual(idle["arms"]["ref"]["args"], base + ["--idle-graphs", "0:10000"])
-        self.assertEqual(route["arms"]["cf"]["args"],
-                         base + ["--idle-graphs", "64:10000", "--target-graph", "true"])
-        self.assertEqual(route["arms"]["ref"]["args"], idle["arms"]["cf"]["args"])
+        (idle,) = [c for c in self.matrix["cells"] if c["block"] == "N3"]
+        self.assertEqual(idle["arms"]["cf"]["args"], base + ["--idle-graphs", "64"])
+        self.assertEqual(idle["arms"]["ref"]["args"], base + ["--idle-graphs", "0"])
+        for arm, count in (("cf", 64), ("ref", 0)):
+            for name in ("idle_graphs_created", "idle_graphs_listed", "idle_graphs_verified"):
+                self.assertIn({"line": "kind=setup", "path": name, "equals": count},
+                              idle["arms"][arm]["checks"])
         # The arms check what the server ran with.
         self.assertIn({"line": "kind=setup", "path": "server_authentication",
                        "equals": "gateway-identity"}, n2["arms"]["cf"]["checks"])
@@ -111,24 +124,31 @@ class PerCellPairsTest(unittest.TestCase):
         self.assertEqual(run_cf5.schedule(matrix["cells"], 9, 24, 2, order),
                          run_cf5.schedule(matrix["cells"], 9, 24, 2, order, counts))
 
-    def test_analyzer_uses_the_cell_interval_and_descriptive_rule(self):
+    def test_analyzer_uses_the_cell_interval_and_descriptive_metric(self):
         cell = {"id": "N", "rule": "regression", "pairs": 12,
                 "interval_order_statistics": [3, 10],
                 "metrics": [{"name": "rps", "margin_kind": "throughput", "margin": 0.10,
-                             "direction": "higher_is_better"}]}
-        pairs = [{"cf": {"metrics": {"rps": 100.0}}, "ref": {"metrics": {"rps": 100.0 + i}}}
-                 for i in range(12)]
-        result = an.classify_paired(cell, pairs)["rps"]
+                             "direction": "higher_is_better"},
+                            dict(vm.RSS_METRIC, name="rss")]}
+        pairs = [{"cf": {"metrics": {"rps": 100.0, "rss": 2000 + i}},
+                  "ref": {"metrics": {"rps": 100.0 + i, "rss": 1000}}} for i in range(12)]
+        out = an.classify_paired(cell, pairs)
+        result = out["rps"]
         ratios = sorted(math.log((100.0 + i) / 100.0) for i in range(12))
         self.assertEqual(result["interval_log"], [ratios[2], ratios[9]])
         self.assertEqual(result["class"], "PASS")
+        self.assertEqual(result["median_difference"], 100.0 - 105.5)
+        rss = out["rss"]
+        self.assertEqual(rss["class"], "DESCRIPTIVE")
+        self.assertEqual((rss["cf_median"], rss["ref_median"]), (2005.5, 1000))
+        self.assertEqual(rss["median_difference"], 1005.5)
+        self.assertIn("interval_log", rss)
         self.assertEqual(an.classify_paired(cell, pairs[:11])["rps"]["class"], "INCOMPLETE")
-        cell["rule"] = "descriptive"
-        self.assertEqual(an.classify_paired(cell, pairs)["rps"]["class"], "DESCRIPTIVE")
-        # A cell without its own pairs keeps the 24-pair rule.
+        # A cell without its own pairs keeps the 24-pair rule and publishes no difference.
         del cell["pairs"]
-        cell["rule"] = "regression"
-        self.assertEqual(an.classify_paired(cell, pairs)["rps"]["class"], "INCOMPLETE")
+        out = an.classify_paired(cell, pairs)
+        self.assertEqual(out["rps"]["class"], "INCOMPLETE")
+        self.assertNotIn("median_difference", out["rps"])
 
 
 class SnapshotRunnerTest(unittest.TestCase):
@@ -161,6 +181,23 @@ class SnapshotRunnerTest(unittest.TestCase):
             self.assertEqual(sorted(s["engine"] for s in steps if s["pair"] == index),
                              sorted(n1.ENGINES))
 
+    def test_separation_pairs_detect_merged_components(self):
+        roots = n1.components(6, [(0, 1), (2, 3)])  # {0,1} {2,3} {4} {5}
+        self.assertEqual(n1.separation_pairs(roots), [(0, 2, False), (2, 4, False),
+                                                      (4, 5, False)])
+
+    def test_equivalence_gate_compares_every_arm_with_the_source(self):
+        oracle = [(0, 1, True), (0, 2, False)]
+        source = dict(n1.expected_state(3, 1, oracle), oracle_pairs=2)
+        same = {"gate": dict(source)}
+        n1.gate_equivalence(source, {"restore": same, "rebuild": same}, "t")
+        for key, value in (("source_position", "p1"), ("edge_count", 0),
+                           ("oracle_sha256", n1.answers_digest([True, True])),
+                           ("sync_status", "catching_up")):
+            other = {"gate": dict(source, **{key: value})}
+            with self.assertRaises(n1.GateFailure):
+                n1.gate_equivalence(source, {"restore": same, "rebuild": other}, "t")
+
     def test_import_body_is_valid_json(self):
         head, tail = n1.import_parts(3, [(0, 1)])
         body = json.loads(head + b"srv-x" + tail)
@@ -176,14 +213,18 @@ class SnapshotRunnerTest(unittest.TestCase):
             records.append({"engine": "ett", "pair": pair, "kind": "snapshot",
                             **{m: 10 + pair for m in n1.SNAPSHOT_METRICS}})
             records.append({"engine": "ett", "pair": pair, "kind": "restore",
-                            "catching_up_ns": 5, "ready_ns": 100 + pair})
+                            "catching_up_ns": 5, "ready_ns": 100 + pair,
+                            "equivalent_to_source": True})
             records.append({"engine": "ett", "pair": pair, "kind": "rebuild",
-                            "import_ns": 1, "ready_ns": 200})
+                            "import_ns": 1, "ready_ns": 200, "equivalent_to_source": True})
         out = n1.summarize(records, ["ett"])["ett"]
         self.assertEqual(out["snapshot_wall_ns"], {"n": 6, "median": 12.5, "range": [10, 15]})
         ratio = out["restore_over_rebuild_ready"]
         self.assertEqual(ratio["interval"], [0.5, 105 / 200])
         self.assertAlmostEqual(ratio["coverage"], 1 - 2 / 64)
+        unverified = [dict(r, equivalent_to_source=False) if r["pair"] == 0 else r
+                      for r in records]
+        self.assertEqual(n1.summarize(unverified, ["ett"])["ett"]["pairs"], 5)
         short = n1.summarize(records[:6], ["ett"])["ett"]["restore_over_rebuild_ready"]
         self.assertIsNone(short["interval"])
         self.assertEqual(short["n"], 2)

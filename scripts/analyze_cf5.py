@@ -11,8 +11,10 @@ Refuses preparatory runs and runs whose recorded matrix hash differs from ``--ma
   higher-is-better metrics), interval ``[r(7), r(18)]`` (coverage 97.73 %).
   ``two_sided``: FASTER / SLOWER / EQUIVALENT / INCONCLUSIVE; ``regression`` (V2):
   PASS / REGRESSION / INCONCLUSIVE, never merged. A cell with its own ``pairs`` (v1.3.0 N2
-  and N3) uses its ``interval_order_statistics``; rule ``descriptive`` (v1.3.0 N3 graph-route
-  cell) publishes medians and the interval with class DESCRIPTIVE, never a verdict.
+  and N3) uses its ``interval_order_statistics`` and also publishes, per metric, the
+  difference of the arm medians (``median_difference``, ``cf - ref`` in the metric's unit). A
+  metric marked ``descriptive`` (v1.3.0 N3 ``server_rss_kib``) publishes medians, the
+  difference and the interval with class DESCRIPTIVE, never a verdict.
 - Measurement limit (section 6.1), time metrics (margin kind ``time`` or ``tail``): each
   carries ``measurement.limit_ns`` E (matrix, from the instrument calibration).
   E is a calibrated estimate, not a guaranteed bound. TIMER_LIMITED (no class, values
@@ -146,11 +148,16 @@ def log_ratio(cf: float, ref: float, direction: str) -> float:
 
 
 def medians(cell: Dict[str, Any], pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
-    return {m["name"]: {"cf_median": statistics.median(p["cf"]["metrics"][m["name"]]
-                                                       for p in pairs),
-                        "ref_median": statistics.median(p["ref"]["metrics"][m["name"]]
-                                                        for p in pairs), "n": len(pairs)}
-            for m in cell["metrics"]} if pairs else {}
+    out = {m["name"]: {"cf_median": statistics.median(p["cf"]["metrics"][m["name"]]
+                                                      for p in pairs),
+                       "ref_median": statistics.median(p["ref"]["metrics"][m["name"]]
+                                                       for p in pairs), "n": len(pairs)}
+           for m in cell["metrics"]} if pairs else {}
+    if "pairs" in cell:
+        # v1.3.0 N2 and N3: the absolute difference next to the absolute values.
+        for result in out.values():
+            result["median_difference"] = result["cf_median"] - result["ref_median"]
+    return out
 
 
 def classify_paired(cell: Dict[str, Any], pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -185,8 +192,8 @@ def classify_paired(cell: Dict[str, Any], pairs: List[Dict[str, Any]]) -> Dict[s
             continue
         result["interval_log"] = bounds
         result["median_log"] = statistics.median(ratios)
-        if cell["rule"] == "descriptive":
-            # v1.3.0 N3 graph-route cell: interval and medians, no class (plan section 4.3).
+        if metric.get("descriptive"):
+            # v1.3.0 N3 RSS: medians, difference and interval, no class (plan section 4.3).
             result["class"] = "DESCRIPTIVE"
             continue
         rule = regression if cell["rule"] == "regression" else two_sided
