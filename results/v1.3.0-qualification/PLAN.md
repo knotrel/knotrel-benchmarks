@@ -1,8 +1,10 @@
 # v1.3.0 release qualification: plan
 
 **Status: approved by the maintainer on 2026-11-30, with decisions D1–D5 as
-proposed** (knotrel/knotrel#187, knotrel/knotrel-benchmarks#90). Nothing is
-collected before the freeze. This plan follows the per-release policy
+proposed** (knotrel/knotrel#187, knotrel/knotrel-benchmarks#90), **revised by
+amendment 1, approved on 2026-11-30** (section 13). Nothing is collected before
+the freeze. The approved original is
+[37672463](https://github.com/knotrel/knotrel-benchmarks/blob/37672463/results/v1.3.0-qualification/PLAN.md). This plan follows the per-release policy
 of knotrel/knotrel#186 and reuses the v1.2.0 tooling wherever the cells are the
 same.
 
@@ -79,22 +81,50 @@ freeze recomputes it on the final candidate.
   - `POST /v1/snapshots`: wall time and the file size on disk;
   - process peak RSS during the snapshot, against the steady RSS before it;
   - restart with restore until `catching_up`, then to ready after the feeder's
-    barrier. This is paired with a restart that rebuilds the same graph by a
-    full replace import from the same source (ADR 0016 consequence 1).
+    barrier. This is paired with a restart on a clean server (empty snapshot
+    directory) that rebuilds the same graph by a full `create_only` import from
+    the same source and position, then the same barrier (ADR 0016 consequence
+    1). *Amendment 1:* `create_only`, because knotrel refuses `replace` on a
+    graph without a generation (412) and the full import after a restart
+    without a snapshot is the bootstrap of the integration contract (8.1).
+  - **equivalence before timing** (amendment 1): a pair's times are compared
+    only after both arms reached the same state and position as the source
+    (section 5, correctness gate).
 
   6 paired observations per engine, each pair in fresh processes, order
   balanced by the frozen schedule. Reported: medians with the `[r(1), r(6)]`
   range, and the restore/rebuild ratio with its interval. Classification: D3.
-- **N2, authentication overhead**: V2's `read95` standalone cell on the
-  candidate, with the gateway-identity authenticator off and on. The probe
-  sends the identity headers in both arms. 12 pairs, interval and thresholds
-  as V2 (10 % throughput, 25 % p99).
-- **N3, registry with many graphs**: V2's `read95` standalone cell on the
-  default graph, with 0 and with 64 additional idle tenant graphs of 10 000
-  nodes each, created through `/v1/graphs` before the measured window. 12
-  pairs, thresholds as V2. One further cell sends the same load to one of the
-  64 graphs through its `/v1/graphs/{id}` routes and is reported against the
-  default-graph arm (descriptive).
+- **N2, authentication overhead**: V2's `read95` standalone cell
+  (`Mreg-standalone-off-read95-b8-c16-100k-none`) on the candidate, with the
+  gateway-identity authenticator off and on. The probe sends the identity
+  headers in both arms, and each arm checks the authentication mode the server
+  reports. Thresholds as V2 (10 % throughput, 25 % p99).
+- **N3, registry with many graphs** (revised by amendment 1): the same cell
+  and the identical `read95-b8-c16-100k` load on the default graph, on the same
+  candidate, with **0 and with 64 additional graphs registered but empty**,
+  created through `POST /v1/graphs` before the measured window. Before the
+  window the probe verifies the registry: `GET /v1/graphs` lists exactly the 64
+  created IDs (0 in the other arm) and each `GET /v1/graphs/{id}` reads back
+  with status `active`; a failed check stops the campaign like any correctness
+  gate. Reported for both configurations: absolute throughput, p99 and server
+  RSS (after the window), and the differences (median of the paired ratios
+  with its interval, and the difference of the medians). Throughput and p99 are
+  classified with V2's thresholds; RSS is descriptive (no threshold). The
+  smoke test's figure of about 0.8 MB of RSS per empty graph is an observation
+  only (section 13).
+
+  *Removed by amendment 1:* the descriptive cell that sent the load to one
+  graph through its own `/v1/graphs/{id}` routes. knotrel 1.3 has no per-graph
+  data route (knotrel `docs/http-api.md`, "Graph resources": a graph's content
+  per graph "is not part of this release yet"), so graphs can be neither
+  populated nor addressed by data traffic. Qualification with populated graphs
+  and per-graph data routes is deferred to the release that exposes those
+  operations.
+- **N2 and N3, sample and interval** (fixed by amendment 1 before
+  collection): 12 pairs per cell, plus 2 warmup pairs; the interval for the
+  median of the paired differences is `[r(3), r(10)]` of the 12 ordered log
+  ratios, coverage 1 − 2·P(Bin(12, ½) ≤ 2) = 96.14 %, the order-statistic
+  interval closest to V2's 97.73 % from above 95 %.
 
 ## 5. Method
 
@@ -107,8 +137,15 @@ paired blocks), with no change to the rules:
 - the measurement limit (CF5 §6.1) applies to V2, N2 and N3, using the v1.2.0
   timer calibration on the same host and toolchain;
 - **correctness gate**: every server observation requires `errors == 0`, and
-  every N1 restore must equal the snapshot's graph (node and edge counts and a
-  sampled connectivity oracle). A failed gate stops the campaign (section 8);
+  every N3 arm the registry check of section 4.3. In N1 the snapshot process,
+  the restore arm (restore plus catch-up) and the rebuild arm must each reach
+  the source's state after ready: node and edge counts, `source_id`,
+  `source_epoch`, `source_position` and `sync_status` `ready` from
+  `/v1/stats`, and `connected` answers equal to an independent union-find on
+  2 000 seeded node pairs plus one separation pair per adjacent couple of
+  components. A pair's times are recorded as comparable only when both arms
+  match the source's state, position and answers (amendment 1). A failed gate
+  stops the campaign (section 8);
 - **recorded**: matrix hash, tool map, executable hashes, checkout and
   lockfile hashes, host description, and the cumulative swap counters before
   and after the session (CF5 D1).
@@ -124,18 +161,20 @@ paired blocks), with no change to the rules:
 
 ## 7. Budget and cap
 
-The estimates come from v1.2.0 for the reused blocks, and from a duration trial
-of 2 pairs for the new ones (section 9) before the freeze:
+The estimates come from v1.2.0 for the reused blocks, and from the pilot of the
+new ones (amendment 1, [pilot/PILOT.md](pilot/PILOT.md)) on the development
+state `3d27e5a`. The duration trial of section 9 confirms them after the freeze:
 
 | Block | Estimate |
 | --- | --- |
 | V1 | 27 min (v1.2.0 measured) |
 | V2 | about 45 min (6 cells, 24 pairs) |
 | Q | 45 min (v1.2.0 cap) |
-| N1 | about 30 min (4 engines × 6 pairs) |
-| N2 + N3 | about 25 min |
+| D2, hub 10k `events` | about 2 min |
+| N1 | about 5 min (pilot: 8 s for 2 pairs on 4 engines, so about 25 s for 6; the rest is margin) |
+| N2 + N3 | about 10 min (pilot: about 4.3 s per observation, 28 per cell with warmup, so about 4 min; the rest is margin) |
 | Smoke and setup | 10 min |
-| **Total** | **about 3.0 h** |
+| **Total** | **about 2.4 h** |
 
 **Cap: 3.5 host hours in a single session.** Cells still incomplete at the cap
 are `INCOMPLETE`, and the campaign does not grow to finish them.
@@ -150,11 +189,12 @@ plan. Nothing is re-collected to improve an INCONCLUSIVE result.
 ## 9. Tooling (built after approval, before the freeze)
 
 - `run_cf5.py`: the v1.3.0 matrix (V2, N2, N3), with no rule changes.
-- `tools/contention-probe`: options to send the gateway identity headers
-  (N2), to create the idle graphs through `/v1/graphs` before the window, and
-  to target a graph by ID (N3).
+- `tools/contention-probe` revision 6: options to set server settings and to
+  send the gateway identity headers (N2), and to create the empty graphs
+  through `/v1/graphs` and verify the registry before the window (N3). No
+  option targets a graph by ID (amendment 1).
 - A new N1 runner (`scripts/run_v130q_snapshot.py`) for the snapshot, restore
-  and rebuild pairs, with the correctness gate.
+  and rebuild pairs, with the correctness gate and the equivalence check.
 - A duration trial of 2 pairs for N1, N2 and N3 only. It decides nothing and
   confirms the cap.
 
@@ -194,3 +234,21 @@ the matrix, the analyses and `REPORT.md`, with every non-PASS result listed
 separately. Raw evidence goes to the private archive under the evidence
 retention rules. The campaign page is
 [v1.3.0 qualification](../../docs/campaigns/v1.3.0-qualification.html).
+
+## 13. Amendment 1 (approved by the maintainer on 2026-11-30)
+
+Made after the tooling was built and before the freeze, on the maintainer's
+instructions in knotrel/knotrel#187. Nothing had been collected.
+
+| Change | Reason |
+| --- | --- |
+| N3 compares 0 and 64 graphs **registered but empty** on the same candidate, with the identical `read95-b8-c16-100k` load on the default graph; the 64 records are verified in the registry before the window; throughput, p99 and RSS are reported in absolute terms for both configurations, with their differences | knotrel 1.3 has no route to load data into a graph resource, so graphs of 10 000 nodes cannot be built |
+| The descriptive cell with traffic addressed to one graph through `/v1/graphs/{id}` routes is removed from the v1.3.0 matrix | no per-graph data route in 1.3; populated graphs and per-graph routes are qualified in the release that exposes those operations |
+| N1's rebuild arm is a full `create_only` import on a clean server; both arms must reach the source's state and position before their times are compared | knotrel answers 412 to `replace` on a graph without a generation; a time comparison is only meaningful between equivalent end states |
+| N2 and N3: 12 pairs and the interval `[r(3), r(10)]` (96.14 %) for the median of the paired differences, fixed before collection | it was stated in the tooling only, pending confirmation |
+| Budget revised from the pilot: N1 about 5 min, N2 + N3 about 10 min, total about 2.4 h; the cap stays 3.5 h | the pilot ran the new blocks much faster than the estimate |
+| The pilot's results are kept in [pilot/PILOT.md](pilot/PILOT.md), separate from the campaign's analyses | they are preparatory: measured on a development state, with too few pairs, and they decide nothing |
+
+The matrix (`scripts/v130q_matrix.py`) and the tools are frozen with the
+freeze record, before formal collection, at the commit that merges this
+amendment.

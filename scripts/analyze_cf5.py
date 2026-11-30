@@ -10,7 +10,11 @@ Refuses preparatory runs and runs whose recorded matrix hash differs from ``--ma
 - Paired cells: per metric, the 24 log ratios ``ln(cf / ref)`` (``ln(ref / cf)`` for
   higher-is-better metrics), interval ``[r(7), r(18)]`` (coverage 97.73 %).
   ``two_sided``: FASTER / SLOWER / EQUIVALENT / INCONCLUSIVE; ``regression`` (V2):
-  PASS / REGRESSION / INCONCLUSIVE, never merged.
+  PASS / REGRESSION / INCONCLUSIVE, never merged. A cell with its own ``pairs`` (v1.3.0 N2
+  and N3) uses its ``interval_order_statistics`` and also publishes, per metric, the
+  difference of the arm medians (``median_difference``, ``cf - ref`` in the metric's unit). A
+  metric marked ``descriptive`` (v1.3.0 N3 ``server_rss_kib``) publishes medians, the
+  difference and the interval with class DESCRIPTIVE, never a verdict.
 - Measurement limit (section 6.1), time metrics (margin kind ``time`` or ``tail``): each
   carries ``measurement.limit_ns`` E (matrix, from the instrument calibration).
   E is a calibrated estimate, not a guaranteed bound. TIMER_LIMITED (no class, values
@@ -96,11 +100,18 @@ NO_EVIDENCE = {"INCONCLUSIVE", "INCOMPLETE", "NOT_RUN", "TIMER_LIMITED", "FAILED
 TIME_KINDS = {"time", "tail"}
 
 
-def interval(ratios: List[float]) -> Optional[List[float]]:
-    if len(ratios) != N:
+def interval(ratios: List[float], cell: Optional[Dict[str, Any]] = None
+             ) -> Optional[List[float]]:
+    """The order-statistic interval: [7, 18] of 24 pairs, or a cell's own ``pairs`` and
+    ``interval_order_statistics`` (v1.3.0, N2 and N3)."""
+    n, lower, upper = N, LOWER, UPPER
+    if cell is not None and "pairs" in cell:
+        n = cell["pairs"]
+        lower, upper = cell["interval_order_statistics"]
+    if len(ratios) != n:
         return None
     ordered = sorted(ratios)
-    return [ordered[LOWER - 1], ordered[UPPER - 1]]
+    return [ordered[lower - 1], ordered[upper - 1]]
 
 
 def two_sided(lo: float, hi: float, margin: float) -> str:
@@ -137,11 +148,16 @@ def log_ratio(cf: float, ref: float, direction: str) -> float:
 
 
 def medians(cell: Dict[str, Any], pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
-    return {m["name"]: {"cf_median": statistics.median(p["cf"]["metrics"][m["name"]]
-                                                       for p in pairs),
-                        "ref_median": statistics.median(p["ref"]["metrics"][m["name"]]
-                                                        for p in pairs), "n": len(pairs)}
-            for m in cell["metrics"]} if pairs else {}
+    out = {m["name"]: {"cf_median": statistics.median(p["cf"]["metrics"][m["name"]]
+                                                      for p in pairs),
+                       "ref_median": statistics.median(p["ref"]["metrics"][m["name"]]
+                                                       for p in pairs), "n": len(pairs)}
+           for m in cell["metrics"]} if pairs else {}
+    if "pairs" in cell:
+        # v1.3.0 N2 and N3: the absolute difference next to the absolute values.
+        for result in out.values():
+            result["median_difference"] = result["cf_median"] - result["ref_median"]
+    return out
 
 
 def classify_paired(cell: Dict[str, Any], pairs: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -170,12 +186,16 @@ def classify_paired(cell: Dict[str, Any], pairs: List[Dict[str, Any]]) -> Dict[s
             result["limit_log"] = delta
         ratios = [log_ratio(p["cf"]["metrics"][name], p["ref"]["metrics"][name],
                             metric["direction"]) for p in pairs]
-        bounds = interval(ratios)
+        bounds = interval(ratios, cell)
         if bounds is None:
             result["class"] = "INCOMPLETE"
             continue
         result["interval_log"] = bounds
         result["median_log"] = statistics.median(ratios)
+        if metric.get("descriptive"):
+            # v1.3.0 N3 RSS: medians, difference and interval, no class (plan section 4.3).
+            result["class"] = "DESCRIPTIVE"
+            continue
         rule = regression if cell["rule"] == "regression" else two_sided
         margin = metric["margin"]
         cls = rule(bounds[0], bounds[1], margin)
