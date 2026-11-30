@@ -139,6 +139,58 @@
 //!   counted as the lines of `ps -M -p PID` minus the header (macOS prints
 //!   one line per thread). `server_rss_kib` is unchanged (after the window).
 //!
+//! # Revision 6 (v1.3.0 qualification, blocks N2 and N3)
+//!
+//! Three options for the new v1.3.0 surfaces. Without them the probe behaves
+//! and prints exactly as revision 4 or 5 (no new field, same server
+//! environment, same requests):
+//!
+//! - `--server-env NAME=VALUE[,NAME=VALUE...]`: extra server settings, added to
+//!   the cleared environment after the probe's own. Every name must start with
+//!   `KNOTREL_` and must not be one the probe sets itself (`KNOTREL_ADDR`,
+//!   `KNOTREL_MODE`, `KNOTREL_ENGINE`, `KNOTREL_TOPOLOGY_LIFECYCLE`,
+//!   `KNOTREL_METRICS_ENABLED`, `KNOTREL_MAX_NODES`, `KNOTREL_MAX_EDGES`,
+//!   `KNOTREL_TENANT_MAX_GRAPHS`); values contain no `,`. N2 toggles the
+//!   authenticator with `KNOTREL_AUTH=gateway-identity` (knotrel 1.3).
+//! - `--identity-headers SUBJECT`: every request of the probe (health check,
+//!   setup, client batches, `/metrics` scrapes, feeder requests) carries the
+//!   gateway identity headers `X-Knotrel-Auth-Subject: SUBJECT` and
+//!   `X-Knotrel-Auth-Roles: ` [`IDENTITY_ROLES`] (every role a probe request
+//!   needs), and no tenant header. `SUBJECT` is 1 to 256 bytes of
+//!   `[A-Za-z0-9._-]`. A server without the authenticator ignores the headers,
+//!   so N2 sends them in both arms and the arms differ only by the server
+//!   setting.
+//! - `--idle-graphs K:M` (standalone only, `K <= ` [`IDLE_GRAPH_QUOTA`]): the
+//!   server starts with `KNOTREL_TENANT_MAX_GRAPHS = ` [`IDLE_GRAPH_QUOTA`]
+//!   (whatever `K`, so arms with different `K` share one environment), and
+//!   setup, after the default graph, creates `K` graph resources with
+//!   `POST /v1/graphs` (body `{"name":"probe-idle-<i>"}`, engine and mode
+//!   from the server's settings), loads `M` nodes and the probe's random graph
+//!   over them (seed `seed + 1 + i`) into each through its per-graph batch
+//!   route `POST /v1/graphs/{id}/batch`, and checks that `GET /v1/graphs`
+//!   lists exactly `K` graphs. Nothing touches them afterwards.
+//! - `--target-graph true` (needs `--idle-graphs`): one more graph resource is
+//!   created and loaded with the configuration's graph (`--nodes`, `--seed`,
+//!   prelude), the default graph stays empty, and every batch of the setup and
+//!   of the clients goes to `POST /v1/graphs/{id}/batch` instead of
+//!   `/v1/batch`.
+//!
+//! **knotrel 1.3 (3d27e5a) has no per-graph data route**: `/v1/graphs` and
+//! `/v1/graphs/{graph_id}` only manage records (docs/http-api.md, "Graph
+//! resources": "Reading and changing a graph's content ... per graph is not
+//! part of this release yet"). Against such a server `--idle-graphs K:0`
+//! works (empty graphs), while `M > 0` and `--target-graph` stop with an
+//! error naming the missing route; the per-graph route path above is the
+//! natural form of `/v1/batch` under a graph resource and must be checked
+//! against the server that adds those routes.
+//!
+//! The `start` record then carries `probe_revision: 6` and, for each option
+//! given, `server_env`, `identity_headers` (the subject), `idle_graphs`
+//! (`{"count": K, "nodes": M}`), `tenant_max_graphs` and `target_graph`; the
+//! `setup` record `server_authentication` (the `authentication` member of
+//! `GET /v1/info`, `null` when the server has none), `idle_graphs_setup_ns`
+//! and `idle_graphs_listed`, and with a target graph `target_graph_id`.
+//!
 //! Correctness of answers is not re-verified here (it is covered by the test
 //! suites and the core oracles); the probe measures timing.
 
@@ -149,7 +201,7 @@ use std::{
     net::{SocketAddr, TcpListener, TcpStream},
     process::{Child, Command, Stdio},
     sync::{
-        Arc, Barrier,
+        Arc, Barrier, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -227,6 +279,10 @@ impl Conn {
             ));
         }
         let mut head = format!("{method} {path} HTTP/1.1\r\nhost: knotrel\r\n");
+        // Revision 6: the gateway identity headers on every request, when set.
+        for (name, value) in IDENTITY.get().into_iter().flatten() {
+            head.push_str(&format!("{name}: {value}\r\n"));
+        }
         for (name, value) in headers {
             head.push_str(&format!("{name}: {value}\r\n"));
         }
@@ -357,6 +413,241 @@ impl Prelude {
     }
 }
 
+/// Revision 6: the gateway identity headers sent on every request, set once
+/// by `--identity-headers` before the server starts.
+static IDENTITY: OnceLock<Vec<(&'static str, String)>> = OnceLock::new();
+
+/// Revision 6: the batch route of the measured graph, set once by
+/// `--target-graph` (default `/v1/batch`).
+static BATCH_PATH: OnceLock<String> = OnceLock::new();
+
+/// The batch route every setup and client batch uses.
+fn batch_path() -> &'static str {
+    BATCH_PATH.get().map_or("/v1/batch", String::as_str)
+}
+
+/// Roles of the revision 6 identity: every action a probe request needs
+/// (knotrel `crates/knotrel-server/src/auth.rs`, `Action::as_str`): `/health`
+/// (`probe`), `/metrics` (`metrics`), batches (`read`, `mutate`), feeder
+/// session, heartbeat, events and import, `/v1/info`, `/v1/stats` and graph
+/// resources (`graph-admin`).
+const IDENTITY_ROLES: &str =
+    "probe,metrics,read,mutate,feeder-control,feeder-data,import,graph-admin";
+
+/// Revision 6: `KNOTREL_TENANT_MAX_GRAPHS` with `--idle-graphs`, whatever the
+/// count, so arms with different counts share one server environment.
+const IDLE_GRAPH_QUOTA: u64 = 256;
+
+/// Settings the probe sets itself, refused in `--server-env`.
+const PROBE_OWNED_SETTINGS: [&str; 8] = [
+    "KNOTREL_ADDR",
+    "KNOTREL_MODE",
+    "KNOTREL_ENGINE",
+    "KNOTREL_TOPOLOGY_LIFECYCLE",
+    "KNOTREL_METRICS_ENABLED",
+    "KNOTREL_MAX_NODES",
+    "KNOTREL_MAX_EDGES",
+    "KNOTREL_TENANT_MAX_GRAPHS",
+];
+
+/// The revision 6 `--server-env NAME=VALUE[,NAME=VALUE...]` option.
+#[derive(Clone, Debug, PartialEq)]
+struct ServerEnv(Vec<(String, String)>);
+
+impl ServerEnv {
+    fn parse(spec: &str) -> Result<Self, String> {
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for item in spec.split(',') {
+            let (name, value) = item
+                .split_once('=')
+                .ok_or_else(|| format!("--server-env item {item:?} is not NAME=VALUE"))?;
+            let valid_name = name.len() > "KNOTREL_".len()
+                && name.starts_with("KNOTREL_")
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
+            if !valid_name {
+                return Err(format!(
+                    "--server-env name {name:?} is not a KNOTREL_ setting"
+                ));
+            }
+            if PROBE_OWNED_SETTINGS.contains(&name) {
+                return Err(format!("--server-env cannot set {name}: the probe sets it"));
+            }
+            if pairs.iter().any(|(known, _)| known == name) {
+                return Err(format!("--server-env sets {name} twice"));
+            }
+            pairs.push((name.to_owned(), value.to_owned()));
+        }
+        Ok(Self(pairs))
+    }
+
+    /// The settings as a JSON object, for the `start` record.
+    fn to_json(&self) -> Value {
+        Value::Object(
+            self.0
+                .iter()
+                .map(|(name, value)| (name.clone(), json!(value)))
+                .collect(),
+        )
+    }
+}
+
+/// Validates the revision 6 `--identity-headers SUBJECT` value: 1 to 256
+/// bytes of `[A-Za-z0-9._-]` (a subset of the server's printable-ASCII rule).
+fn parse_identity_subject(subject: &str) -> Result<String, String> {
+    let valid = (1..=256).contains(&subject.len())
+        && subject
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if valid {
+        Ok(subject.to_owned())
+    } else {
+        Err(format!(
+            "--identity-headers must be 1 to 256 bytes of [A-Za-z0-9._-], got {subject:?}"
+        ))
+    }
+}
+
+/// The headers of a revision 6 identity.
+fn identity_headers(subject: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("x-knotrel-auth-subject", subject.to_owned()),
+        ("x-knotrel-auth-roles", IDENTITY_ROLES.to_owned()),
+    ]
+}
+
+/// The revision 6 `--idle-graphs K:M` option.
+#[derive(Clone, Debug, PartialEq)]
+struct IdleGraphs {
+    /// Number of graph resources created before the windows.
+    count: u64,
+    /// Nodes loaded into each.
+    nodes: u64,
+}
+
+impl IdleGraphs {
+    fn parse(spec: &str) -> Result<Self, String> {
+        let error =
+            || format!("--idle-graphs must be K:M with 0 <= K <= {IDLE_GRAPH_QUOTA}, got {spec:?}");
+        let (count, nodes) = spec.split_once(':').ok_or_else(error)?;
+        let count: u64 = count.parse().map_err(|_| error())?;
+        let nodes: u64 = nodes.parse().map_err(|_| error())?;
+        // A single node has no random edge; 0 (empty graphs) or at least 2.
+        if count > IDLE_GRAPH_QUOTA || nodes == 1 {
+            return Err(error());
+        }
+        Ok(Self { count, nodes })
+    }
+}
+
+/// Creates one graph resource; returns its ID.
+fn create_graph(conn: &mut Conn, name: &str) -> Result<String, String> {
+    let body = format!(r#"{{"name":"{name}"}}"#);
+    let (status, _, reply) = conn
+        .request("POST", "/v1/graphs", &[], body.as_bytes())
+        .map_err(|e| e.to_string())?;
+    if status != 201 {
+        return Err(format!(
+            "POST /v1/graphs: {status} {}",
+            String::from_utf8_lossy(&reply)
+        ));
+    }
+    let value: Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
+    value["id"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "POST /v1/graphs: no id".to_owned())
+}
+
+/// The per-graph batch route of a graph resource.
+fn graph_batch_path(id: &str) -> String {
+    format!("/v1/graphs/{id}/batch")
+}
+
+/// Loads `n` nodes and the probe's random graph over them through `path`,
+/// checking every result. A 404 or 405 names the missing per-graph route.
+fn load_through(
+    conn: &mut Conn,
+    path: &str,
+    n: u64,
+    edges: &[(u64, u64)],
+    what: &str,
+) -> Result<(), String> {
+    let mut ops: Vec<String> = (0..n).map(|v| op_json("add_node", v, None, None)).collect();
+    ops.extend(
+        edges
+            .iter()
+            .map(|&(a, b)| op_json("link", a, Some(b), None)),
+    );
+    for chunk in ops.chunks(1024) {
+        let body = format!(r#"{{"operations":[{}]}}"#, chunk.join(","));
+        let (status, _, reply) = conn
+            .request("POST", path, &[], body.as_bytes())
+            .map_err(|e| e.to_string())?;
+        if matches!(status, 404 | 405) && path != "/v1/batch" {
+            return Err(format!(
+                "{what}: POST {path} answered {status}: the server has no per-graph data route \
+                 (knotrel 1.3 graph resources manage records only)"
+            ));
+        }
+        if status != 200 || batch_error_results(&reply, chunk.len()) > 0 {
+            return Err(format!(
+                "{what} batch: {status} {}",
+                String::from_utf8_lossy(&reply)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Counts the graph resources `GET /v1/graphs` lists (all pages).
+fn list_graphs(conn: &mut Conn) -> Result<u64, String> {
+    let mut count = 0u64;
+    let mut after: Option<String> = None;
+    loop {
+        let path = match &after {
+            Some(cursor) => format!("/v1/graphs?limit=100&after={cursor}"),
+            None => "/v1/graphs?limit=100".to_owned(),
+        };
+        let (status, _, reply) = conn
+            .request("GET", &path, &[], b"")
+            .map_err(|e| e.to_string())?;
+        if status != 200 {
+            return Err(format!(
+                "GET /v1/graphs: {status} {}",
+                String::from_utf8_lossy(&reply)
+            ));
+        }
+        let value: Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
+        count += value["graphs"].as_array().map_or(0, Vec::len) as u64;
+        match value["next_after"].as_str() {
+            Some(cursor) => after = Some(cursor.to_owned()),
+            None => return Ok(count),
+        }
+    }
+}
+
+/// Revision 6 setup: creates and loads the idle graphs and checks the list.
+/// Returns the number of graphs listed.
+fn create_idle_graphs(address: SocketAddr, idle: &IdleGraphs, seed: u64) -> Result<u64, String> {
+    let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
+    for i in 0..idle.count {
+        let id = create_graph(&mut conn, &format!("probe-idle-{i}"))?;
+        if idle.nodes > 0 {
+            let edges = graph(idle.nodes, seed.wrapping_add(1 + i));
+            load_through(
+                &mut conn,
+                &graph_batch_path(&id),
+                idle.nodes,
+                &edges,
+                "idle graph",
+            )?;
+        }
+    }
+    list_graphs(&mut conn)
+}
+
 /// True when a prelude reply is a 200 batch whose single result is
 /// `connected: true`.
 fn prelude_answer_ok(status: u16, reply: &[u8]) -> bool {
@@ -410,6 +701,8 @@ fn free_port() -> u16 {
 }
 
 /// Starts the server with a cleared environment and waits for `/health`.
+/// `extra` (revision 6) is added after the probe's own settings.
+#[allow(clippy::too_many_arguments)]
 fn start_server(
     bin: &str,
     port: u16,
@@ -418,6 +711,7 @@ fn start_server(
     max_nodes: u64,
     engine: &str,
     max_edges: Option<u64>,
+    extra: &[(String, String)],
 ) -> Result<Child, String> {
     let mut command = Command::new(bin);
     command.env_clear();
@@ -425,6 +719,9 @@ fn start_server(
     // the server's default environment).
     if let Some(max_edges) = max_edges {
         command.env("KNOTREL_MAX_EDGES", max_edges.to_string());
+    }
+    for (name, value) in extra {
+        command.env(name, value);
     }
     let child = command
         .env("KNOTREL_ADDR", format!("127.0.0.1:{port}"))
@@ -962,11 +1259,15 @@ fn setup(
         for chunk in ops.chunks(1024) {
             let body = format!(r#"{{"operations":[{}]}}"#, chunk.join(","));
             let (status, _, reply) = conn
-                .request("POST", "/v1/batch", &[], body.as_bytes())
+                .request("POST", batch_path(), &[], body.as_bytes())
                 .map_err(|e| e.to_string())?;
             if status != 200 {
+                // Revision 6 names a per-graph route; the default message is unchanged.
+                let route = BATCH_PATH
+                    .get()
+                    .map_or(String::new(), |path| format!(" ({path})"));
                 return Err(format!(
-                    "setup batch: {status} {}",
+                    "setup batch{route}: {status} {}",
                     String::from_utf8_lossy(&reply)
                 ));
             }
@@ -1021,7 +1322,7 @@ fn load_chain(address: SocketAddr, prelude: &Prelude) -> Result<(), String> {
     for chunk in prelude.ops().chunks(1024) {
         let body = format!(r#"{{"operations":[{}]}}"#, chunk.join(","));
         let (status, _, reply) = conn
-            .request("POST", "/v1/batch", &[], body.as_bytes())
+            .request("POST", batch_path(), &[], body.as_bytes())
             .map_err(|e| e.to_string())?;
         if status != 200 || batch_error_results(&reply, chunk.len()) > 0 {
             return Err(format!(
@@ -1112,7 +1413,7 @@ fn run_config(
                 let sent = Instant::now();
                 let mut refused = 0u64;
                 let ok = loop {
-                    match conn.request("POST", "/v1/batch", &[], body.as_bytes()) {
+                    match conn.request("POST", batch_path(), &[], body.as_bytes()) {
                         // An admission refusal is resent unchanged (as in the
                         // window) until the prelude deadline.
                         Ok((503, _, _)) if sent.elapsed() < PRELUDE_DEADLINE => {
@@ -1168,7 +1469,7 @@ fn run_config(
                     let ops: Vec<String> = (0..batch).map(|_| workload.next_op()).collect();
                     format!(r#"{{"operations":[{}]}}"#, ops.join(","))
                 });
-                let result = conn.request("POST", "/v1/batch", &[], body.as_bytes());
+                let result = conn.request("POST", batch_path(), &[], body.as_bytes());
                 let done = Instant::now();
                 let in_window = due >= measure_start;
                 match result {
@@ -1562,6 +1863,54 @@ fn main() {
         eprintln!("contention-probe: --prelude needs --mode standalone");
         std::process::exit(2);
     }
+    // Revision 6 options (module documentation).
+    let fail = |error: String| -> ! {
+        eprintln!("contention-probe: {error}");
+        std::process::exit(2);
+    };
+    let server_env = args
+        .get("server-env")
+        .map(|spec| ServerEnv::parse(spec).unwrap_or_else(|e| fail(e)));
+    let identity = args
+        .get("identity-headers")
+        .map(|subject| parse_identity_subject(subject).unwrap_or_else(|e| fail(e)));
+    let idle = args
+        .get("idle-graphs")
+        .map(|spec| IdleGraphs::parse(spec).unwrap_or_else(|e| fail(e)));
+    let target_graph = match args.get("target-graph").map(String::as_str) {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(other) => fail(format!(
+            "--target-graph must be true or false, got {other:?}"
+        )),
+    };
+    if (idle.is_some() || target_graph) && mode != "standalone" {
+        fail("--idle-graphs and --target-graph need --mode standalone".into());
+    }
+    if target_graph && idle.is_none() {
+        fail("--target-graph needs --idle-graphs (the graph quota setting)".into());
+    }
+    if identity.is_some() && idle.is_some() {
+        // Graph resource routes take the tenant from the principal, and this
+        // identity has none (403 under the authenticator).
+        fail("--identity-headers cannot be combined with --idle-graphs".into());
+    }
+    let mut extra_env: Vec<(String, String)> = Vec::new();
+    if idle.is_some() {
+        extra_env.push((
+            "KNOTREL_TENANT_MAX_GRAPHS".into(),
+            IDLE_GRAPH_QUOTA.to_string(),
+        ));
+    }
+    if let Some(server_env) = &server_env {
+        extra_env.extend(server_env.0.iter().cloned());
+    }
+    if let Some(subject) = &identity {
+        IDENTITY
+            .set(identity_headers(subject))
+            .expect("identity set once");
+    }
+    let revision6 = server_env.is_some() || identity.is_some() || idle.is_some();
     let port = args
         .get("port")
         .and_then(|p| p.parse().ok())
@@ -1577,9 +1926,24 @@ fn main() {
         start["prelude"] = json!(prelude.spec);
         start["max_edges"] = json!(max_edges);
     }
+    if revision6 {
+        start["probe_revision"] = json!(6);
+        if let Some(server_env) = &server_env {
+            start["server_env"] = server_env.to_json();
+        }
+        if let Some(subject) = &identity {
+            start["identity_headers"] = json!(subject);
+        }
+        if let Some(idle) = &idle {
+            start["idle_graphs"] = json!({"count": idle.count, "nodes": idle.nodes});
+            start["tenant_max_graphs"] = json!(IDLE_GRAPH_QUOTA);
+            start["target_graph"] = json!(target_graph);
+        }
+    }
     println!("{start}");
-    let mut child = match start_server(&bin, port, &mode, lifecycle, max_nodes, &engine, max_edges)
-    {
+    let mut child = match start_server(
+        &bin, port, &mode, lifecycle, max_nodes, &engine, max_edges, &extra_env,
+    ) {
         Ok(child) => child,
         Err(error) => {
             eprintln!("contention-probe: {error}");
@@ -1590,6 +1954,17 @@ fn main() {
     let edges = Arc::new(graph(n, seed));
     let outcome = (|| -> Result<(), String> {
         let setup_start = Instant::now();
+        // Revision 6: the target graph exists before the setup loads it.
+        let target_id = if target_graph {
+            let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
+            let id = create_graph(&mut conn, "probe-target")?;
+            BATCH_PATH
+                .set(graph_batch_path(&id))
+                .expect("batch path set once");
+            Some(id)
+        } else {
+            None
+        };
         let mut feeder = setup(address, &mode, n, &edges)?;
         let mut prelude_setup_ns = None;
         if let Some(prelude) = &prelude {
@@ -1597,10 +1972,42 @@ fn main() {
             load_chain(address, prelude)?;
             prelude_setup_ns = Some(chain_start.elapsed().as_nanos() as u64);
         }
+        let mut idle_setup = None;
+        if let Some(idle) = &idle {
+            let idle_start = Instant::now();
+            let listed = create_idle_graphs(address, idle, seed)?;
+            let expected = idle.count + u64::from(target_graph);
+            if listed != expected {
+                return Err(format!(
+                    "GET /v1/graphs lists {listed} graphs, expected {expected}"
+                ));
+            }
+            idle_setup = Some((idle_start.elapsed().as_nanos() as u64, listed));
+        }
         let mut setup_record = json!({"kind": "setup", "edges": edges.len(), "setup_ns": setup_start.elapsed().as_nanos() as u64, "server_rss_kib": rss_kib(child.id())});
         if let Some(prelude) = &prelude {
             setup_record["prelude"] = json!(prelude.spec);
             setup_record["prelude_setup_ns"] = json!(prelude_setup_ns);
+        }
+        if let Some((idle_ns, listed)) = idle_setup {
+            setup_record["idle_graphs_setup_ns"] = json!(idle_ns);
+            setup_record["idle_graphs_listed"] = json!(listed);
+        }
+        if let Some(id) = &target_id {
+            setup_record["target_graph_id"] = json!(id);
+        }
+        if revision6 {
+            // The authentication mode the server reports (`null` when off), so
+            // a matrix can check which arm ran with the authenticator.
+            let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
+            let (status, _, reply) = conn
+                .request("GET", "/v1/info", &[], b"")
+                .map_err(|e| e.to_string())?;
+            if status != 200 {
+                return Err(format!("GET /v1/info: {status}"));
+            }
+            let info: Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
+            setup_record["server_authentication"] = info["authentication"].clone();
         }
         println!("{setup_record}");
         for (ordinal, config) in configs.iter().enumerate() {
@@ -2051,6 +2458,142 @@ mod tests {
         for bad in ["long-chain:1", "long-chain:", "chain:5", "long-chain:x", ""] {
             assert!(Prelude::parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn server_env_option_parses_and_rejects() {
+        let env = ServerEnv::parse("KNOTREL_AUTH=gateway-identity").unwrap();
+        assert_eq!(
+            env.0,
+            vec![("KNOTREL_AUTH".to_owned(), "gateway-identity".to_owned())]
+        );
+        assert_eq!(env.to_json(), json!({"KNOTREL_AUTH": "gateway-identity"}));
+        let two = ServerEnv::parse("KNOTREL_AUTH=none,KNOTREL_MAX_CONCURRENT_QUERIES=4").unwrap();
+        assert_eq!(two.0.len(), 2);
+        // An empty value is passed through (the server validates it).
+        assert_eq!(ServerEnv::parse("KNOTREL_AUTH=").unwrap().0[0].1, "");
+        for bad in [
+            "",
+            "KNOTREL_AUTH",
+            "AUTH=none",
+            "KNOTREL_=x",
+            "knotrel_auth=none",
+            "KNOTREL_ENGINE=ett",
+            "KNOTREL_MAX_NODES=5",
+            "KNOTREL_TENANT_MAX_GRAPHS=64",
+            "KNOTREL_AUTH=none,KNOTREL_AUTH=gateway-identity",
+            "KNOTREL_AUTH=none,",
+        ] {
+            assert!(ServerEnv::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn identity_option_parses_and_rejects() {
+        assert_eq!(parse_identity_subject("probe").unwrap(), "probe");
+        assert_eq!(parse_identity_subject("a.B_1-x").unwrap(), "a.B_1-x");
+        assert!(parse_identity_subject(&"s".repeat(256)).is_ok());
+        for bad in ["", " probe", "pro be", "probe\r", "p:q", "é"] {
+            assert!(parse_identity_subject(bad).is_err(), "{bad:?}");
+        }
+        assert!(parse_identity_subject(&"s".repeat(257)).is_err());
+        let headers = identity_headers("probe");
+        assert_eq!(headers[0], ("x-knotrel-auth-subject", "probe".to_owned()));
+        assert_eq!(headers[1].0, "x-knotrel-auth-roles");
+        // At most 16 roles, each a knotrel 1.3 action name, no tenant header.
+        let roles: Vec<&str> = headers[1].1.split(',').collect();
+        assert!(roles.len() <= 16);
+        for role in &roles {
+            assert!(
+                [
+                    "probe",
+                    "metrics",
+                    "read",
+                    "inspect",
+                    "mutate",
+                    "feeder-control",
+                    "feeder-data",
+                    "import",
+                    "graph-admin",
+                    "tenant-admin"
+                ]
+                .contains(role),
+                "{role}"
+            );
+        }
+        assert!(!roles.contains(&"tenant-admin"));
+        assert_eq!(headers.len(), 2);
+    }
+
+    #[test]
+    fn idle_graphs_option_parses_and_rejects() {
+        assert_eq!(
+            IdleGraphs::parse("64:10000").unwrap(),
+            IdleGraphs {
+                count: 64,
+                nodes: 10_000
+            }
+        );
+        assert_eq!(
+            IdleGraphs::parse("0:10000").unwrap(),
+            IdleGraphs {
+                count: 0,
+                nodes: 10_000
+            }
+        );
+        assert_eq!(IdleGraphs::parse("3:0").unwrap().nodes, 0);
+        assert!(IdleGraphs::parse(&format!("{IDLE_GRAPH_QUOTA}:2")).is_ok());
+        for bad in [
+            "", "64", "64:", ":10", "x:10", "-1:10", "64:1", "257:10", "64:10:1",
+        ] {
+            assert!(IdleGraphs::parse(bad).is_err(), "{bad}");
+        }
+        assert_eq!(graph_batch_path("g_1"), "/v1/graphs/g_1/batch");
+        assert_eq!(batch_path(), "/v1/batch");
+    }
+
+    #[test]
+    fn graph_listing_follows_cursors() {
+        // Two pages: 2 graphs then 1, read on one keep-alive connection.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&seen);
+        thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut writer = stream;
+            for reply in [
+                r#"{"graphs":[{"id":"g_a"},{"id":"g_b"}],"next_after":"g_b"}"#,
+                r#"{"graphs":[{"id":"g_c"}],"next_after":null}"#,
+            ] {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                log.lock().unwrap().push(line.trim_end().to_owned());
+                loop {
+                    let mut header = String::new();
+                    reader.read_line(&mut header).unwrap();
+                    if header.trim_end().is_empty() {
+                        break;
+                    }
+                }
+                write!(
+                    writer,
+                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .unwrap();
+            }
+        });
+        let mut conn = Conn::connect(address).unwrap();
+        assert_eq!(list_graphs(&mut conn).unwrap(), 3);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                "GET /v1/graphs?limit=100 HTTP/1.1",
+                "GET /v1/graphs?limit=100&after=g_b HTTP/1.1"
+            ]
+        );
     }
 
     #[test]
