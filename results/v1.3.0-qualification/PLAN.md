@@ -1,7 +1,8 @@
 # v1.3.0 release qualification: plan
 
-**Status: proposed for maintainer approval** (knotrel/knotrel#187). Nothing is
-collected before approval and freeze. This plan follows the per-release policy
+**Status: approved by the maintainer on 2026-11-30, with decisions D1–D5 as
+proposed** (knotrel/knotrel#187, knotrel/knotrel-benchmarks#90). Nothing is
+collected before the freeze. This plan follows the per-release policy
 of knotrel/knotrel#186 and reuses the v1.2.0 tooling wherever the cells are the
 same.
 
@@ -170,7 +171,7 @@ plan. Nothing is re-collected to improve an INCONCLUSIVE result.
 | `cluster-forest` C3 / C4 limitations | no | disposition stands |
 | `ett` TIMER_LIMITED | no | disposition stands |
 
-## 11. Decisions requested from the maintainer
+## 11. Maintainer decisions (approved 2026-11-30 as proposed)
 
 - **D1, core:** no core cells beyond V1's fixed set, because no existing core
   function changed (only additions and `pub(crate)` visibility). *Proposed:
