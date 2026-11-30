@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -478,13 +479,32 @@ class Attempt3RunnerTest(unittest.TestCase):
         self.assertIn("min_free_disk_gb", text)
 
 
+#: The root lockfile of the v1.2.0 attempt 4 tooling (knotrel-benchmarks 90c5aec7, knotrel-core
+#: 1.1.0 path entry), the lockfile these checks were written against. The root ``Cargo.lock``
+#: has followed knotrel-core 1.2.0 since #88, so reading it would test a moving file.
+#: Reproduce: ``git show 90c5aec7:Cargo.lock | shasum -a 256``.
+A4_TOOLING_LOCK = SCRIPTS / "tests" / "fixtures" / "v120q-attempt4-tooling-Cargo.lock"
+A4_TOOLING_LOCK_SHA256 = "3e48d4f8b0708d5ccbe910cd9a87016a41db0e333d6aa0948f19d77efe73f637"
+
+
+def a4_tooling_lock() -> str:
+    data = A4_TOOLING_LOCK.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == A4_TOOLING_LOCK_SHA256, "historical lock changed"
+    return data.decode()
+
+
 class ArmLockTest(unittest.TestCase):
     """derive_arm_lock.py and the V1 lock check (v1.2.0 attempt 3, knotrel#210)."""
+
+    def test_fixture_is_the_attempt4_tooling_lock(self):
+        lock = a4_tooling_lock()
+        core = lock.split('name = "knotrel-core"')[1].split("]")[0]
+        self.assertIn('version = "1.1.0"', core)
 
     def test_nohash_is_the_only_extra_allowed_difference(self):
         import run_p0_aa as p0
         import derive_arm_lock as dl
-        lock = (SCRIPTS.parent / "Cargo.lock").read_text()
+        lock = a4_tooling_lock()
         with_nohash = dl.derive(lock, "1.1.0", True)
         without = dl.derive(with_nohash, "1.1.0", False)
         self.assertEqual(without, dl.derive(lock, "1.1.0", False))
@@ -507,12 +527,12 @@ class ArmLockTest(unittest.TestCase):
         self.assertNotIn('name = "fixedbitset"', cand)
         self.assertNotIn('name = "nohash-hasher"', cand)
         self.assertEqual(dl.derive(qsp, "1.1.0", True, base_deps), qsp)
-        root = (SCRIPTS.parent / "Cargo.lock").read_text()
+        root = a4_tooling_lock()
         base, cand = dl.derive(root, "1.1.0", True, base_deps), dl.derive(root, "1.1.0", False, cand_deps)
         self.assertIn('name = "fixedbitset"', cand)  # petgraph still uses it
         core = cand.split('name = "knotrel-core"')[1].split("]")[0]
         self.assertNotIn('"fixedbitset"', core)
-        # The tooling lock follows the candidate; v1.1.0's arm gets fixedbitset back.
+        # The attempt 4 tooling lock follows the candidate; v1.1.0's arm gets fixedbitset back.
         self.assertEqual(cand, root)
         base_core = base.split('name = "knotrel-core"')[1].split("]")[0]
         self.assertIn(' "fixedbitset",', base_core)
