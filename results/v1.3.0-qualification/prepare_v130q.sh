@@ -6,7 +6,7 @@
 # v1.3.0 inputs; orchestration only: every collector, runner and analyzer is the frozen one.
 #
 # Usage: prepare_v130q.sh CAND_SHA FREEZE_SHA [ATTEMPT]
-#   ATTEMPT  1 (default) or 2 (plan amendment 2: a new campaign directory, same inputs)
+#   ATTEMPT  1 (default), 2 or 3 (plan amendments 2 and 3: a new campaign directory, same inputs)
 #
 # Freeze check: FREEZE_SHA's only change from its parent adds
 # results/v1.3.0-qualification/FREEZE.json, which names CAND_SHA (candidate), the parent
@@ -42,7 +42,7 @@ set -eu
 CAND=${1:?usage: prepare_v130q.sh CAND_SHA FREEZE_SHA}
 FREEZE=${2:?usage: prepare_v130q.sh CAND_SHA FREEZE_SHA [ATTEMPT]}
 ATTEMPT=${3:-1}
-case "$ATTEMPT" in 1|2) ;; *) echo "ATTEMPT must be 1 or 2" >&2; exit 3 ;; esac
+case "$ATTEMPT" in 1|2|3) ;; *) echo "ATTEMPT must be 1, 2 or 3" >&2; exit 3 ;; esac
 MIN_FREE_GB=${MIN_FREE_GB:-8}
 REF=446253ad45d62f07cda1812746dac40e2d6661eb          # knotrel v1.2.0
 HARNESS=df635a1e872fd9e2d556b166ac23f342ee45d675      # core harness used by A since v0.4.0

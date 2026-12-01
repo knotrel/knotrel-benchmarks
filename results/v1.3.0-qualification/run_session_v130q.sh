@@ -22,6 +22,8 @@
 #   Q, Q-K4 (run_q.sh): 0 complete; 1 NONCONFORMING by Q's own cap (recorded, continue);
 #   4 infrastructure (Docker or PostgreSQL unavailable): rerun once; 6 tool error after the
 #   measurement (recorded, continue, never a verdict); anything else stops the session.
+# Precondition (amendment 3): the host was restarted after the preparation, so `sysctl
+# vm.swapusage` must report 0 used; otherwise the script refuses to start (exit 3).
 # Before and after: vm_stat (cumulative Swapins and Swapouts), sysctl vm.swapusage, pmset power
 # and thermal state, uptime (OUT/host-before.txt, OUT/host-after.txt, OUT/swap-activity.json).
 # Non-zero swap deltas make the session NONCONFORMING (exit 5); the analysis must then not
@@ -40,6 +42,8 @@ if [ -e "$OUT" ]; then echo "refusing to reuse $OUT" >&2; exit 3; fi
 pmset -g batt | head -1 | grep -q "AC Power" || { echo "not on AC power" >&2; exit 3; }
 ( cd "$CAMP" && shasum -a 256 -c binaries-sha256.txt > /dev/null ) || { echo "a binary changed since the preparation" >&2; exit 3; }
 CAP_HOURS=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['cap_hours'])" "$B/$Q/FREEZE.json")
+SWAP_USED=$(sysctl -n vm.swapusage | sed -n 's/.*used = *\([0-9.]*\)M.*/\1/p')
+[ "$SWAP_USED" = "0.00" ] || { echo "swap in use (${SWAP_USED}M): restart the host first (amendment 3)" >&2; exit 3; }
 mkdir -p "$OUT"
 LIFECYCLE_QUALIFICATION_ROOTS="$CAMP"
 export LIFECYCLE_QUALIFICATION_ROOTS
@@ -87,13 +91,13 @@ step V1 sh "$CAMP/delegated/V1.sh" "$OUT/V1"
 # preparatory-only option, so run_cf5.py applies the matrix's cap from its own start).
 step cf5 sh -c "cd '$B' && python3 scripts/run_cf5.py --matrix '$B/$Q/v130q-matrix.json' --tools '$CAMP/tools.json' --out '$OUT/cf5'"
 [ "$RC" -eq 0 ] || [ "$RC" -eq -1 ] || STOPPED="cf5 exit $RC"
-# 3-4. Q and Q-K4 (run_q.sh of v1.2.0, unchanged; exit 4 rerun once).
+# 3-4. Q and Q-K4 (run_q.sh of v1.2.0, unchanged; exit 4 rerun once). The run directories are
+# named <cell>-attempt<k>, the layout evaluate_v100q_q.py accepts (amendment 3).
 for CELL in Q Q-K4; do
   VARIANT=""; [ "$CELL" = Q-K4 ] && VARIANT=variant-k4
-  step "$CELL" sh "$B/$Q12/run_q.sh" "$CAMP" "$OUT/$CELL" $VARIANT
+  step "$CELL" sh "$B/$Q12/run_q.sh" "$CAMP" "$OUT/$CELL-attempt1" $VARIANT
   if [ "$RC" -eq 4 ]; then
-    mv "$OUT/$CELL" "$OUT/$CELL-infra-1"
-    step "$CELL-retry" sh "$B/$Q12/run_q.sh" "$CAMP" "$OUT/$CELL" $VARIANT
+    step "$CELL-retry" sh "$B/$Q12/run_q.sh" "$CAMP" "$OUT/$CELL-attempt2" $VARIANT
   fi
   case "$RC" in 0|1|6|-1) ;; *) STOPPED="$CELL exit $RC" ;; esac
 done
