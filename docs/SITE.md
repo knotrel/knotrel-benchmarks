@@ -35,8 +35,11 @@ V1 and V2 against v1.0.0, qualification **accepted with exceptions**, exported
 by `scripts/export_cf5_release_site.py`, which takes no arguments), the 1.2.0
 report (the v1.2.0 qualification of candidate `96c0689` against v1.1.0,
 qualification **accepted with exceptions**, exported by
-`scripts/export_v120q_release_site.py`, which takes no arguments) and no
-fabricated values or verdicts. 1.2.0 is the latest published release. A release entry is merged right before its
+`scripts/export_v120q_release_site.py`, which takes no arguments), the 1.3.0
+report (the v1.3.0 qualification of candidate `051afb7` against v1.2.0,
+qualification **accepted with exceptions**, exported by
+`scripts/export_v130q_release_site.py`, which takes no arguments) and no
+fabricated values or verdicts. 1.3.0 is the latest published release. A release entry is merged right before its
 release tag, so the site never lists a release that does not exist. Planned
 entries contain no values or verdicts.
 
