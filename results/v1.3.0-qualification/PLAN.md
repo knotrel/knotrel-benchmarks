@@ -4,7 +4,8 @@
 proposed** (knotrel/knotrel#187, knotrel/knotrel-benchmarks#90), **revised by
 amendment 1, approved on 2026-11-30** (section 13), **and by amendment 2,
 approved on 2026-12-01** (section 14: attempt 2 after a host-nonconforming
-attempt 1). Nothing is collected before
+attempt 1), **and by amendment 3, approved on 2026-12-01** (section 15: attempt
+3 on a freshly restarted host after a host-nonconforming attempt 2). Nothing is collected before
 the freeze. The approved original is
 [37672463](https://github.com/knotrel/knotrel-benchmarks/blob/37672463/results/v1.3.0-qualification/PLAN.md). This plan follows the per-release policy
 of knotrel/knotrel#186 and reuses the v1.2.0 tooling wherever the cells are the
@@ -310,4 +311,36 @@ records the derivation.
 checkout. Its bytes differ from the freeze record's `ea08bfe5…`, which was built
 in another directory, because the build embeds source paths. The campaign
 records its own hashes (`binaries-sha256.txt`).
+
+## 15. Amendment 3 (approved by the maintainer on 2026-12-01)
+
+Made after attempt 2 ended, on the maintainer's instructions in
+knotrel/knotrel#187. The results of attempt 2 were not analyzed before this
+decision.
+
+**Attempt 2** (campaign `v1.3.0-qualification-attempt2-051afb7-0a89fdf`, same
+frozen inputs, amendment 2's order and thermal wait):
+
+- every step ran within the cap (1 h 53 min of 3.5 h): V1, `run_cf5.py`
+  (smoke, V2, N2, N3), Q, Q-K4, D2 and N1. Every thermal wait ended at level
+  `Great` or `OK`, the longest after 15 s;
+- the swap counters rose by 79 swap-ins (0 swap-outs) over the session, so the
+  session is NONCONFORMING under the v1.2.0 rule (section 5): no class is
+  published from it. Swap usage fell over the session (203.56 MB to 195.56 MB):
+  the swap-ins read back pages swapped out before the session, on a host that
+  had been up for 5 days;
+- Q and Q-K4 completed every planned observation, then exited 6 (tool error
+  after the measurement, never a verdict): `evaluate_v100q_q.py` refused the
+  directory layout, because the session script passed `session1/Q` as
+  `run_q.sh`'s run directory instead of a `Q-attempt<k>` name.
+
+Attempt 2 is reported as nonconforming for host reasons, and none of its data
+enters the verdict. It was neither a correctness failure nor a code defect, so
+section 8 does not apply to it.
+
+| Change | Reason |
+| --- | --- |
+| **Attempt 3**: a new campaign, `v1.3.0-qualification-attempt3-051afb7-0a89fdf`, with the same frozen candidate, matrix, tools, seeds and cap (3.5 h, one session), and amendment 2's order and thermal wait | attempt 2 is nonconforming |
+| **Host restart**: the campaign is prepared first; the maintainer then restarts the host, and the session starts after the restart with Docker Desktop stopped and no other campaign or build running. The session script refuses to start unless `sysctl vm.swapusage` reports 0 used (recorded in `host-before.txt`) | after a restart the swap is empty, so a swap-in can follow only a swap-out during the session: the rule then detects only memory pressure the session itself causes. The rule is unchanged |
+| **Q directories**: the session script passes `session1/Q-attempt1` and `session1/Q-K4-attempt1` (a rerun after exit 4: `-attempt2`) as `run_q.sh`'s run directory | the layout `evaluate_v100q_q.py` accepts, as in v1.2.0 (`delegated/<cell>-attempt<k>`) |
 
