@@ -2,7 +2,9 @@
 
 **Status: approved by the maintainer on 2026-11-30, with decisions D1–D5 as
 proposed** (knotrel/knotrel#187, knotrel/knotrel-benchmarks#90), **revised by
-amendment 1, approved on 2026-11-30** (section 13). Nothing is collected before
+amendment 1, approved on 2026-11-30** (section 13), **and by amendment 2,
+approved on 2026-12-01** (section 14: attempt 2 after a host-nonconforming
+attempt 1). Nothing is collected before
 the freeze. The approved original is
 [37672463](https://github.com/knotrel/knotrel-benchmarks/blob/37672463/results/v1.3.0-qualification/PLAN.md). This plan follows the per-release policy
 of knotrel/knotrel#186 and reuses the v1.2.0 tooling wherever the cells are the
@@ -252,3 +254,60 @@ instructions in knotrel/knotrel#187. Nothing had been collected.
 The matrix (`scripts/v130q_matrix.py`) and the tools are frozen with the
 freeze record, before formal collection, at the commit that merges this
 amendment.
+
+## 14. Amendment 2 (approved by the maintainer on 2026-12-01)
+
+Made after attempt 1 stopped, on the maintainer's instructions in
+knotrel/knotrel#187. The results of attempt 1 were not analyzed before this
+decision.
+
+**Attempt 1** (campaign `v1.3.0-qualification-attempt1-051afb7-0a89fdf`, frozen
+candidate, matrix and tools):
+
+- the first start was refused by `run_cf5.py` before any observation, because
+  the session script passed `--cap-hours`, which is a preparatory-only option;
+- the session then ran `run_cf5.py` first: V2, N2 and N3 completed all their
+  pairs with no correctness failure, in 28 minutes;
+- V1 came next and `run_p0_aa.py` refused to start before any observation: its
+  host check read `pmset -g sysload` thermal level `Bad` right after that
+  block. The level read `OK` again a few minutes later. Q, Q-K4, D2 and N1 did
+  not run;
+- the swap counters rose by 312 swap-ins (0 swap-outs) over the session, so
+  the session is NONCONFORMING under the v1.2.0 rule (section 5): no class is
+  published from it.
+
+Attempt 1 is reported as nonconforming for host reasons, and none of its data
+enters the verdict. It was neither a correctness failure nor a code defect, so
+section 8 does not apply to it.
+
+| Change | Reason |
+| --- | --- |
+| **Attempt 2**: a new campaign, `v1.3.0-qualification-attempt2-051afb7-0a89fdf`, with the same frozen candidate, matrix, tools, seeds and cap (3.5 h, one session) | attempt 1 is nonconforming |
+| **Order**: V1 first, then `run_cf5.py` (smoke, V2, N2, N3), Q, Q-K4, D2, N1 | v1.2.0's order (smoke, V1, V2, then Q, Q-K4, B4) ran V1 on a rested host. In attempt 1, V1 after 28 minutes of continuous load met a `Bad` thermal level |
+| **Thermal wait**: before each step, a wait of at most 15 minutes, polling every 15 s, until `pmset -g sysload` reads thermal level `Great` or `OK` (the levels `run_p0_aa.py` accepts). The wait counts against the cap, and each wait is recorded | a host-state precondition, not a measurement rule. If the level does not recover, the step runs and its own host checks decide |
+| **Host**: Docker Desktop is stopped before the session when it runs no container, so that it exists only while Q runs (`run_q.sh` starts and stops it); no other campaign or build runs on the host | to reduce memory pressure and the risk of swap activity |
+
+**Orchestration scripts.** The plan leaves V1, Q, D2 and N1 to their own
+collectors (section 4), but no script tied them into one session.
+[`prepare_v130q.sh`](prepare_v130q.sh) and
+[`run_session_v130q.sh`](run_session_v130q.sh) were written after the freeze for
+that purpose. They call only the frozen collectors, runners and analyzers, with
+the arguments declared before collection:
+
+- V1 seeds 187110–187112 and 187120–187122;
+- B4 order seed 187400 and the v1.2.0 window multipliers;
+- Q cap 2700 s, with the `variant-k4` wrapper for Q-K4;
+- `run_cf5.py`'s derived order seed.
+
+The lifecycle probes link `knotrel-server`, whose candidate depends on
+`knotrel-runtime` and `knotrel-storage`, while the probes' lockfile predates
+them. The preparation updates that lockfile offline for the candidate, and
+refuses the update unless only `knotrel-*` entries change (it also drops
+`nohash-hasher`, which the candidate no longer references). The campaign
+records the derivation.
+
+**Binary identity.** The campaign builds the candidate server from its own
+checkout. Its bytes differ from the freeze record's `ea08bfe5…`, which was built
+in another directory, because the build embeds source paths. The campaign
+records its own hashes (`binaries-sha256.txt`).
+
