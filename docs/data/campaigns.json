@@ -6,12 +6,17 @@
    "title": "v1.3.0 release qualification",
    "kind": "release qualification",
    "release": "1.3.0",
-   "status": "planned",
+   "status": "in progress",
    "scope": "Knotrel 1.3.0 candidate against v1.2.0 (446253a) on one host: server regression checks (V1, V2) after the runtime refactor, feeder under load (Q, including the carried Q3 with KNOTREL_MAX_CONCURRENT_QUERIES=4), and first measurements of snapshots (N1), the authentication extension (N2) and the graph registry with 64 registered empty graphs (N3). Single session, 3.5 host-hour cap.",
    "decision_url": "https://github.com/knotrel/knotrel/issues/187",
    "summary": [
-    "Plan approved by the maintainer on 2026-11-30 with decisions D1-D5 as proposed, and revised the same day by amendment 1: N3 compares 0 and 64 registered but empty graphs (knotrel 1.3 has no per-graph data route, so the per-graph route cell is deferred to the release that exposes those operations); N1 compares times only after restore and rebuild reach the source's state and position; N2 and N3 use 12 pairs with the interval [r(3), r(10)].",
-    "A preparatory pilot on a development state sized the budget (about 2.4 h, cap 3.5 h); it is kept apart from the verdict. No measurements collected and no results published."
+    "Candidate 051afb7 (knotrel main after #242), frozen at 0a89fdf3. Attempt 3 is complete and conforming: a single 1 h 53 min session after a host restart, with zero swap activity.",
+    "No deciding item is REGRESSION against v1.2.0. PASS: V2 (12 metrics), N2 authentication overhead (2), N3 with 64 empty graphs (2), all 23 deciding B4 cells, D2 hub 10k events (+5.7 % against 25 %), V1 b8 and b256, Q1, Q2, Q4 and Q5 in both modes.",
+    "Not PASS, each awaiting a maintainer disposition: Q3 in the default mode FAIL (47.9 % at 16 clients against 50 %; PASS with KNOTREL_MAX_CONCURRENT_QUERIES=4 at 53.9 %), V1 b1 and b64 UNRESOLVED, V1 lifecycle small INCONCLUSIVE_DISCLOSED.",
+    "N1 snapshots (descriptive): every pair passed the equivalence gate. At 100 000 nodes, restore plus catch-up reached ready more slowly than a full rebuild (ratio 1.50 compact-bfs, 1.07 ett, 1.20 cluster-forest; hdt 1.03 with an interval including 1).",
+    "N3 memory (descriptive): about 828 KiB of server RSS per registered empty graph.",
+    "Attempts 1 and 2 were nonconforming for host reasons (thermal refusal and swap-ins; swap-ins read back from before the session) and are not analyzed (amendments 2 and 3).",
+    "No release decision yet."
    ],
    "plans": [
     {
@@ -25,17 +30,71 @@
     {
      "label": "Pilot of the new blocks (preparatory, not part of the verdict)",
      "url": "https://github.com/knotrel/knotrel-benchmarks/blob/1f4bbf420ef6ca03dd8d36b3ab2d7a4f03033c75/results/v1.3.0-qualification/pilot/PILOT.md"
+    },
+    {
+     "label": "Qualification plan, amendment 2 (approved 2026-12-01)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/5000a29dd45850799ba4bf98bf0cad11be8d049c/results/v1.3.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan, amendment 3 (approved 2026-12-01)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/ce16a7bca735eab97e94dc811d41969c8f5244d0/results/v1.3.0-qualification/PLAN.md"
     }
    ],
    "attempts": [
     {
      "name": "Attempt 1",
-     "candidate": "to be frozen",
-     "status": "planned",
-     "outcome": "Not started."
+     "candidate": "051afb7",
+     "status": "reported",
+     "outcome": "Nonconforming: V1 refused on thermal level Bad after the cf5 block; 312 swap-ins. Not analyzed.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/11e8dfeee124ddd42e0d199245023fa4f833a93a/results/v1.3.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Freeze",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0a89fdf303b4e6267ed723a0d7ae2e778af1c54a/results/v1.3.0-qualification/FREEZE.json"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 2",
+     "candidate": "051afb7",
+     "status": "reported",
+     "outcome": "Nonconforming: all steps ran, 79 swap-ins read back from before the session. Not analyzed.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/11e8dfeee124ddd42e0d199245023fa4f833a93a/results/v1.3.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Freeze",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0a89fdf303b4e6267ed723a0d7ae2e778af1c54a/results/v1.3.0-qualification/FREEZE.json"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 3",
+     "candidate": "051afb7",
+     "status": "reported",
+     "outcome": "Complete and conforming: no REGRESSION; Q3 default mode FAIL (PASS with K=4); V1 b1 and b64 UNRESOLVED, lifecycle small INCONCLUSIVE_DISCLOSED.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/11e8dfeee124ddd42e0d199245023fa4f833a93a/results/v1.3.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Analyses",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/11e8dfeee124ddd42e0d199245023fa4f833a93a/results/v1.3.0-qualification/attempt3"
+      },
+      {
+       "label": "Freeze",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0a89fdf303b4e6267ed723a0d7ae2e778af1c54a/results/v1.3.0-qualification/FREEZE.json"
+      }
+     ]
     }
    ],
-   "evidence": "None yet. Analyses and reports will be versioned under results/v1.3.0-qualification/ in this repository; raw evidence goes to the private archive."
+   "evidence": "Analyses under results/v1.3.0-qualification/attempt3 in this repository (checksums in attempts-SHA256SUMS). Raw evidence of attempts 1-3 and of the preparatory runs stays on the host, pending archival in the private archive."
   },
   {
    "id": "v1.2.0-qualification",
