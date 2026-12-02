@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import copy
 import json
-import math
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -49,6 +48,8 @@ REPO = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 import build_site  # noqa: E402
 import export_v100q_site as v100q  # noqa: E402
+import export_v120q_release_site as v120q  # noqa: E402
+from export_v120q_release_site import check_dispositions, load, pct  # noqa: E402,F401
 
 VERSION = '1.3.0'
 CAMPAIGN_PAGE = 'v1.3.0-qualification'
@@ -110,14 +111,6 @@ class ExportError(ValueError):
     """The inputs cannot be exported without changing a class or inventing a value."""
 
 
-def load(path: Path) -> Dict[str, Any]:
-    return json.loads(path.read_text())
-
-
-def pct(log_value: float) -> float:
-    return (math.exp(log_value) - 1.0) * 100.0
-
-
 def v1_rows(a: Dict[str, Any]) -> List[Dict[str, Any]]:
     try:
         rows = v100q.a_rows(a, A3_URL)
@@ -172,54 +165,26 @@ def paired_rows(cells: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def q_rows(q: Dict[str, Any], mode: str) -> List[Dict[str, Any]]:
-    """Q criteria of one mode. Q3 has two conditions; each row shows its own condition's outcome and
-    the criterion's class as ``criterion_verdict``. Every criterion is deciding in both modes."""
+    """Q criteria of one mode through the v1.2.0 builder: every criterion is deciding in both modes,
+    Q5's reference is v1.2.0, and only the default mode's failing Q3 condition carries a disposition."""
     if q.get('q_status') != 'COMPLETE':
         raise ExportError(f'{mode}: Q evaluation is not COMPLETE')
-    crit = q['criteria']
-    label = 'default mode' if mode == 'Q' else 'KNOTREL_MAX_CONCURRENT_QUERIES=4'
-    method = 'none: ' + v100q.Q_REASON
-    rows: List[Dict[str, Any]] = []
-
-    def add(name: str, scenario: str, metric: str, unit: str, direction: str, cand: float, ref: float,
-            verdict: str, **extra: Any) -> None:
-        if cand is None or ref in (None, 0):
-            raise ExportError(f'{mode} {name}: missing value')
-        rows.append(v100q.row(f'{mode} ({label}) {scenario}', metric, unit, direction, cand, ref, 3, verdict,
-                              method, A3_URL, None, v100q.Q_REASON, v100q.DECISIVE, experiment=mode,
-                              criterion=name, role='deciding', **extra))
-
-    s1 = crit['Q1']['status']
-    add('Q1', 'Q1 L1 G100k C=16 (reference = threshold)', 'marker lag p99 (median of observations)', 'ms', 'lower',
-        crit['Q1']['marker_p99_ms'], 1000.0, s1, reference_kind='threshold')
-    add('Q1', 'Q1 L1 G100k C=16 (reference = threshold)', 'marker lag max (median of observations)', 'ms', 'lower',
-        crit['Q1']['marker_max_ms'], 3000.0, s1, reference_kind='threshold')
-    rows.append(v100q.rule_row(f'{mode} ({label}) Q2 L1 (rule on every observation)',
-                               'marker lag and retained WAL within limits', crit['Q2']['status'],
-                               'a rule on every L1 observation (lag and retained WAL): no single estimate',
-                               A3_URL, v100q.DECISIVE, experiment=mode, criterion='Q2', role='deciding',
-                               reference_kind='threshold'))
-    q3 = crit['Q3']
-    if q['Q3']['status'] != q3['status']:
+    crit = q['criteria']['Q3']
+    if q['Q3']['status'] != crit['status']:
         raise ExportError(f'{mode} Q3: evaluation summary and criterion disagree')
-    for cond, threshold in (('c16', 0.5), ('c64', 0.25)):
-        ok = q3[f'ratio_{cond}'] >= threshold
-        d3 = {'disposition': Q3_DEFAULT} if mode == 'Q' and not ok else {}
-        add('Q3', f'Q3 L2 G100k C={cond[1:]} over C=0 (reference = threshold)', 'catch-up rate ratio', 'ratio',
-            'higher', q3[f'ratio_{cond}'], threshold, 'PASS' if ok else 'FAIL', reference_kind='threshold',
-            criterion_verdict=q3['status'], **d3)
-    if (q3['status'] == 'PASS') != (q3['ratio_c16'] >= 0.5 and q3['ratio_c64'] >= 0.25):
-        raise ExportError(f'{mode} Q3: class {q3["status"]} does not match its conditions')
-    add('Q4', 'Q4 L2 G100k C=64 (reference = threshold)', 'time to ready (median of observations)', 's', 'lower',
-        crit['Q4']['secs_to_ready_c64'], 60.0, crit['Q4']['status'], reference_kind='threshold')
-    for key, cell in crit['Q5']['cells'].items():
-        rps, p99 = cell['query_rps'], cell['query_p99_ms']
-        add('Q5', f'Q5 {key} (reference = v1.2.0, same session)', 'query throughput (median)', 'requests/s',
-            'higher', rps[1], rps[0], 'PASS' if cell['rps_pass'] else 'FAIL',
-            threshold='candidate >= 90 % of reference')
-        add('Q5', f'Q5 {key} (reference = v1.2.0, same session)', 'client p99 (median)', 'ms', 'lower', p99[1],
-            p99[0], 'PASS' if cell['p99_pass'] else 'FAIL', threshold='candidate <= 125 % of reference')
-    return rows
+    q3 = {'status': crit['status'], 'c16_share': crit['ratio_c16'], 'c64_share': crit['ratio_c64'],
+          'c16_pass': crit['ratio_c16'] >= 0.5, 'c64_pass': crit['ratio_c64'] >= 0.25}
+    if (crit['status'] == 'PASS') != (q3['c16_pass'] and q3['c64_pass']):
+        raise ExportError(f'{mode} Q3: class {crit["status"]} does not match its conditions')
+    roles = {f'{mode}/Q{i}': 'deciding' for i in range(1, 6)}
+
+    def q3_disposition(m: str, ok: bool, role: str) -> Dict[str, Any]:
+        return {'disposition': Q3_DEFAULT} if m == 'Q' and not ok else {}
+
+    try:
+        return v120q.q_rows(q, mode, roles, q3, evidence=A3_URL, reference='v1.2.0', q3_disposition=q3_disposition)
+    except v120q.ExportError as error:
+        raise ExportError(str(error)) from error
 
 
 def b4_rows(b4: Dict[str, Any], roles: Dict[str, str]) -> List[Dict[str, Any]]:
@@ -248,14 +213,6 @@ def b4_rows(b4: Dict[str, Any], roles: Dict[str, str]) -> List[Dict[str, Any]]:
                               t['status'], v100q.CI_12 + WITHIN, A3_URL, t['interval_pct'], category=category,
                               **extra))
     return rows
-
-
-def check_dispositions(rows: List[Dict[str, Any]]) -> None:
-    for r in rows:
-        if r['category'] == v100q.DECISIVE and r['verdict'] != 'PASS' and 'disposition' not in r:
-            raise ExportError(f'{r["scenario"]} {r["metric"]}: {r["verdict"]} without a recorded disposition')
-        if r.get('disposition') and r['verdict'] == 'PASS':
-            raise ExportError(f'{r["scenario"]} {r["metric"]}: a disposition on a PASS row')
 
 
 def build(a: Dict[str, Any], cf5: Dict[str, Any], q: Dict[str, Any], qk4: Dict[str, Any], b4: Dict[str, Any],
