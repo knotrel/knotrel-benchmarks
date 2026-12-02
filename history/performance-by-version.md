@@ -42,7 +42,7 @@ those results cannot be compared with this page or chained into a trend.
 
 ## v1.3.0 compared with v1.2.0
 
-v1.3.0 was released on 2026-12-01. These results were measured on candidate
+v1.3.0 was released on 2026-12-02. These results were measured on candidate
 `051afb7`, whose release code v1.3.0 ships unchanged apart from the version
 bump and documentation (`crates/`, `Cargo.toml`, `Cargo.lock`,
 `rust-toolchain.toml`), against the published v1.2.0 built from source with the
