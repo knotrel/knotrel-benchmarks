@@ -183,9 +183,13 @@ def m1_rule_rows(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
     return rows
 
 
-def q_rows(q: Dict[str, Any], mode: str, roles: Dict[str, str], q3: Dict[str, Any]) -> List[Dict[str, Any]]:
+def q_rows(q: Dict[str, Any], mode: str, roles: Dict[str, str], q3: Dict[str, Any], evidence: str = A4_URL,
+           reference: str = 'v1.1.0', q3_disposition: Any = None) -> List[Dict[str, Any]]:
     """Q criteria of one mode. Q3 has two conditions; each row shows its own condition's outcome
-    (``summary.json`` ``c16_pass``/``c64_pass``) and the criterion's class as ``criterion_verdict``."""
+    (``summary.json`` ``c16_pass``/``c64_pass``) and the criterion's class as ``criterion_verdict``.
+
+    ``evidence``, ``reference`` (Q5's reference version) and ``q3_disposition`` (``(mode, ok, role)``
+    to the extra fields of a Q3 row) let a later release reuse the builder; the defaults are v1.2.0's."""
     crit = q['criteria']
     label = 'default mode' if mode == 'Q' else 'KNOTREL_MAX_CONCURRENT_QUERIES=4'
     method = 'none: ' + v100q.Q_REASON
@@ -200,7 +204,7 @@ def q_rows(q: Dict[str, Any], mode: str, roles: Dict[str, str], q3: Dict[str, An
         if cand is None or ref in (None, 0):
             raise ExportError(f'{mode} {name}: missing value')
         rows.append(v100q.row(f'{mode} ({label}) {scenario}', metric, unit, direction, cand, ref, 3, verdict,
-                              method, A4_URL, None, v100q.Q_REASON, category(name), experiment=mode,
+                              method, evidence, None, v100q.Q_REASON, category(name), experiment=mode,
                               criterion=name, role=roles[f'{mode}/{name}'], **extra))
 
     s1 = crit['Q1']['status']
@@ -211,14 +215,17 @@ def q_rows(q: Dict[str, Any], mode: str, roles: Dict[str, str], q3: Dict[str, An
     rows.append(v100q.rule_row(f'{mode} ({label}) Q2 L1 (rule on every observation)',
                                'marker lag and retained WAL within limits', crit['Q2']['status'],
                                'a rule on every L1 observation (lag and retained WAL): no single estimate',
-                               A4_URL, category('Q2'), experiment=mode, criterion='Q2',
+                               evidence, category('Q2'), experiment=mode, criterion='Q2',
                                role=roles[f'{mode}/Q2'], reference_kind='threshold'))
     s3 = crit['Q3']['status']
     if q3['status'] != s3 or q3['c16_share'] != crit['Q3']['ratio_c16'] or q3['c64_share'] != crit['Q3']['ratio_c64']:
         raise ExportError(f'{mode} Q3: summary and evaluation disagree')
     for cond, threshold in (('c16', 0.5), ('c64', 0.25)):
         ok = q3[f'{cond}_pass']
-        d3 = {'disposition': Q3_K4} if mode == 'Q-K4' and not ok and roles[f'{mode}/Q3'] == 'deciding' else {}
+        if q3_disposition is None:
+            d3 = {'disposition': Q3_K4} if mode == 'Q-K4' and not ok and roles[f'{mode}/Q3'] == 'deciding' else {}
+        else:
+            d3 = q3_disposition(mode, ok, roles[f'{mode}/Q3'])
         add('Q3', f'Q3 L2 G100k C={cond[1:]} over C=0 (reference = threshold)', 'catch-up rate ratio', 'ratio',
             'higher', crit['Q3'][f'ratio_{cond}'], threshold, 'PASS' if ok else 'FAIL', reference_kind='threshold',
             criterion_verdict=s3, **d3)
@@ -226,10 +233,10 @@ def q_rows(q: Dict[str, Any], mode: str, roles: Dict[str, str], q3: Dict[str, An
         crit['Q4']['secs_to_ready_c64'], 60.0, crit['Q4']['status'], reference_kind='threshold')
     for key, cell in crit['Q5']['cells'].items():
         rps, p99 = cell['query_rps'], cell['query_p99_ms']
-        add('Q5', f'Q5 {key} (reference = v1.1.0, same session)', 'query throughput (median)', 'requests/s',
+        add('Q5', f'Q5 {key} (reference = {reference}, same session)', 'query throughput (median)', 'requests/s',
             'higher', rps[1], rps[0], 'PASS' if cell['rps_pass'] else 'FAIL',
             threshold='candidate >= 90 % of reference')
-        add('Q5', f'Q5 {key} (reference = v1.1.0, same session)', 'client p99 (median)', 'ms', 'lower', p99[1],
+        add('Q5', f'Q5 {key} (reference = {reference}, same session)', 'client p99 (median)', 'ms', 'lower', p99[1],
             p99[0], 'PASS' if cell['p99_pass'] else 'FAIL', threshold='candidate <= 125 % of reference')
     return rows
 
@@ -287,8 +294,8 @@ def merge(data: Dict[str, Any], entry: Dict[str, Any]) -> Dict[str, Any]:
     out = copy.deepcopy(data)
     out['schema_version'] = max(out['schema_version'], 2)
     versions = [r['version'] for r in out['releases']]
-    if VERSION in versions:  # replaced in place, so other entries keep their order
-        out['releases'][versions.index(VERSION)] = entry
+    if entry['version'] in versions:  # replaced in place, so other entries keep their order
+        out['releases'][versions.index(entry['version'])] = entry
     else:
         out['releases'] = [entry] + out['releases']
     campaigns = REPO / 'docs/data/campaigns.json'

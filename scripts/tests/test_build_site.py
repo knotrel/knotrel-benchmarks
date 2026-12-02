@@ -450,12 +450,15 @@ class Release110Tests(unittest.TestCase):
             self.exporter.build(self.a, cf5)
 
 
-class Release120Tests(unittest.TestCase):
-    """The 1.2.0 entry: attempt 4 and its supplement against v1.1.0, exported, never hand-copied."""
+class ReleaseExportBase:
+    """Shared by the per-release exporter tests: load the exporter module and its committed inputs,
+    and check that the exporter reproduces the published entry exactly."""
+
+    EXPORTER = ''
+    VERSION = ''
 
     def setUp(self):
-        spec = importlib.util.spec_from_file_location('export_v120q_release_site',
-                                                      site.ROOT / 'scripts/export_v120q_release_site.py')
+        spec = importlib.util.spec_from_file_location(self.EXPORTER, site.ROOT / f'scripts/{self.EXPORTER}.py')
         self.exporter = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.exporter)
         self.inputs = self.exporter.inputs()
@@ -466,8 +469,19 @@ class Release120Tests(unittest.TestCase):
 
     def test_exporter_reproduces_the_entry(self):
         entry = self.exporter.build(*self.inputs)
-        self.assertEqual([r for r in self.live['releases'] if r['version'] == '1.2.0'], [entry])
+        self.assertEqual([r for r in self.live['releases'] if r['version'] == self.VERSION], [entry])
         self.assertEqual(self.exporter.merge(self.live, entry), self.live)
+
+    def page(self):
+        campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
+        return site.generate(self.live, None, campaigns)[f'releases/{self.VERSION}.html']
+
+
+class Release120Tests(ReleaseExportBase, unittest.TestCase):
+    """The 1.2.0 entry: attempt 4 and its supplement against v1.1.0, exported, never hand-copied."""
+
+    EXPORTER = 'export_v120q_release_site'
+    VERSION = '1.2.0'
 
     def test_classes_as_measured_with_dispositions(self):
         rows = self.rows()
@@ -492,8 +506,7 @@ class Release120Tests(unittest.TestCase):
         self.assertTrue(all(r['category'] == 'disclosure' for r in rows if r['verdict'] != 'PASS'))
 
     def test_page_shows_the_decision(self):
-        campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
-        page = site.generate(self.live, None, campaigns)['releases/1.2.0.html']
+        page = self.page()
         self.assertIn('accepted with exceptions', page)
         self.assertIn('../campaigns/v1.2.0-qualification.html', page)
 
@@ -504,6 +517,67 @@ class Release120Tests(unittest.TestCase):
             self.rows(inputs)
         inputs = copy.deepcopy(self.inputs)
         cell = next(c for c in inputs[2]['cells'].values() if c.get('block') == 'K2')
+        next(iter(cell['metrics'].values()))['class'] = 'INCONCLUSIVE'
+        with self.assertRaises(self.exporter.ExportError):
+            self.rows(inputs)
+
+
+class Release130Tests(ReleaseExportBase, unittest.TestCase):
+    """The 1.3.0 entry: attempt 3 against v1.2.0, exported, never hand-copied."""
+
+    EXPORTER = 'export_v130q_release_site'
+    VERSION = '1.3.0'
+
+    def test_the_entry_is_listed_first(self):
+        self.assertEqual(self.live['releases'][0]['version'], '1.3.0')
+
+    def test_classes_as_measured_with_dispositions(self):
+        rows = self.rows()
+        decisive = [r for r in rows if r['category'] == 'decisive']
+        counts = {}
+        for r in decisive:
+            counts[r['verdict']] = counts.get(r['verdict'], 0) + 1
+        self.assertNotIn('REGRESSION', counts)
+        self.assertEqual(counts, {'PASS': counts['PASS'], 'FAIL': 1, 'UNRESOLVED': 2, 'INCONCLUSIVE': 2,
+                                  'INCONCLUSIVE_DISCLOSED': 1})
+        for r in decisive:
+            self.assertEqual('disposition' in r, r['verdict'] != 'PASS', (r['scenario'], r['metric']))
+        q3 = [r for r in rows if r.get('criterion') == 'Q3']
+        default = sorted(r['verdict'] for r in q3 if r['experiment'] == 'Q')
+        self.assertEqual(default, ['FAIL', 'PASS'])
+        self.assertTrue(all(r['criterion_verdict'] == 'FAIL' for r in q3 if r['experiment'] == 'Q'))
+        self.assertTrue(all(r['verdict'] == 'PASS' for r in q3 if r['experiment'] == 'Q-K4'))
+
+    def test_descriptive_rows_have_no_disposition_need(self):
+        rows = self.rows()
+        core = [r for r in rows if r['scenario'].startswith('core_')]
+        self.assertTrue(core and all(r['category'] == 'descriptive' for r in core))
+        self.assertFalse(any(r['metric'] == 'server_rss_kib' for r in rows))
+
+    def test_b4_sets_and_the_d2_disclosure(self):
+        rows = [r for r in self.rows() if r.get('experiment') == 'B4']
+        self.assertEqual(sum(r['category'] == 'decisive' for r in rows), 23)
+        self.assertTrue(all(r['verdict'] == 'PASS' for r in rows if r['category'] == 'decisive'))
+        bad = sorted(r['verdict'] for r in rows if r['verdict'] != 'PASS')
+        self.assertEqual(bad, ['INCONCLUSIVE', 'REGRESSION'])
+        d2 = [r for r in rows if r['scenario'].startswith(self.exporter.D2_CELL + ' ')]
+        self.assertEqual(len(d2), 1)
+        self.assertEqual(d2[0]['category'], 'disclosure')
+        self.assertIn('unqualified', d2[0]['role'])
+        self.assertEqual(len(rows), 23 + 11 + 1)
+
+    def test_page_shows_the_decision(self):
+        page = self.page()
+        self.assertIn('accepted with exceptions', page)
+        self.assertIn('../campaigns/v1.3.0-qualification.html', page)
+
+    def test_unknown_class_and_missing_disposition_are_refused(self):
+        inputs = copy.deepcopy(self.inputs)
+        inputs[0]['cells'][-1]['status'] = 'SLOWER'
+        with self.assertRaises(Exception):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        cell = next(c for c in inputs[1]['cells'].values() if c.get('block') == 'V2')
         next(iter(cell['metrics'].values()))['class'] = 'INCONCLUSIVE'
         with self.assertRaises(self.exporter.ExportError):
             self.rows(inputs)

@@ -53,7 +53,20 @@ checks, trace interchange and further limitations.
 
 ## Evidence by release and purpose
 
-### Latest published release: v1.2.0
+### Latest published release: v1.3.0
+
+v1.3.0 is compared with v1.2.0 on its candidate `051afb7`, whose release code
+it ships: attempt 3 of the v1.3.0 qualification. No deciding result is
+REGRESSION; Q3 in the default configuration is FAIL at 16 clients (PASS with
+the experimental `KNOTREL_MAX_CONCURRENT_QUERIES=4`), V1 `b1` and `b64` are
+UNRESOLVED and the V1 lifecycle cell is INCONCLUSIVE_DISCLOSED, each kept with
+the maintainer's disposition; hub 10k `events` stays unqualified. The
+qualification is **accepted with exceptions**
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.3.0-qualification.html),
+[1.3.0 page](docs/releases/1.3.0.html),
+[decision record](results/v1.3.0-qualification/DECISION.md)).
+
+### Earlier evidence: v1.2.0 release qualification
 
 v1.2.0 is compared with v1.1.0 on its candidate `96c0689`, whose release code
 it ships: attempt 4 of the v1.2.0 qualification and its K2/B4 supplement. No
@@ -127,7 +140,7 @@ repository. `ett` and `hdt` were not re-qualified.
 
 The hot-path and metrics-overhead campaigns above, and the v0.5.0–v0.7.0
 qualifications, are kept at their release tags; the current release's
-qualification is [`results/v1.2.0-qualification`](results/v1.2.0-qualification/attempt4-supplement/REPORT.md).
+qualification is [`results/v1.3.0-qualification`](results/v1.3.0-qualification/REPORT.md).
 See [results/README.md](results/README.md#earlier-release-evidence-at-tags).
 
 ### Historical engine and competitor comparison
@@ -297,7 +310,12 @@ validated JSON by `scripts/build_site.py`, never written by hand.
   supplement); its qualification is **accepted with exceptions**
   ([1.2.0 page](docs/releases/1.2.0.html),
   [decision record](results/v1.2.0-qualification/DECISION.md)), exported by
-  `scripts/export_v120q_release_site.py`. 1.2.0 is the
+  `scripts/export_v120q_release_site.py`. **1.3.0 compared with v1.2.0** holds
+  the v1.3.0 qualification of candidate `051afb7` (attempt 3); its
+  qualification is **accepted with exceptions**
+  ([1.3.0 page](docs/releases/1.3.0.html),
+  [decision record](results/v1.3.0-qualification/DECISION.md)), exported by
+  `scripts/export_v130q_release_site.py`. 1.3.0 is the
   latest published release.
 - **Engine comparisons.** Engines measured on one build, not one release
   against another. The first is the v1.1.0 CF5 qualification of

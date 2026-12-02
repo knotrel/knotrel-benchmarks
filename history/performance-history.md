@@ -36,7 +36,7 @@ things:
   v0.2.0; v0.4.0 and v0.5.0 against the predecessor rebuilt from its tag;
   v0.6.0 against published v0.5.0; v0.7.0 against published v0.6.0; v0.9.0
   against published v0.7.0; v1.0.0 against published v0.9.0; v1.1.0 against
-  published v1.0.0.
+  published v1.0.0; v1.2.0 against published v1.1.0.
 - **Binaries and days differ.** Host noise, toolchain and code layout change
   between campaigns. v0.4.0's `compact-workspace` regression is a measured
   example of layout sensitivity.
@@ -57,7 +57,81 @@ at `8d21f38` has the same executed code); v0.7.0 `fa5f3a9` (the release
 commit's `crates/`, `Cargo.toml` and `Cargo.lock` are identical); v0.9.0
 `e827b2a` (its release candidate, whose executed code is identical to the
 release); v1.0.0 `0c49b2a` (`1.0.0-rc.1`, transferred to 1.0.0 under a
-waiver, see below); v1.1.0 `02cba68` (CF5 regression checks, see below).
+waiver, see below); v1.1.0 `02cba68` (CF5 regression checks, see below); v1.2.0
+`96c0689` (attempt 4 and its supplement, see below).
+
+## v1.2.0 compared with v1.1.0
+
+v1.2.0 was released on 2026-11-29. These results were measured on candidate
+`96c0689`, whose release code v1.2.0 ships unchanged apart from the version
+bump (`crates/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`), against
+the published v1.1.0 built from source with the same toolchain, on
+2026-11-29: attempt 4 of the v1.2.0 qualification and its K2/B4 supplement,
+with the same frozen binaries
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.2.0-qualification.html)).
+
+The qualification is **accepted with exceptions** (maintainer, 2026-11-29,
+[knotrel#182](https://github.com/knotrel/knotrel/issues/182#issuecomment-7254911856)):
+- no deciding result is a regression; one is a failure, Q3 with the
+  experimental `KNOTREL_MAX_CONCURRENT_QUERIES=4`;
+- the results without a PASS keep their class and are accepted with
+  disclosure, each listed below with its interval.
+
+One Apple M3 host (8 cores, 16 GB, macOS), toolchain 1.100.0; server, load
+generator and PostgreSQL on the same machine; no swap activity, AC power, no
+thermal warning. The results hold for this host, these workloads and these
+builds only.
+
+### How to read these numbers
+
+Each paired check runs v1.1.0 and the candidate 24 times each in fresh
+processes. The interval is the distribution-free interval of the median paired
+change (coverage 97.73 %, not a 95 % interval); positive is slower or larger.
+PASS means the interval lies within the tolerance approved before the
+campaign: 10 % for times and throughput, 25 % for p99 latency, 20 % for
+memory. It is a decision under a tolerance, not a significance test.
+TIMER_LIMITED means the per-operation time is close enough to the timer's
+resolution that the class could change within the measurement limit; it is
+neither a pass nor a regression. Q and B4 are absolute criteria: Q on the
+feeder under query load, B4 on the lifecycle cost within the candidate build.
+
+### Results
+
+| Check | Outcome |
+|---|---|
+| K2 core `connected` queries, random graphs of degree 4 and 16, 10⁴ to 10⁶ vertices (6 cells) | 6 PASS: −97.3 % to −99.8 % (for example 95.6 s → 293 ms at 10⁶ vertices, degree 4) |
+| K2 graph updates, the same 6 cells | 6 PASS, within [−0.3 %, +6.2 %] |
+| M2 server under concurrent reads, 16 and 64 clients | 6 PASS; p99 95.8 ms → 1.43 ms and 314.9 ms → 6.14 ms (medians); RSS [−13.4 %, −3.4 %] and [−9.7 %, +2.1 %] |
+| K3 small component next to a large one (S2), p99 at 1 and 16 threads | 2 PASS: [−49.8 %, −42.8 %] and [−52.3 %, −41.2 %] |
+| K3 long paths and cycles at 16 threads, p50 and p99 | 6 PASS (L1 p50 −18.9 %, L3 p50 −15.0 %) |
+| K3 short queries (S1), p50 and p99 at 1 and 16 threads | 4 PASS |
+| K3 long paths, p99 at 1 thread (L1, L2) | 2 PASS |
+| K3 long paths and cycles at 1 thread | **4 INCONCLUSIVE**, accepted with disclosure: L1 p50 +5.1 % [+1.9 %, +12.0 %]; L2 p50 +5.2 % [−3.2 %, +10.9 %]; L3 p50 +10.3 % [+1.6 %, +19.7 %]; L3 p99 +1.3 % [−6.1 %, +29.7 %] |
+| K1 core churn workloads (16 cells) | 13 PASS (`cycle-alternatives` −19.6 %, `components-join-split` −26.7 % at 10⁵); **3 TIMER_LIMITED**: churn-blocks 10⁴ [−4.6 %, −2.4 %], churn-blocks 10⁵ [+4.9 %, +6.9 %], churn-path 10⁴ [−16.6 %, −15.8 %] |
+| K4 ID patterns, all engines (20 cells) | 14 PASS; **6 TIMER_LIMITED**, all within [−4.7 %, +2.9 %] |
+| K3 S2 p50 at 1 and 16 threads | **2 TIMER_LIMITED**: 250 ns and 333 ns on v1.1.0, 83 ns on 1.2.0, within twice the 57.7 ns limit |
+| M1 reused query scratch, 16 and 64 threads | PASS: at most 72.4 KiB kept per thread (limit 256 KiB), at most 3 allocations after warm-up (limit 25) |
+| V2 server mixes (6 cells) | 12 of 12 metrics PASS |
+| V1 core (4 cells) and HTTP batches b8 and b64 | 6 PASS |
+| V1 HTTP batches b1 and b256 | **UNRESOLVED** at 24 pairs; PASS at 48 pairs (b1 [−4.7 %, +1.0 %], b256 [−3.4 %, +1.8 %]), accepted on the 48-pair PASS |
+| V1 HTTP lifecycle, small | **INCONCLUSIVE_DISCLOSED**: time to ready +4.2 % [−20.7 %, +24.4 %] |
+| Q, default configuration (recommended) | Q1, Q2, Q4, Q5 PASS; Q3 60.2 % at 16 clients and 47.7 % at 64 (thresholds 50 % and 25 %), reported; query throughput under feeder load about 47 times v1.1.0's |
+| Q with `KNOTREL_MAX_CONCURRENT_QUERIES=4` (experimental) | Q1, Q2, Q4 PASS; **Q3 FAIL**: 48.9 % at 16 clients (one observation, no interval), 52.4 % at 64 |
+| B4 lifecycle cost, 23 deciding cells | 23 PASS, including `metrics-ops` sparse 10k and the atomic hub 10k `ops` cell |
+| B4 descriptive cells (no release verdict) | 9 PASS; `import-high` sparse 10k REGRESSION +379 %, `ops` sparse 100k INCONCLUSIVE +22 %, as in v1.0.0 |
+
+The [1.2.0 page of the performance site](https://knotrel.github.io/knotrel-benchmarks/releases/1.2.0.html)
+shows every metric with its interval, verdict and disposition as measured.
+
+### What this means for you
+
+| If you | Then |
+|---|---|
+| Upgrade from v1.1.0 and keep the default `compact-bfs` | `connected` queries are much faster on most measured graphs, and server tail latency under concurrent reads is far lower. Updates cost up to about 6 % more |
+| Run long single-threaded queries on path- or cycle-like graphs | A slowdown is not excluded: up to about +12 % (L1), +11 % (L2) and +20 % (L3) at the median stays compatible with the data |
+| Run a source-managed feeder under heavy query load | Keep `KNOTREL_MAX_CONCURRENT_QUERIES` unset: the default met the catch-up thresholds; with `4` the catch-up failed at 16 clients |
+| Use node IDs with shared high or low bits (shard prefixes, timestamps) | The engines no longer slow down on them (knotrel#210) |
+| Use `ett`, `hdt` or `cluster-forest` | Their ID-pattern cells (K4) are PASS or at the timer's resolution; the CF5 engine comparison predates the faster `compact-bfs` queries |
 
 ## v1.1.0 compared with v1.0.0
 
