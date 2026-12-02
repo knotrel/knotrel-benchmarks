@@ -27,7 +27,7 @@ states only the release-level outcome; it changes no class.
 |---|---|
 | Measured candidate | knotrel `051afb74` (crate version 1.2.0 on `main`, never released as such) |
 | Reference | published knotrel v1.2.0, tag `v1.2.0` = `446253ad45d62f07cda1812746dac40e2d6661eb` |
-| Released | knotrel v1.3.0, release commit `22951cf0854a79ea3c6c20b3609aee0603612307` (knotrel#244 and knotrel#245) |
+| Released | knotrel v1.3.0, release commit `3db99e5ba75acab03c33abb13f27d45b4058ad29` (knotrel#244, knotrel#245 and knotrel#251) |
 | Delta between the two in `crates/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | the version bump to 1.3.0 (workspace version, the three workspace dependency versions, four `Cargo.lock` lines), the crate READMEs and crate-level `//!` documentation comments, which compile to no code. No change to measured behavior. |
 
 ## Dispositions (maintainer, 2026-12-01)
