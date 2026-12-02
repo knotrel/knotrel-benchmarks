@@ -37,7 +37,6 @@ added first; every other entry is kept unchanged. Run ``build_site.py`` afterwar
 
 from __future__ import annotations
 
-import copy
 import json
 import sys
 from pathlib import Path
@@ -49,7 +48,7 @@ sys.path.insert(0, str(SCRIPTS))
 import build_site  # noqa: E402
 import export_v100q_site as v100q  # noqa: E402
 import export_v120q_release_site as v120q  # noqa: E402
-from export_v120q_release_site import check_dispositions, load, pct  # noqa: E402,F401
+from export_v120q_release_site import check_dispositions, load, merge, pct  # noqa: E402,F401
 
 VERSION = '1.3.0'
 CAMPAIGN_PAGE = 'v1.3.0-qualification'
@@ -107,8 +106,8 @@ D2_ROLE = ('disclosure: re-measured under decision D2, no verdict on the hub 10k
            'observe the state between them; maintainer decision 2026-12-01, knotrel#187)')
 
 
-class ExportError(ValueError):
-    """The inputs cannot be exported without changing a class or inventing a value."""
+#: The v1.2.0 exporter's error, shared so that a refusal from a reused helper has one type.
+ExportError = v120q.ExportError
 
 
 def v1_rows(a: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -228,19 +227,6 @@ def build(a: Dict[str, Any], cf5: Dict[str, Any], q: Dict[str, Any], qk4: Dict[s
             'qualification_decision': DECISION, 'decision_url': DECISION_URL, 'qualification_note': NOTE,
             'baseline_policy': BASELINE_POLICY, 'comparisons': [comparison], 'schema_version': 2,
             'campaign_page': CAMPAIGN_PAGE}
-
-
-def merge(data: Dict[str, Any], entry: Dict[str, Any]) -> Dict[str, Any]:
-    out = copy.deepcopy(data)
-    out['schema_version'] = max(out['schema_version'], 2)
-    versions = [r['version'] for r in out['releases']]
-    if VERSION in versions:  # replaced in place, so other entries keep their order
-        out['releases'][versions.index(VERSION)] = entry
-    else:
-        out['releases'] = [entry] + out['releases']
-    campaigns = REPO / 'docs/data/campaigns.json'
-    build_site.validate(out, build_site.validate_campaigns(json.loads(campaigns.read_text())))
-    return out
 
 
 def inputs() -> Tuple[Dict[str, Any], ...]:

@@ -450,12 +450,15 @@ class Release110Tests(unittest.TestCase):
             self.exporter.build(self.a, cf5)
 
 
-class Release120Tests(unittest.TestCase):
-    """The 1.2.0 entry: attempt 4 and its supplement against v1.1.0, exported, never hand-copied."""
+class ReleaseExportBase:
+    """Shared by the per-release exporter tests: load the exporter module and its committed inputs,
+    and check that the exporter reproduces the published entry exactly."""
+
+    EXPORTER = ''
+    VERSION = ''
 
     def setUp(self):
-        spec = importlib.util.spec_from_file_location('export_v120q_release_site',
-                                                      site.ROOT / 'scripts/export_v120q_release_site.py')
+        spec = importlib.util.spec_from_file_location(self.EXPORTER, site.ROOT / f'scripts/{self.EXPORTER}.py')
         self.exporter = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.exporter)
         self.inputs = self.exporter.inputs()
@@ -466,8 +469,19 @@ class Release120Tests(unittest.TestCase):
 
     def test_exporter_reproduces_the_entry(self):
         entry = self.exporter.build(*self.inputs)
-        self.assertEqual([r for r in self.live['releases'] if r['version'] == '1.2.0'], [entry])
+        self.assertEqual([r for r in self.live['releases'] if r['version'] == self.VERSION], [entry])
         self.assertEqual(self.exporter.merge(self.live, entry), self.live)
+
+    def page(self):
+        campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
+        return site.generate(self.live, None, campaigns)[f'releases/{self.VERSION}.html']
+
+
+class Release120Tests(ReleaseExportBase, unittest.TestCase):
+    """The 1.2.0 entry: attempt 4 and its supplement against v1.1.0, exported, never hand-copied."""
+
+    EXPORTER = 'export_v120q_release_site'
+    VERSION = '1.2.0'
 
     def test_classes_as_measured_with_dispositions(self):
         rows = self.rows()
@@ -492,8 +506,7 @@ class Release120Tests(unittest.TestCase):
         self.assertTrue(all(r['category'] == 'disclosure' for r in rows if r['verdict'] != 'PASS'))
 
     def test_page_shows_the_decision(self):
-        campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
-        page = site.generate(self.live, None, campaigns)['releases/1.2.0.html']
+        page = self.page()
         self.assertIn('accepted with exceptions', page)
         self.assertIn('../campaigns/v1.2.0-qualification.html', page)
 
@@ -509,24 +522,13 @@ class Release120Tests(unittest.TestCase):
             self.rows(inputs)
 
 
-class Release130Tests(unittest.TestCase):
+class Release130Tests(ReleaseExportBase, unittest.TestCase):
     """The 1.3.0 entry: attempt 3 against v1.2.0, exported, never hand-copied."""
 
-    def setUp(self):
-        spec = importlib.util.spec_from_file_location('export_v130q_release_site',
-                                                      site.ROOT / 'scripts/export_v130q_release_site.py')
-        self.exporter = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.exporter)
-        self.inputs = self.exporter.inputs()
-        self.live = json.loads((site.DOCS / 'data/releases.json').read_text())
+    EXPORTER = 'export_v130q_release_site'
+    VERSION = '1.3.0'
 
-    def rows(self, inputs=None):
-        return self.exporter.build(*(inputs or self.inputs))['comparisons'][0]['results']
-
-    def test_exporter_reproduces_the_entry(self):
-        entry = self.exporter.build(*self.inputs)
-        self.assertEqual([r for r in self.live['releases'] if r['version'] == '1.3.0'], [entry])
-        self.assertEqual(self.exporter.merge(self.live, entry), self.live)
+    def test_the_entry_is_listed_first(self):
         self.assertEqual(self.live['releases'][0]['version'], '1.3.0')
 
     def test_classes_as_measured_with_dispositions(self):
@@ -565,8 +567,7 @@ class Release130Tests(unittest.TestCase):
         self.assertEqual(len(rows), 23 + 11 + 1)
 
     def test_page_shows_the_decision(self):
-        campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
-        page = site.generate(self.live, None, campaigns)['releases/1.3.0.html']
+        page = self.page()
         self.assertIn('accepted with exceptions', page)
         self.assertIn('../campaigns/v1.3.0-qualification.html', page)
 

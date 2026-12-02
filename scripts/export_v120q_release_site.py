@@ -294,8 +294,8 @@ def merge(data: Dict[str, Any], entry: Dict[str, Any]) -> Dict[str, Any]:
     out = copy.deepcopy(data)
     out['schema_version'] = max(out['schema_version'], 2)
     versions = [r['version'] for r in out['releases']]
-    if VERSION in versions:  # replaced in place, so other entries keep their order
-        out['releases'][versions.index(VERSION)] = entry
+    if entry['version'] in versions:  # replaced in place, so other entries keep their order
+        out['releases'][versions.index(entry['version'])] = entry
     else:
         out['releases'] = [entry] + out['releases']
     campaigns = REPO / 'docs/data/campaigns.json'
