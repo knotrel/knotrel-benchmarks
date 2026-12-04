@@ -823,3 +823,25 @@ with its own recomputed estimate and cap, for the maintainer.
 7. The session, then `REPORT-R1` and an update of `DECISION.md` with
    attempt 1 and R1 together. Every non-PASS result is listed for the
    maintainer.
+
+### 15.7 Scope approved before the freeze (2026-12-04)
+
+The scope record ([R1-scope.json](R1-scope.json)) maps the `be53ba3..15eb118` diff, which is
+only `cluster_forest.rs`
+([knotrel#287](https://github.com/knotrel/knotrel/pull/287)), to two sets of cells:
+- the 10 `cluster-forest` K cells;
+- the storage runner's `cluster-forest` observations, which run the changed engine code. This
+  is the extension that 15.1 rule 2 sends to the maintainer.
+
+**Approved by the maintainer on 2026-12-04:**
+- R1 on candidate `15eb118`, with:
+  - the 8 K1 and 2 K2 `cluster-forest` cells;
+  - V1 in full, which decides nothing;
+  - the 11 `cluster-forest` storage observations: D3 ×6, P1 ×3 and M4 ×2 (parts b and c).
+- The D3 and P1 correctness checks stay decisive (section 6), and M4 stays descriptive. The cap
+  is 1.5 h.
+
+The storage runner selects the observations with `--engines cluster-forest`, which was added for
+R1. With no option it runs all engines, as in attempt 1. Each selected observation keeps
+attempt 1's seeds. M4 (a) sets no engine, so it is not re-run. The report keeps the results
+measured on `15eb118` apart from those carried from attempt 1 on `be53ba3`.
