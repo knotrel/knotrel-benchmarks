@@ -188,6 +188,43 @@
 //! (the number of `GET /v1/graphs/{id}` checks that passed). `server_rss_kib`
 //! of the `setup` record is read after the idle graphs exist.
 //!
+//! # Revision 7 (v1.4.0 qualification, blocks M1, G and A)
+//!
+//! Three options for the new v1.4.0 surfaces. Without them the probe behaves
+//! and prints exactly as revision 4, 5 or 6:
+//!
+//! - `--target-graph standalone|source_managed`: before setup, the probe
+//!   creates one graph resource with `POST /v1/graphs` (body
+//!   `{"name":"probe-target","mode":M}`; engine, limits and lifecycle follow the
+//!   server settings) and checks that `GET /v1/graphs/{id}/stats` answers 200
+//!   with `X-Knotrel-Graph-Id` equal to its ID. Every data and feeder request
+//!   then goes to the graph's own routes (`/v1/graphs/{id}/batch`,
+//!   `.../stats`, `.../feeder/*`, knotrel 1.4 per-graph data and feeder
+//!   routes), and feeder bodies carry its ID as `graph_id`; the load, setup
+//!   and workload are otherwise identical. `standalone` needs `--mode
+//!   standalone`; `source_managed` needs `--mode source-managed` and starts the
+//!   server in **standalone** mode (a created `source_managed` graph accepts
+//!   feeder requests on a standalone server), so only the per-graph feeder
+//!   routes reach it. Lifecycle follows `--lifecycle` (a created graph takes
+//!   `KNOTREL_TOPOLOGY_LIFECYCLE` from the server). Not combinable with
+//!   `--idle-graphs` or `--prelude`.
+//! - `--server-log FILE`: the server's stdout and stderr are appended to
+//!   `FILE` instead of being discarded (A1-audit writes the log in both arms).
+//!   A relative `FILE` is resolved under `CONTENTION_PROBE_LOG_DIR` when that
+//!   variable is set, else in the working directory.
+//! - `--report-memory true`: records the extra fields below with no other
+//!   change (M1 arms).
+//!
+//! With any of them, the `start` record carries `probe_revision: 7`,
+//! `target_graph`, `server_mode`, `server_log` and `report_memory`; the `setup`
+//! record `target_graph_id`, `target_graph_mode`, `memory_budget_bytes` (the
+//! `knotrel_memory_budget_bytes{scope="global"}` gauge, `null` without a
+//! budget), `audit_lines` and `server_authentication`; each `config` record
+//! `metrics_scrape_ns` (client time of the `/metrics` scrape right after the
+//! window), `graph_target` (`created` or `default`) and, with a log,
+//! `audit_lines` (log lines naming the `knotrel::audit` target so far) and
+//! `audit_seen`.
+//!
 //! Correctness of answers is not re-verified here (it is covered by the test
 //! suites and the core oracles); the probe measures timing.
 
@@ -345,6 +382,104 @@ impl Conn {
 /// 2 = v0.6.0 supplementary run and v0.7.0 campaigns, 3 = amendment 4 refresh,
 /// 4 = refresh time budget, qualification 3).
 const PROBE_REVISION: u32 = 4;
+
+/// Revision 7: the created graph every data and feeder request targets
+/// (`--target-graph`); unset, requests go to the default graph's routes.
+static TARGET: OnceLock<String> = OnceLock::new();
+
+/// Revision 7: the server log file (`--server-log`), read for audit lines.
+static SERVER_LOG: OnceLock<String> = OnceLock::new();
+
+/// Revision 7: set when any revision 7 option is given, so the extra fields
+/// are recorded only then and earlier cells print exactly as before.
+static REVISION7: OnceLock<()> = OnceLock::new();
+
+/// Revision 7: `path` on the target graph's routes. `/v1/batch`, `/v1/stats`
+/// and `/v1/feeder/*` become `/v1/graphs/{id}/batch`, `.../stats` and
+/// `.../feeder/*`; every other path (health, info, metrics, graph records) is
+/// unchanged, and without a target nothing changes.
+fn route(path: &str) -> String {
+    route_for(TARGET.get().map(String::as_str), path)
+}
+
+/// [`route`] for an explicit target (`None`: the default graph's routes).
+fn route_for(target: Option<&str>, path: &str) -> String {
+    match target {
+        Some(id)
+            if path.starts_with("/v1/batch")
+                || path.starts_with("/v1/stats")
+                || path.starts_with("/v1/feeder/") =>
+        {
+            format!("/v1/graphs/{id}{}", &path["/v1".len()..])
+        }
+        _ => path.to_owned(),
+    }
+}
+
+/// Revision 7: the `graph_id` of feeder bodies: the target graph, or `default`.
+fn graph_id() -> &'static str {
+    TARGET.get().map_or("default", String::as_str)
+}
+
+/// Revision 7: creates the target graph (`mode` is `standalone` or
+/// `source_managed`; engine and limits follow the server settings) and checks
+/// that its stats route answers 200 with `X-Knotrel-Graph-Id` equal to its ID.
+/// Returns the ID and the recorded mode.
+fn create_target(address: SocketAddr, mode: &str) -> Result<(String, String), String> {
+    let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
+    let body = format!(r#"{{"name":"probe-target","mode":"{mode}"}}"#);
+    let (status, _, reply) = conn
+        .request("POST", "/v1/graphs", &[], body.as_bytes())
+        .map_err(|e| e.to_string())?;
+    if status != 201 {
+        return Err(format!(
+            "create target graph: {status} {}",
+            String::from_utf8_lossy(&reply)
+        ));
+    }
+    let record: Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
+    let id = record["id"]
+        .as_str()
+        .ok_or("target graph without id")?
+        .to_owned();
+    let recorded = record["mode"].as_str().unwrap_or_default().to_owned();
+    let (status, headers, _) = conn
+        .request("GET", &format!("/v1/graphs/{id}/stats"), &[], b"")
+        .map_err(|e| e.to_string())?;
+    let header = headers
+        .iter()
+        .find(|(k, _)| k == "x-knotrel-graph-id")
+        .map(|(_, v)| v.clone());
+    if status != 200 || header.as_deref() != Some(id.as_str()) {
+        return Err(format!(
+            "target graph stats: {status}, X-Knotrel-Graph-Id {header:?}"
+        ));
+    }
+    Ok((id, recorded))
+}
+
+/// Revision 7: the global memory budget the server reports
+/// (`knotrel_memory_budget_bytes{scope="global"}`), `None` without a budget.
+fn memory_budget(address: SocketAddr) -> Result<Option<f64>, String> {
+    let (_, gauges) = scrape(address)?;
+    Ok(gauges
+        .iter()
+        .find(|(k, _)| {
+            k.starts_with("knotrel_memory_budget_bytes{") && k.contains("scope=\"global\"")
+        })
+        .map(|(_, v)| *v))
+}
+
+/// Revision 7: lines of the server log naming the `knotrel::audit` target.
+fn audit_lines(log: &str) -> u64 {
+    std::fs::read_to_string(log)
+        .map(|text| {
+            text.lines()
+                .filter(|l| l.contains("knotrel::audit"))
+                .count() as u64
+        })
+        .unwrap_or(0)
+}
 
 /// Node-limit headroom above the loaded graph for IDs that toggles and feeder
 /// events register (at most 128 per client plus 128 feeder IDs).
@@ -678,8 +813,22 @@ fn start_server(
     engine: &str,
     max_edges: Option<u64>,
     extra: &[(String, String)],
+    log: Option<&str>,
 ) -> Result<Child, String> {
     let mut command = Command::new(bin);
+    // Revision 7: the server's stdout and stderr appended to one file.
+    let (out, err) = match log {
+        Some(path) => {
+            let file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+                .map_err(|e| format!("open --server-log {path}: {e}"))?;
+            let copy = file.try_clone().map_err(|e| e.to_string())?;
+            (Stdio::from(file), Stdio::from(copy))
+        }
+        None => (Stdio::null(), Stdio::null()),
+    };
     command.env_clear();
     // Revision 5: only a prelude sets the edge limit (the default run keeps
     // the server's default environment).
@@ -696,8 +845,8 @@ fn start_server(
         .env("KNOTREL_TOPOLOGY_LIFECYCLE", lifecycle.to_string())
         .env("KNOTREL_METRICS_ENABLED", "true")
         .env("KNOTREL_MAX_NODES", max_nodes.to_string())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(out)
+        .stderr(err)
         .spawn()
         .map_err(|e| format!("spawn {bin}: {e}"))?;
     let address: SocketAddr = ([127, 0, 0, 1], port).into();
@@ -996,7 +1145,7 @@ fn refresh_etag(conn: &mut Conn, address: SocketAddr, budget: Duration) -> Refre
         }
         let _ = conn.set_read_timeout(left);
         out.attempts += 1;
-        match conn.request("GET", "/v1/stats", &[], b"") {
+        match conn.request("GET", &route("/v1/stats"), &[], b"") {
             Ok((200, headers, _)) => {
                 out.etag = headers
                     .iter()
@@ -1166,8 +1315,9 @@ fn import_body(
     edges: &[(u64, u64)],
     position: &str,
 ) -> Vec<u8> {
+    let gid = graph_id();
     let mut body = format!(
-        r#"{{"mode":"{mode}","instance_id":"{}","graph_id":"default","source_id":"src","source_epoch":"e1","source_position":"{position}","feeder_session_id":"probe","feeder_epoch":1,"nodes":["#,
+        r#"{{"mode":"{mode}","instance_id":"{}","graph_id":"{gid}","source_id":"src","source_epoch":"e1","source_position":"{position}","feeder_session_id":"probe","feeder_epoch":1,"nodes":["#,
         feeder.instance
     );
     for v in 0..n {
@@ -1200,7 +1350,7 @@ fn post_feeder(
     }
     let borrowed: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let (status, response_headers, reply) = conn
-        .request("POST", path, &borrowed, body)
+        .request("POST", &route(path), &borrowed, body)
         .map_err(|e| e.to_string())?;
     let value = serde_json::from_slice(&reply).unwrap_or(Value::Null);
     Ok((status, response_headers, value))
@@ -1229,7 +1379,7 @@ fn setup(
         for chunk in ops.chunks(1024) {
             let body = format!(r#"{{"operations":[{}]}}"#, chunk.join(","));
             let (status, _, reply) = conn
-                .request("POST", "/v1/batch", &[], body.as_bytes())
+                .request("POST", &route("/v1/batch"), &[], body.as_bytes())
                 .map_err(|e| e.to_string())?;
             if status != 200 {
                 return Err(format!(
@@ -1244,10 +1394,23 @@ fn setup(
         .request("GET", "/v1/info", &[], b"")
         .map_err(|e| e.to_string())?;
     let info: Value = serde_json::from_slice(&info).map_err(|e| e.to_string())?;
-    let instance = info["instance_id"]
-        .as_str()
-        .ok_or("no instance_id")?
-        .to_owned();
+    let instance = match info["instance_id"].as_str() {
+        Some(instance) => instance.to_owned(),
+        // Revision 7: a standalone server (source-managed target graph) reports
+        // its instance only in the `X-Knotrel-Instance-Id` header of
+        // `GET /v1/stats` (knotrel docs/http-api.md, `GET /v1/info`).
+        None if TARGET.get().is_some() => {
+            let (status, headers, _) = conn
+                .request("GET", "/v1/stats", &[], b"")
+                .map_err(|e| e.to_string())?;
+            headers
+                .iter()
+                .find(|(k, _)| k == "x-knotrel-instance-id")
+                .map(|(_, v)| v.clone())
+                .ok_or(format!("no instance_id: GET /v1/stats {status}"))?
+        }
+        None => return Err("no instance_id".into()),
+    };
     let mut feeder = Feeder {
         instance,
         generation: 0,
@@ -1288,7 +1451,7 @@ fn load_chain(address: SocketAddr, prelude: &Prelude) -> Result<(), String> {
     for chunk in prelude.ops().chunks(1024) {
         let body = format!(r#"{{"operations":[{}]}}"#, chunk.join(","));
         let (status, _, reply) = conn
-            .request("POST", "/v1/batch", &[], body.as_bytes())
+            .request("POST", &route("/v1/batch"), &[], body.as_bytes())
             .map_err(|e| e.to_string())?;
         if status != 200 || batch_error_results(&reply, chunk.len()) > 0 {
             return Err(format!(
@@ -1379,7 +1542,7 @@ fn run_config(
                 let sent = Instant::now();
                 let mut refused = 0u64;
                 let ok = loop {
-                    match conn.request("POST", "/v1/batch", &[], body.as_bytes()) {
+                    match conn.request("POST", &route("/v1/batch"), &[], body.as_bytes()) {
                         // An admission refusal is resent unchanged (as in the
                         // window) until the prelude deadline.
                         Ok((503, _, _)) if sent.elapsed() < PRELUDE_DEADLINE => {
@@ -1435,7 +1598,7 @@ fn run_config(
                     let ops: Vec<String> = (0..batch).map(|_| workload.next_op()).collect();
                     format!(r#"{{"operations":[{}]}}"#, ops.join(","))
                 });
-                let result = conn.request("POST", "/v1/batch", &[], body.as_bytes());
+                let result = conn.request("POST", &route("/v1/batch"), &[], body.as_bytes());
                 let done = Instant::now();
                 let in_window = due >= measure_start;
                 match result {
@@ -1605,8 +1768,9 @@ fn run_config(
                             }
                             toggled = !toggled;
                             format!(
-                                r#"{{"instance_id":"{}","graph_id":"default","generation":{},"feeder_session_id":"probe","feeder_epoch":1,"source_id":"src","source_epoch":"e1","events":[{}]}}"#,
+                                r#"{{"instance_id":"{}","graph_id":"{}","generation":{},"feeder_session_id":"probe","feeder_epoch":1,"source_id":"src","source_epoch":"e1","events":[{}]}}"#,
                                 feeder_state.instance,
+                                graph_id(),
                                 feeder_state.generation,
                                 events.join(",")
                             )
@@ -1724,7 +1888,9 @@ fn run_config(
     }
     // A wrong prelude answer or a failed prelude request is an error.
     errors += prelude_errors;
+    let scrape_start = Instant::now();
     let (hist_after, _) = scrape(address)?;
+    let scrape_ns = scrape_start.elapsed().as_nanos() as u64;
     stop.store(true, Ordering::Relaxed);
     let background_summary = match background_handle {
         Some(handle) => {
@@ -1771,6 +1937,21 @@ fn run_config(
         "background": background_summary,
         "server_rss_kib": rss_kib(pid),
     });
+    if REVISION7.get().is_some() {
+        // One `/metrics` scrape right after the window (client time), and the
+        // audit lines written so far; `audit_seen` for an arm check.
+        record["metrics_scrape_ns"] = json!(scrape_ns);
+        if let Some(log) = SERVER_LOG.get() {
+            let lines = audit_lines(log);
+            record["audit_lines"] = json!(lines);
+            record["audit_seen"] = json!(lines > 0);
+        }
+        record["graph_target"] = json!(if TARGET.get().is_some() {
+            "created"
+        } else {
+            "default"
+        });
+    }
     if let Some(prelude) = prelude {
         prelude_latencies.sort_unstable();
         let (phase_ns, rss_after_prelude) = prelude_phase.unwrap_or((0, None));
@@ -1843,13 +2024,53 @@ fn main() {
     let idle = args
         .get("idle-graphs")
         .map(|spec| parse_idle_graphs(spec).unwrap_or_else(|e| fail(e)));
-    if args.contains_key("target-graph") {
-        // Removed before release: knotrel 1.3 has no per-graph data route.
-        fail(
-            "--target-graph is not supported: knotrel 1.3 graph resources have no data routes"
-                .into(),
-        );
+    // Revision 7 options (module documentation).
+    let target_mode = args.get("target-graph").cloned();
+    match target_mode.as_deref() {
+        None => {}
+        Some("standalone") if mode == "standalone" => {}
+        Some("source_managed") if mode == "source-managed" => {}
+        Some(other) => fail(format!(
+            "--target-graph must be standalone (with --mode standalone) or source_managed \
+             (with --mode source-managed), got {other:?} with --mode {mode}"
+        )),
     }
+    if target_mode.is_some() && (idle.is_some() || prelude.is_some()) {
+        fail("--target-graph cannot be combined with --idle-graphs or --prelude".into());
+    }
+    // A relative `--server-log` is resolved under `CONTENTION_PROBE_LOG_DIR`
+    // when it is set (the campaign's evidence directory), so matrices hold no
+    // machine paths.
+    let server_log =
+        args.get("server-log")
+            .map(|name| match std::env::var_os("CONTENTION_PROBE_LOG_DIR") {
+                Some(dir) if std::path::Path::new(name).is_relative() => std::path::Path::new(&dir)
+                    .join(name)
+                    .to_string_lossy()
+                    .into_owned(),
+                _ => name.clone(),
+            });
+    let report_memory = match args.get("report-memory").map(String::as_str) {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(other) => fail(format!(
+            "--report-memory must be true or false, got {other:?}"
+        )),
+    };
+    if let Some(path) = &server_log {
+        SERVER_LOG.set(path.clone()).expect("server log set once");
+    }
+    let revision7 = target_mode.is_some() || server_log.is_some() || report_memory;
+    if revision7 {
+        REVISION7.set(()).expect("revision 7 set once");
+    }
+    // A source-managed target graph lives on a standalone server: the feeder
+    // reaches it only through its per-graph routes.
+    let server_mode = if target_mode.as_deref() == Some("source_managed") {
+        "standalone".to_owned()
+    } else {
+        mode.clone()
+    };
     if idle.is_some() && mode != "standalone" {
         fail("--idle-graphs needs --mode standalone".into());
     }
@@ -1889,8 +2110,8 @@ fn main() {
         start["prelude"] = json!(prelude.spec);
         start["max_edges"] = json!(max_edges);
     }
-    if revision6 {
-        start["probe_revision"] = json!(6);
+    if revision6 || revision7 {
+        start["probe_revision"] = json!(if revision7 { 7 } else { 6 });
         if let Some(server_env) = &server_env {
             start["server_env"] = server_env.to_json();
         }
@@ -1901,10 +2122,24 @@ fn main() {
             start["idle_graphs"] = json!(count);
             start["tenant_max_graphs"] = json!(IDLE_GRAPH_QUOTA);
         }
+        if revision7 {
+            start["target_graph"] = json!(target_mode);
+            start["server_mode"] = json!(server_mode);
+            start["server_log"] = json!(server_log);
+            start["report_memory"] = json!(report_memory);
+        }
     }
     println!("{start}");
     let mut child = match start_server(
-        &bin, port, &mode, lifecycle, max_nodes, &engine, max_edges, &extra_env,
+        &bin,
+        port,
+        &server_mode,
+        lifecycle,
+        max_nodes,
+        &engine,
+        max_edges,
+        &extra_env,
+        server_log.as_deref(),
     ) {
         Ok(child) => child,
         Err(error) => {
@@ -1915,6 +2150,12 @@ fn main() {
     let address: SocketAddr = ([127, 0, 0, 1], port).into();
     let edges = Arc::new(graph(n, seed));
     let outcome = (|| -> Result<(), String> {
+        let mut target_record = None;
+        if let Some(target) = &target_mode {
+            let (id, recorded) = create_target(address, target)?;
+            TARGET.set(id.clone()).expect("target set once");
+            target_record = Some((id, recorded));
+        }
         let setup_start = Instant::now();
         let mut feeder = setup(address, &mode, n, &edges)?;
         let mut prelude_setup_ns = None;
@@ -1940,7 +2181,13 @@ fn main() {
             setup_record["idle_graphs_listed"] = json!(listed);
             setup_record["idle_graphs_verified"] = json!(verified);
         }
-        if revision6 {
+        if revision7 {
+            setup_record["target_graph_id"] = json!(target_record.as_ref().map(|t| &t.0));
+            setup_record["target_graph_mode"] = json!(target_record.as_ref().map(|t| &t.1));
+            setup_record["memory_budget_bytes"] = json!(memory_budget(address)?);
+            setup_record["audit_lines"] = json!(server_log.as_deref().map(audit_lines));
+        }
+        if revision6 || revision7 {
             // The authentication mode the server reports (`null` when off), so
             // a matrix can check which arm ran with the authenticator.
             let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
@@ -2388,6 +2635,33 @@ mod tests {
             .request("POST", "/v1/feeder/import", &[], b"{}")
             .unwrap();
         assert_eq!(status, 201, "the next request read the late refresh reply");
+    }
+
+    #[test]
+    fn target_routes_rewrite_only_data_and_feeder_paths() {
+        assert_eq!(route_for(None, "/v1/batch"), "/v1/batch");
+        assert_eq!(route_for(Some("g_x"), "/v1/batch"), "/v1/graphs/g_x/batch");
+        assert_eq!(route_for(Some("g_x"), "/v1/stats"), "/v1/graphs/g_x/stats");
+        assert_eq!(
+            route_for(Some("g_x"), "/v1/feeder/events"),
+            "/v1/graphs/g_x/feeder/events"
+        );
+        for path in ["/health", "/v1/info", "/metrics", "/v1/graphs"] {
+            assert_eq!(route_for(Some("g_x"), path), path);
+        }
+    }
+
+    #[test]
+    fn audit_lines_count_only_the_audit_target() {
+        let path = std::env::temp_dir().join(format!("probe-audit-{}.log", std::process::id()));
+        std::fs::write(
+            &path,
+            "INFO knotrel::audit: outcome=allowed\nINFO knotrel_server: request\nINFO knotrel::audit: x\n",
+        )
+        .unwrap();
+        assert_eq!(audit_lines(path.to_str().unwrap()), 2);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(audit_lines(path.to_str().unwrap()), 0);
     }
 
     #[test]
