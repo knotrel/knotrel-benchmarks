@@ -59,7 +59,12 @@ acknowledged operations. A lost acknowledged write, a wrong commit position or w
 answers, a ``/ready`` 200 (D3) or ``sync_status`` ``ready`` (P1) before the condition the
 contract requires: GateFailure, exit 3. Any error code other than those a cell counts
 (``memory_busy``, ``request_timeout``, ``memory_budget_exceeded``, ``graph_too_large``) also
-stops the run.
+stops the run. Amendment A5: in D1-D4 and B1 a ``503 busy`` (admission refusal, no effect) is
+counted, reported and retried with the same request (``busy_retry``: at most 10 retries after
+waits of 1, 2, 4 ... 64 ms, none started 2 s after the first attempt); each such record has
+an ``a5`` field (logical requests, attempts, busy refusals, retries, exhausted retries, the
+end-to-end latency of the requests that met a busy, and the busy refusals of the serial
+requests). An exhausted logical request is not acknowledged and does not stop the run.
 
 **Outputs** in ``DIR`` (must not exist): ``record.json``, ``raw.jsonl`` (one record per
 observation), ``status.json``; per block a ``work`` directory removed after each
@@ -105,6 +110,24 @@ MIN_FREE_GB = 10
 POLL_S = 0.002
 START_TIMEOUT_S = 120.0
 COUNTED_CODES = ("memory_busy", "request_timeout", "memory_budget_exceeded", "graph_too_large")
+#: Amendment A5 (maintainer decision on #188): in blocks D1-D4 and B1, a ``503 busy`` (an
+#: admission refusal, which precedes any effect; knotrel test
+#: ``a_durable_write_refused_at_admission_has_no_effect_and_its_retry_applies_once``) is
+#: counted, reported and retried with the same request body and the same headers (the same
+#: ``Idempotency-Key`` where the request has one). At most ``BUSY_RETRY_LIMIT`` retries, after
+#: the waits ``BUSY_BACKOFF_MS``, and none started once ``BUSY_RETRY_DEADLINE_S`` has passed
+#: since the logical request's first attempt; then the logical request is "exhausted": not
+#: acknowledged, reported (``busy_exhausted``), never a stop by itself. Latency is end to end
+#: over all attempts, waits included. Every other code keeps the approved rules.
+A5_BLOCKS = ("D1", "D2", "D3", "D4", "B1")
+BUSY_RETRY_LIMIT = 10
+BUSY_BACKOFF_MS = (1, 2, 4, 8, 16, 32, 64, 64, 64, 64)
+BUSY_RETRY_DEADLINE_S = 2.0
+A5_CODES = ("busy", "busy_exhausted")
+#: Busy refusals of the serial requests (builds, D3 tail) of the current observation.
+SERIAL_BUSY: Counter = Counter()
+#: Whether the running block is an A5 block (D1-D4, the B1 part of ``block_b``).
+A5_ACTIVE = [False]
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 MIB = 1 << 20
 
@@ -356,14 +379,51 @@ def check_batch(status: int, reply: Any, count: int, what: str) -> None:
             raise GateFailure(f"{what}: an operation did not change the graph: {item}")
 
 
+def busy_retry(send: Any) -> Tuple[int, Dict[str, str], Any, Dict[str, int]]:
+    """Amendment A5: calls ``send()`` (one attempt, returning ``(status, headers, reply)``)
+    and retries it on ``503 busy`` within ``BUSY_RETRY_LIMIT`` and ``BUSY_RETRY_DEADLINE_S``.
+    Returns the last answer and ``{"attempts", "busy", "exhausted", "e2e_ns"}``."""
+    t0 = time.perf_counter_ns()
+    attempts = busy = 0
+    while True:
+        status, headers, reply = send()
+        attempts += 1
+        if not (status == 503 and isinstance(reply, dict) and reply.get("code") == "busy"):
+            return status, headers, reply, {"attempts": attempts, "busy": busy, "exhausted": 0,
+                                            "e2e_ns": time.perf_counter_ns() - t0}
+        busy += 1
+        retry = attempts - 1
+        wait_ns = BUSY_BACKOFF_MS[min(retry, len(BUSY_BACKOFF_MS) - 1)] * 1_000_000
+        if retry >= BUSY_RETRY_LIMIT or \
+                time.perf_counter_ns() + wait_ns - t0 > BUSY_RETRY_DEADLINE_S * 1e9:
+            return status, headers, reply, {"attempts": attempts, "busy": busy, "exhausted": 1,
+                                            "e2e_ns": time.perf_counter_ns() - t0}
+        time.sleep(wait_ns / 1e9)
+
+
+def serial_req(server: Server, method: str, path: str, body: bytes
+               ) -> Tuple[int, Dict[str, str], Any]:
+    """A serial request: in an A5 block retried on ``503 busy`` (tallied in SERIAL_BUSY);
+    elsewhere one attempt."""
+    if not A5_ACTIVE[0]:
+        return server.req(method, path, body)
+    status, headers, reply, info = busy_retry(lambda: server.req(method, path, body))
+    if info["busy"]:
+        SERIAL_BUSY["busy"] += info["busy"]
+        SERIAL_BUSY["busy_exhausted"] += info["exhausted"]
+        SERIAL_BUSY["requests_with_busy"] += 1
+    return status, headers, reply
+
+
 def post_ops(server: Server, path: str, ops: Sequence[Tuple], what: str,
              chunk: int = MAX_BATCH) -> int:
     """Posts ``ops`` in batches; every operation must change the graph. Returns the commit
-    position of the last answer."""
+    position of the last answer. A ``503 busy`` is retried as amendment A5 says (only D and
+    B1 can see one: elsewhere a single client builds the graphs)."""
     version = -1
     for start in range(0, len(ops), chunk):
         part = ops[start:start + chunk]
-        status, headers, reply = server.req("POST", path, encode(part))
+        status, headers, reply = serial_req(server, "POST", path, encode(part))
         check_batch(status, reply, len(part), what)
         version = int(headers.get("x-knotrel-state-version", "-1"))
     return version
@@ -464,6 +524,8 @@ def _client(spec: Dict[str, Any]) -> Dict[str, Any]:
     path = spec["path"]
     m3_models: Dict[str, Dict[str, Any]] = {}
     sequence = 0
+    a5: Counter = Counter()
+    a5_lat: List[int] = []
     while True:
         now = time.time_ns()
         if now >= spec["t_end"]:
@@ -519,12 +581,30 @@ def _client(spec: Dict[str, Any]) -> Dict[str, Any]:
         while True:
             t0 = time.perf_counter_ns()
             send = time.time_ns()
-            try:
-                status, rh, reply = conn.request("POST", path, body, headers)
-            except (OSError, http.client.HTTPException) as error:
-                status, rh, reply = 0, {}, {"code": f"transport:{type(error).__name__}"}
+
+            def attempt() -> Tuple[int, Dict[str, str], Any]:
+                try:
+                    return conn.request("POST", path, body, headers)
+                except (OSError, http.client.HTTPException) as error:
+                    return 0, {}, {"code": f"transport:{type(error).__name__}"}
+
+            if spec.get("busy_retry"):
+                # A5: one record per logical request, end to end over its attempts.
+                status, rh, reply, info = busy_retry(attempt)
+                a5["logical"] += 1
+                a5["attempts"] += info["attempts"]
+                a5["busy"] += info["busy"]
+                a5["retries"] += info["attempts"] - 1
+                a5["exhausted"] += info["exhausted"]
+                if info["busy"]:
+                    codes["busy"] += info["busy"]
+                    a5_lat.append(info["e2e_ns"])
+            else:
+                status, rh, reply = attempt()
             lat = time.perf_counter_ns() - t0
             code = reply.get("code") if isinstance(reply, dict) and status != 200 else None
+            if code == "busy" and spec.get("busy_retry"):
+                code = "busy_exhausted"
             records.append((send, lat, status, int(rh.get("x-knotrel-state-version", -1))))
             if status != 200:
                 codes[code or str(status)] += 1
@@ -553,8 +633,11 @@ def _client(spec: Dict[str, Any]) -> Dict[str, Any]:
         elif status != 200 and code not in spec.get("counted", ()):
             break
     conn.close()
-    return {"index": spec["index"], "kind": kind, "late": late, "records": records,
-            "codes": dict(codes), "ops": ops_log}
+    out = {"index": spec["index"], "kind": kind, "late": late, "records": records,
+           "codes": dict(codes), "ops": ops_log}
+    if spec.get("busy_retry"):
+        out["a5"] = dict(a5, busy_e2e_ns=a5_lat)
+    return out
 
 
 def run_clients(specs: List[Dict[str, Any]], lead_s: float = 4.0) -> List[Dict[str, Any]]:
@@ -618,9 +701,28 @@ def client_errors(results: List[Dict[str, Any]], counted: Sequence[str] = ()) ->
 
 def writer_specs(port: int, path: str, clients: int, batch: int, n: int, base: set,
                  duration: float, seed: int, record_ops: bool = False) -> List[Dict[str, Any]]:
+    """Writers of the D and B1 blocks, which retry ``503 busy`` (amendment A5)."""
     return [{"kind": "write", "port": port, "path": path, "batch": batch, "n": n, "w": w,
              "k": clients, "base": base, "seed": seed + w, "duration_s": duration,
-             "record_ops": record_ops} for w in range(clients)]
+             "record_ops": record_ops, "busy_retry": True, "counted": A5_CODES}
+            for w in range(clients)]
+
+
+def a5_summary(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Amendment A5 report of one observation: logical requests, attempts, busy refusals,
+    retries, exhausted retries, the end-to-end latency of the requests that met a busy, and
+    the busy refusals of the serial requests (builds, D3 tail)."""
+    total: Counter = Counter()
+    lats: List[int] = []
+    for result in results:
+        a5 = result.get("a5") or {}
+        for name in ("logical", "attempts", "busy", "retries", "exhausted"):
+            total[name] += a5.get(name, 0)
+        lats.extend(a5.get("busy_e2e_ns", ()))
+    out = {name: total[name] for name in ("logical", "attempts", "busy", "retries", "exhausted")}
+    out["busy_e2e_ns"] = percentiles(lats)
+    out["serial"] = dict(SERIAL_BUSY)
+    return out
 
 
 def apply_writer_ops(model: Model, results: List[Dict[str, Any]],
@@ -656,6 +758,7 @@ class Ctx:
         return self.graphs[(n, seed)]
 
     def work(self, name: str) -> Path:
+        SERIAL_BUSY.clear()
         path = self.out / "work" / name
         if path.exists():
             shutil.rmtree(path)
@@ -667,6 +770,8 @@ class Ctx:
 
     def emit(self, record: Dict[str, Any]) -> None:
         record = {"preparatory": self.profile != "full", "profile": self.profile, **record}
+        if record.get("block") in A5_BLOCKS and "a5" not in record:
+            record["a5"] = {"serial": dict(SERIAL_BUSY)}
         self.raw.write(json.dumps(record) + "\n")
         self.raw.flush()
         self.records += 1
@@ -756,7 +861,7 @@ def block_d1(ctx: Ctx) -> None:
             duration = p["warm_s"] + p["window_s"]
             results = run_clients(writer_specs(server.port, path, clients, batch, n, base,
                                                duration, WRITER_SEED + obs * 100))
-            client_errors(results)
+            client_errors(results, A5_CODES)
             t0 = results[0]["t_start"]
             stats = window(results, ("write",), t0 + int(p["warm_s"] * 1e9),
                            t0 + int(duration * 1e9))
@@ -781,7 +886,7 @@ def block_d1(ctx: Ctx) -> None:
                       "log_bytes_per_op": None if checkpointed or not acked
                       else log_bytes / (acked * batch),
                       "checkpoint_during_run": checkpointed, "wal_after": wal_after,
-                      "commit_position": final})
+                      "commit_position": final, "a5": a5_summary(results)})
         finally:
             server.stop()
         ctx.done(work)
@@ -807,18 +912,20 @@ def block_d2(ctx: Ctx) -> None:
             for phase in order:
                 specs = [{"kind": "read", "port": server.port, "path": "/v1/batch", "batch": 8,
                           "pairs": pairs, "seed": WRITER_SEED + 1000 + obs * 50 + r,
-                          "duration_s": duration} for r in range(12)]
+                          "duration_s": duration, "busy_retry": True, "counted": A5_CODES}
+                         for r in range(12)]
                 if phase == "readers+writers":
                     specs += writer_specs(server.port, "/v1/batch", 4, 64, n, base, duration,
                                           WRITER_SEED + 2000 + obs * 50)
                 results = run_clients(specs)
-                client_errors(results)
+                client_errors(results, A5_CODES)
                 t0 = results[0]["t_start"]
                 lo, hi = t0 + int(p["warm_s"] * 1e9), t0 + int(duration * 1e9)
                 ctx.emit({"block": "D2", "config": phase, "obs": obs, "position": order.index(phase),
                           "reads": window(results, ("read",), lo, hi),
                           "writes": window(results, ("write",), lo, hi),
-                          "late_clients": sum(r["late"] for r in results)})
+                          "late_clients": sum(r["late"] for r in results),
+                          "a5": a5_summary(results)})
         finally:
             server.stop()
         ctx.done(work)
@@ -890,7 +997,7 @@ def block_d3(ctx: Ctx) -> None:
                         dir_bytes(wal)["bytes"] - wal_base >= p["long_tail"]:
                     break
                 ops = tail_ops(rng, model, base, own, ownset, batch)
-                status, headers, reply = server.req("POST", "/v1/batch", encode(ops))
+                status, headers, reply = serial_req(server, "POST", "/v1/batch", encode(ops))
                 check_batch(status, reply, len(ops), f"D3 {name} tail")
                 model.apply(ops)
                 if int(headers.get("x-knotrel-state-version", -1)) != model.version:
@@ -1005,7 +1112,7 @@ def block_d4(ctx: Ctx) -> None:
             stop.set()
             for thread in threads:
                 thread.join()
-            client_errors(results)
+            client_errors(results, A5_CODES)
             acked = sum(1 for r in results for rec in r["records"] if rec[2] == 200)
             final = int(server.req("GET", "/v1/stats")[2]["state_version"])
             if final != model.version + acked * 64:
@@ -1018,7 +1125,8 @@ def block_d4(ctx: Ctx) -> None:
                       "window": window(results, ("write",), t0, t0 + int(p["d4_s"] * 1e9)),
                       "acked_batches": acked, "t_start": t0,
                       "write_samples": writes, "dir_samples": slow,
-                      "snapshot_dir_changes": fast, "commit_position": final})
+                      "snapshot_dir_changes": fast, "commit_position": final,
+                      "a5": a5_summary(results)})
         finally:
             server.stop()
         ctx.done(work)
@@ -1381,6 +1489,7 @@ def block_b(ctx: Ctx, blocks: Sequence[str]) -> None:
         server = ctx.server(work / "server.log", b_env(data, backups))
         try:
             server.wait_health()
+            A5_ACTIVE[0] = "B1" in blocks
             gid = create_graph(server, {"mode": "durable"})["id"]
             model = build_graph(server, gid, n, edges, f"B {size_name}")
             rss_steady = steady_rss(server.proc.pid)
@@ -1414,7 +1523,7 @@ def block_b(ctx: Ctx, blocks: Sequence[str]) -> None:
                     t_done = time.time_ns()
                     thread.join()
                     results = holder["results"]
-                    client_errors(results)
+                    client_errors(results, A5_CODES)
                     during = [lat for r in results for send, lat, st, _ in r["records"]
                               if st == 200 and send < t_done and send + lat > t_req]
                     outside = [lat for r in results for send, lat, st, _ in r["records"]
@@ -1437,6 +1546,7 @@ def block_b(ctx: Ctx, blocks: Sequence[str]) -> None:
                                       f"{at_backup.version}, backup end position {end}")
                 model = apply_writer_ops(model, results)
                 taken.append((backup_id, at_backup, end))
+                record["a5"] = a5_summary(results)
                 record.update({**result, "backup": reply, "size_bytes": reply.get("size_bytes"),
                                "end_position": end,
                                "gap_positions": None if "version_at_request" not in record
@@ -1445,6 +1555,7 @@ def block_b(ctx: Ctx, blocks: Sequence[str]) -> None:
             final = int(server.req("GET", f"/v1/graphs/{gid}/stats")[2]["state_version"])
             if final != model.version:
                 raise GateFailure(f"B {size_name}: commit position {final} != {model.version}")
+            A5_ACTIVE[0] = False
             if "B2" in blocks:
                 for obs, (backup_id, at_backup, end) in enumerate(taken):
                     result = timed_with_samples(server, lambda: server.req(
@@ -1793,7 +1904,10 @@ def main(argv: Optional[List[str]] = None) -> int:
               "server_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "argv": sys.argv, "blocks": blocks, "sizes": PROFILES[profile],
               "graph_seed": GRAPH_SEED, "order_seed": ORDER_SEED, "oracle_seed": ORACLE_SEED,
-              "writer_seed": WRITER_SEED, "m_env": M_ENV, "host": n1.host(),
+              "writer_seed": WRITER_SEED, "m_env": M_ENV,
+              "a5": {"blocks": A5_BLOCKS, "retry_limit": BUSY_RETRY_LIMIT,
+                     "backoff_ms": BUSY_BACKOFF_MS, "deadline_s": BUSY_RETRY_DEADLINE_S},
+              "host": n1.host(),
               "free_gb": free_gb(out), "start": time.time()}
     (out / "record.json").write_text(json.dumps(record, indent=1, default=list) + "\n")
     state, cause, code = "complete", "all blocks ran", 0
@@ -1815,13 +1929,17 @@ def main(argv: Optional[List[str]] = None) -> int:
                     raise HostFailure(f"free disk {free_gb(out):.1f} GB < {MIN_FREE_GB} GB "
                                       f"before {block}")
                 t = time.monotonic()
-                if block in ("B1", "B2"):
-                    if ran_b:
-                        continue
-                    ran_b = True
-                    block_b(ctx, blocks)
-                else:
-                    functions[block](ctx)
+                try:
+                    if block in ("B1", "B2"):
+                        if ran_b:
+                            continue
+                        ran_b = True
+                        block_b(ctx, blocks)
+                    else:
+                        A5_ACTIVE[0] = block in A5_BLOCKS
+                        functions[block](ctx)
+                finally:
+                    A5_ACTIVE[0] = False
                 timings[block] = round(time.monotonic() - t, 1)
                 print(json.dumps({"block": block, "wall_s": timings[block]}), flush=True)
         except GateFailure as failure:

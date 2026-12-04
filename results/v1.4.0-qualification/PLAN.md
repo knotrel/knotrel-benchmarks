@@ -573,3 +573,76 @@ rule, a deciding cell or the cap.
   - B1 at 10⁵ nodes requests the backup in the middle of a 14 s window of 4
     writers; B2 checks each restore against the acknowledged writes up to the
     backup's end position.
+
+## 14. Re-freeze after the duration trial (2026-12-04, before any collection)
+
+The first freeze,
+[56b1a622](https://github.com/knotrel/knotrel-benchmarks/commit/56b1a622456bb807b5c0558cf153ae3913b2980a)
+(candidate `31fb2a8`), was prepared and given a duration trial. The trial
+stopped on a candidate defect, so no session ran on it. The freeze, its
+prepare log and the trial outputs are kept as **preparatory evidence**. They
+are not data.
+
+**Defect.** In M3's random-order phase, a graph worker panicked in eviction
+("user-provided comparison function does not correctly implement a total
+order"). The graph then refused all work (409 `graph_unavailable`). The
+eviction sorted its candidates by a last-used time that other threads keep
+updating. In D4, one request answered `503 busy`, and the frozen rules
+treated that as a stop.
+
+**Maintainer decision** (option A, on
+[knotrel#188](https://github.com/knotrel/knotrel/issues/188)):
+
+1. Fix the eviction in knotrel, re-checking each chosen graph before it is
+   unloaded, with a concurrent regression test. Done in
+   [knotrel#286](https://github.com/knotrel/knotrel/pull/286).
+2. Apply amendment A5 below.
+3. Align the 409 that a created graph gave while it restored with the
+   approved 503 `unavailable` (A6).
+4. Re-freeze on the corrected candidate, prepare again, and run a short trial
+   that takes D4 and M3 to completion. Then, after the agreed host restart,
+   run the single session within the 6.0 h cap.
+
+The preliminary RSS and group-commit figures stay observations, to be checked
+in the formal campaign.
+
+- **A5, `503 busy` in blocks D1–D4 and B1.**
+  - **Scope.** It applies only to `503` with code `busy`, the admission
+    refusal of a full lane (or a tenant's pending-job quota).
+  - **Why a retry is safe.** That refusal precedes any effect.
+    - In the server, `Service::admit_on` refuses before a job starts. On the
+      durable path the only earlier steps encode the request and digest its
+      key, which changes nothing.
+    - The knotrel test
+      `a_durable_write_refused_at_admission_has_no_effect_and_its_retry_applies_once`
+      shows no log record, no change and no idempotency entry. A retry with
+      the same key is applied once, and a further retry replays the stored
+      outcome.
+  - **Retry rule, fixed now.**
+    - The same logical request is sent again with the same body and headers.
+      D and B1 writers send no `Idempotency-Key`, and keyed requests keep
+      theirs.
+    - At most **10 retries**, after waits of **1, 2, 4, 8, 16, 32, 64, 64,
+      64, 64 ms**.
+    - No retry is started once **2 s** have passed since the logical
+      request's first attempt.
+    - The logical request is then **exhausted**: not acknowledged, and its
+      writer's model unchanged.
+  - **Reported per observation (`a5`).**
+    - Logical requests, attempts, busy refusals, retries and exhausted
+      retries.
+    - The end-to-end latency of the requests that met a busy, waits included.
+    - The busy refusals of the serial requests (builds, the D3 tail).
+    - Latency windows count each logical request once, end to end over its
+      attempts.
+  - **Reporting rule.** An exhausted retry does not stop the run. Any cell
+    with an exhausted retry is reported as non-PASS, for a disposition.
+  - **Unchanged.** Every other error code, and every check on lost or
+    duplicated acknowledged operations, keep the approved rules. M2–M4, B2,
+    P and the cf5 blocks are unchanged.
+- **A6, Loading answer of created graphs.** A created
+  `external/snapshot` graph restored at startup now answers 503
+  `unavailable`, as `docs/http-api.md` documents
+  ([knotrel#286](https://github.com/knotrel/knotrel/pull/286), with a test).
+  P1 records the status codes it sees while a graph restores; it was a
+  descriptive finding and stays one.
