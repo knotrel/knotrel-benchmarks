@@ -7,10 +7,10 @@
    "kind": "release qualification",
    "release": "1.4.0",
    "status": "planned",
-   "scope": "Knotrel 1.4.0 candidate against v1.3.0 (63f2cba) on one host: regression checks of the request, feeder and core update paths (V1, V2, K, Q and Q-K4 including the carried Q3, B4); costs of the opt-in memory budget, per-graph routes, rate limit and audit (M1, G, A); first descriptive measurements of durable writes and crash recovery (D), residency under memory pressure (M2-M4), backup and restore with RPO/RTO (B), snapshots of created graphs and startup with many catalogued graphs (P). Single session; cap open (6.0 host hours proposed).",
+   "scope": "Knotrel 1.4.0 candidate against v1.3.0 (63f2cba) on one host: regression checks of the request, feeder and core update paths (V1, V2, K, Q and Q-K4 including the carried Q3, B4); costs of the opt-in memory budget, per-graph routes, rate limit and audit (M1, G, A); first descriptive measurements of durable writes and crash recovery (D), residency under memory pressure (M2-M4), backup and restore with RPO/RTO (B), snapshots of created graphs and startup with many catalogued graphs (P). Single session, 6.0 host-hour cap.",
    "decision_url": "https://github.com/knotrel/knotrel/issues/188",
    "summary": [
-    "Approach approved by the maintainer on 2026-12-04 with dispositions on D1-D7 (knotrel#188); the session cap is open, because the recomputed duration (about 5.3 h) exceeds the proposed 4.0 h. Not frozen; no measurements collected and no results published."
+    "Plan approved by the maintainer on 2026-12-04 with dispositions on D1-D7 and a 6.0 host-hour session cap (knotrel#188); not frozen yet, no measurements collected and no results published."
    ],
    "plans": [
     {
@@ -20,6 +20,10 @@
     {
      "label": "Qualification plan with the maintainer's dispositions (2026-12-04; cap open)",
      "url": "https://github.com/knotrel/knotrel-benchmarks/blob/4a834510c7e66922149d1dbc8843259298b45d66/results/v1.4.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan, approved with the 6.0 h cap (2026-12-04)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/125845afdb681f95f13f5e965657cafb37bba030/results/v1.4.0-qualification/PLAN.md"
     }
    ],
    "attempts": [
