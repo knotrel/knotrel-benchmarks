@@ -1,0 +1,111 @@
+{
+ "schema": "v140q-storage-record-1",
+ "preparatory": false,
+ "profile": "full",
+ "server_bin": "/Users/rt/workspace/knotrel/evidence/v1.4.0-qualification-attempt1-be53ba3-fea4f71/targets/cand-server/release/knotrel-server",
+ "server_sha256": "62202e915db325cef68b3a2980d715f950ebccb798b63b958af0bb4057f6550d",
+ "argv": [
+  "scripts/run_v140q_storage.py",
+  "--server-bin",
+  "/Users/rt/workspace/knotrel/evidence/v1.4.0-qualification-attempt1-be53ba3-fea4f71/targets/cand-server/release/knotrel-server",
+  "--out",
+  "/Users/rt/workspace/knotrel/evidence/v1.4.0-qualification-attempt1-be53ba3-fea4f71/session1/storage",
+  "--blocks",
+  "FS,D1,D2,D3,D4,M2,M3,M4,B1,B2,P1,P2",
+  "--deadline-epoch",
+  "1796403135"
+ ],
+ "blocks": [
+  "FS",
+  "D1",
+  "D2",
+  "D3",
+  "D4",
+  "M2",
+  "M3",
+  "M4",
+  "B1",
+  "B2",
+  "P1",
+  "P2"
+ ],
+ "sizes": {
+  "n": 100000,
+  "n_big": 1000000,
+  "obs": 3,
+  "obs_b": 5,
+  "obs_drill": 3,
+  "warm_s": 5.0,
+  "window_s": 20.0,
+  "d4_s": 60.0,
+  "long_tail": 62914560,
+  "m_graphs": 128,
+  "m_n": 10000,
+  "m_ks": [
+   2,
+   16,
+   128
+  ],
+  "m_big_loads": 5,
+  "m3_graphs": 40,
+  "m3_fit": 32,
+  "m3_s": 180.0,
+  "m4_counts": [
+   100,
+   1000
+  ],
+  "m4_cut_batches": 200,
+  "p2_counts": [
+   100,
+   1000
+  ],
+  "p2_x": 10000,
+  "p2_durable": 1000,
+  "p2_restarts": 3,
+  "fs_syncs": 1000,
+  "b_window_s": 14.0
+ },
+ "graph_seed": 5000001,
+ "order_seed": 188500,
+ "oracle_seed": 188501,
+ "writer_seed": 188510,
+ "m_env": {
+  "KNOTREL_TENANT_MAX_PENDING_JOBS": "1024",
+  "KNOTREL_MAX_PENDING_JOBS": "1024"
+ },
+ "a5": {
+  "blocks": [
+   "D1",
+   "D2",
+   "D3",
+   "D4",
+   "B1"
+  ],
+  "retry_limit": 10,
+  "backoff_ms": [
+   1,
+   2,
+   4,
+   8,
+   16,
+   32,
+   64,
+   64,
+   64,
+   64
+  ],
+  "deadline_s": 2.0
+ },
+ "host": {
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "python": "3.12.10",
+  "cores": 8,
+  "cpu": "Apple M3",
+  "memory_bytes": "17179869184",
+  "swap": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+  "power": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=23920739)\t100%; charged; 0:00 remaining present: true"
+ },
+ "free_gb": 49.98674432,
+ "start": 1796393076.891221
+}
