@@ -5,6 +5,8 @@ D1–D7**
 ([knotrel#188](https://github.com/knotrel/knotrel/issues/188#issuecomment-7404114067)),
 applied in this revision (section 11), **and a session cap of 6.0 host hours**
 (maintainer, 2026-12-04, section 8). Nothing is collected before the freeze.
+**Re-frozen on candidate `be53ba3` after the duration trial (section 14,
+maintainer option A, amendments A5 and A6).**
 The proposed original is
 [8ce987ee](https://github.com/knotrel/knotrel-benchmarks/blob/8ce987ee233a0984808211e00f6b7483b09b26cf/results/v1.4.0-qualification/PLAN.md). This plan follows the
 per-release policy of knotrel/knotrel#186 and reuses the v1.3.0 tooling and
@@ -595,7 +597,8 @@ treated that as a stop.
 
 1. Fix the eviction in knotrel, re-checking each chosen graph before it is
    unloaded, with a concurrent regression test. Done in
-   [knotrel#286](https://github.com/knotrel/knotrel/pull/286).
+   [knotrel#286](https://github.com/knotrel/knotrel/pull/286), merged as
+   `be53ba3`.
 2. Apply amendment A5 below.
 3. Align the 409 that a created graph gave while it restored with the
    approved 503 `unavailable` (A6).
@@ -605,6 +608,17 @@ treated that as a stop.
 
 The preliminary RSS and group-commit figures stay observations, to be checked
 in the formal campaign.
+
+**New candidate: knotrel main `be53ba398906cd2793ebb2db258bd8157049a3a6`.**
+It is `31fb2a8` plus #286, which touches only `knotrel-runtime` (eviction)
+and `knotrel-server` (the Loading answer, tests).
+- `git diff 31fb2a8..be53ba3` is empty over `crates/knotrel-core`,
+  `Cargo.lock`, `integrations` and `rust-toolchain.toml`.
+- The section 3 scope and the D6 exclusions therefore hold unchanged. The
+  `v1.3.0..be53ba3` diff over the section 3 paths is 68 files,
+  +30 745 / −1 003.
+- Every cell is collected on the new candidate in the single session. The
+  matrix, seeds, order, thresholds and cap are unchanged.
 
 - **A5, `503 busy` in blocks D1–D4 and B1.**
   - **Scope.** It applies only to `503` with code `busy`, the admission
