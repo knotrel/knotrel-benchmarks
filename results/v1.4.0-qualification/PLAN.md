@@ -1,19 +1,18 @@
 # v1.4.0 release qualification: plan
 
-**Status: approach approved by the maintainer on 2026-12-04, with
-dispositions on D1–D7**
+**Status: approved by the maintainer on 2026-12-04, with dispositions on
+D1–D7**
 ([knotrel#188](https://github.com/knotrel/knotrel/issues/188#issuecomment-7404114067)),
-applied in this revision (section 11). **The cap is open:** with Q-K4 and K2
-at 10⁶ added, 4.0 h leaves no margin, so the plan proposes the minimum
-realistic cap of section 8 and is **not frozen** until the maintainer sets the
-cap. Nothing is collected before the freeze. The proposed original is
+applied in this revision (section 11), **and a session cap of 6.0 host hours**
+(maintainer, 2026-12-04, section 8). Nothing is collected before the freeze.
+The proposed original is
 [8ce987ee](https://github.com/knotrel/knotrel-benchmarks/blob/8ce987ee233a0984808211e00f6b7483b09b26cf/results/v1.4.0-qualification/PLAN.md). This plan follows the
 per-release policy of knotrel/knotrel#186 and reuses the v1.3.0 tooling and
 session rules wherever a cell is the same
 ([v1.3.0 plan](../v1.3.0-qualification/PLAN.md), amendments 1–3).
 
 The plan is sized to give valid answers in **one session of about 5.3 host
-hours, with a proposed cap of 6.0 host hours** (section 8, open). Release 1.4 adds more
+hours, with a cap of 6.0 host hours** (section 8). Release 1.4 adds more
 new surfaces than 1.3 (durable writes, memory budgets and residency, backup,
 per-graph routes, persisted catalog, rate limits and audit), so most new cells
 are descriptive, short and single-configuration: they produce the first
@@ -455,12 +454,13 @@ Sources, all on this host and toolchain:
 | Smoke, setup, thermal waits | | 15 min |
 | **Total** | | **about 5.3 h** expected; **5.8 h** if Q and Q-K4 both use their full caps |
 
-**The 4.0 h cap leaves no margin**: the expected duration exceeds it by
-1.3 h. **Proposed cap: 6.0 host hours in a single session**, the minimum
-realistic value: it covers the worst case of both Q caps (5.8 h) with a small
-margin, and the expected duration with about 13 %. The K estimates come from
+**The 4.0 h cap left no margin**: the expected duration exceeds it by 1.3 h.
+**Cap: 6.0 host hours in a single session** (set by the maintainer on
+2026-12-04, the minimum realistic value proposed): it covers the worst case of
+both Q caps (5.8 h) with a small margin, and the expected duration with about
+13 %. The K estimates come from
 older candidates (CF5 and v1.2.0 code) and single or double pairs, so they are
-the least certain part. **Not frozen until the maintainer sets the cap.**
+the least certain part.
 
 Cells still incomplete at the cap are `INCOMPLETE`, and the campaign does not
 grow to finish them. Preparation (builds, matrix, freeze) is outside the
@@ -516,7 +516,7 @@ The proposals are in the [original](https://github.com/knotrel/knotrel-benchmark
 | **D4, new surfaces** | Approved: recovery times, residency, backup and catalog startup are descriptive. The correctness checks are decisive: a lost acknowledged write, a restore at the wrong commit, or a premature `ready` blocks the release. | §6 |
 | **D5, CF5 statements** | Approved within the measured scope: presented as v1.3.0 evidence that still applies to the unchanged paths. A regression reopens the affected conclusion. | §10 |
 | **D6, exclusions** | Approved if the diff on the final candidate confirms it, with the verified path recorded for each exclusion; core query time is kept separate from HTTP performance, which this campaign measures again. | §3 |
-| **D7, session** | One session and one valid attempt. An identical repeat only for a host problem that invalidates the collection, under criteria fixed beforehand. The duration is recomputed with Q-K4 and K2 at 10⁶; if 4 h leaves no margin, the minimum realistic cap goes to the maintainer before the freeze. | §7, §8: **cap open, 6.0 h proposed** |
+| **D7, session** | One session and one valid attempt. An identical repeat only for a host problem that invalidates the collection, under criteria fixed beforehand. The duration is recomputed with Q-K4 and K2 at 10⁶; if 4 h leaves no margin, the minimum realistic cap goes to the maintainer before the freeze. | §7, §8: **cap 6.0 h**, set by the maintainer on 2026-12-04 after the recomputation |
 
 ## 12. Outputs
 
