@@ -1,0 +1,33 @@
+{
+ "amendment": "R1",
+ "attempt1_candidate": "be53ba398906cd2793ebb2db258bd8157049a3a6",
+ "attempt1_freeze": "fea4f718f79a29235bb147da023f70d501a975e7",
+ "attempts": 1,
+ "candidate": "15eb1180b658e024b9fe7ae42a7b7a9f8e7a4bdb",
+ "cap_hours": 1.5,
+ "frozen_on": "2026-12-04",
+ "matrix": "results/v1.4.0-qualification/v140q-r1-matrix.json",
+ "matrix_sha256": "565395081e6c7f39e0d71ce2d542a7ea870161aa80be33b9c9b9b219ecd043ac",
+ "notes": [
+  "Candidate: knotrel main 15eb118 = be53ba3 + knotrel#287 (cluster-forest list accounting off the hot path). git diff be53ba3..15eb118: crates/knotrel-core/src/cluster_forest.rs only (+13/-6).",
+  "Cells: V1 in full (frozen v1.0.0 protocol, seeds 188110-188112 and 188120-188122; non-deciding, PLAN 15.3 rules 3-4, item 4 already accepted by name); K1 cluster-forest 8 cells and K2 cluster-forest 2 cells (12 pairs + 2 warmup, [r(3), r(10)], 10 %); storage D3 x6, P1 x3, M4 (b, c) x2 on cluster-forest (D3 and P1 gates decisive, M4 descriptive).",
+  "Everything else keeps its attempt 1 result on be53ba3 (15.1 rule 4); the report keeps the two apart.",
+  "Session after preparation and a host restart by the maintainer; section 5 rules; one attempt, no extension.",
+  "Authorized by the maintainer on 2026-12-04 (dispositions on knotrel#188; R1 scope and cap approved in the working session)."
+ ],
+ "plan": "results/v1.4.0-qualification/PLAN.md section 15 (amendment R1; scope approved in 15.7)",
+ "reference": {
+  "binaries": "copied from attempt 1's campaign, checked against its binaries-sha256.txt by prepare_v140q_r1.sh",
+  "commit": "3db99e5ba75acab03c33abb13f27d45b4058ad29",
+  "tag": "v1.3.0",
+  "tag_object": "63f2cba98f884bede6c739cf79f182f4d3331e5c"
+ },
+ "schema": "v140q-freeze-1",
+ "scope": "results/v1.4.0-qualification/R1-scope.json",
+ "second_session_cap_hours": 0,
+ "storage": {
+  "blocks": "D3,M4,P1",
+  "engines": "cluster-forest"
+ },
+ "tooling": "32474dfb5e474bc2eab3914e1ea7b75bf76c7ada"
+}
