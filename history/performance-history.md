@@ -36,7 +36,8 @@ things:
   v0.2.0; v0.4.0 and v0.5.0 against the predecessor rebuilt from its tag;
   v0.6.0 against published v0.5.0; v0.7.0 against published v0.6.0; v0.9.0
   against published v0.7.0; v1.0.0 against published v0.9.0; v1.1.0 against
-  published v1.0.0; v1.2.0 against published v1.1.0.
+  published v1.0.0; v1.2.0 against published v1.1.0; v1.3.0 against
+  published v1.2.0.
 - **Binaries and days differ.** Host noise, toolchain and code layout change
   between campaigns. v0.4.0's `compact-workspace` regression is a measured
   example of layout sensitivity.
@@ -58,7 +59,88 @@ commit's `crates/`, `Cargo.toml` and `Cargo.lock` are identical); v0.9.0
 `e827b2a` (its release candidate, whose executed code is identical to the
 release); v1.0.0 `0c49b2a` (`1.0.0-rc.1`, transferred to 1.0.0 under a
 waiver, see below); v1.1.0 `02cba68` (CF5 regression checks, see below); v1.2.0
-`96c0689` (attempt 4 and its supplement, see below).
+`96c0689` (attempt 4 and its supplement, see below); v1.3.0 `051afb7` (attempt
+3, see below).
+
+## v1.3.0 compared with v1.2.0
+
+v1.3.0 was released on 2026-12-02. These results were measured on candidate
+`051afb7`, whose release code v1.3.0 ships unchanged apart from the version
+bump and documentation (`crates/`, `Cargo.toml`, `Cargo.lock`,
+`rust-toolchain.toml`), against the published v1.2.0 built from source with the
+same toolchain, on 2026-12-01: attempt 3 of the v1.3.0 qualification. Attempts 1
+and 2 were nonconforming for host reasons and contribute no data
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.3.0-qualification.html)).
+
+The qualification is **accepted with exceptions** (maintainer, 2026-12-01,
+[knotrel#187](https://github.com/knotrel/knotrel/issues/187#issuecomment-7324787086)):
+- no deciding result is a regression; one is a failure, Q3 in the default
+  configuration, accepted;
+- three V1 results without a PASS keep their class and are accepted with
+  disclosure, each listed below with its interval. Their intervals leave open
+  a relevant worsening of the metric concerned;
+- hub 10k `events` stays unqualified.
+
+One Apple M3 host (8 cores, 16 GB, macOS), toolchain 1.100.0; server, load
+generator and PostgreSQL on the same machine; host restarted before the
+session, no swap activity, AC power, no thermal warning. The system load was
+still high from the restart when the session began (1-minute load 11.5); the
+paired designs expose both arms to it, and no result is adjusted for it. The
+results hold for this host, these workloads and these builds only.
+
+### How to read these numbers
+
+V1 and V2 run v1.2.0 and the candidate 24 times each in fresh processes; N2
+and N3 compare two configurations of the candidate 12 times each. The interval
+is the distribution-free interval of the median paired change (coverage
+97.73 % for 24 pairs, 96.14 % for 12; not a 95 % interval); positive is slower
+or larger. PASS means the interval lies within the tolerance approved before
+the campaign: 10 % for times and throughput, 25 % for p99 latency, 20 % for
+memory. It is a decision under a tolerance, not a significance test. Q and B4
+are absolute criteria: Q on the feeder under query load, B4 on the lifecycle
+cost within the candidate build. N1 (snapshots) is descriptive: it has no
+threshold and no verdict.
+
+### Results
+
+| Check | Outcome |
+|---|---|
+| V2 server mixes against v1.2.0 (6 cells) | 12 of 12 metrics PASS, every interval within [−4.6 %, +3.0 %] |
+| N2 gateway identity on against off (`read95-b8-c16-100k`) | 2 PASS: time per request [+0.6 %, +1.5 %], p99 [−0.6 %, +4.6 %] |
+| N3 64 registered empty graphs against none | 2 PASS (throughput [−0.8 %, +0.2 %], p99 [−3.0 %, +1.5 %]); server RSS 35,560 → 88,528 KiB, about 828 KiB per empty graph (descriptive) |
+| V1 HTTP batches b8 and b256 | 2 PASS |
+| V1 HTTP batch b1 | **UNRESOLVED**, accepted with disclosure: window PASS [−4.8 %, +5.0 %], request p99 INCONCLUSIVE [−37.3 %, +64.6 %] (tolerance 25 %) |
+| V1 HTTP batch b64 | **UNRESOLVED**, accepted with disclosure: window PASS [−3.2 %, +3.3 %], RSS INCONCLUSIVE [−3.0 %, +25.5 %] (tolerance 20 %) |
+| V1 HTTP lifecycle, small | **INCONCLUSIVE_DISCLOSED**, accepted with disclosure: time to ready +4.0 % [−17.6 %, +32.8 %] (tolerance 10 %) |
+| V1 core cells (descriptive under D1; no core function changed) | 3 PASS; `compact-workspace` sparse traversal INCONCLUSIVE_DISCLOSED [−6.3 %, +11.6 %] |
+| Q, default configuration | Q1, Q2, Q4, Q5 PASS; **Q3 FAIL**, accepted: 47.9 % at 16 clients (threshold 50 %), 43.9 % at 64 (threshold 25 %), one observation each |
+| Q with `KNOTREL_MAX_CONCURRENT_QUERIES=4` (experimental) | Q1 to Q5 PASS; Q3 53.9 % at 16 clients and 51.8 % at 64 |
+| Q5 query load against v1.2.0, same session | default: throughput ×1.05 and ×1.00, p99 ×1.05 and ×0.99 (16 and 64 clients); with `4`: throughput ×1.07 and ×1.09, p99 ×0.74 and ×0.61 |
+| B4 lifecycle cost, 23 deciding cells | 23 PASS, including the atomic hub 10k `ops` cell [−4.4 %, −2.8 %] |
+| B4 hub 10k `events` (D2, no verdict on the requirement) | +5.7 % [+4.2 %, +6.5 %] against 25 %; the requirement stays unqualified, because the reference lets a direct reader see the state between two plain requests |
+| B4 descriptive cells (no release verdict) | 9 PASS; `import-high` sparse 10k REGRESSION +393 %, `ops` sparse 100k INCONCLUSIVE +22 %, as in v1.0.0 and v1.2.0 |
+
+**N1, snapshots (descriptive).** Source graph of 100,000 nodes and 199,994
+edges, 6 pairs per engine, every pair checked against the source and an
+independent union-find. Restore to ready (including catch-up of the feeder's
+events) against a full rebuild, median and range of the paired ratios:
+`compact-bfs` ×1.50 [1.47, 1.52], `ett` ×1.07 [1.06, 1.14], `hdt` ×1.03
+[0.92, 1.10], `cluster-forest` ×1.20 [1.07, 1.25]. Snapshot files are
+4.30 MB; taking one takes 67 to 71 ms.
+
+The [1.3.0 page of the performance site](https://knotrel.github.io/knotrel-benchmarks/releases/1.3.0.html)
+shows every classified metric with its interval, verdict and disposition as
+measured.
+
+### What this means for you
+
+| If you | Then |
+|---|---|
+| Upgrade from v1.2.0 and keep the default configuration | The existing server workloads measured within tolerance. For HTTP batches of 1 and 64 operations and for lifecycle readiness, a relevant worsening of p99, RSS or time to ready is not excluded by the data |
+| Run a source-managed feeder that must catch up a backlog under heavy query load | Try `KNOTREL_MAX_CONCURRENT_QUERIES=4`: on the candidate it met the catch-up thresholds, which the default missed at 16 clients. It can reduce query throughput; evaluate it on your deployment. For other loads keep the default |
+| Enable `KNOTREL_AUTH=gateway-identity` | The authenticator added no overhead outside the tolerance on the measured cell |
+| Create graph resources | Each empty graph costs about 828 KiB of server memory; the default graph's throughput and p99 did not change with 64 of them |
+| Plan recovery with snapshots | In the loopback test with 100,000 nodes, reaching `ready` from a snapshot took 1.07 to 1.50 times a full rebuild on three of four engines; on `hdt` the two times were not distinguished. Measure both modes with your own data source and load |
 
 ## v1.2.0 compared with v1.1.0
 
