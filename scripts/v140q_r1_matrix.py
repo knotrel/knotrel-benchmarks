@@ -20,6 +20,10 @@ import hashlib
 import json
 from collections import Counter
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cli_paths import confined  # noqa: E402
 
 
 def main() -> int:
@@ -28,6 +32,9 @@ def main() -> int:
     parser.add_argument("--scope", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    args.base = confined(args.base, "--base")
+    args.scope = confined(args.scope, "--scope")
+    args.out = confined(args.out, "--out")
     base_bytes = args.base.read_bytes()
     base = json.loads(base_bytes)
     scope = json.loads(args.scope.read_text())

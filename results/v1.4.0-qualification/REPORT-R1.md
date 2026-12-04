@@ -123,7 +123,7 @@ These paths are unchanged by `be53ba3..15eb118`, so their attempt 1 results stan
 - D1, D2, D4, M2, M3, B1, B2, P2, P2X;
 - the D3, M4 and P1 observations of the other engines, and M4 (a).
 
-They include items 6–11, which are still open with the maintainer.
+They include items 6–11, decided by the maintainer on 2026-12-04 ([DECISION.md](DECISION.md#final-dispositions-2026-12-04)).
 
 ## Dispositions (maintainer, 2026-12-04)
 

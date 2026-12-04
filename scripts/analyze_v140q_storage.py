@@ -17,6 +17,10 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cli_paths import confined, confined_directory  # noqa: E402
 
 
 def load(path: Path) -> List[Dict[str, Any]]:
@@ -259,6 +263,9 @@ def main() -> None:
     ap.add_argument("--p2x", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
+    a.storage = confined_directory(a.storage, "--storage")
+    a.p2x = confined_directory(a.p2x, "--p2x")
+    a.out = confined(a.out, "--out")
     s = summarize(a.storage, a.p2x)
     a.out.write_text(json.dumps(s, indent=1, sort_keys=True) + "\n")
     print(json.dumps({"gates": s["gates"], "a5": s["a5"]}, indent=1))

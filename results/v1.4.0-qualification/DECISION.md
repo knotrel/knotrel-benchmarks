@@ -49,8 +49,8 @@ nothing is measured again to improve a result (plan §4.2a, §7).
 
 From the maintainer on 2026-12-04, approving the recommended path on
 [knotrel#188](https://github.com/knotrel/knotrel/issues/188) ("Sì, procedi"). The item
-numbers are those of the report's section "For the maintainer" and of the disposition
-request.
+numbers 1–11 are those of the disposition request on knotrel#188, which split the report's
+section "For the maintainer" (numbered 1–7) into single items.
 
 | # | Item | Disposition |
 |---|---|---|

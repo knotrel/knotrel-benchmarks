@@ -261,22 +261,22 @@ def g() -> List[Dict[str, Any]]:
 
 def a() -> List[Dict[str, Any]]:
     identity = ["--identity-headers", IDENTITY_SUBJECT]
-    auth = "KNOTREL_AUTH=gateway-identity"
+    gateway_env = "KNOTREL_AUTH=gateway-identity"
     gate = [setup_check("server_authentication", "gateway-identity")]
     rate = option(
         "A1-rate", "A", READ_CELL,
         probe(READ_CELL, identity + ["--report-memory", "true", "--server-env",
-                                     f"{auth},KNOTREL_RATE_LIMIT={RATE_LIMIT}"], gate),
-        probe(READ_CELL, identity + ["--report-memory", "true", "--server-env", auth], gate),
+                                     f"{gateway_env},KNOTREL_RATE_LIMIT={RATE_LIMIT}"], gate),
+        probe(READ_CELL, identity + ["--report-memory", "true", "--server-env", gateway_env], gate),
         f"candidate, gateway identity, KNOTREL_RATE_LIMIT={RATE_LIMIT} (never reached)",
         "candidate, gateway identity, no rate limit")
     audit = option(
         "A1-audit", "A", WRITE_CELL,
         probe(WRITE_CELL, identity + ["--server-log", "server-audit-on.log", "--server-env",
-                                      f"{auth},KNOTREL_AUDIT=all"],
+                                      f"{gateway_env},KNOTREL_AUDIT=all"],
               gate + [config_check("audit_seen", True)]),
         probe(WRITE_CELL, identity + ["--server-log", "server-audit-off.log", "--server-env",
-                                      auth],
+                                      gateway_env],
               gate + [config_check("audit_seen", False)]),
         "candidate, gateway identity, KNOTREL_AUDIT=all, server log to a file",
         "candidate, gateway identity, audit off, server log to a file")

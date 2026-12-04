@@ -21,7 +21,7 @@
     "- Items 1-3 and 5: resolved with PASS in R1. Item 4: V1 compact-workspace warmed REGRESSION (+11.1 % in attempt 1) accepted by name as a code-placement effect; the R1 +5.5 % is descriptive.",
     "- Accepted with disclosure: INCONCLUSIVE K1 compact-bfs chain-split-rejoin and A1-rate throughput, the 11 TIMER_LIMITED metrics, V1 b1 UNRESOLVED and lifecycle small INCONCLUSIVE_DISCLOSED.",
     "- V1 b64: PASS in attempt 1 on the unchanged path (the class); UNRESOLVED in the descriptive R1 repetition (primary and p99 PASS; peak RSS median +7.0 % [+6.1, +25.4] against +20 %). Both are published.",
-    "- B4: 23 deciding cells PASS, with the import-high and ops sparse 100k disclosures; hub 10k events stays outside the qualified scope (+5.5 % descriptive). A5: 73 busy refusals over 25 567 logical requests in D4 with 1 MiB checkpoints, no retry exhausted; latency including the wait is kept.",
+    "- B4: 23 deciding cells PASS, with the import-high sparse 10k and ops sparse 100k disclosures; hub 10k events stays outside the qualified scope (+5.5 % descriptive). A5: 73 busy refusals over 25 567 logical requests in D4 with 1 MiB checkpoints, no retry exhausted; latency including the wait is kept.",
     "- For operators: on the host tested, disk sync limited durable writes and no throughput gain from group commit was observed; 64 KiB fixed accounting share per graph against about 0.85-0.87 MiB of observed RSS per empty graph; hdt exceeded its observed graph budget by 1.1 %; no WAL segment removal was observed in the 60 s window, so the time to reclaim the space is still to be quantified."
    ],
    "plans": [
@@ -63,14 +63,14 @@
      "name": "Attempt 1",
      "candidate": "be53ba3",
      "status": "reported",
-     "outcome": "Complete and conforming (3 h 48 min of the 6.0 h cap). No correctness gate failed; four deciding REGRESSIONs and the non-PASS items above await the maintainer's dispositions.",
+     "outcome": "Complete and conforming (3 h 48 min of the 6.0 h cap). No correctness gate failed; four deciding REGRESSIONs and the non-PASS items above were listed for the maintainer, who decided them on 2026-12-04 after R1 (see the decision record).",
      "documents": [
       {
        "label": "Report",
        "url": "https://github.com/knotrel/knotrel-benchmarks/blob/3e67f90b7b287a735f64c597c536c05f6c3ad60b/results/v1.4.0-qualification/REPORT.md"
       },
       {
-       "label": "Decision record (pending)",
+       "label": "Decision record (pending, as of attempt 1)",
        "url": "https://github.com/knotrel/knotrel-benchmarks/blob/3e67f90b7b287a735f64c597c536c05f6c3ad60b/results/v1.4.0-qualification/DECISION.md"
       },
       {
