@@ -1,13 +1,19 @@
 # v1.4.0 release qualification: plan
 
-**Status: proposed, waiting for the maintainer's approval** (knotrel/knotrel#188).
-Nothing is collected before approval and freeze. This plan follows the
+**Status: approach approved by the maintainer on 2026-12-04, with
+dispositions on D1–D7**
+([knotrel#188](https://github.com/knotrel/knotrel/issues/188#issuecomment-7404114067)),
+applied in this revision (section 11). **The cap is open:** with Q-K4 and K2
+at 10⁶ added, 4.0 h leaves no margin, so the plan proposes the minimum
+realistic cap of section 8 and is **not frozen** until the maintainer sets the
+cap. Nothing is collected before the freeze. The proposed original is
+[8ce987ee](https://github.com/knotrel/knotrel-benchmarks/blob/8ce987ee233a0984808211e00f6b7483b09b26cf/results/v1.4.0-qualification/PLAN.md). This plan follows the
 per-release policy of knotrel/knotrel#186 and reuses the v1.3.0 tooling and
 session rules wherever a cell is the same
 ([v1.3.0 plan](../v1.3.0-qualification/PLAN.md), amendments 1–3).
 
-The plan is sized to give valid answers in **one session of about 3.4 host
-hours, with a hard cap of 4.0 host hours** (section 8). Release 1.4 adds more
+The plan is sized to give valid answers in **one session of about 5.3 host
+hours, with a proposed cap of 6.0 host hours** (section 8, open). Release 1.4 adds more
 new surfaces than 1.3 (durable writes, memory budgets and residency, backup,
 per-graph routes, persisted catalog, rate limits and audit), so most new cells
 are descriptive, short and single-configuration: they produce the first
@@ -55,7 +61,7 @@ modules kept under `src`). The freeze recomputes it on the final candidate and r
 | Area | Change | Cells |
 | --- | --- | --- |
 | `knotrel-core` | #270 (974f288), the only core commit: running byte counters on the **write paths** of every engine (compact adjacency capacity in `link` and the cut path; `ett`, `hdt` incidence tallies and `hdt` spilled arcs; `cluster-forest` list bytes; lifecycle `incident_capacity` in insert, cut, remove and build); new `allocated_bytes()` and `growth_bound()`, called by the server only with a memory budget. **No query function changed.** Each engine struct grew by one field. | **K** (update workloads, every engine, against v1.3.0) and V1's core cells, deciding |
-| `knotrel-server` request path (default configuration) | Every request: `MatchedPath` clone and request-ID extension in the logging middleware (#258). Reads: `Target` plumbing and a `make_resident` no-op without a loader (#256, #283). Mutating batches and feeder events: one new `Vec<BatchOp>` allocation per request (#281); growth reservation returns before any engine call without a budget. Feeder import: one zero-byte reservation through a fresh ledger (#281). Query admission and the query limiter: **unchanged** (only moved). | **V1**, **V2**, **Q** |
+| `knotrel-server` request path (default configuration) | Every request: `MatchedPath` clone and request-ID extension in the logging middleware (#258). Reads: `Target` plumbing and a `make_resident` no-op without a loader (#256, #283). Mutating batches and feeder events: one new `Vec<BatchOp>` allocation per request (#281); growth reservation returns before any engine call without a budget. Feeder import: one zero-byte reservation through a fresh ledger (#281). Query admission and the query limiter: **unchanged** (only moved). | **V1**, **V2**, **Q**, **Q-K4** (D2) |
 | `Cargo.lock` | only `hyper` 1.12.0 → 1.13.0 (#249), used by `knotrel-server` for HTTP: every HTTP cell | covered by V1, V2, Q |
 | New, opt-in: durable writes (#158; ADR 0019; `mode: durable`, `KNOTREL_MODE=durable`, `KNOTREL_DATA_DIR`, `KNOTREL_WAL_CHECKPOINT_BYTES`) | no baseline; only the `always` sync policy with group commit exists | **D** |
 | New, opt-in: memory budgets and residency (#159; ADR 0020, 0023; `KNOTREL_MEMORY_BUDGET*`, defaults 2 / 64 / 30 s / 90–80 % / 64 KiB) | off unless `KNOTREL_MEMORY_BUDGET` is set | **M** |
@@ -66,16 +72,23 @@ modules kept under `src`). The freeze recomputes it on the final candidate and r
 | Server configuration defaults | no default of an existing variable changed; every new variable is off or inert unless its feature is enabled | none of their own |
 | Toolchain, `integrations/*/src` | unchanged (empty diff) | none |
 
-**Out of scope, with the diff as evidence (listed again in the freeze record):**
+**Out of scope, with the diff as evidence (D6).** Each exclusion holds only if
+the diff on the **final candidate** confirms it. The freeze record lists, for
+each, the verified path and the check that verified it; if the check fails,
+the exclusion falls and the cells come back into the matrix by amendment
+before collection.
 
-- core **query** cells (K3 query shapes, M1/M2 scratch cells of v1.2.0): no
-  `connected` function and no query scratch code changed;
-- **Q with `KNOTREL_MAX_CONCURRENT_QUERIES=4`** (#87): the admission and query
-  limiter path is unchanged (decision D2);
-- **N1 on the default graph** (v1.3.0 snapshots): `server/snapshot.rs` changed
-  only to dispatch created and durable graphs; P1 measures snapshots of created
-  graphs, whose path includes the default graph's (decision D6);
-- `integrations/postgres-feeder` and the toolchain.
+| Exclusion | Verified path (checked at the freeze on the final candidate) | Check |
+| --- | --- | --- |
+| Core **query** cells (K3 query shapes; M1/M2 scratch cells of v1.2.0) | the `connected` functions and their helpers: `crates/knotrel-core/src/lib.rs` (`Graph::connected`), `workspace.rs` (`connected_with_workspace`), `dynamic.rs`, `hdt.rs`, `cluster_forest.rs`, `topology.rs`, `index.rs`, `configuration.rs` (`connected`), and the per-thread query scratch | `git diff -U0 v1.3.0..<candidate>` has no hunk inside these functions (state at `31fb2a8`: none) |
+| **N1 on the default graph** (v1.3.0 snapshots) | `crates/knotrel-server/src/snapshot.rs` and `knotrel-storage` `local.rs`, `format.rs` for the default graph's snapshot and restore | at `31fb2a8`: `snapshot.rs` is parametrized by graph ID and tenant (#275), so the default graph and created graphs run the same snapshot and restore code; `format.rs` adds checkpoint format version 2 and an explicit version policy (#262, #284), and snapshots keep the 1.3 format. P1 measures that shared code on created graphs |
+| `integrations/postgres-feeder` | `integrations/*/src` | empty diff |
+| Toolchain | `rust-toolchain.toml` | empty diff |
+
+**Core query time and HTTP performance are kept separate.** The exclusion
+covers core query time only (no query function changed). HTTP query
+performance is measured again by V1, V2, Q and Q-K4, because the request path
+and hyper changed; a statement about one is never derived from the other.
 
 ## 4. Matrix
 
@@ -96,13 +109,14 @@ memory 20 %.
 - **V2 (paired)**: the 6 v1.0.0 M_reg cells with `compact-bfs`, as in v1.3.0:
   `requests_per_s` (10 %) and `latency_ns.p99` (25 %). **12 pairs** plus 2
   warmup, interval `[r(3), r(10)]` (96.14 %), as N2 and N3 in v1.3.0, instead
-  of 24 (decision D3).
+  of 24 (D3 disposition).
 - **K (paired, core update paths)**: the same probe source built against each
   arm's `knotrel-core`, every engine through `ConnectivityGraph` or
   `LifecycleGraph`; 12 pairs plus 2 warmup, `[r(3), r(10)]`; metric
   `workload_wall_ns` or `observation_ns`, 10 %, with the CF5 measurement limit
   (`TIMER_LIMITED` as in CF5 §6.1):
-  - **K1**: the connectivity harness families at 100 000 nodes
+  - **K1** (core update and query mix in-process; HTTP is never involved in
+    K): the connectivity harness families at 100 000 nodes
     (`chain-split-rejoin`, `cycle-alternatives`, `components-join-split`,
     `hub-alternatives`, `sustained-churn-path`, `sustained-churn-blocks`) and
     the two dense families at 2 048 nodes, on `compact-bfs`, `ett`, `hdt` and
@@ -110,18 +124,27 @@ memory 20 %.
     The 10 000-node and 512-node sizes are dropped: the change adds constant
     work per link or cut, which the larger size exercises the same way.
   - **K2**: `cf5-core staged` (inserts, then deletes, with interleaved
-    queries), degree 4, 100 000 vertices, the 4 engines: **4 cells**; metrics
-    insert and delete phase times (10 %). The 10⁴ and 10⁶ sizes and degree 16
-    are dropped (they cost most of v1.2.0's 109-minute K2 budget).
+    queries), degree 4, **100 000 and 1 000 000 vertices** (D3 disposition),
+    the 4 engines: **8 cells**; metrics: the update (insert and delete) phase
+    times, 10 %. The query times `cf5-core` also reports are recorded but
+    decide nothing (no query function changed; section 3). The 10⁴ size and
+    degree 16 are dropped.
   - **KL**: the 4 v1.0.0 R lifecycle churn cells (`release-cells`,
     `R-churn-fresh-sparse-100k`, `R-churn-fresh-hub-100k`,
     `R-churn-same-sparse-100k`, `R-churn-toggle-sparse-100k`), `compact-bfs`
     lifecycle graph: **4 cells**.
-- **Q (delegated)**: the v1.0.0 block Q runner, as in v1.3.0, default mode
-  only, Q5 reference arm on v1.3.0. Q1, Q2, Q4 and Q5 deciding; Q3 with its
-  unchanged absolute rule (≥ 50 % of the no-load feeder rate at 16 clients,
-  ≥ 25 % at 64). This re-measures the carried Q3 FAIL of v1.3.0, because the
-  feeder path changed.
+- **Q (delegated)**: the v1.0.0 block Q runner, as in v1.3.0, Q5 reference
+  arm on v1.3.0. Q1, Q2, Q4 and Q5 deciding; Q3 with its unchanged absolute
+  rule (≥ 50 % of the no-load feeder rate at 16 clients, ≥ 25 % at 64). This
+  re-measures the carried Q3 FAIL of v1.3.0, because the feeder path changed.
+- **Q-K4 (delegated, D2 disposition)**: the same procedure with
+  `KNOTREL_MAX_CONCURRENT_QUERIES=4` (the `variant-k4` wrapper of v1.3.0), at
+  16 and 64 query clients, Q1–Q4 deciding as in v1.2.0 and v1.3.0, Q5
+  published as the option's cost. For Q and Q-K4 the report gives, at 0, 16
+  and 64 clients, the feeder's **events/s** (rows/s in the runner's output)
+  and its **ratio to the unloaded rate**. The v1.3.0 results (Q3 47.9 % and
+  53.9 % at 16 clients) stay the historical reference, shown as context from a
+  different session, never as a paired comparison.
 - **B4 (delegated)**: the lifecycle block with the equivalent and atomic
   references, unchanged (2 minutes; the absolute B4 rule against the plain arm
   on the candidate), including the hub 10k `events` cell (D2 of v1.3.0),
@@ -130,7 +153,12 @@ memory 20 %.
 ### 4.2 Option costs on the candidate (deciding, V2 thresholds)
 
 Same candidate in both arms, differing only in one setting or route, on V2's
-cells (`contention-probe`). 12 pairs plus 2 warmup, `[r(3), r(10)]`. Classified
+cells (`contention-probe`). 12 pairs plus 2 warmup, `[r(3), r(10)]`. **Every
+overhead is `cand` arm against `ref` arm, as named in the table** (D1
+disposition): the percentage is `ln(cand / ref)`, so a positive time or p99
+change is what the configuration in the `cand` column costs over the
+configuration in the `ref` column, and nothing else. The report repeats both
+arms next to every figure. Classified
 like N2 and N3 of v1.3.0: PASS, REGRESSION (the option costs more than the
 threshold), INCONCLUSIVE or TIMER_LIMITED. A REGRESSION needs a maintainer
 disposition; it does not block the release unless the maintainer says so,
@@ -151,6 +179,29 @@ authentication mode, graph ID in `X-Knotrel-Graph-Id`, at least one audit line
 per request class in the log, no `rate_limited` answer). The `/metrics` scrape
 time with and without a budget is recorded descriptively in M1 (one scrape
 before and after each window).
+
+### 4.2a Interval rule for 12 pairs (fixed before collection, D3 disposition)
+
+For every paired cell with 12 pairs (V2, K, M1, G, A): the statistic is the
+median of the 12 paired log ratios `ln(cand / ref)` (pairs in fresh processes,
+order balanced by the frozen schedule; pairs, not requests, are the resampled
+units). The interval is `[r(3), r(10)]` of the 12 ordered log ratios, the
+distribution-free order-statistic interval for the median, coverage
+1 − 2·P(Bin(12, ½) ≤ 2) = **96.14 %** (the same rule as N2 and N3 in v1.3.0).
+Classes, unchanged from v1.3.0 (`analyze_cf5.py`, rule `regression`),
+against the threshold `m` of the metric; ratios are `ln(cand / ref)` for
+lower-is-better metrics and `ln(ref / cand)` for throughput:
+
+- PASS: the upper end `r(10)` is at most `ln(1 + m)`;
+- REGRESSION: the lower end `r(3)` is above `ln(1 + m)`;
+- INCONCLUSIVE: otherwise (the interval straddles `ln(1 + m)`);
+- TIMER_LIMITED (time and tail metrics, CF5 §6.1): an arm's median is at most
+  twice the calibrated measurement limit `E`, or the class would change if
+  the interval were widened by the limit; no class is then counted. No pairs are added after collection to
+resolve an INCONCLUSIVE result. Every INCONCLUSIVE and TIMER_LIMITED outcome is
+listed by name in the report's outcome table and on the campaign page, with
+its interval, and goes to the maintainer for a disposition. V1 keeps its
+frozen v1.0.0 rule (24 pairs, `[r(7), r(18)]`).
 
 ### 4.3 New surfaces: descriptive (no threshold), with correctness gates
 
@@ -294,9 +345,10 @@ As v1.3.0 (its section 5), with no change to the rules:
 - **thermal wait** before each step: up to 15 minutes, polling every 15 s,
   until `pmset -g sysload` reads thermal level `Great` or `OK`; recorded and
   counted against the cap;
-- Docker Desktop runs only during Q; no other campaign or build on the host;
+- Docker Desktop runs only during Q and Q-K4; no other campaign or build on
+  the host;
 - order: V1 first (rested host), then the paired blocks (V2, K, M1, G, A),
-  Q, B4, then the descriptive blocks (D, M2–M4, B, P), smallest memory
+  Q, Q-K4, B4, then the descriptive blocks (D, M2–M4, B, P), smallest memory
   footprint first. Q directories follow the `<cell>-attempt<k>` layout.
 
 **Disk.** D, B and P write up to about 8 GB at a time (1 000 000-node backups,
@@ -315,47 +367,106 @@ the v1.2.0 attempt 4 lesson requires), and each descriptive step refuses below
   result needs a maintainer disposition.
 - **Q, B4**: their v1.3.0 rules, unchanged. A Q3 FAIL needs a disposition.
 - **M1, G, A**: section 4.2 (option cost; a REGRESSION needs a disposition).
-- **D, M2–M4, B, P**: descriptive (decision D4). A failed correctness gate in
-  any of them is a FAIL of the release, not a descriptive result.
+- **D, M2–M4, B, P**: the times, sizes and counts are descriptive (D4). Their
+  correctness checks are **decisive, and each failure blocks the release**
+  (D4 disposition):
+  1. **a lost acknowledged write**: after a kill and restart (cell D3), a restore
+     (B2) or a residency reload (M2, M3), a batch that was answered 200 is
+     missing, judged against the client's log of acknowledged batches;
+  2. **a restore at the wrong commit**: a restored or reloaded graph (B2, P1,
+     M2, M3) whose commit position (`source_position` for snapshot graphs;
+     the durable commit position for `wal` graphs), node and edge counts or
+     `connected` answers differ from those recorded at the backup, snapshot or
+     unload point;
+  3. **a premature `ready`**: `/ready` 200, or `sync_status` `ready`, before
+     the condition the contract requires: for a snapshot graph, before its
+     feeder's barrier (P1); for a durable graph, before recovery replayed the
+     log to its last synced record (cell D3); for a restored graph, before the
+     restore completed (B2). The runners poll the state during recovery and
+     record the first `ready` observation against these conditions.
+
+  A failure stops the campaign and is reported as FAIL, never as a
+  descriptive figure.
 
 ## 7. Attempts
 
-There is one attempt. If a correctness gate fails or a REGRESSION has a code
-cause, the defect goes back to development; only the cells whose code path
-the fix changes are re-collected on the new candidate, as an amendment to this
-plan. A session that is NONCONFORMING for host reasons (swap activity, thermal
-refusal) is reported as such and repeated once, unchanged, after a host
-restart, as an amendment. Nothing is re-collected to improve an INCONCLUSIVE
-result.
+There is **one session and one valid attempt** (D7 disposition). If a
+correctness gate fails or a REGRESSION has a code cause, the defect goes back
+to development; only the cells whose code path the fix changes are
+re-collected on the new candidate, as an amendment to this plan. Nothing is
+re-collected to improve an INCONCLUSIVE result.
+
+**Identical repeat for a host problem, criteria fixed now.** The attempt is
+invalid for host reasons, and is repeated once, identically (same frozen
+candidate, matrix, tools, seeds, order and cap) after a fresh host restart,
+only if one of these is recorded by the session script, and never on the basis
+of the results:
+
+1. any swap-in or swap-out between the before and after counters (or swap in
+   use at start, which the script refuses);
+2. a step refused or stopped by a host check (V1's thermal or power check, a
+   thermal level other than `Great` or `OK` after the 15-minute wait, the
+   machine leaving AC power, or a sleep recorded by `pmset -g log` during the
+   session);
+3. free disk space below the step threshold of section 5, or Docker or
+   PostgreSQL unavailable for Q or Q-K4 after the one rerun the v1.3.0 script
+   already allows (exit 4);
+4. the host restarting or the session process being killed by something other
+   than the session script.
+
+The first attempt is then reported as NONCONFORMING with the recorded reason
+and contributes no data; its results are not analyzed before the repeat is
+decided. A correctness-gate failure, a REGRESSION or an INCONCLUSIVE result is
+never a host problem. If the repeat is also invalid, collection stops and the
+maintainer decides.
 
 ## 8. Budget and cap
 
-Estimates from the v1.3.0 attempt 3 session (1 h 53 min for V1, V2 + N2 + N3,
-Q, Q-K4, D2 and N1) and the v1.2.0 duration trial (K1 at about 0.4 s per
-`compact-bfs` observation). A duration trial of 2 pairs per new block confirms
-them after the freeze; it decides nothing.
+**Recomputed after the D2 and D3 dispositions** (Q-K4 and K2 at 10⁶ added).
+Sources, all on this host and toolchain:
+
+- v1.3.0 attempt 3 (1 h 53 min for V1, V2 + N2 + N3, Q, Q-K4, D2 and N1): V1
+  27 min, Q and Q-K4 about 25–30 min each, about 4 min per 12-pair
+  `contention-probe` cell;
+- the v1.2.0 duration trial: K2 `compact-bfs` 504 s for 2 pairs over six
+  sizes, about 45 s per observation at 10⁶ vertices and degree 4; K1
+  `compact-bfs` about 0.4 s per observation;
+- the CF5 preparatory single-pair run (2026-11-24): at 10⁶ vertices and degree
+  4, `ett` 8.6 s, `hdt` 26.8 s and `cluster-forest` 25.9 s per observation;
+  K1 per observation about 4–5 s for `ett` (its slowest families), under
+  0.5 s for the other engines.
 
 | Block | Cells | Estimate |
 | --- | --- | --- |
-| V1 | 9 (frozen protocol, 108 pairs) | 27 min (v1.2.0 and v1.3.0 measured) |
+| V1 | 9 (frozen protocol, 108 pairs) | 27 min |
 | V2 | 6 × 14 pairs | 12 min |
-| K1 + K2 + KL | 32 + 4 + 4 cells × 14 pairs | 30 min (`hdt` and `cluster-forest` slower than `compact-bfs`; K2 at 10⁵ only) |
-| M1, G, A | 7 × 14 pairs (about 4 min per cell in v1.3.0 N2/N3) | 28 min |
-| Q (default only) | 1 | 30 min (cap 45 min) |
+| K1 | 32 cells × 14 pairs | 41 min (`ett` about 35 of them) |
+| K2 at 10⁵ | 4 cells × 14 pairs | 3 min |
+| **K2 at 10⁶** | 4 cells × 14 pairs, about 213 s per pair over the 4 engines | **50 min** |
+| KL | 4 cells × 14 pairs | 6 min |
+| M1, G, A | 7 cells × 14 pairs | 28 min |
+| Q | 1 | 30 min (Q cap 45 min) |
+| **Q-K4** | 1 | **30 min** (Q cap 45 min) |
 | B4 | 23 deciding + descriptive | 2 min |
 | D1–D4 | | 25 min |
 | M2–M4 | | 22 min |
 | B1–B3 | | 12 min |
 | P1–P2 | | 12 min (creating 10 000 graphs is setup, about 3 min) |
-| Smoke, setup, thermal waits | | 12 min |
-| **Total** | | **about 3.4 h** (3.6 h if Q uses its full cap) |
+| Smoke, setup, thermal waits | | 15 min |
+| **Total** | | **about 5.3 h** expected; **5.8 h** if Q and Q-K4 both use their full caps |
 
-**Cap: 4.0 host hours in a single session.** Cells still incomplete at the cap
-are `INCOMPLETE`, and the campaign does not grow to finish them. Preparation
-(builds, matrix, freeze) is outside the session. If the duration trial
-predicts more than the cap, the plan is amended before collection, by
-dropping descriptive configurations first, never by raising the cap without
-approval.
+**The 4.0 h cap leaves no margin**: the expected duration exceeds it by
+1.3 h. **Proposed cap: 6.0 host hours in a single session**, the minimum
+realistic value: it covers the worst case of both Q caps (5.8 h) with a small
+margin, and the expected duration with about 13 %. The K estimates come from
+older candidates (CF5 and v1.2.0 code) and single or double pairs, so they are
+the least certain part. **Not frozen until the maintainer sets the cap.**
+
+Cells still incomplete at the cap are `INCOMPLETE`, and the campaign does not
+grow to finish them. Preparation (builds, matrix, freeze) is outside the
+session. A duration trial of 2 pairs per block after the freeze decides
+nothing; if it predicts more than the cap, collection does not start and the
+maintainer decides, never by raising the cap without approval.
 
 ## 9. Tooling (built after approval, before the freeze)
 
@@ -382,39 +493,30 @@ approval.
 | Item | Path changed in v1.4.0? | Treatment |
 | --- | --- | --- |
 | Q3 default mode FAIL (47.9 % at C = 16) | yes (feeder events and import path, hyper) | re-measured in Q |
-| Q3 with `KNOTREL_MAX_CONCURRENT_QUERIES=4` (#87), PASS in v1.3.0 | admission and query limiter unchanged; feeder path changed | not re-measured (D2); the v1.3.0 PASS stands with the diff cited, and the default-mode Q3 result is reported next to it |
+| Q3 with `KNOTREL_MAX_CONCURRENT_QUERIES=4` (#87), PASS in v1.3.0 | admission and query limiter unchanged; feeder path changed | re-measured in Q-K4 (D2 disposition) at 16 and 64 clients; the v1.3.0 result stays the historical reference |
 | V1 `b1` and `b64` UNRESOLVED, lifecycle small INCONCLUSIVE_DISCLOSED | yes (request path, hyper) | re-measured in V1 |
 | Hub 10k `events`, unqualified | lifecycle core write path changed | re-measured in B4; the disposition (no adopted reference, M1/M2) stays unless the maintainer changes it |
 | B4 descriptive cells (`import-high` sparse 10k, `ops` sparse 100k) | as in v1.3.0 | descriptive only, in B4 |
 | K3 L1–L3 p50 and L3 p99 | no (`compact-bfs` query code unchanged) | disposition stands |
-| 11 TIMER_LIMITED metrics (K1, K3 S2, K4 of CF5) and `ett` TIMER_LIMITED | K1: the update path changed; K3, K4: no | these are cross-engine statements of CF5, not release regressions. K measures each engine against its own v1.3.0 version on the same families; the CF5 statements stand unless K finds a REGRESSION in that engine (D5) |
+| 11 TIMER_LIMITED metrics (K1, K3 S2, K4 of CF5) and `ett` TIMER_LIMITED | K1: the update path changed; K3, K4: no | cross-engine statements of CF5, not release regressions. Presented as **v1.3.0 evidence that still applies to the unchanged paths**, within the scope K measures (D5 disposition). K measures each engine against its own v1.3.0 version on the same families; if K finds a REGRESSION in an engine, the affected CF5 conclusion is reopened |
 | `cluster-forest` C3 / C4 limitations | update path changed | as above (D5) |
 | N1 reading (no time-to-ready gain at 100 000 nodes) | dispatch only | context for P1, not re-measured (D6) |
 
-## 11. Maintainer decisions requested
+## 11. Maintainer decisions (2026-12-04)
 
-- **D1, thresholds:** unchanged v1.3.0 thresholds for every deciding cell
-  (10 % time and throughput, 25 % p99, 20 % memory; Q and B4 rules unchanged),
-  and the same thresholds for the option-cost cells M1, G and A. *Proposed:
-  yes.*
-- **D2, #87 Q-K4:** not re-measured, because the admission and query limiter
-  path is unchanged (#188 scopes it "only if the admission or query path
-  changed"). Saves about 30 minutes. *Proposed: drop.*
-- **D3, fewer pairs:** V2 at 12 pairs (`[r(3), r(10)]`, 96.14 %) instead of
-  24, and K at 12 pairs; K1 at the larger size of each family only; K2 at
-  10⁵ vertices and degree 4 only. V1 keeps its frozen protocol. *Proposed:
-  yes.*
-- **D4, new surfaces descriptive:** D, M2–M4, B and P publish figures with no
-  threshold (ADR 0019, 0020, 0021 and 0022 promise no performance figure),
-  with correctness gates whose failure is a release FAIL. *Proposed: yes.*
-- **D5, CF5 carried statements:** the cross-engine CF5 statements
-  (TIMER_LIMITED metrics, `cluster-forest` C3/C4) are not re-measured; they
-  stand unless K finds a REGRESSION in the engine concerned. *Proposed: yes.*
-- **D6, cells dropped:** N1 on the default graph, core query cells, and
-  `integrations` cells, with the diff cited. *Proposed: drop.*
-- **D7, budget:** about 3.4 h, cap 4.0 h, one session, one attempt (plus one
-  unchanged repeat only for a host-nonconforming session), after a host
-  restart. *Proposed: yes.*
+Recorded from
+[knotrel#188](https://github.com/knotrel/knotrel/issues/188#issuecomment-7404114067).
+The proposals are in the [original](https://github.com/knotrel/knotrel-benchmarks/blob/8ce987ee233a0984808211e00f6b7483b09b26cf/results/v1.4.0-qualification/PLAN.md#11-maintainer-decisions-requested).
+
+| | Disposition | Where applied |
+| --- | --- | --- |
+| **D1, thresholds** | Approved: 10 % time and throughput, 25 % p99, 20 % memory. For M1, G and A, both arms of each comparison are stated explicitly. | §4.2 |
+| **D2, Q-K4** | Included, with the procedure already defined, at 16 and 64 clients. The report gives the feeder's events/s and its ratio to the unloaded rate. The v1.3.0 result stays the historical reference. | §3, §4.1, §10 |
+| **D3, pairs and matrix** | 12 pairs and the reduced matrix approved, **plus K2 updates at degree 4 and 10⁶ vertices**. The interval rule for 12 pairs is fixed before collection, and every inconclusive outcome stays visible. | §4.1, §4.2a |
+| **D4, new surfaces** | Approved: recovery times, residency, backup and catalog startup are descriptive. The correctness checks are decisive: a lost acknowledged write, a restore at the wrong commit, or a premature `ready` blocks the release. | §6 |
+| **D5, CF5 statements** | Approved within the measured scope: presented as v1.3.0 evidence that still applies to the unchanged paths. A regression reopens the affected conclusion. | §10 |
+| **D6, exclusions** | Approved if the diff on the final candidate confirms it, with the verified path recorded for each exclusion; core query time is kept separate from HTTP performance, which this campaign measures again. | §3 |
+| **D7, session** | One session and one valid attempt. An identical repeat only for a host problem that invalidates the collection, under criteria fixed beforehand. The duration is recomputed with Q-K4 and K2 at 10⁶; if 4 h leaves no margin, the minimum realistic cap goes to the maintainer before the freeze. | §7, §8: **cap open, 6.0 h proposed** |
 
 ## 12. Outputs
 
