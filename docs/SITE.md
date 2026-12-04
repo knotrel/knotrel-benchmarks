@@ -38,8 +38,11 @@ qualification **accepted with exceptions**, exported by
 `scripts/export_v120q_release_site.py`, which takes no arguments), the 1.3.0
 report (the v1.3.0 qualification of candidate `051afb7` against v1.2.0,
 qualification **accepted with exceptions**, exported by
-`scripts/export_v130q_release_site.py`, which takes no arguments) and no
-fabricated values or verdicts. 1.3.0 is the latest published release. A release entry is merged right before its
+`scripts/export_v130q_release_site.py`, which takes no arguments), the 1.4.0
+report (the v1.4.0 qualification against v1.3.0 on the confirmed candidate
+`15eb118`, qualification **accepted with exceptions**, exported by
+`scripts/export_v140q_release_site.py`, which takes no arguments) and no
+fabricated values or verdicts. 1.4.0 is the latest published release. A release entry is merged right before its
 release tag, so the site never lists a release that does not exist. Planned
 entries contain no values or verdicts.
 
@@ -202,6 +205,14 @@ knotrel revision as a permalink:
   plan, under `history/`. Performance by version and the performance history
   are maintained here for each release (see `AGENTS.md`); the other migrated
   documents are not amended.
+
+A comparison has one `candidate_sha`. When a qualification measured part of its
+results on an earlier candidate and carried them to the released one over
+unchanged paths (1.4.0: attempt 1 on `be53ba3`, re-collection R1 on `15eb118`),
+the comparison names the released candidate and every row names where it was
+measured: `measured_on` (40-character SHA), `collection`, its `evidence_url`
+and its `role`; the rows of the later collection are marked in the scenario,
+and `qualification_note` explains the carry-over.
 
 A release entry may name its campaign with `campaign_page`. The release page
 then links the campaign page, and a planned entry may do so as well. A planned

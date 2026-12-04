@@ -528,8 +528,8 @@ class Release130Tests(ReleaseExportBase, unittest.TestCase):
     EXPORTER = 'export_v130q_release_site'
     VERSION = '1.3.0'
 
-    def test_the_entry_is_listed_first(self):
-        self.assertEqual(self.live['releases'][0]['version'], '1.3.0')
+    def test_the_entry_follows_1_4_0(self):
+        self.assertEqual([r['version'] for r in self.live['releases'][:2]], ['1.4.0', '1.3.0'])
 
     def test_classes_as_measured_with_dispositions(self):
         rows = self.rows()
@@ -580,6 +580,122 @@ class Release130Tests(ReleaseExportBase, unittest.TestCase):
         cell = next(c for c in inputs[1]['cells'].values() if c.get('block') == 'V2')
         next(iter(cell['metrics'].values()))['class'] = 'INCONCLUSIVE'
         with self.assertRaises(self.exporter.ExportError):
+            self.rows(inputs)
+
+
+class Release140Tests(ReleaseExportBase, unittest.TestCase):
+    """The 1.4.0 entry: attempt 1 on be53ba3 and re-collection R1 on 15eb118 against v1.3.0, exported,
+    never hand-copied, with every row naming the candidate it was measured on."""
+
+    EXPORTER = 'export_v140q_release_site'
+    VERSION = '1.4.0'
+    A1 = 'be53ba398906cd2793ebb2db258bd8157049a3a6'
+    R1 = '15eb1180b658e024b9fe7ae42a7b7a9f8e7a4bdb'
+
+    def test_the_entry_is_listed_first(self):
+        self.assertEqual(self.live['releases'][0]['version'], '1.4.0')
+
+    def test_one_comparison_on_the_confirmed_candidate(self):
+        entry = self.exporter.build(*self.inputs)
+        self.assertEqual(len(entry['comparisons']), 1)
+        comparison = entry['comparisons'][0]
+        self.assertEqual(comparison['candidate_sha'], self.R1)
+        self.assertEqual((comparison['reference_version'], comparison['reference_sha']),
+                         ('1.3.0', '3db99e5ba75acab03c33abb13f27d45b4058ad29'))
+        self.assertIn('be53ba3', entry['qualification_note'])
+        self.assertIn('carried to 15eb118', entry['qualification_note'])
+
+    def test_every_row_names_where_it_was_measured(self):
+        for r in self.rows():
+            r1 = r['collection'] == 'R1'
+            self.assertEqual(r['measured_on'], self.R1 if r1 else self.A1, r['scenario'])
+            self.assertEqual(r['collection'], 'R1' if r1 else 'attempt 1')
+            self.assertTrue(r['evidence_url'].endswith('/R1-analysis' if r1 else '/analysis'), r['scenario'])
+            self.assertIn('/06dc7704bc819b3c2f4074cb36fdc75a6eacbf85/', r['evidence_url'])
+            self.assertIn('15eb118 (R1)' if r1 else 'be53ba3 (attempt 1), carried to 15eb118', r['role'])
+            self.assertEqual('[R1, 15eb118]' in r['scenario'], r1)
+
+    def test_cluster_forest_k_cells_come_from_r1(self):
+        rows = self.rows()
+        cf = [r for r in rows if r['experiment'] in ('K1', 'K2') and '-cluster-forest-' in r['scenario']]
+        self.assertEqual(len(cf), 10)
+        self.assertTrue(all(r['collection'] == 'R1' and r['category'] == 'decisive' for r in cf))
+        self.assertEqual(sorted(r['verdict'] for r in cf), ['PASS'] * 9 + ['TIMER_LIMITED'])
+        others = [r for r in rows if r['experiment'] in ('K1', 'K2') and r not in cf]
+        self.assertTrue(others and all(r['collection'] == 'attempt 1' for r in others))
+        self.assertFalse(any(r['metric'] == 'query_ns' for r in rows))
+
+    def test_classes_as_measured_with_dispositions(self):
+        rows = self.rows()
+        decisive = [r for r in rows if r['category'] == 'decisive']
+        counts = {}
+        for r in decisive:
+            counts[r['verdict']] = counts.get(r['verdict'], 0) + 1
+        self.assertEqual(counts, {'PASS': 123, 'REGRESSION': 1, 'UNRESOLVED': 1, 'INCONCLUSIVE': 3,
+                                  'INCONCLUSIVE_DISCLOSED': 1, 'TIMER_LIMITED': 11})
+        for r in decisive:
+            self.assertEqual('disposition' in r, r['verdict'] != 'PASS', (r['scenario'], r['metric']))
+        item4 = [r for r in decisive if r['verdict'] == 'REGRESSION']
+        self.assertEqual(item4[0]['scenario'], 'core_sparse_traversal_10k_compact-workspace_warmed')
+        self.assertIn('accepted by name', item4[0]['disposition'])
+        self.assertIn('+5.5 %', item4[0]['disposition'])
+        self.assertTrue(all(r['verdict'] == 'PASS' for r in rows if r.get('criterion')))
+
+    def test_b64_publishes_both_outcomes(self):
+        b64 = [r for r in self.rows() if r['scenario'].startswith('http_standalone_batch_b64_compact_bfs')]
+        first = [r for r in b64 if r['collection'] == 'attempt 1']
+        again = [r for r in b64 if r['collection'] == 'R1']
+        self.assertEqual(len(first), 3)
+        self.assertTrue(all(r['verdict'] == 'PASS' and r['category'] == 'decisive' for r in first))
+        self.assertEqual(len(again), 3)
+        self.assertTrue(all(r['category'] == 'descriptive' for r in again))
+        self.assertEqual(again[0]['verdict'], 'UNRESOLVED')
+        self.assertTrue(all('both outcomes are published' in r['disposition'] for r in again if r['verdict'] != 'PASS'))
+
+    def test_b4_sets_and_the_hub_events_disclosure(self):
+        rows = [r for r in self.rows() if r.get('experiment') == 'B4']
+        self.assertEqual(sum(r['category'] == 'decisive' for r in rows), 23)
+        self.assertTrue(all(r['verdict'] == 'PASS' for r in rows if r['category'] == 'decisive'))
+        self.assertEqual(sorted(r['verdict'] for r in rows if r['verdict'] != 'PASS'), ['INCONCLUSIVE', 'REGRESSION'])
+        hub = [r for r in rows if r['scenario'].startswith(self.exporter.HUB_EVENTS + ' ')]
+        self.assertEqual(len(hub), 1)
+        self.assertEqual(hub[0]['category'], 'disclosure')
+        self.assertIn('outside the qualified scope', hub[0]['role'])
+        self.assertEqual(len(rows), 23 + 11 + 1)
+
+    def test_page_shows_the_decision_and_both_candidates(self):
+        page = self.page()
+        self.assertIn('accepted with exceptions', page)
+        self.assertIn('../campaigns/v1.4.0-qualification.html', page)
+        self.assertIn(self.R1, page)
+        self.assertIn('[R1, 15eb118]', page)
+
+    def test_refusals(self):
+        inputs = copy.deepcopy(self.inputs)
+        inputs[0]['cells'][-1]['status'] = 'SLOWER'
+        with self.assertRaises(Exception):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        cell = next(c for c in inputs[2]['cells'].values() if c.get('block') == 'V2')
+        next(iter(cell['metrics'].values()))['class'] = 'INCONCLUSIVE'
+        with self.assertRaisesRegex(self.exporter.ExportError, 'without a recorded disposition'):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        inputs[3]['cells']['V2-extra'] = {'block': 'V2', 'state': 'COMPLETE', 'reference': 'v1.3.0', 'metrics': {}}
+        with self.assertRaisesRegex(self.exporter.ExportError, 'outside the cluster-forest K cells'):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        del inputs[3]['cells']['K1-cluster-forest-hub-alternatives-v1-100000']
+        with self.assertRaisesRegex(self.exporter.ExportError, 'different cluster-forest K cells'):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        b64 = next(c for c in inputs[0]['cells'] if c['cell_id'] == 'http_standalone_batch_b64_compact_bfs')
+        b64['status'] = 'UNRESOLVED'
+        with self.assertRaises(self.exporter.ExportError):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        inputs[6]['timing'] = inputs[6]['timing'][1:]
+        with self.assertRaisesRegex(self.exporter.ExportError, 'different cells'):
             self.rows(inputs)
 
 

@@ -53,7 +53,23 @@ checks, trace interchange and further limitations.
 
 ## Evidence by release and purpose
 
-### Latest published release: v1.3.0
+### Latest published release: v1.4.0
+
+v1.4.0 is compared with v1.3.0 on its confirmed candidate `15eb118`, in two
+collections: re-collection R1 measured the 10 `cluster-forest` K cells (9 PASS,
+1 TIMER_LIMITED) and V1 on `15eb118`; every other result comes from attempt 1
+on `be53ba3` and is carried to `15eb118` over paths the diff leaves unchanged
+(knotrel#287 changes only `cluster_forest.rs`). One deciding result is
+REGRESSION: V1 `compact-workspace` sparse traversal (+11.1 %), accepted by name
+as a code-placement effect. INCONCLUSIVE, TIMER_LIMITED, UNRESOLVED and
+INCONCLUSIVE_DISCLOSED results are accepted with disclosure; V1 `b64` is
+published as attempt 1's PASS and R1's UNRESOLVED. No correctness gate failed.
+The qualification is **accepted with exceptions**
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.4.0-qualification.html),
+[1.4.0 page](docs/releases/1.4.0.html),
+[decision record](results/v1.4.0-qualification/DECISION.md)).
+
+### Earlier evidence: v1.3.0 release qualification
 
 v1.3.0 is compared with v1.2.0 on its candidate `051afb7`, whose release code
 it ships: attempt 3 of the v1.3.0 qualification. No deciding result is
@@ -140,7 +156,7 @@ repository. `ett` and `hdt` were not re-qualified.
 
 The hot-path and metrics-overhead campaigns above, and the v0.5.0–v0.7.0
 qualifications, are kept at their release tags; the current release's
-qualification is [`results/v1.3.0-qualification`](results/v1.3.0-qualification/REPORT.md).
+qualification is [`results/v1.4.0-qualification`](results/v1.4.0-qualification/DECISION.md).
 See [results/README.md](results/README.md#earlier-release-evidence-at-tags).
 
 ### Historical engine and competitor comparison
@@ -315,7 +331,13 @@ validated JSON by `scripts/build_site.py`, never written by hand.
   qualification is **accepted with exceptions**
   ([1.3.0 page](docs/releases/1.3.0.html),
   [decision record](results/v1.3.0-qualification/DECISION.md)), exported by
-  `scripts/export_v130q_release_site.py`. 1.3.0 is the
+  `scripts/export_v130q_release_site.py`. **1.4.0 compared with v1.3.0** holds
+  the v1.4.0 qualification of the confirmed candidate `15eb118` (re-collection
+  R1) with the results of attempt 1 on `be53ba3` carried over unchanged paths,
+  each row naming its candidate; its qualification is **accepted with
+  exceptions** ([1.4.0 page](docs/releases/1.4.0.html),
+  [decision record](results/v1.4.0-qualification/DECISION.md)), exported by
+  `scripts/export_v140q_release_site.py`. 1.4.0 is the
   latest published release.
 - **Engine comparisons.** Engines measured on one build, not one release
   against another. The first is the v1.1.0 CF5 qualification of
