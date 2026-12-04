@@ -1,0 +1,31 @@
+{
+ "attempts": 1,
+ "candidate": "31fb2a81c2ff1af189c53e029decb980fe5b1f2b",
+ "candidate_server_sha256": "53c8e9c82926c2038c82f47603647d66ddd5896a656a4f4ff88cdd571ed0faf1",
+ "cap_hours": 6.0,
+ "frozen_on": "2026-12-04",
+ "matrix": "results/v1.4.0-qualification/v140q-matrix.json",
+ "matrix_sha256": "b821e95a8b5bc22b3904f37f148cca24623698f34995c46acb7143e080e05b49",
+ "notes": [
+  "Candidate: knotrel main 31fb2a8 (unchanged since the plan; git log 31fb2a8..origin/main empty on 2026-12-04).",
+  "Scope recomputed on the candidate (plan section 3): git diff v1.3.0..31fb2a8 over crates/*/src/**, integrations/*/src/**, Cargo.lock and rust-toolchain.toml: 68 files (67 under crates/*/src plus Cargo.lock), +30 578 / -1 001; integrations/*/src and rust-toolchain.toml: empty diff; Cargo.lock: hyper 1.12.0 -> 1.13.0 only.",
+  "Exclusion D6, core query cells: verified. Every git diff -U0 hunk in crates/knotrel-core/src lies in a struct field, an import, or a write-path function (cluster_forest list_insert/list_remove; dynamic link/cut; hdt cut/promote/replace/incidence; index remove_incidence; lib link/from_sorted_adjacency/release_isolated_storage; topology insert_edge/cut/remove_node/remove_at/finish/with_limits) or new memory.rs; workspace.rs unchanged; no hunk inside a connected function or the query scratch.",
+  "knotrel-server built at the candidate in the scratch prepare test (toolchain 1.100.0, --release --locked --offline): SHA-256 53c8e9c8...; v1.3.0: 2df1eb0c.... The session's prepare records its own build checksums (binaries-sha256.txt) and the session refuses changed binaries.",
+  "Exclusion D6, N1 on the default graph: verified as stated in plan section 3 (snapshot.rs parametrized by graph ID, #275; P1 measures the shared code on created graphs).",
+  "Exclusions D6, integrations/postgres-feeder and toolchain: empty diff (verified).",
+  "Tooling: chore/v1.4.0-qualification at the parent commit: contention-probe revision 7, scripts/v140q_matrix.py, scripts/run_v140q_storage.py, prepare_v140q.sh, run_session_v140q.sh, PLAN section 13 (pre-freeze amendments A1-A4). The matrix regenerates to the same bytes with --cap-hours 6.0.",
+  "Matrix: V2 6, K1 32, K2 8, KL 4, M1 2, G 3, A 2 paired cells (57; 12 pairs + 2 warmup, [r(3), r(10)], 96.14 %); V1, Q, Q-K4 and B4 delegated, run by run_cf5.py (A3).",
+  "Prepare tested end to end against a scratch freeze (builds, smokes, dry runs) before this freeze; no figure from it is used.",
+  "Duration trial (plan section 8) follows the freeze and decides nothing; then a host restart and the single session.",
+  "Authorized by the maintainer on knotrel#188 (plan approval, dispositions D1-D7, cap 6.0 h on 2026-12-04)."
+ ],
+ "plan": "results/v1.4.0-qualification/PLAN.md (approved 125845af, pre-freeze amendments A1-A4 in section 13)",
+ "reference": {
+  "commit": "3db99e5ba75acab03c33abb13f27d45b4058ad29",
+  "tag": "v1.3.0",
+  "tag_object": "63f2cba98f884bede6c739cf79f182f4d3331e5c"
+ },
+ "schema": "v140q-freeze-1",
+ "second_session_cap_hours": 0,
+ "tooling": "5a6fa9d8c84a357202e8524a8109903df58bd753"
+}
