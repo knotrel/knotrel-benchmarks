@@ -63,7 +63,8 @@ stops the run.
 
 **Outputs** in ``DIR`` (must not exist): ``record.json``, ``raw.jsonl`` (one record per
 observation), ``status.json``; per block a ``work`` directory removed after each
-observation (server logs of failed observations are kept). Exit 0 complete, 3 gate,
+observation (server logs of failed observations are kept). Exit 0 complete (or incomplete at
+the ``--deadline-epoch`` cap: ``status.json`` names the blocks not run), 3 gate,
 1 infrastructure, 4 host (free disk below 10 GB before a block).
 """
 
@@ -1774,6 +1775,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--server-bin", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--blocks", default=",".join(BLOCKS))
+    parser.add_argument("--deadline-epoch", type=float,
+                        help="the session cap: no block starts after this Unix time")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--trial", action="store_true")
     mode.add_argument("--smoke", action="store_true")
@@ -1805,6 +1808,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             ran_b = False
             for block in blocks:
+                if args.deadline_epoch is not None and time.time() >= args.deadline_epoch:
+                    state, cause = "incomplete", f"cap: {block} and later blocks not run"
+                    break
                 if free_gb(out) < MIN_FREE_GB:
                     raise HostFailure(f"free disk {free_gb(out):.1f} GB < {MIN_FREE_GB} GB "
                                       f"before {block}")

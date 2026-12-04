@@ -49,7 +49,9 @@ every interval is ``ln(cf / ref)``:
 its own file, appended across observations: the ``cf`` arm's ``audit_seen`` must be true
 (audit lines were written), the ``ref`` arm's false (none ever were).
 
-V1, Q, Q-K4 and B4 run through their own collectors and are listed as delegated cells.
+V1, Q, Q-K4 and B4 are delegated cells: ``run_cf5.py`` runs their own collectors through the
+tool map's ``_delegated`` entries (``prepare_v140q.sh``), in the plan's order (section 5): V1
+first, then the paired blocks, then Q, Q-K4 and B4.
 """
 
 from __future__ import annotations
@@ -337,7 +339,7 @@ def build(cap_hours: Optional[float] = None) -> Dict[str, Any]:
                                         "clock_read_ns": cf5.CLOCK_READ_NS,
                                         "harness_gap_ns": cf5.HARNESS_GAP_NS},
                   "tiers": [1, 2],
-                  "block_order": [["V2"], ["K1", "K2", "KL", "M1", "G", "A"]],
+                  "block_order": [["V1", "V2"], ["K1", "K2", "KL", "M1", "G", "A", "Q", "B4"]],
                   "min_free_disk_gb": MIN_FREE_DISK_GB},
         "counts": dict(sorted(counts.items())),
         "total_comparisons": sum(counts.values()),

@@ -525,3 +525,51 @@ the matrix, the analyses, `REPORT.md` and the decision record, with every
 non-PASS result listed separately. Raw evidence goes to the private archive
 under the evidence retention rules. The campaign page is
 [v1.4.0 qualification](../../docs/campaigns/v1.4.0-qualification.html).
+
+## 13. Pre-freeze amendments (2026-12-04, before any collection)
+
+Found while building and smoke-testing the tooling (section 9), before the
+freeze. No smoke figure is used as data. None of these changes a threshold, a
+rule, a deciding cell or the cap.
+
+- **A1, P2 at 10 000 graphs runs after the session's closing swap reading
+  (step `P2X`).** On the candidate, each catalogued empty `source_managed`
+  graph holds about 880 KB of server RSS (smoke: 6 MB empty, 230 MB with 250
+  graphs, 893 MB with 1 000, 1.77 GB with 2 000), so 10 000 graphs need
+  about 9 GB on this 16 GB host. Run inside the session, a swap there would
+  make the whole session NONCONFORMING (section 7). P2X runs once the session
+  readings are closed, with its own swap counters, under the same cap and
+  correctness checks; its figures are descriptive like P2, and any swap is
+  reported against P2X only. The per-graph RSS itself is reported as a
+  finding (descriptive): it is not covered by the 64 KiB fixed accounted
+  amount (`docs/http-api.md`, memory budgets: the per-graph windows are not
+  accounted yet).
+- **A2, admission settings for M2 and M3.** `KNOTREL_TENANT_MAX_PENDING_JOBS`
+  (default 64) would refuse K = 128 simultaneous first requests with `busy`
+  before the loader sees them. M2 and M3 set it, and
+  `KNOTREL_MAX_PENDING_JOBS`, to 1 024; every memory and residency setting
+  stays at the approved default. The storage runner's servers also set
+  `KNOTREL_MAX_NODES` and `KNOTREL_MAX_EDGES` to `unlimited` (10⁶-node
+  backups) and `KNOTREL_TENANT_MAX_GRAPHS` to 10 000 (M, P).
+- **A3, one collector order.** `run_cf5.py` runs the whole matrix, the
+  delegated cells included, in the order of section 5: V1 first, then V2, K1,
+  K2, KL, M1, G, A, then Q, Q-K4 and B4 (matrix `block_order`). The session
+  steps are `cf5`, `storage` (D, M2–M4, B, P) and `P2X`; the thermal wait
+  runs before each step, and V1 keeps its own thermal and power checks.
+- **A4, method details of section 4.3**, as implemented in
+  `scripts/run_v140q_storage.py`:
+  - writer clients are separate processes (one per client), each toggling
+    edges of its own between base nodes congruent to its index, so every
+    acknowledged operation changes the graph and the commit position counts
+    them;
+  - D3 kills the server with one more batch in flight; the gate accepts that
+    batch as applied or not only if it was not acknowledged;
+  - M3 clients write every 10th request (8 operations, `Idempotency-Key`,
+    retried on `request_timeout`), so reloads are checked against
+    acknowledged writes;
+  - M4(c) builds the graph without a graph budget and restarts the server
+    with the budget at 1.05 times the built graph's accounted bytes, because
+    the upfront growth reservation refuses a build that close to the budget;
+  - B1 at 10⁵ nodes requests the backup in the middle of a 14 s window of 4
+    writers; B2 checks each restore against the acknowledged writes up to the
+    backup's end position.
