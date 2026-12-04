@@ -1,5 +1,10 @@
 # v1.4.0 release qualification: report (knotrel#188)
 
+> **Final status (2026-12-04).** This report records attempt 1 on `be53ba3` as measured. The
+> cluster-forest items were fixed and re-collected on `15eb118` in [R1](REPORT-R1.md), and the
+> maintainer accepted v1.4.0 against v1.3.0 with exceptions on candidate `15eb118`. The
+> dispositions, and which results come from which candidate, are in [DECISION.md](DECISION.md).
+
 **Outcome: four deciding items are REGRESSION against v1.3.0. Under plan §6 each one blocks
 the release until it is fixed and re-qualified, or the maintainer accepts it by name in the
 release notes.**

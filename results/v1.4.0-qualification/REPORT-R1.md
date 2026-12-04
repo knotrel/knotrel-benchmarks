@@ -6,8 +6,8 @@ frozen at [FREEZE-R1.json](FREEZE-R1.json) with the scope record
 
 ## Outcome
 
-- **Candidate `15eb118` (knotrel#287): all 10 `cluster-forest` K cells PASS, or TIMER_LIMITED
-  as before.**
+- **Candidate `15eb118` (knotrel#287): of the 10 `cluster-forest` K cells, 9 are PASS and 1
+  is TIMER_LIMITED (`hub-alternatives`).**
   - The three REGRESSIONs of attempt 1 (items 1–3) and its INCONCLUSIVE result (item 5) are
     now PASS. Each change is between −0.2 % and −0.1 %, and every interval lies within ±1 %.
   - `hub-alternatives` is TIMER_LIMITED again, at +0.4 % [−1.1, +1.9], with no class counted.
@@ -125,16 +125,17 @@ These paths are unchanged by `be53ba3..15eb118`, so their attempt 1 results stan
 
 They include items 6–11, which are still open with the maintainer.
 
-## For the maintainer
+## Dispositions (maintainer, 2026-12-04)
 
-1. **Items 1–3 and 5:** resolved by the fix. They are PASS on `15eb118` and no longer block the
-   release.
-2. **V1 HTTP batch `b64`:** UNRESOLVED in R1 because of the peak-RSS interval (median +7.0 %).
-   It was PASS in attempt 1, and its path is unchanged. This needs a disposition, like b1 in
-   item 9.
-3. **Items 6–11 and the release-note wording:** unchanged, and still open.
-4. **Release candidate:** `15eb118`, if the maintainer agrees. Every deciding result is then
-   either measured on it, or carried from `be53ba3` over a path the diff leaves unchanged.
+The maintainer confirmed `15eb118` as the v1.4.0 candidate and accepted the qualification
+against v1.3.0 with exceptions. The full record is in [DECISION.md](DECISION.md#final-dispositions-2026-12-04).
+For R1:
+1. **Items 1–3 and 5:** resolved with PASS in R1.
+2. **Item 4:** the REGRESSION of attempt 1 (+11.1 %) stays, accepted by name. The +5.5 % of
+   R1 is descriptive.
+3. **V1 `b64`:** accepted as §15.3 provides. Attempt 1's PASS on the unchanged path is the
+   class, the R1 UNRESOLVED is the descriptive repetition, and both are published.
+4. **Items 6–11 and the release-note wording:** decided; see DECISION.md.
 
 ## Analysis
 
