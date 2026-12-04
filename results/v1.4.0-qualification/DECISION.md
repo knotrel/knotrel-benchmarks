@@ -43,7 +43,7 @@ nothing is measured again to improve a result (plan §4.2a, §7).
 | Measured candidate, R1 | knotrel `15eb1180b658e024b9fe7ae42a7b7a9f8e7a4bdb` (`be53ba3` + knotrel#287, `cluster_forest.rs` only). Every result outside R1's scope is carried from attempt 1, over paths the diff leaves unchanged ([REPORT-R1](REPORT-R1.md#results-carried-from-attempt-1-on-be53ba3)) |
 | Reference | published knotrel v1.3.0, tag `v1.3.0` = `63f2cba98f884bede6c739cf79f182f4d3331e5c` |
 | Candidate confirmed | `15eb118`, by the maintainer on 2026-12-04 |
-| Released | not yet. The release commit may differ from the candidate only as plan §2 allows (version strings, crate documentation, knotrel's own `Cargo.lock` lines) |
+| Released | not yet. **Release commit: OPEN**, prepared in a separate knotrel pull request and not merged; it is named here when merged. It may differ from the candidate only as plan §2 allows (version strings, crate documentation, knotrel's own `Cargo.lock` lines) |
 
 ## Dispositions
 
