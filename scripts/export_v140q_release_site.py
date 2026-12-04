@@ -103,9 +103,9 @@ NOTE = ('Two collections on two candidates. Re-collection R1 (2026-12-04) measur
         'names its candidate (measured_on), its collection and its analysis; R1 rows are marked [R1, 15eb118]. '
         'Attempt 1 measured the cluster-forest K cells on be53ba3 before the fix (3 REGRESSION, 1 INCONCLUSIVE, '
         '1 TIMER_LIMITED); R1 supersedes them and they stay in the attempt 1 report. V1 b64 is published twice: '
-        'attempt 1 PASS is the class, R1 UNRESOLVED is the descriptive repetition. The v1.4.0 release commit may '
-        'differ from 15eb118 only in version strings, crate documentation and knotrel\'s own Cargo.lock lines; it '
-        'is not merged yet (open). Every class is shown as measured; the maintainer\'s dispositions of 2026-12-04 '
+        'attempt 1 PASS is the class, R1 UNRESOLVED is the descriptive repetition. The v1.4.0 release commit 4b82cdd '
+        'equals 15eb118 in crates/, Cargo.toml, Cargo.lock and rust-toolchain.toml apart from the version bump '
+        'to 1.4.0 and documentation (crate READMEs and //! comments). Every class is shown as measured; the maintainer\'s dispositions of 2026-12-04 '
         'are recorded next to the classes. Not on this page: the K2 query times (descriptive, within +-1.3 %) and '
         'the storage blocks (no correctness gate failed); both are in the campaign report.')
 HIGHER = ' (higher-is-better metric: analyzed as ln(reference/candidate), shown as candidate/reference)'

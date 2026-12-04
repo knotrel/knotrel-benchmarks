@@ -42,9 +42,10 @@ those results cannot be compared with this page or chained into a trend.
 
 ## v1.4.0 compared with v1.3.0
 
-v1.4.0 ships candidate `15eb118`; its release commit, which may differ from the
-candidate only in version strings, crate documentation and knotrel's own
-`Cargo.lock` lines, and its release date are still open. The results come from
+v1.4.0 ships candidate `15eb118`. Its release commit `4b82cdd` equals the
+candidate in `crates/`, `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml`
+apart from the version bump to 1.4.0 and documentation; its release date is
+still open. The results come from
 two collections against the published v1.3.0 (`3db99e5`), built from source
 with the same toolchain, on 2026-12-04
 ([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.4.0-qualification.html)):
