@@ -1,0 +1,28 @@
+{
+ "attempts": 1,
+ "candidate": "be53ba398906cd2793ebb2db258bd8157049a3a6",
+ "candidate_server_sha256": "d9607e8dfdef7e9f8b823947a10dd0a838cdba3971de2428103f810d849f15fe",
+ "cap_hours": 6.0,
+ "frozen_on": "2026-12-04",
+ "matrix": "results/v1.4.0-qualification/v140q-matrix.json",
+ "matrix_sha256": "b821e95a8b5bc22b3904f37f148cca24623698f34995c46acb7143e080e05b49",
+ "notes": [
+  "Re-freeze after the duration trial of the first freeze (56b1a622, candidate 31fb2a8), which stopped on an eviction panic in M3; maintainer option A on knotrel#188 (plan section 14). The first freeze record is FREEZE-31fb2a8-preparatory.json; it and its trial outputs are preparatory evidence, not data.",
+  "Candidate: knotrel main be53ba3 = 31fb2a8 + knotrel#286 (eviction keys read once before the sort and each graph checked again before unloading; Loading created graph answers 503 unavailable; tests incl. a durable 503 busy with no effect and a retry applied once). git log be53ba3..origin/main empty on 2026-12-04.",
+  "Scope recomputed on the candidate (plan section 3): git diff v1.3.0..be53ba3 over crates/*/src/**, integrations/*/src/**, Cargo.lock and rust-toolchain.toml: 68 files, +30 745 / -1 003. git diff 31fb2a8..be53ba3 is empty over crates/knotrel-core, Cargo.lock, integrations and rust-toolchain.toml, so the D6 exclusions verified at the first freeze hold unchanged.",
+  "knotrel-server built at the candidate (toolchain 1.100.0, --release --locked --offline): SHA-256 d9607e8d.... The session's prepare records its own build checksums (binaries-sha256.txt) and the session refuses changed binaries.",
+  "Tooling: chore/v1.4.0-qualification at the parent commit: as at the first freeze plus amendment A5 in scripts/run_v140q_storage.py (503 busy in D1-D4 and B1 retried: at most 10 retries, waits 1, 2, 4, 8, 16, 32, 64, 64, 64, 64 ms, none after 2 s; a5 report per observation) and PLAN section 14 (A5, A6). The matrix regenerates to the same bytes with --cap-hours 6.0 (unchanged since the first freeze).",
+  "Next: prepare, a short trial taking D4 and M3 to completion (decides nothing), the agreed host restart, the single session.",
+  "Authorized by the maintainer on knotrel#188 (plan approval, dispositions D1-D7, cap 6.0 h; option A with A5 on 2026-12-04)."
+ ],
+ "plan": "results/v1.4.0-qualification/PLAN.md (approved 125845af; pre-freeze amendments A1-A4 in section 13; re-freeze, A5 and A6 in section 14)",
+ "preparatory_freeze": "56b1a622456bb807b5c0558cf153ae3913b2980a",
+ "reference": {
+  "commit": "3db99e5ba75acab03c33abb13f27d45b4058ad29",
+  "tag": "v1.3.0",
+  "tag_object": "63f2cba98f884bede6c739cf79f182f4d3331e5c"
+ },
+ "schema": "v140q-freeze-1",
+ "second_session_cap_hours": 0,
+ "tooling": "ed339ffc0b39170ce5eb9e1d171102b635343b6b"
+}

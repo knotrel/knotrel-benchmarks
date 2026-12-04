@@ -2,6 +2,123 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.4.0-qualification",
+   "title": "v1.4.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.4.0",
+   "status": "complete",
+   "scope": "Knotrel 1.4.0 candidate against v1.3.0 (63f2cba) on one host: regression checks of the request, feeder and core update paths (V1, V2, K, Q and Q-K4 including the carried Q3, B4); costs of the opt-in memory budget, per-graph routes, rate limit and audit (M1, G, A); first descriptive measurements of durable writes and crash recovery (D), residency under memory pressure (M2-M4), backup and restore with RPO/RTO (B), snapshots of created graphs and startup with many catalogued graphs (P). Single session, 6.0 host-hour cap.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/188#issuecomment-7422837569",
+   "summary": [
+    "Candidate be53ba3 (knotrel main after #286), frozen at fea4f718 after the duration trial on the first candidate 31fb2a8 found an eviction defect (fixed in #286). Attempt 1 is complete and conforming: a single 3 h 48 min session after a host restart, with zero swap activity and no sleep. Re-collection R1 on 15eb118 (be53ba3 + #287, cluster_forest.rs only) measured the cluster-forest cells again in a 43 min conforming session; every other result is carried from attempt 1 over unchanged paths.",
+    "No correctness gate failed: no acknowledged write lost (D3, 24 kill-and-restart observations), no restore at the wrong commit (B2, P1, M2, M3), no premature ready; 0 wrong answers in 374 666 oracle pairs.",
+    "As measured in attempt 1 on be53ba3, four deciding items were REGRESSION against v1.3.0: K1 cluster-forest chain-split-rejoin (+15.3 %), cycle-alternatives (+16.3 %) and sustained-churn-path (+18.4 %) core update time, each interval above 10 %; V1 core_sparse_traversal_10k_compact-workspace_warmed (+11.1 % [+6.3, +17.6] %).",
+    "Without a verdict in attempt 1: INCONCLUSIVE K1 cluster-forest components-join-split (+16.3 % [+0.9, +18.0] %), K1 compact-bfs chain-split-rejoin ([-45.2, +40.6] %) and A1-rate throughput ([-14.6, +12.4] %); 11 TIMER_LIMITED metrics (7 K1, 4 KL); V1 b1 UNRESOLVED and lifecycle small INCONCLUSIVE_DISCLOSED.",
+    "PASS: V2 (12 metrics), K2 update time (8 cells, up to 10^6 vertices), 20 of 32 K1 cells, M1 and G option costs (10 metrics), A1-audit, all 23 deciding B4 cells, Q1-Q5 in both modes. The carried Q3 FAIL does not recur: 61.4 % at 16 clients in the default mode, 66.1 % with KNOTREL_MAX_CONCURRENT_QUERIES=4.",
+    "Descriptive: durable write rate is bounded by the host sync (about 300-400 acknowledged batches/s from 1 to 16 clients; host F_FULLFSYNC p50 3.0 ms); crash recovery to ready 76-400 ms at 100 000 nodes; backup 0.7 s (10^5) and 0.85 s (10^6), restore 0.47 s and 1.85 s; about 0.9 MB of RSS per graph beyond the 64 KiB accounted.",
+    "R1 on 15eb118 (after the cluster-forest fix, knotrel#287): of the 10 cluster-forest K cells, 9 are PASS and 1 is TIMER_LIMITED (hub-alternatives); the 11 cluster-forest storage observations pass every gate; V1 re-collected without deciding.",
+    "Release decision (maintainer, 2026-12-04, knotrel#188): 15eb118 is confirmed as the v1.4.0 candidate and qualified against v1.3.0 with exceptions. Results are measured on 15eb118 (R1) or carried from attempt 1 on be53ba3 over paths the diff leaves unchanged; the decision record says which.",
+    "- Items 1-3 and 5: resolved with PASS in R1. Item 4: V1 compact-workspace warmed REGRESSION (+11.1 % in attempt 1) accepted by name as a code-placement effect; the R1 +5.5 % is descriptive.",
+    "- Accepted with disclosure: INCONCLUSIVE K1 compact-bfs chain-split-rejoin and A1-rate throughput, the 11 TIMER_LIMITED metrics, V1 b1 UNRESOLVED and lifecycle small INCONCLUSIVE_DISCLOSED.",
+    "- V1 b64: PASS in attempt 1 on the unchanged path (the class); UNRESOLVED in the descriptive R1 repetition (primary and p99 PASS; peak RSS median +7.0 % [+6.1, +25.4] against +20 %). Both are published.",
+    "- B4: 23 deciding cells PASS, with the import-high sparse 10k and ops sparse 100k disclosures; hub 10k events stays outside the qualified scope (+5.5 % descriptive). A5: 73 busy refusals over 25 567 logical requests in D4 with 1 MiB checkpoints, no retry exhausted; latency including the wait is kept.",
+    "- For operators: on the host tested, disk sync limited durable writes and no throughput gain from group commit was observed; 64 KiB fixed accounting share per graph against about 0.85-0.87 MiB of observed RSS per empty graph; hdt exceeded its observed graph budget by 1.1 %; no WAL segment removal was observed in the 60 s window, so the time to reclaim the space is still to be quantified."
+   ],
+   "plans": [
+    {
+     "label": "Qualification plan (proposed 2026-12-04)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/8ce987ee233a0984808211e00f6b7483b09b26cf/results/v1.4.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan with the maintainer's dispositions (2026-12-04; cap open)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/4a834510c7e66922149d1dbc8843259298b45d66/results/v1.4.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan, approved with the 6.0 h cap (2026-12-04)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/125845afdb681f95f13f5e965657cafb37bba030/results/v1.4.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan, re-frozen on be53ba3 with amendments A1-A6 (2026-12-04)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/fea4f718f79a29235bb147da023f70d501a975e7/results/v1.4.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan with amendment R1, targeted re-collection after attempt 1 (draft, 2026-12-04)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/de807154907da7896f75d49755c331544f4abb6c/results/v1.4.0-qualification/PLAN.md#15-amendment-r1-targeted-re-collection-after-attempt-1-2026-12-04-drafted-before-any-re-collection"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Preparatory freeze",
+     "candidate": "31fb2a8",
+     "status": "superseded",
+     "outcome": "Frozen at 56b1a622 and prepared; the duration trial stopped on an eviction defect in M3 (fixed in knotrel#286). No session ran; kept as preparatory evidence, no data.",
+     "documents": [
+      {
+       "label": "Preparatory freeze record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/3e67f90b7b287a735f64c597c536c05f6c3ad60b/results/v1.4.0-qualification/FREEZE-31fb2a8-preparatory.json"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 1",
+     "candidate": "be53ba3",
+     "status": "reported",
+     "outcome": "Complete and conforming (3 h 48 min of the 6.0 h cap). No correctness gate failed; four deciding REGRESSIONs and the non-PASS items above were listed for the maintainer, who decided them on 2026-12-04 after R1 (see the decision record).",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/3e67f90b7b287a735f64c597c536c05f6c3ad60b/results/v1.4.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Decision record (pending, as of attempt 1)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/3e67f90b7b287a735f64c597c536c05f6c3ad60b/results/v1.4.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Freeze record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/3e67f90b7b287a735f64c597c536c05f6c3ad60b/results/v1.4.0-qualification/FREEZE.json"
+      },
+      {
+       "label": "Analyses",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/3e67f90b7b287a735f64c597c536c05f6c3ad60b/results/v1.4.0-qualification/analysis"
+      }
+     ]
+    },
+    {
+     "name": "Re-collection R1",
+     "candidate": "15eb118",
+     "status": "reported",
+     "outcome": "Targeted re-collection after the cluster-forest fix (knotrel#287): complete and conforming (43 min of the 1.5 h cap). Of the 10 cluster-forest K cells, 9 PASS and 1 TIMER_LIMITED (hub-alternatives), which resolves items 1-3 and 5; the 11 cluster-forest storage observations pass every gate; V1 re-collected without deciding (b64 UNRESOLVED, published next to attempt 1's PASS).",
+     "documents": [
+      {
+       "label": "R1 report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/99b6fbb545512cefb89a843bcddf2612878c69c2/results/v1.4.0-qualification/REPORT-R1.md"
+      },
+      {
+       "label": "R1 freeze record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6a688d8a478f3c6348d007eff0a2be8155768963/results/v1.4.0-qualification/FREEZE-R1.json"
+      },
+      {
+       "label": "R1 scope record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6a688d8a478f3c6348d007eff0a2be8155768963/results/v1.4.0-qualification/R1-scope.json"
+      },
+      {
+       "label": "Item 4 investigation",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6a688d8a478f3c6348d007eff0a2be8155768963/results/v1.4.0-qualification/R1-item4-investigation.md"
+      },
+      {
+       "label": "Decision record (final dispositions)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/99b6fbb545512cefb89a843bcddf2612878c69c2/results/v1.4.0-qualification/DECISION.md"
+      },
+      {
+       "label": "R1 analyses",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/6a688d8a478f3c6348d007eff0a2be8155768963/results/v1.4.0-qualification/R1-analysis"
+      }
+     ]
+    }
+   ],
+   "evidence": "Analyses, session records and the report are versioned under results/v1.4.0-qualification/ in this repository; raw evidence (campaign directory, preparatory freeze and trials) stays on the qualification host until archived to the private archive."
+  },
+  {
    "id": "v1.3.0-qualification",
    "title": "v1.3.0 release qualification",
    "kind": "release qualification",

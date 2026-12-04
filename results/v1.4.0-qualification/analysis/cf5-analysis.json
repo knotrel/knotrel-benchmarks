@@ -1,0 +1,2016 @@
+{
+ "campaign_failed": false,
+ "cells": {
+  "A1-audit": {
+   "block": "A",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 2809562.5,
+     "class": "PASS",
+     "interval_log": [
+      0.003567701299470034,
+      0.012965642220733323
+     ],
+     "limit_log": 4.121704014941326e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 19374.5,
+     "median_log": 0.007699678523258545,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 2790188.0
+    },
+    "requests_per_s": {
+     "cf_median": 6151.0,
+     "class": "PASS",
+     "interval_log": [
+      0.007287678344346575,
+      0.010978127181696013
+     ],
+     "median_difference": -53.5,
+     "median_log": 0.008338701447715494,
+     "n": 12,
+     "ref_median": 6204.5
+    }
+   },
+   "reference": "candidate, gateway identity, audit off, server log to a file",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "A1-rate": {
+   "block": "A",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 1421187.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.15027582751307395,
+      0.15708750211993197
+     ],
+     "limit_log": 7.837551652189026e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -106313.0,
+     "median_log": 0.015950692409141938,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1527500.5
+    },
+    "requests_per_s": {
+     "cf_median": 32076.666666666664,
+     "class": "INCONCLUSIVE",
+     "interval_log": [
+      -0.15784773831806714,
+      0.11705888942880141
+     ],
+     "median_difference": 2701.6666666666642,
+     "median_log": 0.0012570313038206995,
+     "n": 12,
+     "ref_median": 29375.0
+    }
+   },
+   "reference": "candidate, gateway identity, no rate limit",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "B4": {
+   "block": "B4",
+   "family": null,
+   "reference": null,
+   "role": null,
+   "state": "DELEGATED_DONE"
+  },
+  "G1-read": {
+   "block": "G",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 835979.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.5208224973726606,
+      -0.4943189883089086
+     ],
+     "limit_log": 0.00011054610998926438,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -553646.0,
+     "median_log": -0.5063568031714185,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1389625.0
+    },
+    "requests_per_s": {
+     "cf_median": 31805.333333333336,
+     "class": "PASS",
+     "interval_log": [
+      0.010745800702325045,
+      0.03445504554895803
+     ],
+     "median_difference": -676.9999999999964,
+     "median_log": 0.018810760323627673,
+     "n": 12,
+     "ref_median": 32482.333333333332
+    }
+   },
+   "reference": "candidate, default graph, /v1/batch",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "G1-write": {
+   "block": "G",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 2774250.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.009001405973632037,
+      0.0012179025949683587
+     ],
+     "limit_log": 4.155610805438298e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -5500.0,
+     "median_log": -0.002136350714627549,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 2779750.0
+    },
+    "requests_per_s": {
+     "cf_median": 6242.333333333334,
+     "class": "PASS",
+     "interval_log": [
+      -0.001495327381433501,
+      0.002568219710166347
+     ],
+     "median_difference": 4.666666666667879,
+     "median_log": 0.0008001950464848361,
+     "n": 12,
+     "ref_median": 6237.666666666666
+    }
+   },
+   "reference": "candidate, default graph, /v1/batch",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "G2-feeder": {
+   "block": "G",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 753603.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.37227175314625005,
+      -0.23981902748919157
+     ],
+     "limit_log": 0.00013508691211922377,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -232438.0,
+     "median_log": -0.2851516106535694,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 986041.5
+    },
+    "requests_per_s": {
+     "cf_median": 44107.83333333333,
+     "class": "PASS",
+     "interval_log": [
+      0.0009442234464255199,
+      0.03532106918960292
+     ],
+     "median_difference": -1751.0000000000073,
+     "median_log": 0.023591927208194065,
+     "n": 12,
+     "ref_median": 45858.833333333336
+    }
+   },
+   "reference": "candidate, default graph of a source-managed server, /v1/batch and /v1/feeder/*",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-cluster-forest-chain-split-rejoin-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 131889958.5,
+     "class": "REGRESSION",
+     "interval_log": [
+      0.13467224590481536,
+      0.14707545386922416
+     ],
+     "limit_log": 0.000327430618443985,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 20057.7,
+     "median_difference": 17486750.5,
+     "median_log": 0.14195983135421897,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 114403208.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-cluster-forest-components-join-split-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 21825812.0,
+     "class": "INCONCLUSIVE",
+     "interval_log": [
+      0.008532492337593671,
+      0.16568355286099473
+     ],
+     "limit_log": 0.001992449969442475,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 20057.7,
+     "median_difference": 3123332.5,
+     "median_log": 0.15115341404312976,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 18702479.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-cluster-forest-cycle-alternatives-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 152130834.0,
+     "class": "REGRESSION",
+     "interval_log": [
+      0.14523097958502312,
+      0.15759796996821943
+     ],
+     "limit_log": 0.0005693395967026723,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 40057.7,
+     "median_difference": 21200750.5,
+     "median_log": 0.150812999740742,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 130930083.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-cluster-forest-dense-bridge-churn-v1-2048": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 60525271.0,
+     "class": "PASS",
+     "interval_log": [
+      0.03966820219174125,
+      0.060123422945496455
+     ],
+     "limit_log": 0.017043579238463342,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 500057.7,
+     "median_difference": 3107750.5,
+     "median_log": 0.04309465019107989,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 57417520.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-cluster-forest-hub-alternatives-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 1004833.5,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      0.03436061891110738,
+      0.06532561410480406
+     ],
+     "limit_log": 0.12619595610950146,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 60057.7,
+     "median_difference": 44313.0,
+     "median_log": 0.05156204611265956,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 960520.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-cluster-forest-redundant-bridge-churn-v1-2048": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 62011687.5,
+     "class": "PASS",
+     "interval_log": [
+      0.031146800900587076,
+      0.07302859518637893
+     ],
+     "limit_log": 0.016679178101028407,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 500057.7,
+     "median_difference": 3496916.5,
+     "median_log": 0.051960658201676654,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 58514771.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-cluster-forest-sustained-churn-blocks-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 138898750.0,
+     "class": "PASS",
+     "interval_log": [
+      0.000690162971068226,
+      0.017746252174718632
+     ],
+     "limit_log": 0.0014459125348043802,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 100057.7,
+     "median_difference": 893020.5,
+     "median_log": 0.004290864866981751,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 138005729.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-cluster-forest-sustained-churn-path-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 139203229.0,
+     "class": "REGRESSION",
+     "interval_log": [
+      0.16357960185674175,
+      0.17162366996449172
+     ],
+     "limit_log": 0.0015710315659841823,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 100057.7,
+     "median_difference": 21712437.5,
+     "median_log": 0.1689259522032068,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 117490791.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-compact-bfs-chain-split-rejoin-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 49355583.5,
+     "class": "INCONCLUSIVE",
+     "interval_log": [
+      -0.6021046720279553,
+      0.34099899029782893
+     ],
+     "limit_log": 0.0007386777427848214,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 20057.7,
+     "median_difference": -11032208.5,
+     "median_log": -0.048370668649539005,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 60387792.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-compact-bfs-components-join-split-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 37943354.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.06710972309080328,
+      -0.013053853389492252
+     ],
+     "limit_log": 0.0010350986591902357,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 20057.7,
+     "median_difference": -1680041.0,
+     "median_log": -0.03727504367438768,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 39623395.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-compact-bfs-cycle-alternatives-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 66324333.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.009667149707896948,
+      0.03302581695133425
+     ],
+     "limit_log": 0.0012184318102337701,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 40057.7,
+     "median_difference": 1093750.0,
+     "median_log": 0.01978816942944247,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 65230583.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-compact-bfs-dense-bridge-churn-v1-2048": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 743141167.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.0015211691071269219,
+      0.000889017628809581
+     ],
+     "limit_log": 0.0013460478083691112,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 500057.7,
+     "median_difference": -220603.5,
+     "median_log": -0.0005373473062173796,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 743361770.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-compact-bfs-hub-alternatives-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 1388291.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.01208844226141418,
+      0.0014480510680283077
+     ],
+     "limit_log": 0.08808280230981694,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 60057.7,
+     "median_difference": -11291.5,
+     "median_log": -0.0062038773063316285,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1399583.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-compact-bfs-redundant-bridge-churn-v1-2048": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 344704625.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.000990259868255289,
+      -0.0003194102285922824
+     ],
+     "limit_log": 0.002902611944766432,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 500057.7,
+     "median_difference": -205083.5,
+     "median_log": -0.0006982777344572415,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 344909708.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-compact-bfs-sustained-churn-blocks-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 6807021.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.024925010207747234,
+      0.018723029390495177
+     ],
+     "limit_log": 0.029707455571167843,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 100057.7,
+     "median_difference": 41209.0,
+     "median_log": 0.00461843167117398,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 6765812.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-compact-bfs-sustained-churn-path-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 4938875.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.002529555281934116,
+      0.011926460827339383
+     ],
+     "limit_log": 0.04101706608407048,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 100057.7,
+     "median_difference": 19645.5,
+     "median_log": 0.006062983409516818,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 4919229.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-ett-chain-split-rejoin-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 339812.5,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      -0.024539435589462547,
+      -0.0021577588403207185
+     ],
+     "limit_log": 0.1209419870629996,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 20057.7,
+     "median_difference": -4042.0,
+     "median_log": -0.009590472681120033,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 343854.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-ett-components-join-split-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 382875.5,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      -0.013003806917588578,
+      0.013763181958475711
+     ],
+     "limit_log": 0.10755818340741005,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 20057.7,
+     "median_difference": -416.0,
+     "median_log": -0.005196647599102135,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 383291.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-ett-cycle-alternatives-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 658688.0,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      -0.011494237703467476,
+      0.005723380229182235
+     ],
+     "limit_log": 0.12583436427761446,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 40057.7,
+     "median_difference": 3541.5,
+     "median_log": -0.0023951126570062003,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 655146.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-ett-dense-bridge-churn-v1-2048": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 23169068395.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.05166032879656216,
+      0.005947966546073335
+     ],
+     "limit_log": 4.2951741185172295e-05,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 500057.7,
+     "median_difference": -232786813.0,
+     "median_log": -0.005219839406007266,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 23401855208.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-ett-hub-alternatives-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 708979.0,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      -0.025326581538984743,
+      0.008677213100674526
+     ],
+     "limit_log": 0.17652860196597958,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 60057.7,
+     "median_difference": -3854.5,
+     "median_log": -0.005499740309717344,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 712833.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-ett-redundant-bridge-churn-v1-2048": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 14058130291.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.08114695639214003,
+      -0.003554341468940199
+     ],
+     "limit_log": 6.995349149484335e-05,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 500057.7,
+     "median_difference": -486228875.0,
+     "median_log": -0.025565972193198627,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 14544359166.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-ett-sustained-churn-blocks-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 5004958.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.042890322649570364,
+      0.008633466684850355
+     ],
+     "limit_log": 0.04036171116689914,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 100057.7,
+     "median_difference": -6583.5,
+     "median_log": -0.0005619118521090216,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 5011541.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-ett-sustained-churn-path-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 1693479.5,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      -0.021001467462282035,
+      0.01051579843071574
+     ],
+     "limit_log": 0.12067708788151818,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 100057.7,
+     "median_difference": -30937.0,
+     "median_log": -0.0009370053330249577,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1724416.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-hdt-chain-split-rejoin-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 1416666.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.010946731986029412,
+      0.02990653400942507
+     ],
+     "limit_log": 0.028668302843829815,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 20057.7,
+     "median_difference": 14562.5,
+     "median_log": 0.011103019127047295,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1402104.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-hdt-components-join-split-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 1802604.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.025676906251749693,
+      0.00925655819509058
+     ],
+     "limit_log": 0.02227656203975269,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 20057.7,
+     "median_difference": -16542.0,
+     "median_log": -0.001564216676045292,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1819146.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-hdt-cycle-alternatives-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 96755583.5,
+     "class": "PASS",
+     "interval_log": [
+      0.0006968698732482373,
+      0.012584651730336174
+     ],
+     "limit_log": 0.0008292814964227667,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 40057.7,
+     "median_difference": 254354.0,
+     "median_log": 0.003130082129794901,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 96501229.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-hdt-dense-bridge-churn-v1-2048": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 181288645.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.08884527092710309,
+      0.05306866165064364
+     ],
+     "limit_log": 0.005617563241640701,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 500057.7,
+     "median_difference": 5911541.0,
+     "median_log": 0.029229492508798312,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 175377104.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-hdt-hub-alternatives-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 767562.0,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      -0.023558117395197323,
+      0.014103781402183092
+     ],
+     "limit_log": 0.16249739367407187,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 60057.7,
+     "median_difference": -4125.5,
+     "median_log": 0.002596927189934679,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 771687.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-hdt-redundant-bridge-churn-v1-2048": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 182729937.5,
+     "class": "PASS",
+     "interval_log": [
+      0.009044213517587043,
+      0.0613008857586787
+     ],
+     "limit_log": 0.005614227734658301,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 500057.7,
+     "median_difference": 8479021.0,
+     "median_log": 0.045088942443754804,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 174250916.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-hdt-sustained-churn-blocks-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 278259416.5,
+     "class": "PASS",
+     "interval_log": [
+      0.004641739127498675,
+      0.008728828463636956
+     ],
+     "limit_log": 0.0007214804107765016,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 100057.7,
+     "median_difference": 1678187.5,
+     "median_log": 0.006672380720389755,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 276581229.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K1-hdt-sustained-churn-path-v1-100000": {
+   "block": "K1",
+   "family": null,
+   "metrics": {
+    "workload_wall_ns": {
+     "cf_median": 4099979.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.022761532867088173,
+      0.010409564775555132
+     ],
+     "limit_log": 0.049504143694195604,
+     "measurement_category": "instrumented_aggregate",
+     "measurement_limit_ns": 100057.7,
+     "median_difference": 14667.0,
+     "median_log": -0.003512954578521823,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 4085312.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K2-cluster-forest-d4-100000": {
+   "block": "K2",
+   "family": null,
+   "metrics": {
+    "query_ns": {
+     "cf_median": 3413812.5,
+     "class": "DESCRIPTIVE",
+     "interval_log": [
+      -0.008923503964499849,
+      0.02040669937576795
+     ],
+     "limit_log": 0.0006770603015587404,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 12874.0,
+     "median_log": 0.009103085772813865,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 3400938.5
+    },
+    "update_ns": {
+     "cf_median": 1226240605.0,
+     "class": "PASS",
+     "interval_log": [
+      0.0012402214357694788,
+      0.009349862380591102
+     ],
+     "limit_log": 1.8863726859579885e-06,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 6920398.5,
+     "median_log": 0.005209108415869044,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1219320206.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K2-cluster-forest-d4-1000000": {
+   "block": "K2",
+   "family": null,
+   "metrics": {
+    "query_ns": {
+     "cf_median": 19303811.5,
+     "class": "DESCRIPTIVE",
+     "interval_log": [
+      0.0007542164985899377,
+      0.01609466117700876
+     ],
+     "limit_log": 0.00012031533951622266,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 262102.5,
+     "median_log": 0.009979229142326464,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 19041709.0
+    },
+    "update_ns": {
+     "cf_median": 26556868355.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.0005275289910790178,
+      0.007939693626178879
+     ],
+     "limit_log": 8.704607733922413e-08,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 116261772.0,
+     "median_log": 0.0039630439206911686,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 26440606583.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K2-compact-bfs-d4-100000": {
+   "block": "K2",
+   "family": null,
+   "metrics": {
+    "query_ns": {
+     "cf_median": 32590438.0,
+     "class": "DESCRIPTIVE",
+     "interval_log": [
+      -0.00459982813905501,
+      -0.001314202424983871
+     ],
+     "limit_log": 7.068023538869543e-05,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": -88998.5,
+     "median_log": -0.0033470346848265622,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 32679436.5
+    },
+    "update_ns": {
+     "cf_median": 20914352.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.00028264806598294814,
+      0.008082468192216752
+     ],
+     "limit_log": 0.00011051531698562383,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 84749.5,
+     "median_log": 0.0025499233282430377,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 20829603.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K2-compact-bfs-d4-1000000": {
+   "block": "K2",
+   "family": null,
+   "metrics": {
+    "query_ns": {
+     "cf_median": 291745855.0,
+     "class": "DESCRIPTIVE",
+     "interval_log": [
+      -0.018123430140954567,
+      -0.005196422770332821
+     ],
+     "limit_log": 7.876687946019045e-06,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": -2195311.0,
+     "median_log": -0.008109390691351892,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 293941166.0
+    },
+    "update_ns": {
+     "cf_median": 674134352.5,
+     "class": "PASS",
+     "interval_log": [
+      0.002846766571942983,
+      0.012317368935850644
+     ],
+     "limit_log": 3.433745778775615e-06,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 4761583.5,
+     "median_log": 0.006644272964175571,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 669372769.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K2-ett-d4-100000": {
+   "block": "K2",
+   "family": null,
+   "metrics": {
+    "query_ns": {
+     "cf_median": 3621480.0,
+     "class": "DESCRIPTIVE",
+     "interval_log": [
+      -0.01852574179870126,
+      0.01070366461246706
+     ],
+     "limit_log": 0.0006360697398565432,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": -10873.5,
+     "median_log": -0.0006803310948402573,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 3632353.5
+    },
+    "update_ns": {
+     "cf_median": 419562704.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.002423411738748863,
+      0.006096063657455603
+     ],
+     "limit_log": 5.502205479935392e-06,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 696247.5,
+     "median_log": 0.002627192221373168,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 418866457.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K2-ett-d4-1000000": {
+   "block": "K2",
+   "family": null,
+   "metrics": {
+    "query_ns": {
+     "cf_median": 15131895.5,
+     "class": "DESCRIPTIVE",
+     "interval_log": [
+      -0.004790548478544363,
+      0.03527006946944891
+     ],
+     "limit_log": 0.00015276984228810144,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 65436.5,
+     "median_log": 0.0012794071525311346,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 15066459.0
+    },
+    "update_ns": {
+     "cf_median": 8788989479.5,
+     "class": "PASS",
+     "interval_log": [
+      0.00011473707702547063,
+      0.022078054625824853
+     ],
+     "limit_log": 2.630652587062379e-07,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 41546290.5,
+     "median_log": 0.004745226976677474,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 8747443189.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K2-hdt-d4-100000": {
+   "block": "K2",
+   "family": null,
+   "metrics": {
+    "query_ns": {
+     "cf_median": 5375123.0,
+     "class": "DESCRIPTIVE",
+     "interval_log": [
+      0.0079769916241394,
+      0.02033095735662577
+     ],
+     "limit_log": 0.00043174859575090296,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 63790.0,
+     "median_log": 0.012426266432522128,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 5311333.0
+    },
+    "update_ns": {
+     "cf_median": 1509285854.0,
+     "class": "PASS",
+     "interval_log": [
+      0.004104901828718995,
+      0.013293518741030672
+     ],
+     "limit_log": 1.5337245010681015e-06,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 10691187.0,
+     "median_log": 0.006795598085981638,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1498594667.0
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "K2-hdt-d4-1000000": {
+   "block": "K2",
+   "family": null,
+   "metrics": {
+    "query_ns": {
+     "cf_median": 15787959.0,
+     "class": "DESCRIPTIVE",
+     "interval_log": [
+      -0.008672239874754763,
+      0.012218590325551873
+     ],
+     "limit_log": 0.00014655991981783108,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 97914.5,
+     "median_log": 0.0015658523540605105,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 15690044.5
+    },
+    "update_ns": {
+     "cf_median": 27292035211.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.001280120125910134,
+      0.01350601465729982
+     ],
+     "limit_log": 8.477861766112164e-08,
+     "measurement_category": "aggregate",
+     "measurement_limit_ns": 1153.3,
+     "median_difference": 168881086.5,
+     "median_log": 0.006291061034862553,
+     "n": 12,
+     "not_in_limit": [
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 27123154124.5
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "KL-R-churn-fresh-hub-100k": {
+   "block": "KL",
+   "family": null,
+   "metrics": {
+    "observation_ns": {
+     "cf_median": 185248137.0,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      -0.0028977894468104307,
+      0.013467862436422073
+     ],
+     "limit_log": 0.13510768105002413,
+     "measurement_category": "per_op_sum",
+     "measurement_limit_ns": 12044194.5,
+     "median_difference": 1727509.0,
+     "median_log": 0.006421382388859639,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 183520628.0,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "KL-R-churn-fresh-sparse-100k": {
+   "block": "KL",
+   "family": null,
+   "metrics": {
+    "observation_ns": {
+     "cf_median": 173238658.5,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      0.00327574082130023,
+      0.010210273076885374
+     ],
+     "limit_log": 0.14457814254326445,
+     "measurement_category": "per_op_sum",
+     "measurement_limit_ns": 12044194.5,
+     "median_difference": 1061532.0,
+     "median_log": 0.007145946040217809,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 172177126.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "KL-R-churn-same-sparse-100k": {
+   "block": "KL",
+   "family": null,
+   "metrics": {
+    "observation_ns": {
+     "cf_median": 110437200.5,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      0.001556344041089247,
+      0.011269247322407649
+     ],
+     "limit_log": 0.2314868460095815,
+     "measurement_category": "per_op_sum",
+     "measurement_limit_ns": 12044194.5,
+     "median_difference": 477961.0,
+     "median_log": 0.004746012613954305,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 109959239.5,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "KL-R-churn-toggle-sparse-100k": {
+   "block": "KL",
+   "family": null,
+   "metrics": {
+    "observation_ns": {
+     "cf_median": 86318251.5,
+     "class": "TIMER_LIMITED",
+     "class_without_limit": "PASS",
+     "interval_log": [
+      -0.00792930997002807,
+      0.00792850689177121
+     ],
+     "limit_log": 0.2244438105042305,
+     "measurement_category": "per_op_sum",
+     "measurement_limit_ns": 9160949.0,
+     "median_difference": 39338.5,
+     "median_log": 0.002667751675928306,
+     "n": 12,
+     "not_in_limit": [
+      "per-operation timing: loss of overlap between consecutive operations (operation-dependent, not quantified)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 86278913.0,
+     "timer_limited_reason": "the class changes within the measurement limit"
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "M1-read": {
+   "block": "M1",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 1332729.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.020410782528000507,
+      0.00888846995652418
+     ],
+     "limit_log": 8.61204867985422e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -14645.0,
+     "median_log": -0.012221702954739792,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1347374.5
+    },
+    "requests_per_s": {
+     "cf_median": 33423.16666666667,
+     "class": "PASS",
+     "interval_log": [
+      -0.0003077335448883643,
+      0.007992298494045202
+     ],
+     "median_difference": -95.5,
+     "median_log": 0.0013654303309985104,
+     "n": 12,
+     "ref_median": 33518.66666666667
+    }
+   },
+   "reference": "candidate, no memory budget, default graph",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "M1-write": {
+   "block": "M1",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 2910625.0,
+     "class": "PASS",
+     "interval_log": [
+      0.04347784947652451,
+      0.05086998694011396
+     ],
+     "limit_log": 4.060480018596261e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 133979.0,
+     "median_log": 0.04736365539489104,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 2776646.0
+    },
+    "requests_per_s": {
+     "cf_median": 5929.666666666666,
+     "class": "PASS",
+     "interval_log": [
+      0.05004328544663508,
+      0.05270871482497017
+     ],
+     "median_difference": -310.1666666666679,
+     "median_log": 0.051038832652949326,
+     "n": 12,
+     "ref_median": 6239.833333333334
+    }
+   },
+   "reference": "candidate, no memory budget, default graph",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "Q": {
+   "block": "Q",
+   "family": null,
+   "reference": null,
+   "role": null,
+   "state": "DELEGATED_DONE"
+  },
+  "Q-K4": {
+   "block": "Q",
+   "family": null,
+   "reference": null,
+   "role": null,
+   "state": "DELEGATED_DONE"
+  },
+  "V1": {
+   "block": "V1",
+   "family": null,
+   "protocol_note": "V1 follows the frozen v1.0.0 experiment A protocol (rule set v0.4.0, REPORT_ONLY link/cut p99 of the core cells). Its PASS is a PASS under that protocol: the section 6.1 TIMER_LIMITED rule is not applied, and it is no general guarantee on measurement error.",
+   "reference": null,
+   "role": null,
+   "state": "DELEGATED_DONE"
+  },
+  "V2-Mreg-source-managed-off-read100-b8-c16-100k-import": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 1276417.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.00670852114452006,
+      0.06820992488928979
+     ],
+     "limit_log": 8.997442776357119e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -12457.5,
+     "median_log": 0.01131233406385101,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1288874.5
+    },
+    "requests_per_s": {
+     "cf_median": 54370.2,
+     "class": "PASS",
+     "interval_log": [
+      -0.0006944971080302231,
+      0.03594156796085033
+     ],
+     "median_difference": -826.1000000000058,
+     "median_log": 0.018001037653692775,
+     "n": 12,
+     "ref_median": 55196.3
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-source-managed-on-read100-b8-c16-100k-events": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 950458.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.013402128259636808,
+      0.0644544224033634
+     ],
+     "limit_log": 0.00012189084568603555,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 7332.5,
+     "median_log": 0.006388863555805004,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 943125.5
+    },
+    "requests_per_s": {
+     "cf_median": 45986.666666666664,
+     "class": "PASS",
+     "interval_log": [
+      0.0024675189804068257,
+      0.029538317061433412
+     ],
+     "median_difference": -900.1666666666642,
+     "median_log": 0.015956389015620406,
+     "n": 12,
+     "ref_median": 46886.83333333333
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 2774854.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.0049006715579808235,
+      0.0017938028936616726
+     ],
+     "limit_log": 4.156294127785967e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -3374.5,
+     "median_log": 6.785953357538754e-05,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 2778229.0
+    },
+    "requests_per_s": {
+     "cf_median": 6240.166666666666,
+     "class": "PASS",
+     "interval_log": [
+      -0.002139381465288958,
+      0.0006944259246501434
+     ],
+     "median_difference": 2.9999999999990905,
+     "median_log": -0.0009878916488814057,
+     "n": 12,
+     "ref_median": 6237.166666666667
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-standalone-off-read95-b1-c4-10k-none": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 113562.5,
+     "class": "PASS",
+     "interval_log": [
+      0.012403042495100172,
+      0.02238892805527402
+     ],
+     "limit_log": 0.001026037215983803,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 2104.5,
+     "median_log": 0.017845134968316346,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 111458.0
+    },
+    "requests_per_s": {
+     "cf_median": 68294.0,
+     "class": "PASS",
+     "interval_log": [
+      0.010113151666713052,
+      0.017084356818057915
+     ],
+     "median_difference": -1024.666666666657,
+     "median_log": 0.012957647820973351,
+     "n": 12,
+     "ref_median": 69318.66666666666
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-standalone-off-read95-b8-c16-100k-none": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 1367416.5,
+     "class": "PASS",
+     "interval_log": [
+      0.004222752148843666,
+      0.023229293460986775
+     ],
+     "limit_log": 8.525118047405497e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 27208.0,
+     "median_log": 0.011667080020856256,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1340208.5
+    },
+    "requests_per_s": {
+     "cf_median": 32834.33333333333,
+     "class": "PASS",
+     "interval_log": [
+      0.000266987052713973,
+      0.01055370291991035
+     ],
+     "median_difference": -171.0,
+     "median_log": 0.0058935880222611295,
+     "n": 12,
+     "ref_median": 33005.33333333333
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 1265417.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.008948186688859787,
+      0.009507366661753301
+     ],
+     "limit_log": 9.125974009961953e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 1730.0,
+     "median_log": 0.002514774480064299,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1263687.0
+    },
+    "requests_per_s": {
+     "cf_median": 34878.83333333333,
+     "class": "PASS",
+     "interval_log": [
+      -0.008286699281068254,
+      0.007863611383988502
+     ],
+     "median_difference": -8.333333333335759,
+     "median_log": 0.00128748655008902,
+     "n": 12,
+     "ref_median": 34887.166666666664
+    }
+   },
+   "reference": "v1.3.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  }
+ },
+ "family_statements": {},
+ "report_notes": [
+  "The measurement limit E is a calibration estimate (one host, one day; only the tick term is guaranteed), not a mathematical upper bound. A class that stands was not changed by the calibrated limit; it is not immune to every measurement error.",
+  "Per-operation timing (K1, V2, V3 workload_wall_ns; L3 churn) also removes overlap between consecutive operations; the effect depends on the operation and is not quantified (listed per metric in not_in_limit).",
+  "Preemption, interrupts, frequency changes and client scheduling or wake-up delays are not bounded by E; they act on both arms and enter the pair dispersion."
+ ],
+ "schema": "cf5-analysis-2"
+}

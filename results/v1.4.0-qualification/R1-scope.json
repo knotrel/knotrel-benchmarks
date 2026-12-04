@@ -1,0 +1,62 @@
+{
+ "amendment": "R1",
+ "plan": "results/v1.4.0-qualification/PLAN.md section 15.1",
+ "attempt1_candidate": "be53ba398906cd2793ebb2db258bd8157049a3a6",
+ "candidate": "15eb1180b658e024b9fe7ae42a7b7a9f8e7a4bdb",
+ "candidate_note": "knotrel main after knotrel#287 (perf(core): keep cluster-forest list accounting off the hot path).",
+ "diff": {
+  "range": "be53ba3..15eb118",
+  "commits": [
+   "15eb118 perf(core): keep cluster-forest list accounting off the hot path (#287)"
+  ],
+  "files": [
+   {
+    "path": "crates/knotrel-core/src/cluster_forest.rs",
+    "insertions": 13,
+    "deletions": 6
+   }
+  ],
+  "unchanged": "Every other path of section 3: knotrel-core outside cluster_forest.rs, knotrel-runtime, knotrel-server, knotrel-storage, integrations, Cargo.lock and rust-toolchain.toml. No other commit on main in the range."
+ },
+ "mapping": [
+  {
+   "path": "crates/knotrel-core/src/cluster_forest.rs",
+   "rule": "15.1 rule 2, first case: a change confined to the cluster-forest engine",
+   "changes": "ClusterForestGraph's edge-list push: list_bytes is updated only when a level entry is added or the edge buffer reallocates, instead of measuring the lists before and after every push.",
+   "cells": "every cluster-forest K cell: 8 K1, 2 K2"
+  },
+  {
+   "path": "crates/knotrel-core/src/cluster_forest.rs",
+   "rule": "15.1 rule 2: the storage runner's cluster-forest observations run the changed engine code (server graphs with engine cluster-forest)",
+   "cells": "storage D3 cluster-forest x6 (2 tails x 3), P1 cluster-forest x3, M4 (b) and (c) cluster-forest x2"
+  }
+ ],
+ "selected_cells": [
+  "V1",
+  "K1-cluster-forest-chain-split-rejoin-v1-100000",
+  "K1-cluster-forest-cycle-alternatives-v1-100000",
+  "K1-cluster-forest-components-join-split-v1-100000",
+  "K1-cluster-forest-hub-alternatives-v1-100000",
+  "K1-cluster-forest-sustained-churn-path-v1-100000",
+  "K1-cluster-forest-sustained-churn-blocks-v1-100000",
+  "K1-cluster-forest-dense-bridge-churn-v1-2048",
+  "K1-cluster-forest-redundant-bridge-churn-v1-2048",
+  "K2-cluster-forest-d4-100000",
+  "K2-cluster-forest-d4-1000000"
+ ],
+ "v1": "Re-collected in full with the frozen v1.0.0 protocol (15.1 rule 3). No cell of V1 runs cluster-forest code, so under 15.3 rules 3 and 4 every V1 attempt 1 class stands. The R1 figures are reported next to attempt 1's and decide nothing, except that a cell whose R1 class is worse is listed for a disposition. Item 4 is already accepted by name (DECISION.md).",
+ "carried_unchanged": "V2, K1 and K2 of compact-bfs, ett and hdt, KL, M1, G, A, Q, Q-K4, B4, D1, D2, D4, M2, M3, B, P2, P2X, and the D3, M4 and P1 observations of the other engines (and M4 (a), which sets no engine): no file on their paths changed, so their attempt 1 results on be53ba3 stand for 15eb118 (15.1 rule 4).",
+ "extended_scope": true,
+ "cap_hours": 1.5,
+ "storage": {
+  "blocks": "D3,M4,P1",
+  "engines": "cluster-forest",
+  "observations": {
+   "D3": 6,
+   "P1": 3,
+   "M4": 2
+  },
+  "gates": "D3 and P1 correctness checks decisive (plan section 6); M4 descriptive"
+ },
+ "extended_scope_approval": "Maintainer, 2026-12-04, in the working session: R1 on 15eb118 with the 8 K1 and 2 K2 cluster-forest cells, V1 in full and non-deciding, and the 11 cluster-forest storage observations (D3 x6, P1 x3, M4 x2); D3 and P1 gates decisive, M4 descriptive, cap 1.5 h."
+}

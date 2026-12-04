@@ -1,0 +1,5428 @@
+{
+ "cap": "set",
+ "cells": [
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-standalone-off-read95-b8-c16-100k-none",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "10000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 1, \"clients\": 4, \"id\": \"Mreg-standalone-off-read95-b1-c4-10k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "10000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 1, \"clients\": 4, \"id\": \"Mreg-standalone-off-read95-b1-c4-10k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-standalone-off-read95-b1-c4-10k-none",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-on-lifecycle50-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"lifecycle50\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-on-lifecycle50-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"lifecycle50\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"import\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-off-read100-b8-c16-100k-import\", \"measure_ms\": 5000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"import\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-off-read100-b8-c16-100k-import\", \"measure_ms\": 5000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-source-managed-off-read100-b8-c16-100k-import",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-source-managed-on-read100-b8-c16-100k-events",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "chain-split-rejoin-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "chain-split-rejoin-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-compact-bfs-chain-split-rejoin-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 20057.7,
+      "timed_ops": 400
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "cycle-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "cycle-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-compact-bfs-cycle-alternatives-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 40057.7,
+      "timed_ops": 800
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "components-join-split-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "components-join-split-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-compact-bfs-components-join-split-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 20057.7,
+      "timed_ops": 400
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "hub-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "hub-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-compact-bfs-hub-alternatives-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 60057.7,
+      "timed_ops": 1200
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "sustained-churn-path-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "sustained-churn-path-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-compact-bfs-sustained-churn-path-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 100057.7,
+      "timed_ops": 2000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "sustained-churn-blocks-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "sustained-churn-blocks-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-compact-bfs-sustained-churn-blocks-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 100057.7,
+      "timed_ops": 2000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "dense-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "dense-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-compact-bfs-dense-bridge-churn-v1-2048",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 500057.7,
+      "timed_ops": 10000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "redundant-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "redundant-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-compact-bfs-redundant-bridge-churn-v1-2048",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 500057.7,
+      "timed_ops": 10000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "chain-split-rejoin-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "chain-split-rejoin-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-ett-chain-split-rejoin-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 20057.7,
+      "timed_ops": 400
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "cycle-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "cycle-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-ett-cycle-alternatives-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 40057.7,
+      "timed_ops": 800
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "components-join-split-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "components-join-split-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-ett-components-join-split-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 20057.7,
+      "timed_ops": 400
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "hub-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "hub-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-ett-hub-alternatives-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 60057.7,
+      "timed_ops": 1200
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "sustained-churn-path-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "sustained-churn-path-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-ett-sustained-churn-path-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 100057.7,
+      "timed_ops": 2000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "sustained-churn-blocks-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "sustained-churn-blocks-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-ett-sustained-churn-blocks-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 100057.7,
+      "timed_ops": 2000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "dense-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "dense-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-ett-dense-bridge-churn-v1-2048",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 500057.7,
+      "timed_ops": 10000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "redundant-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "redundant-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-ett",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-ett-redundant-bridge-churn-v1-2048",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 500057.7,
+      "timed_ops": 10000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "chain-split-rejoin-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "chain-split-rejoin-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-hdt-chain-split-rejoin-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 20057.7,
+      "timed_ops": 400
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "cycle-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "cycle-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-hdt-cycle-alternatives-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 40057.7,
+      "timed_ops": 800
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "components-join-split-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "components-join-split-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-hdt-components-join-split-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 20057.7,
+      "timed_ops": 400
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "hub-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "hub-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-hdt-hub-alternatives-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 60057.7,
+      "timed_ops": 1200
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "sustained-churn-path-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "sustained-churn-path-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-hdt-sustained-churn-path-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 100057.7,
+      "timed_ops": 2000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "sustained-churn-blocks-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "sustained-churn-blocks-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-hdt-sustained-churn-blocks-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 100057.7,
+      "timed_ops": 2000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "dense-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "dense-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-hdt-dense-bridge-churn-v1-2048",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 500057.7,
+      "timed_ops": 10000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "redundant-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "redundant-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-hdt",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-hdt-redundant-bridge-churn-v1-2048",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 500057.7,
+      "timed_ops": 10000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "chain-split-rejoin-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "chain-split-rejoin-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-cluster-forest-chain-split-rejoin-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 20057.7,
+      "timed_ops": 400
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "cycle-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "cycle-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-cluster-forest-cycle-alternatives-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 40057.7,
+      "timed_ops": 800
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "components-join-split-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "components-join-split-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-cluster-forest-components-join-split-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 20057.7,
+      "timed_ops": 400
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "hub-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "hub-alternatives-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-cluster-forest-hub-alternatives-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 60057.7,
+      "timed_ops": 1200
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "sustained-churn-path-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "sustained-churn-path-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-cluster-forest-sustained-churn-path-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 100057.7,
+      "timed_ops": 2000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "sustained-churn-blocks-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "sustained-churn-blocks-v1",
+      "--nodes",
+      "100000",
+      "--rounds",
+      "20",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-cluster-forest-sustained-churn-blocks-v1-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 100057.7,
+      "timed_ops": 2000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "dense-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "dense-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-cluster-forest-dense-bridge-churn-v1-2048",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 500057.7,
+      "timed_ops": 10000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--workload",
+      "redundant-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_cand"
+    },
+    "ref": {
+     "args": [
+      "--workload",
+      "redundant-bridge-churn-v1",
+      "--nodes",
+      "2048",
+      "--rounds",
+      "100",
+      "--seed",
+      "42",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--warmup",
+      "1",
+      "--repetitions",
+      "1"
+     ],
+     "checks": [
+      {
+       "equals": "knotrel-core/connectivity-graph/cluster-forest-v1",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "harness_base"
+    }
+   },
+   "block": "K1",
+   "check": {
+    "same_trace": "trace_fingerprint_fnv1a64"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K1-cluster-forest-redundant-bridge-churn-v1-2048",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "instrumented_aggregate",
+      "gap_ns": 34,
+      "limit_ns": 500057.7,
+      "timed_ops": 10000
+     },
+     "name": "workload_wall_ns",
+     "path": "repetitions.0.workload_wall_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--vertices",
+      "100000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_cand"
+    },
+    "ref": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--vertices",
+      "100000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_base"
+    }
+   },
+   "block": "K2",
+   "check": {
+    "same_trace": "edges_fingerprint"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K2-compact-bfs-d4-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "update_ns",
+     "path": "result.update_ns"
+    },
+    {
+     "descriptive": true,
+     "direction": "lower_is_better",
+     "margin": null,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "query_ns",
+     "path": "result.query_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--vertices",
+      "1000000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_cand"
+    },
+    "ref": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-compact-bfs",
+      "--vertices",
+      "1000000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_base"
+    }
+   },
+   "block": "K2",
+   "check": {
+    "same_trace": "edges_fingerprint"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K2-compact-bfs-d4-1000000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "update_ns",
+     "path": "result.update_ns"
+    },
+    {
+     "descriptive": true,
+     "direction": "lower_is_better",
+     "margin": null,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "query_ns",
+     "path": "result.query_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-ett",
+      "--vertices",
+      "100000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_cand"
+    },
+    "ref": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-ett",
+      "--vertices",
+      "100000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_base"
+    }
+   },
+   "block": "K2",
+   "check": {
+    "same_trace": "edges_fingerprint"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K2-ett-d4-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "update_ns",
+     "path": "result.update_ns"
+    },
+    {
+     "descriptive": true,
+     "direction": "lower_is_better",
+     "margin": null,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "query_ns",
+     "path": "result.query_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-ett",
+      "--vertices",
+      "1000000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_cand"
+    },
+    "ref": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-ett",
+      "--vertices",
+      "1000000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-ett",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_base"
+    }
+   },
+   "block": "K2",
+   "check": {
+    "same_trace": "edges_fingerprint"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K2-ett-d4-1000000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "update_ns",
+     "path": "result.update_ns"
+    },
+    {
+     "descriptive": true,
+     "direction": "lower_is_better",
+     "margin": null,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "query_ns",
+     "path": "result.query_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-hdt",
+      "--vertices",
+      "100000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_cand"
+    },
+    "ref": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-hdt",
+      "--vertices",
+      "100000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_base"
+    }
+   },
+   "block": "K2",
+   "check": {
+    "same_trace": "edges_fingerprint"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K2-hdt-d4-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "update_ns",
+     "path": "result.update_ns"
+    },
+    {
+     "descriptive": true,
+     "direction": "lower_is_better",
+     "margin": null,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "query_ns",
+     "path": "result.query_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-hdt",
+      "--vertices",
+      "1000000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_cand"
+    },
+    "ref": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-hdt",
+      "--vertices",
+      "1000000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-hdt",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_base"
+    }
+   },
+   "block": "K2",
+   "check": {
+    "same_trace": "edges_fingerprint"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K2-hdt-d4-1000000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "update_ns",
+     "path": "result.update_ns"
+    },
+    {
+     "descriptive": true,
+     "direction": "lower_is_better",
+     "margin": null,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "query_ns",
+     "path": "result.query_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--vertices",
+      "100000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-cluster-forest",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_cand"
+    },
+    "ref": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--vertices",
+      "100000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-cluster-forest",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_base"
+    }
+   },
+   "block": "K2",
+   "check": {
+    "same_trace": "edges_fingerprint"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K2-cluster-forest-d4-100000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "update_ns",
+     "path": "result.update_ns"
+    },
+    {
+     "descriptive": true,
+     "direction": "lower_is_better",
+     "margin": null,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "query_ns",
+     "path": "result.query_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--vertices",
+      "1000000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-cluster-forest",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_cand"
+    },
+    "ref": {
+     "args": [
+      "staged",
+      "--engine",
+      "connectivity-cluster-forest",
+      "--vertices",
+      "1000000",
+      "--degree",
+      "4",
+      "--seed",
+      "42"
+     ],
+     "checks": [
+      {
+       "equals": "connectivity-cluster-forest",
+       "path": "engine"
+      }
+     ],
+     "line": "whole",
+     "tool": "cf5_core_base"
+    }
+   },
+   "block": "K2",
+   "check": {
+    "same_trace": "edges_fingerprint"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "K2-cluster-forest-d4-1000000",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "update_ns",
+     "path": "result.update_ns"
+    },
+    {
+     "descriptive": true,
+     "direction": "lower_is_better",
+     "margin": null,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "aggregate",
+      "intervals": 20,
+      "limit_ns": 1153.3
+     },
+     "name": "query_ns",
+     "path": "result.query_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "churn",
+      "--engine",
+      "compact-bfs",
+      "--topology",
+      "sparse",
+      "--nodes",
+      "100000",
+      "--cycles",
+      "30",
+      "--churn-percent",
+      "5",
+      "--reuse",
+      "fresh",
+      "--seed",
+      "5000001"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "last",
+     "tool": "release_cells_cand"
+    },
+    "ref": {
+     "args": [
+      "churn",
+      "--engine",
+      "compact-bfs",
+      "--topology",
+      "sparse",
+      "--nodes",
+      "100000",
+      "--cycles",
+      "30",
+      "--churn-percent",
+      "5",
+      "--reuse",
+      "fresh",
+      "--seed",
+      "5000001"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "last",
+     "tool": "release_cells_base"
+    }
+   },
+   "block": "KL",
+   "check": {
+    "same_trace": "operations"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "KL-R-churn-fresh-sparse-100k",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "per_op_sum",
+      "limit_ns": 12044194.5,
+      "timed_ops": 750000
+     },
+     "name": "observation_ns",
+     "path": "observation_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "churn",
+      "--engine",
+      "compact-bfs",
+      "--topology",
+      "hub",
+      "--nodes",
+      "100000",
+      "--cycles",
+      "30",
+      "--churn-percent",
+      "5",
+      "--reuse",
+      "fresh",
+      "--seed",
+      "5000001"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "last",
+     "tool": "release_cells_cand"
+    },
+    "ref": {
+     "args": [
+      "churn",
+      "--engine",
+      "compact-bfs",
+      "--topology",
+      "hub",
+      "--nodes",
+      "100000",
+      "--cycles",
+      "30",
+      "--churn-percent",
+      "5",
+      "--reuse",
+      "fresh",
+      "--seed",
+      "5000001"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "last",
+     "tool": "release_cells_base"
+    }
+   },
+   "block": "KL",
+   "check": {
+    "same_trace": "operations"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "KL-R-churn-fresh-hub-100k",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "per_op_sum",
+      "limit_ns": 12044194.5,
+      "timed_ops": 750000
+     },
+     "name": "observation_ns",
+     "path": "observation_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "churn",
+      "--engine",
+      "compact-bfs",
+      "--topology",
+      "sparse",
+      "--nodes",
+      "100000",
+      "--cycles",
+      "30",
+      "--churn-percent",
+      "5",
+      "--reuse",
+      "same",
+      "--seed",
+      "5000001"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "last",
+     "tool": "release_cells_cand"
+    },
+    "ref": {
+     "args": [
+      "churn",
+      "--engine",
+      "compact-bfs",
+      "--topology",
+      "sparse",
+      "--nodes",
+      "100000",
+      "--cycles",
+      "30",
+      "--churn-percent",
+      "5",
+      "--reuse",
+      "same",
+      "--seed",
+      "5000001"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "last",
+     "tool": "release_cells_base"
+    }
+   },
+   "block": "KL",
+   "check": {
+    "same_trace": "operations"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "KL-R-churn-same-sparse-100k",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "per_op_sum",
+      "limit_ns": 12044194.5,
+      "timed_ops": 750000
+     },
+     "name": "observation_ns",
+     "path": "observation_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "churn",
+      "--engine",
+      "compact-bfs",
+      "--topology",
+      "sparse",
+      "--nodes",
+      "100000",
+      "--cycles",
+      "30",
+      "--churn-percent",
+      "5",
+      "--reuse",
+      "toggle",
+      "--seed",
+      "5000001"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "last",
+     "tool": "release_cells_cand"
+    },
+    "ref": {
+     "args": [
+      "churn",
+      "--engine",
+      "compact-bfs",
+      "--topology",
+      "sparse",
+      "--nodes",
+      "100000",
+      "--cycles",
+      "30",
+      "--churn-percent",
+      "5",
+      "--reuse",
+      "toggle",
+      "--seed",
+      "5000001"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "path": "engine"
+      }
+     ],
+     "line": "last",
+     "tool": "release_cells_base"
+    }
+   },
+   "block": "KL",
+   "check": {
+    "same_trace": "operations"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "KL-R-churn-toggle-sparse-100k",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "lower_is_better",
+     "margin": 0.1,
+     "margin_kind": "time",
+     "measurement": {
+      "category": "per_op_sum",
+      "limit_ns": 9160949.0,
+      "timed_ops": 570151
+     },
+     "name": "observation_ns",
+     "path": "observation_ns"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.3.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true",
+      "--server-env",
+      "KNOTREL_MEMORY_BUDGET=8589934592"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": 8589934592.0,
+       "line": "kind=setup",
+       "path": "memory_budget_bytes"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": null,
+       "line": "kind=setup",
+       "path": "memory_budget_bytes"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, KNOTREL_MEMORY_BUDGET=8589934592 (8 GiB), default graph",
+    "ref": "candidate, no memory budget, default graph"
+   },
+   "block": "M1",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "M1-read",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-standalone-off-read95-b8-c16-100k-none",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "candidate, no memory budget, default graph",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true",
+      "--server-env",
+      "KNOTREL_MEMORY_BUDGET=8589934592"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": 8589934592.0,
+       "line": "kind=setup",
+       "path": "memory_budget_bytes"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": null,
+       "line": "kind=setup",
+       "path": "memory_budget_bytes"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, KNOTREL_MEMORY_BUDGET=8589934592 (8 GiB), default graph",
+    "ref": "candidate, no memory budget, default graph"
+   },
+   "block": "M1",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "M1-write",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-standalone-off-mixed50-b64-c16-100k-none",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "candidate, no memory budget, default graph",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "standalone"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "standalone",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "default",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, created standalone graph, /v1/graphs/{id}/batch",
+    "ref": "candidate, default graph, /v1/batch"
+   },
+   "block": "G",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "G1-read",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-standalone-off-read95-b8-c16-100k-none",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "candidate, default graph, /v1/batch",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "standalone"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "standalone",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "default",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, created standalone graph, /v1/graphs/{id}/batch",
+    "ref": "candidate, default graph, /v1/batch"
+   },
+   "block": "G",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "G1-write",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-standalone-off-mixed50-b64-c16-100k-none",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "candidate, default graph, /v1/batch",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "source_managed"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "source_managed",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "default",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, created source_managed graph on a standalone server, /v1/graphs/{id}/batch and /v1/graphs/{id}/feeder/*",
+    "ref": "candidate, default graph of a source-managed server, /v1/batch and /v1/feeder/*"
+   },
+   "block": "G",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "G2-feeder",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-source-managed-on-read100-b8-c16-100k-events",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "candidate, default graph of a source-managed server, /v1/batch and /v1/feeder/*",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--identity-headers",
+      "knotrel-qualification",
+      "--report-memory",
+      "true",
+      "--server-env",
+      "KNOTREL_AUTH=gateway-identity,KNOTREL_RATE_LIMIT=1000000/s"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "gateway-identity",
+       "line": "kind=setup",
+       "path": "server_authentication"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--identity-headers",
+      "knotrel-qualification",
+      "--report-memory",
+      "true",
+      "--server-env",
+      "KNOTREL_AUTH=gateway-identity"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "gateway-identity",
+       "line": "kind=setup",
+       "path": "server_authentication"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, gateway identity, KNOTREL_RATE_LIMIT=1000000/s (never reached)",
+    "ref": "candidate, gateway identity, no rate limit"
+   },
+   "block": "A",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "A1-rate",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-standalone-off-read95-b8-c16-100k-none",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "candidate, gateway identity, no rate limit",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--identity-headers",
+      "knotrel-qualification",
+      "--server-log",
+      "server-audit-on.log",
+      "--server-env",
+      "KNOTREL_AUTH=gateway-identity,KNOTREL_AUDIT=all"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "gateway-identity",
+       "line": "kind=setup",
+       "path": "server_authentication"
+      },
+      {
+       "equals": true,
+       "line": "kind=config",
+       "path": "audit_seen"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--identity-headers",
+      "knotrel-qualification",
+      "--server-log",
+      "server-audit-off.log",
+      "--server-env",
+      "KNOTREL_AUTH=gateway-identity"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "gateway-identity",
+       "line": "kind=setup",
+       "path": "server_authentication"
+      },
+      {
+       "equals": false,
+       "line": "kind=config",
+       "path": "audit_seen"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, gateway identity, KNOTREL_AUDIT=all, server log to a file",
+    "ref": "candidate, gateway identity, audit off, server log to a file"
+   },
+   "block": "A",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "A1-audit",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-standalone-off-mixed50-b64-c16-100k-none",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "candidate, gateway identity, audit off, server log to a file",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "block": "V1",
+   "collector": "run_p0_aa.py --execute on the two plans of prepare_bc_qualification.py (B = v1.3.0, C = candidate), n = 24 fixed; analyze_v100q_a.py rules",
+   "comparisons": 9,
+   "id": "V1",
+   "kind": "delegated",
+   "seeds": {
+    "block1": [
+     188110,
+     188111,
+     188112
+    ],
+    "block2": [
+     188120,
+     188121,
+     188122
+    ]
+   },
+   "tier": 1,
+   "v1": {
+    "deciding": [
+     "http_standalone_batch_b1_compact_bfs",
+     "http_standalone_batch_b8_compact_bfs",
+     "http_standalone_batch_b64_compact_bfs",
+     "http_standalone_batch_b256_compact_bfs",
+     "http_lifecycle_compact_bfs_small",
+     "core_sparse_traversal_10k_compact-bfs_warmed",
+     "core_sparse_traversal_10k_compact-workspace_warmed",
+     "core_sustained_churn_10k_compact-bfs_warmed",
+     "core_sustained_churn_10k_compact-workspace_warmed"
+    ],
+    "deciding_reason": "core write paths changed (#270), plan section 4.1",
+    "descriptive": []
+   }
+  },
+  {
+   "block": "Q",
+   "cap_s": 2700,
+   "collector": "run_q.sh (Docker Desktop and the pinned PostgreSQL container exist only while Q runs) -> run_v100q_q.py (candidate: seven cells on the candidate server; Q5 reference on the v1.3.0 server; 3 rounds) -> evaluate_v100q_q.py: Q1-Q5; events/s and the ratio to the unloaded rate at 0, 16 and 64 clients reported (plan section 4.1)",
+   "comparisons": 5,
+   "id": "Q",
+   "kind": "delegated",
+   "q_rule": {
+    "cost": [],
+    "deciding": [
+     "Q1",
+     "Q2",
+     "Q4",
+     "Q5"
+    ],
+    "mode": "default (KNOTREL_MAX_CONCURRENT_QUERIES unset)",
+    "reported": [
+     "Q3"
+    ]
+   },
+   "tier": 2
+  },
+  {
+   "block": "Q",
+   "cap_s": 2700,
+   "collector": "run_q.sh (Docker Desktop and the pinned PostgreSQL container exist only while Q runs) -> run_v100q_q.py (candidate: seven cells on the candidate server started with KNOTREL_MAX_CONCURRENT_QUERIES=4 (variant-k4); Q5 reference on the v1.3.0 server; 3 rounds) -> evaluate_v100q_q.py: Q1-Q5; events/s and the ratio to the unloaded rate at 0, 16 and 64 clients reported (plan section 4.1)",
+   "comparisons": 5,
+   "id": "Q-K4",
+   "kind": "delegated",
+   "q_rule": {
+    "cost": [
+     "Q5"
+    ],
+    "deciding": [
+     "Q1",
+     "Q2",
+     "Q3",
+     "Q4"
+    ],
+    "mode": "KNOTREL_MAX_CONCURRENT_QUERIES=4",
+    "reported": []
+   },
+   "tier": 2
+  },
+  {
+   "block": "B4",
+   "collector": "run_lifecycle_qualification.py --profile final --only B4 --lifecycle-engines compact-bfs --equivalent-references --atomic-references --window-multipliers results/v1.2.0-qualification/window-multipliers.json; analyze_lifecycle_qualification.py --expect-only B4",
+   "id": "B4",
+   "kind": "delegated",
+   "order_seed": 188400,
+   "tier": 2
+  }
+ ],
+ "counts": {
+  "A": 2,
+  "G": 3,
+  "K1": 32,
+  "K2": 8,
+  "KL": 4,
+  "M1": 2,
+  "V2": 6
+ },
+ "plan": "knotrel-benchmarks results/v1.4.0-qualification/PLAN.md",
+ "reference": "v1.3.0",
+ "rules": {
+  "block_order": [
+   [
+    "V1",
+    "V2"
+   ],
+   [
+    "K1",
+    "K2",
+    "KL",
+    "M1",
+    "G",
+    "A",
+    "Q",
+    "B4"
+   ]
+  ],
+  "cap_hours": 6.0,
+  "cell_pairs": {
+   "A": 12,
+   "G": 12,
+   "K1": 12,
+   "K2": 12,
+   "KL": 12,
+   "M1": 12,
+   "V2": 12
+  },
+  "coverage": 0.9614,
+  "interval_order_statistics": [
+   3,
+   10
+  ],
+  "margins": {
+   "memory": 0.2,
+   "tail": 0.25,
+   "throughput": 0.1,
+   "time": 0.1
+  },
+  "measurement_limit": {
+   "calibration": "results/v1.1.0-cf5/timer-calibration/calibration.json",
+   "clock_read_ns": 16,
+   "harness_gap_ns": {
+    "harness": 34,
+    "harness_a_candidate": 26,
+    "harness_a_v100": 25
+   },
+   "tick_ns": 41.667
+  },
+  "min_free_disk_gb": 25,
+  "pairs": 12,
+  "second_session_cap_hours": 0,
+  "tiers": [
+   1,
+   2
+  ],
+  "warmup_pairs": 2
+ },
+ "schema": "cf5-matrix-1",
+ "total_comparisons": 57
+}
