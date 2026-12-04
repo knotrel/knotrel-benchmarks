@@ -100,6 +100,10 @@ from cli_paths import confined, confined_executable  # noqa: E402
 import run_v130q_snapshot as n1  # noqa: E402
 
 ENGINES = ("compact-bfs", "ett", "hdt", "cluster-forest")
+# Engines run by the per-engine units of D3, M4(b), M4(c) and P1 (--engines, amendment R1 of
+# PLAN section 15). Seeds stay indexed by ENGINES, so a selected engine gets the same writer
+# seeds as in a full run. M4(a) uses no engine setting and runs only when every engine does.
+SELECTED_ENGINES: List[str] = list(ENGINES)
 BLOCKS = ("FS", "D1", "D2", "D3", "D4", "M2", "M3", "M4", "B1", "B2", "P1", "P2", "P2X")
 GRAPH_SEED = n1.GRAPH_SEED
 ORDER_SEED = 188_500
@@ -964,7 +968,8 @@ def block_d3(ctx: Ctx) -> None:
     p = ctx.p
     n = p["n"]
     edges, base = ctx.graph(n)
-    units = [(e, t, obs) for e in ENGINES for t in ("short", "long") for obs in range(p["obs"])]
+    units = [(e, t, obs) for e in SELECTED_ENGINES for t in ("short", "long")
+             for obs in range(p["obs"])]
     ctx.rng.shuffle(units)
     for engine, tail, obs in units:
         name = f"{engine}-{tail}"
@@ -1343,7 +1348,7 @@ def block_m3(ctx: Ctx) -> None:
 def block_m4(ctx: Ctx) -> None:
     p = ctx.p
     budget = 8 << 30
-    for count in p["m4_counts"]:
+    for count in (p["m4_counts"] if SELECTED_ENGINES == list(ENGINES) else ()):
         work = ctx.work(f"m4a-{count}")
         data = work / "data"
         data.mkdir()
@@ -1366,7 +1371,7 @@ def block_m4(ctx: Ctx) -> None:
         ctx.done(work)
     n = p["n"]
     edges, base = ctx.graph(n)
-    for engine in ENGINES:
+    for engine in SELECTED_ENGINES:
         work = ctx.work(f"m4b-{engine}")
         data = work / "data"
         data.mkdir()
@@ -1386,7 +1391,7 @@ def block_m4(ctx: Ctx) -> None:
         finally:
             server.stop()
         ctx.done(work)
-    for engine in ("hdt", "cluster-forest"):
+    for engine in [e for e in ("hdt", "cluster-forest") if e in SELECTED_ENGINES]:
         work = ctx.work(f"m4c-{engine}")
         data = work / "data"
         data.mkdir()
@@ -1702,7 +1707,7 @@ def block_p1(ctx: Ctx) -> None:
     edges, _ = ctx.graph(n)
     model = Model(n, edges)
     oracle = model.oracle()
-    units = [(e, obs) for e in ENGINES for obs in range(p["obs"])]
+    units = [(e, obs) for e in SELECTED_ENGINES for obs in range(p["obs"])]
     ctx.rng.shuffle(units)
     for engine, obs in units:
         work = ctx.work(f"p1-{engine}-{obs}")
@@ -1886,6 +1891,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--server-bin", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--blocks", default=",".join(BLOCKS))
+    parser.add_argument("--engines", default=",".join(ENGINES),
+                        help="engines of the per-engine units of D3, M4 and P1 (amendment R1)")
     parser.add_argument("--deadline-epoch", type=float,
                         help="the session cap: no block starts after this Unix time")
     mode = parser.add_mutually_exclusive_group()
@@ -1898,11 +1905,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     blocks = args.blocks.split(",")
     if any(b not in BLOCKS for b in blocks) or len(set(blocks)) != len(blocks):
         parser.error(f"--blocks must be distinct names among {', '.join(BLOCKS)}")
+    engines = args.engines.split(",")
+    if not engines or any(e not in ENGINES for e in engines) or len(set(engines)) != len(engines):
+        parser.error(f"--engines must be distinct names among {', '.join(ENGINES)}")
+    SELECTED_ENGINES[:] = [e for e in ENGINES if e in engines]
     out.mkdir(parents=True, exist_ok=False)
     record = {"schema": "v140q-storage-record-1", "preparatory": profile != "full",
               "profile": profile, "server_bin": str(binary),
               "server_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
-              "argv": sys.argv, "blocks": blocks, "sizes": PROFILES[profile],
+              "argv": sys.argv, "blocks": blocks, "engines": SELECTED_ENGINES,
+              "sizes": PROFILES[profile],
               "graph_seed": GRAPH_SEED, "order_seed": ORDER_SEED, "oracle_seed": ORACLE_SEED,
               "writer_seed": WRITER_SEED, "m_env": M_ENV,
               "a5": {"blocks": A5_BLOCKS, "retry_limit": BUSY_RETRY_LIMIT,
