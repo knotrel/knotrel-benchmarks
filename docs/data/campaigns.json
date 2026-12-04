@@ -16,7 +16,7 @@
     "Without a verdict, listed for the maintainer: INCONCLUSIVE K1 cluster-forest components-join-split (+16.3 % [+0.9, +18.0] %), K1 compact-bfs chain-split-rejoin ([-45.2, +40.6] %) and A1-rate throughput ([-14.6, +12.4] %); 11 TIMER_LIMITED metrics (7 K1, 4 KL); V1 b1 UNRESOLVED and lifecycle small INCONCLUSIVE_DISCLOSED.",
     "PASS: V2 (12 metrics), K2 update time (8 cells, up to 10^6 vertices), 20 of 32 K1 cells, M1 and G option costs (10 metrics), A1-audit, all 23 deciding B4 cells, Q1-Q5 in both modes. The carried Q3 FAIL does not recur: 61.4 % at 16 clients in the default mode, 66.1 % with KNOTREL_MAX_CONCURRENT_QUERIES=4.",
     "Descriptive: durable write rate is bounded by the host sync (about 300-400 acknowledged batches/s from 1 to 16 clients; host F_FULLFSYNC p50 3.0 ms); crash recovery to ready 76-400 ms at 100 000 nodes; backup 0.7 s (10^5) and 0.85 s (10^6), restore 0.47 s and 1.85 s; about 0.9 MB of RSS per graph beyond the 64 KiB accounted.",
-    "Release decision pending the maintainer's dispositions on knotrel#188."
+    "Dispositions (2026-12-04, knotrel#188): items 1-3 and 5 (cluster-forest) go to a fix in knotrel, then a targeted re-collection R1 of the K cells the fix changes, plus V1; item 4 is investigated with a profiler and accepted by name only if no code cause is found. Items 6-11 and the release-note wording are still open. Release decision pending."
    ],
    "plans": [
     {
@@ -34,6 +34,10 @@
     {
      "label": "Qualification plan, re-frozen on be53ba3 with amendments A1-A6 (2026-12-04)",
      "url": "https://github.com/knotrel/knotrel-benchmarks/blob/fea4f718f79a29235bb147da023f70d501a975e7/results/v1.4.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan with amendment R1, targeted re-collection after attempt 1 (draft, 2026-12-04)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/de807154907da7896f75d49755c331544f4abb6c/results/v1.4.0-qualification/PLAN.md#15-amendment-r1-targeted-re-collection-after-attempt-1-2026-12-04-drafted-before-any-re-collection"
     }
    ],
    "attempts": [
