@@ -7,6 +7,8 @@ applied in this revision (section 11), **and a session cap of 6.0 host hours**
 (maintainer, 2026-12-04, section 8). Nothing is collected before the freeze.
 **Re-frozen on candidate `be53ba3` after the duration trial (section 14,
 maintainer option A, amendments A5 and A6).**
+**Attempt 1 reported; targeted re-collection R1 approved in principle and
+drafted in section 15, not yet frozen** (maintainer, 2026-12-04).
 The proposed original is
 [8ce987ee](https://github.com/knotrel/knotrel-benchmarks/blob/8ce987ee233a0984808211e00f6b7483b09b26cf/results/v1.4.0-qualification/PLAN.md). This plan follows the
 per-release policy of knotrel/knotrel#186 and reuses the v1.3.0 tooling and
@@ -660,3 +662,164 @@ and `knotrel-server` (the Loading answer, tests).
   ([knotrel#286](https://github.com/knotrel/knotrel/pull/286), with a test).
   P1 records the status codes it sees while a graph restores; it was a
   descriptive finding and stays one.
+
+## 15. Amendment R1: targeted re-collection after attempt 1 (2026-12-04, drafted before any re-collection)
+
+**Status: draft, written after the attempt 1 report and before any new
+collection. Nothing is collected until the knotrel fix is merged and this
+amendment is frozen with the new candidate (step 6 below).**
+
+**Why.** Attempt 1 ([REPORT](REPORT.md)) found four deciding REGRESSIONs
+against v1.3.0, and no correctness-gate failure. The maintainer approved the
+recommended path on
+[knotrel#188](https://github.com/knotrel/knotrel/issues/188) on 2026-12-04
+("Sì, procedi"):
+
+- **Items 1–3 and 5 (K1 `cluster-forest`):** option (a). The likely cause,
+  the per-mutation `list_bytes` bookkeeping of
+  [knotrel#270](https://github.com/knotrel/knotrel/pull/270) in
+  `cluster_forest.rs`, is confirmed and fixed in knotrel. The K cells whose
+  code path the fix changes are then re-collected on the new candidate, as
+  section 7 allows.
+- **Item 4 (V1 `core_sparse_traversal_10k_compact-workspace_warmed`):**
+  investigated with a profiler and a short A/B. It is re-collected in the
+  same session. It is accepted by name only if no cause in knotrel's code is
+  found.
+- **Items 6–11 and the release-note wording:** still open with the
+  maintainer. This amendment changes none of them (rule 7 below).
+
+### 15.1 New candidate and scope (fixed by rule now, filled in at the freeze)
+
+1. **Candidate.** The knotrel `main` merge commit that contains the
+   `cluster-forest` fix (and the item 4 fix, if one is made), called `R1`
+   below. The reference arm stays the published v1.3.0, tag `v1.3.0` =
+   `63f2cba9`, built with the same toolchain. The v1.3.0 binaries must
+   match the hashes recorded for attempt 1
+   ([binaries-sha256.txt](binaries-sha256.txt)).
+2. **The diff decides the scope, never the results.** At the freeze,
+   `git diff be53ba3..R1` is recorded over the section 3 paths, with each
+   changed file mapped to the cells whose code path it changes. The cells
+   that follow from that mapping are re-collected, and only those:
+   - a change confined to the `cluster-forest` engine (its module under
+     `crates/knotrel-core` and its tests) selects **every `cluster-forest`
+     K cell**: the 8 K1 cells (the 6 families at 100 000 nodes and the 2
+     dense families at 2 048 nodes) and the 2 K2 cells (degree 4, 10⁵ and
+     10⁶ vertices). This includes the cells that passed in attempt 1,
+     because their path changes too;
+   - a change to code shared by several engines (for example
+     `ConnectivityGraph`, `LifecycleGraph`, the memory accounting the engines
+     share) selects the K cells of every engine that runs that code, and KL
+     if the lifecycle path changes;
+   - a change to `knotrel-server`, `knotrel-runtime` or another request
+     path selects the cells of section 4 that run it (V2, M1, G, A, Q,
+     Q-K4, B4, D, M2–M4, B, P), as the section 3 mapping did for attempt 1;
+   - a commit on `main` between `be53ba3` and `R1` that is not part of the
+     fixes counts exactly like a fix: its paths select cells by the same
+     mapping.
+
+   If the mapping selects anything beyond the `cluster-forest` K cells and
+   V1, the extended scope and its duration go to the maintainer before the
+   freeze. Nothing beyond the mapping is added.
+3. **V1 is re-collected in full** with its frozen v1.0.0 protocol (9 cells,
+   the same two plans and seeds 188110–188112 and 188120–188122), because
+   the delegated collector runs its 9 cells together. How each V1 cell is
+   read is fixed in 15.3.
+4. **Unchanged paths keep attempt 1's results.** Every cell outside the
+   scope keeps its attempt 1 class, now stated for `R1` too, with the verified
+   unchanged path recorded (as D6). Attempt 1 stays in the report as
+   measured. A re-collected cell's new result replaces its attempt 1 class
+   for the release decision, and both are shown side by side.
+
+### 15.2 Method (unchanged from sections 4.2a, 5 and 6)
+
+- **K cells:** the same matrix entries as attempt 1 (arguments, rounds,
+  seeds, 2 warmup pairs, metrics, thresholds of 10 %), with only the `cf`
+  arm rebuilt from `R1`. **12 pairs** in fresh processes, interval
+  `[r(3), r(10)]` (96.14 %), the classes and the CF5 measurement limit of
+  section 4.2a. The order comes from the seeded schedule derived from the new
+  matrix hash and `R1`'s SHA, as before.
+- **V1:** the frozen v1.0.0 rule, 24 pairs, `[r(7), r(18)]`, with its
+  UNRESOLVED and INCONCLUSIVE_DISCLOSED classes.
+- **Correctness gates are decisive:** equal trace fingerprints and answers
+  equal to the union-find oracle in every K observation. A failure stops the
+  re-collection and blocks the release.
+- **Session rules as section 5:** prepare, then the host restart, swap 0 at
+  start, the load wait, a thermal wait before each step, V1 first, no other
+  campaign or build on the host, Docker not needed. The validity criteria
+  and the single identical repeat for a host problem are those of section 7.
+- **No interim analysis, no extension, one attempt.** Nothing is
+  re-collected again to improve a result. No pairs are added to resolve an
+  INCONCLUSIVE result.
+
+### 15.3 How each result is read (fixed now)
+
+1. **`cluster-forest` K cells (items 1–3 and 5).** The R1 class is the
+   class for the release. Every non-PASS R1 class (REGRESSION, INCONCLUSIVE,
+   TIMER_LIMITED) goes to the maintainer by name. The CF5 `cluster-forest`
+   statements reopened under section 10 (D5) are restored for `R1` only if
+   every `cluster-forest` K cell is PASS, or TIMER_LIMITED with no class
+   counted (as `hub-alternatives` was in attempt 1). Otherwise they stay
+   reopened, and the report says which statement and why.
+2. **V1 item 4, if the investigation finds a cause in knotrel's code and
+   `R1` contains its fix:** the cell's R1 class is the class for the
+   release.
+3. **V1 item 4, if no cause in knotrel's code is found** (for example code
+   layout, or an effect that the short A/B cannot attribute): `R1` does not
+   change the cell's path, so its R1 figure is reported next to attempt 1 and
+   decides nothing. Attempt 1's REGRESSION stands as measured and goes to the
+   maintainer for acceptance by name, with both figures and the investigation
+   notes. A PASS on `R1` never turns it into a PASS.
+4. **The other 8 V1 cells:** the R1 figures are reported next to attempt
+   1's. Where `R1` does not change a cell's path, its attempt 1 class
+   stands (b1 UNRESOLVED and lifecycle small INCONCLUSIVE_DISCLOSED included,
+   item 9). A cell whose R1 class is worse than its attempt 1 class
+   (REGRESSION, INCONCLUSIVE or UNRESOLVED where attempt 1 was PASS) is
+   listed by name for a disposition, whatever the cause. A better R1 class
+   replaces nothing.
+5. **Gates:** any K correctness failure is reported as FAIL and blocks the
+   release.
+
+### 15.4 Item 4 investigation (decides nothing by itself)
+
+Done before the freeze, on the host but outside any session, with the light
+method of the earlier campaigns:
+
+- a profile (`sample`, with symbols resolved by `llvm-nm -C`) of the V1
+  core workload on v1.3.0 and on the candidate;
+- a short A/B of a few pairs of that one cell, on v1.3.0, `be53ba3` and
+  any candidate fix, reading the paired direction only. The code-layout
+  noise seen in earlier A/B runs on this host is stated with the figures.
+
+The notes, profiles and A/B figures are kept as preparatory evidence. They
+are not data, and they never replace a class. The investigation reports one
+of two outcomes: a cause in knotrel's code, with a proposed fix for knotrel
+(15.3 case 2), or no cause found (15.3 case 3).
+
+### 15.5 Budget and cap
+
+From attempt 1's own timings on this host: the 8 K1 `cluster-forest` cells
+took 1.1 min (both arms, 14 pairs), the 2 K2 `cluster-forest` cells
+13.1 min, and V1 27 min. With setup, smoke and thermal waits, about
+**50 minutes**. **Cap: 1.5 host hours** in a single session. Cells still
+incomplete at the cap are INCOMPLETE. A wider scope from 15.1 rule 2 comes
+with its own recomputed estimate and cap, for the maintainer.
+
+### 15.6 Steps
+
+1. The fix is merged in knotrel (the coordinating session gives the merge
+   commit). If the item 4 investigation finds a cause, its fix is merged too
+   before step 3.
+2. The item 4 investigation (15.4), recorded before the freeze.
+3. The diff and scope record of 15.1 for `be53ba3..R1`.
+4. Tooling: the R1 matrix is generated by `v140q_matrix.py` restricted to
+   the selected cells, unchanged otherwise. The R1 session script is built
+   on `run_session_v140q.sh`, with only the steps that 15.1 selects. A smoke
+   run is done, and none of it is used as data.
+5. Preparation: the candidate arm builds from `R1`. The reference arm is
+   verified against attempt 1's hashes.
+6. The freeze record `FREEZE-R1.json` (candidate, scope, matrix hash, tools,
+   cap) is committed and announced on knotrel#188. **Collection starts only
+   after this step**, after the host restart.
+7. The session, then `REPORT-R1` and an update of `DECISION.md` with
+   attempt 1 and R1 together. Every non-PASS result is listed for the
+   maintainer.
