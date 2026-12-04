@@ -2,6 +2,33 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.4.0-qualification",
+   "title": "v1.4.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.4.0",
+   "status": "planned",
+   "scope": "Knotrel 1.4.0 candidate against v1.3.0 (63f2cba) on one host: regression checks of the request, feeder and core update paths (V1, V2, K, Q including the carried Q3, B4); costs of the opt-in memory budget, per-graph routes, rate limit and audit (M1, G, A); first descriptive measurements of durable writes and crash recovery (D), residency under memory pressure (M2-M4), backup and restore with RPO/RTO (B), snapshots of created graphs and startup with many catalogued graphs (P). Single session, proposed 4.0 host-hour cap.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/188",
+   "summary": [
+    "Plan proposed on 2026-12-04, waiting for the maintainer's approval; no measurements collected and no results published."
+   ],
+   "plans": [
+    {
+     "label": "Qualification plan (proposed 2026-12-04)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/8ce987ee233a0984808211e00f6b7483b09b26cf/results/v1.4.0-qualification/PLAN.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Attempt 1",
+     "candidate": "to be frozen",
+     "status": "planned",
+     "outcome": "Not started."
+    }
+   ],
+   "evidence": "None yet. Analyses and reports will be versioned under results/v1.4.0-qualification/ in this repository; raw evidence goes to the private archive."
+  },
+  {
    "id": "v1.3.0-qualification",
    "title": "v1.3.0 release qualification",
    "kind": "release qualification",
