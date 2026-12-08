@@ -17,25 +17,35 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cli_paths import confined  # noqa: E402
+
 
 def main(argv: list) -> int:
     if len(argv) != 5:
         print(__doc__, file=sys.stderr)
         return 2
-    freeze_path, matrix_path, window, tools_path, out = argv
-    freeze = json.loads(Path(freeze_path).read_text())
+    if argv[2] not in ("1", "2", "3"):
+        print("WINDOW must be 1, 2 or 3", file=sys.stderr)
+        return 2
+    window = argv[2]
+    freeze_path = confined(argv[0], "FREEZE_JSON")
+    matrix_path = confined(argv[1], "MATRIX_JSON")
+    tools_path = confined(argv[3], "CAMPAIGN_TOOLS_JSON")
+    out = confined(argv[4], "OUT_DIR")
+    freeze = json.loads(freeze_path.read_text())
     entry = freeze["windows"][window]
-    sha = hashlib.sha256(Path(matrix_path).read_bytes()).hexdigest()
+    sha = hashlib.sha256(matrix_path.read_bytes()).hexdigest()
     if sha != entry["matrix_sha256"]:
         print(f"window {window}: {matrix_path} is not the frozen matrix", file=sys.stderr)
         return 1
     derived = dict(freeze, window=int(window), matrix=entry["matrix"], matrix_sha256=sha,
-                   cap_hours=entry["cap_hours"], derived_from=freeze_path)
-    record = Path(out) / "freeze-window.json"
+                   cap_hours=entry["cap_hours"], derived_from=str(freeze_path))
+    record = out / "freeze-window.json"
     record.write_text(json.dumps(derived, indent=1, sort_keys=True) + "\n")
-    tools = json.loads(Path(tools_path).read_text())
+    tools = json.loads(tools_path.read_text())
     tools["_freeze"] = str(record)
-    (Path(out) / "tools.json").write_text(json.dumps(tools, indent=1) + "\n")
+    (out / "tools.json").write_text(json.dumps(tools, indent=1) + "\n")
     return 0
 
 
