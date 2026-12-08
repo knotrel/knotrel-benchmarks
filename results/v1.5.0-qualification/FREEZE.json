@@ -1,22 +1,15 @@
 {
- "attempts": 1,
- "candidate": "f361762477f2db1a4e1d167a0395be7e3e86b9e9",
- "frozen_on": "2026-12-08",
- "notes": [
-  "Candidate: knotrel origin/main f361762 after #347 (release notes), #348 (cluster-admin stays an unknown role without cluster mode) and #349 (the old owner deletes a moved graph's copy), given by the release session on 2026-12-08.",
-  "Scope recomputed on the candidate (plan section 3): git diff v1.4.0..f361762 is 211 files, +63 420 / -850; crates/knotrel-core, rust-toolchain.toml and .cargo are unchanged, so exclusions E1-E7 hold. 166f5e6..f361762 (30 files) changes cluster-mode code (deletion of a handed-over copy, recovery, placement), gateway-auth role parsing, a behaviour-preserving refactor of the deletion drain in graphs.rs, and docs: no new default single-node path, so the matrix is unchanged.",
-  "The three window matrices regenerate to the same bytes with their caps (1.25, 1.5, 1.25 h).",
-  "Deviation A2: no host restart before a window; run_window_v150q.sh checks processes, load and swap instead.",
-  "Authorized by the maintainer (plan approval on knotrel-benchmarks#103, 2026-12-08); the candidate commit and the run were given by the release session."
- ],
- "plan": "results/v1.5.0-qualification/PLAN.md (approved 2026-12-08, dispositions D1-D7 in section 10; pre-freeze amendments A1-A13 in section 12)",
+ "schema": "v150q-freeze-1",
+ "attempts": 2,
+ "candidate": "5c509980c50a7e17bbbc894f398a69337ba32c29",
  "reference": {
   "commit": "b9f8bb60f3d48b9fe734490b0ae6ec1feca9e429",
   "tag": "v1.4.0",
   "tag_object": "50e71722"
  },
- "schema": "v150q-freeze-1",
- "tooling": "4c6a7d399eac8ab379fa7edc3733dcdd2c7d1589",
+ "tooling": "352abcac5138c4ff3edd839328919e30dbfc460b",
+ "frozen_on": "2026-12-09",
+ "plan": "results/v1.5.0-qualification/PLAN.md (approved 2026-12-08, dispositions D1-D7 in section 10; pre-freeze amendments A1-A13 and post-freeze amendments A14-A16 in section 12)",
  "total_cap_hours": 4.0,
  "windows": {
   "1": {
@@ -34,5 +27,29 @@
    "matrix": "results/v1.5.0-qualification/v150q-w3-matrix.json",
    "matrix_sha256": "76dd8ce8e3edfa84d4280282e301dee448d0c6eb52009e2cd86bc566f8d41744"
   }
- }
+ },
+ "previous_attempts": [
+  {
+   "attempt": 1,
+   "candidate": "f361762477f2db1a4e1d167a0395be7e3e86b9e9",
+   "freeze": "a169a5f49e38954fc2032911d1bd756c036bf25a",
+   "tooling": "4c6a7d399eac8ab379fa7edc3733dcdd2c7d1589",
+   "frozen_on": "2026-12-08",
+   "outcome": "Windows 1 and 2 complete (49 and 44 min), carried into attempt 2 by A16. Window 3 stopped in C4 after 29 min: the drain of n3 committed 3 of 10 graphs to n1 without an install or claim, and n3 deleted its copies (graph loss on drain). Reproduced by the C4 diagnostic v1.5.0-c4-diagnostic-f361762; fixed by knotrel #350.",
+   "notes": [
+    "Candidate: knotrel origin/main f361762 after #347 (release notes), #348 (cluster-admin stays an unknown role without cluster mode) and #349 (the old owner deletes a moved graph's copy), given by the release session on 2026-12-08.",
+    "Scope recomputed on the candidate (plan section 3): git diff v1.4.0..f361762 is 211 files, +63 420 / -850; crates/knotrel-core, rust-toolchain.toml and .cargo are unchanged, so exclusions E1-E7 hold. 166f5e6..f361762 (30 files) changes cluster-mode code (deletion of a handed-over copy, recovery, placement), gateway-auth role parsing, a behaviour-preserving refactor of the deletion drain in graphs.rs, and docs: no new default single-node path, so the matrix is unchanged.",
+    "The three window matrices regenerate to the same bytes with their caps (1.25, 1.5, 1.25 h).",
+    "Deviation A2: no host restart before a window; run_window_v150q.sh checks processes, load and swap instead.",
+    "Authorized by the maintainer (plan approval on knotrel-benchmarks#103, 2026-12-08); the candidate commit and the run were given by the release session."
+   ]
+  }
+ ],
+ "notes": [
+  "Candidate: knotrel origin/main 5c50998 after #350 (a move that cannot install is refused before the commit, the source keeps its copy until the new owner claims it, placement and drains respect the per-node tenant quota), given by the release session on 2026-12-09.",
+  "Scope of f361762..5c50998 (23 files, +1 128 / -189): server code in cluster.rs (move slots, cluster mode only), cluster/placement.rs and migration/{destination,drain,recovery,requests,source}.rs; graphs.rs doc comment only; tests, docs, OpenAPI and console types otherwise. knotrel-core, knotrel-runtime, knotrel-storage, the toolchain and Cargo.lock are unchanged.",
+  "Amendment A16: window 3 reruns in full on this candidate; windows 1 and 2 of attempt 1 stand. The matrices, caps, collectors, seeds and thresholds are unchanged (same matrix SHA-256 values).",
+  "Budget: 2.04 h of the 4.0 h total used by attempt 1 (W1 49 min, W2 44 min, W3 29 min); window 3 keeps its 1.25 h cap.",
+  "Deviations A2 (no host restart) and A15 (swap rule) apply; A13 applies to C4."
+ ]
 }
