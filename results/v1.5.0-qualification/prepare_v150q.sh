@@ -56,11 +56,13 @@ git -C "$KREPO" cat-file -e "$CAND^{commit}" || { echo "candidate $CAND not in $
 F=$Q/FREEZE.json
 git -C "$BREPO" cat-file -e "$FREEZE:$F" 2>/dev/null || { echo "$FREEZE has no $F" >&2; exit 3; }
 CHANGED=$(git -C "$BREPO" diff --name-status "$FREEZE^" "$FREEZE")
-[ "$CHANGED" = "$(printf 'A\t%s' "$F")" ] \
-  || { echo "the freeze commit must only add $F; it changes: $CHANGED" >&2; exit 3; }
+# Attempt 1's freeze commit adds FREEZE.json; attempt 2's changes it (amendment A16).
+FREEZE_OP=A; [ "$ATTEMPT" = 2 ] && FREEZE_OP=M
+[ "$CHANGED" = "$(printf '%s\t%s' "$FREEZE_OP" "$F")" ] \
+  || { echo "the freeze commit must only add (attempt 1) or change (attempt 2) $F; it changes: $CHANGED" >&2; exit 3; }
 git -C "$BREPO" show "$FREEZE:$F" | python3 -c "
 import hashlib, json, subprocess, sys
-cand, freeze, parent, repo, q = sys.argv[1:]
+cand, freeze, parent, repo, q, attempt = sys.argv[1:]
 record = json.load(sys.stdin)
 problems = []
 if record.get('candidate') != cand:
@@ -76,9 +78,13 @@ for w in ('1', '2', '3'):
         problems.append('window %s matrix_sha256 is not the matrix at the freeze commit' % w)
     if json.loads(matrix)['rules']['cap_hours'] != entry.get('cap_hours'):
         problems.append('window %s matrix cap is not the freeze record cap_hours' % w)
+if record.get('attempts') != int(attempt):
+    problems.append('freeze attempts %s is not %s' % (record.get('attempts'), attempt))
+if int(attempt) == 2 and not record.get('previous_attempts'):
+    problems.append('an attempt-2 freeze names attempt 1 in previous_attempts (A16)')
 for p in problems: print(p, file=sys.stderr)
 sys.exit(1 if problems else 0)
-" "$CAND" "$FREEZE" "$(git -C "$BREPO" rev-parse "$FREEZE^")" "$BREPO" "$Q" || exit 3
+" "$CAND" "$FREEZE" "$(git -C "$BREPO" rev-parse "$FREEZE^")" "$BREPO" "$Q" "$ATTEMPT" || exit 3
 [ "$(shasum -a 256 "$SOURCE_MANIFEST" | cut -d' ' -f1)" = "$SOURCE_MANIFEST_SHA256" ] \
   || { echo "A source manifest $SOURCE_MANIFEST missing or not the recorded one" >&2; exit 3; }
 ( cd "$BASE" && shasum -a 256 -c binaries-sha256.txt > /dev/null ) \
@@ -97,8 +103,8 @@ L=$CAMP/logs
 LIFECYCLE_QUALIFICATION_ROOTS="$CAMP"
 export LIFECYCLE_QUALIFICATION_ROOTS
 trap 'RC=$?; [ "$RC" -eq 0 ] || echo "prepare failed (exit $RC) at $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$L/PREPARE-FAILED.txt"' EXIT
-cp "$SELF_DIR/prepare_v150q.sh" "$SELF_DIR/run_window_v150q.sh" "$CAMP/scripts/"
-( cd "$CAMP/scripts" && shasum -a 256 prepare_v150q.sh run_window_v150q.sh ) > "$CAMP/scripts/SHA256SUMS"
+cp "$SELF_DIR/prepare_v150q.sh" "$SELF_DIR/run_window_v150q.sh" "$SELF_DIR/../../scripts/v150q_window_freeze.py" "$CAMP/scripts/"
+( cd "$CAMP/scripts" && shasum -a 256 prepare_v150q.sh run_window_v150q.sh v150q_window_freeze.py ) > "$CAMP/scripts/SHA256SUMS"
 echo "before: $FREE_KB KB free (minimum ${MIN_FREE_GB} GB)" > "$L/disk.txt"
 clone() { git clone --quiet "$1" "$2" && git -C "$2" checkout --quiet --detach "$3" && test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
 

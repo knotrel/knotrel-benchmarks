@@ -692,3 +692,34 @@ maintainer's delegation; to be confirmed in the report's disposition section, as
 - **Window 1** is kept. Its original `swap-activity.json` (A2 rule) is unchanged, and
   `swap-activity-A15.json` beside it gives the A15 classification. Windows 2 and 3 run
   under A15.
+
+**A16. Attempt 2: window 3 on the fixed candidate; windows 1 and 2 carried (2026-12-09).**
+*Decided by the release session on the maintainer's delegation; to be confirmed in the
+report's disposition section, as A13 and A15.*
+
+- **Reason.** Attempt 1 (candidate `f361762`, freeze `a169a5f`) ran windows 1 and 2 in full.
+  Window 3 stopped in C4 after 29 min. The drain of n3 committed 3 of its 10 graphs to n1 in
+  the catalog, at epoch 1 with no claim. n3 deleted its copies, and n1 never installed them:
+  graph loss on drain. A C4-only diagnostic on the same candidate reproduced it (evidence
+  `v1.5.0-c4-diagnostic-f361762`). The fix is knotrel #350, merged as `5c50998`: a move that
+  cannot install is refused before the commit, the source keeps its copy until the new
+  owner claims it, and placement and drains respect the per-node tenant quota.
+- **Scope of the fix.** `git diff f361762..5c50998` has 23 files. The server code it changes
+  is `cluster.rs` (registry slots reserved for moves into a node, used only by cluster
+  mode), `cluster/placement.rs`, and `migration/{destination,drain,recovery,requests,source}.rs`.
+  In `graphs.rs` it changes only a doc comment. The rest is tests, docs, the OpenAPI
+  document and the console's generated types; the console is not part of the server binary.
+  Nothing on the default single-node path changes, and `knotrel-core`, `knotrel-runtime`,
+  `knotrel-storage`, the toolchain and `Cargo.lock` are unchanged.
+- **Rule.** Attempt 2 freezes `5c50998` with the same matrices, caps, collectors, seeds and
+  thresholds. It reruns window 3 in full: C1a, C1b, C1c, C2, C4 and C3, with A13 and A15.
+  Windows 1 and 2 are not rerun; their attempt-1 results stand for the release candidate.
+- **Cross-check.** The C1a reference arm is the candidate as a single node: a durable graph,
+  cluster mode off. Its medians on `5c50998` are compared with those of attempt 1's C1a on
+  `f361762`. If they disagree by more than the plan's thresholds (10 % throughput, 25 % p99),
+  the campaign stops and reports, rather than rerunning windows 1 and 2.
+- **Budget.** The 4.0 h total cap counts every window started: 49 min (W1) + 44 min (W2) +
+  29 min (W3, attempt 1) = 2.04 h. That leaves 1.96 h, so window 3's 1.25 h cap fits.
+- `prepare_v150q.sh` accepts, for attempt 2, a freeze commit that changes `FREEZE.json` (it
+  added it for attempt 1). The record must name attempt 1 in `previous_attempts`. The
+  prepare script also copies `v150q_window_freeze.py` (A14) into the campaign.
