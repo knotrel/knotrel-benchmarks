@@ -2,6 +2,36 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.5.0-qualification",
+   "title": "v1.5.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.5.0",
+   "status": "planned",
+   "scope": "Knotrel 1.5.0 candidate (main at the freeze; 166f5e6 at drafting) against v1.4.0 (b9f8bb6) on one host. Default single-node regression checks where 1.5 changed code that 1.4 users run: the request path, the feeder path and durable writes (V1, V2, G, M1F, Q, D-reg), with correctness re-checks of recovery, backup and created-graph snapshots. Cluster mode (#161, Experimental, new): routing overhead, migration overhead, maximum safe resident graphs per node and a short 3-node check with etcd. No core cells: knotrel-core, its dependencies and the toolchain are unchanged.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/189",
+   "summary": [
+    "Draft plan awaiting the maintainer's approval on knotrel#189. No results are published, and nothing is collected before the approval and the freeze.",
+    "Scope from the diff v1.4.0..166f5e6: knotrel-core, rust-toolchain.toml and the core's dependencies are unchanged, so there are no K cells and the V1 core cells decide nothing. Default-path changes are ownership fencing checks per job, a deduplication ring that grows on demand, serde_json and pin-project-lite updates, and 16 MiB WAL segments instead of 64 MiB.",
+    "Proposed budget: about 2.8 h of collection, about 3.2 h with the Mac idle, in three independent windows of about 60-85 minutes (HTTP regression; feeder and durable; cluster). Caps 1.25, 1.5 and 1.25 h.",
+    "Decisions requested: exclusions E1-E7, leaving out Q-K4, single-member etcd with three knotrel nodes, the definition of maximum safe resident graphs, the padding-offset sweep for placement-suspect items (extended to server cells), the budget and caps, and the consequences of the cluster cells."
+   ],
+   "plans": [
+    {
+     "label": "Qualification plan (draft, 2026-12-08, awaiting approval)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/8a1ff2bbfeacd87a7fc06984034941a82a3e2248/results/v1.5.0-qualification/PLAN.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Attempt 1",
+     "candidate": "not frozen",
+     "status": "planned",
+     "outcome": "Not started: the plan awaits approval, then tooling, freeze and three collection windows."
+    }
+   ],
+   "evidence": "None yet. Raw evidence will be kept on the host under evidence/ and archived in the private repository knotrel/knotrel-qualification-evidence once the qualification is closed, with the v1.5.0 alignment evaluation's evidence."
+  },
+  {
    "id": "v1.5.0-alignment",
    "title": "v1.5.0 release-profile alignment evaluation",
    "kind": "exploratory measurement",
