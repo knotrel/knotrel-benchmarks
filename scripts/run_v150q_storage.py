@@ -88,7 +88,6 @@ import hashlib
 import json
 import multiprocessing as mp
 import os
-import random
 import re
 import shutil
 import subprocess
@@ -108,6 +107,37 @@ from run_v140q_storage import (  # noqa: E402
     apply_writer_ops, build_default, build_graph, check_batch, client_errors, create_graph,
     dir_bytes, durable_env, encode, free_gb, gate, list_graphs, percentiles, run_clients,
     steady_rss, timed_with_samples, window, writer_specs)
+
+
+class SeededRng(n1.SplitMix64):
+    """A deterministic generator for schedules and loads (SplitMix64, as the probes use):
+    the same seed gives the same sequence. It never serves a security purpose."""
+
+    def randrange(self, bound: int) -> int:
+        return self.below(bound)
+
+    def random(self) -> float:
+        return (self.next_u64() >> 11) / float(1 << 53)
+
+    def uniform(self, low: float, high: float) -> float:
+        return low + (high - low) * self.random()
+
+    def choice(self, items: Sequence[Any]) -> Any:
+        return items[self.below(len(items))]
+
+    def shuffle(self, items: list) -> None:
+        for i in range(len(items) - 1, 0, -1):
+            j = self.below(i + 1)
+            items[i], items[j] = items[j], items[i]
+
+    def sample(self, population: Sequence[Any], k: int) -> list:
+        pool = list(population)
+        if not 0 <= k <= len(pool):
+            raise ValueError("sample larger than population")
+        for i in range(k):
+            j = i + self.below(len(pool) - i)
+            pool[i], pool[j] = pool[j], pool[i]
+        return pool[:k]
 
 SCHEMA = "v150q-storage-record-1"
 BLOCKS = ("D-reg", "D3-gate", "D-reclaim", "B-gate", "P1-gate", "C3")
@@ -160,11 +190,11 @@ def dreg_schedule(pairs: int, warmup: int, seed: int = DREG_SCHEDULE_SEED
     pairs are half candidate-first and half reference-first (the odd one, if any,
     candidate-first) in an order shuffled by ``seed``; warmup pairs alternate from a seeded
     start. Deterministic: the same arguments give the same schedule."""
-    rng = random.Random(seed)
+    rng = SeededRng(seed)
     warm = ["cand" if i % 2 == 0 else "ref" for i in range(warmup)]
-    rng.shuffle(warm)  # NOSONAR: seeded PRNG for a reproducible benchmark schedule, not security
+    rng.shuffle(warm)
     measured = ["cand"] * ((pairs + 1) // 2) + ["ref"] * (pairs // 2)
-    rng.shuffle(measured)  # NOSONAR: seeded benchmark PRNG
+    rng.shuffle(measured)
     out = []
     for index, first in enumerate(warm + measured):
         is_warm = index < warmup
@@ -177,7 +207,7 @@ def dreg_schedule(pairs: int, warmup: int, seed: int = DREG_SCHEDULE_SEED
 def arm_order(seed: int = ARM_ORDER_SEED) -> List[str]:
     """The arm order of the unpaired both-arm blocks (D3-gate, D-reclaim)."""
     order = ["cand", "ref"]
-    random.Random(seed).shuffle(order)  # NOSONAR: seeded benchmark PRNG
+    SeededRng(seed).shuffle(order)
     return order
 
 
@@ -480,7 +510,7 @@ def block_d3_gate(ctx: Ctx) -> None:
     ctx.p = {"n": p["n"], "obs": p["d3_obs"], "long_tail": p["long_tail"]}
     for arm in arm_order():
         ctx.set_arm(arm)
-        ctx.rng = random.Random(v14.ORDER_SEED)  # the same unit order in both arms
+        ctx.rng = SeededRng(v14.ORDER_SEED)  # the same unit order in both arms
         v14.block_d3(ctx)
 
 
@@ -816,7 +846,7 @@ def block_p1_gate(ctx: Ctx) -> None:
     p = ctx.prof
     ctx.p = {"n": p["n"], "obs": p["p1_obs"]}
     ctx.set_arm("cand")
-    ctx.rng = random.Random(v14.ORDER_SEED)
+    ctx.rng = SeededRng(v14.ORDER_SEED)
     v14.block_p1(ctx)
 
 
@@ -850,7 +880,7 @@ def _c3_probe(spec: Dict[str, Any]) -> Dict[str, Any]:
     0 and 1 (the per-item answer ``uninitialized`` is the expected outcome of an empty
     source-managed graph). ``standalone``: 95 % ``connected`` x 8 on random nodes, 5 %
     writes of 8 toggles of this client's own edges (nodes congruent to its index)."""
-    rng = random.Random(spec["seed"])
+    rng = SeededRng(spec["seed"])
     conn = n1.Client(spec["port"])
     graphs, n, w, k = spec["graphs"], spec["n"], spec["index"], spec["clients"]
     own: Dict[str, set] = {}
@@ -861,15 +891,15 @@ def _c3_probe(spec: Dict[str, Any]) -> Dict[str, Any]:
     while time.time_ns() < spec["t_start"]:
         time.sleep(0.0005)
     while time.time_ns() < spec["t_end"]:
-        gid = graphs[rng.randrange(len(graphs))]  # NOSONAR: seeded benchmark PRNG
-        if spec["class"] == "standalone" and rng.random() < 0.05:  # NOSONAR: seeded benchmark PRNG
+        gid = graphs[rng.randrange(len(graphs))]
+        if spec["class"] == "standalone" and rng.random() < 0.05:
             mine = own.setdefault(gid, set())
             count = (n - w + k - 1) // k
             ops = []
             for _ in range(8):
                 a = b = 0
                 while a == b:
-                    a, b = w + k * rng.randrange(count), w + k * rng.randrange(count)  # NOSONAR: seeded benchmark PRNG
+                    a, b = w + k * rng.randrange(count), w + k * rng.randrange(count)
                 edge = v14.key(a, b)
                 if edge in mine:
                     mine.discard(edge)
@@ -878,7 +908,7 @@ def _c3_probe(spec: Dict[str, Any]) -> Dict[str, Any]:
                     mine.add(edge)
                     ops.append(("l", edge[0], edge[1]))
         elif spec["class"] == "standalone":
-            ops = [("q", rng.randrange(n), rng.randrange(n)) for _ in range(8)]  # NOSONAR: seeded benchmark PRNG
+            ops = [("q", rng.randrange(n), rng.randrange(n)) for _ in range(8)]
         else:
             ops = [("q", 0, 1)] * 8
         body = encode(ops)
@@ -1174,7 +1204,7 @@ def c3_step(ctx: Ctx, arm: str, cls: str, count: int,
         try:
             restart = {"measured": True, "health_ns": server.wait_health(600),
                        "ready_ns": server.ready_ns(600)}
-            sample = random.Random(seed).sample(gids, min(C3_REJOIN_SAMPLE, len(gids)))  # NOSONAR: seeded benchmark PRNG
+            sample = SeededRng(seed).sample(gids, min(C3_REJOIN_SAMPLE, len(gids)))
             restart["owned_sample"] = len(sample)
             restart["owned_ns"] = wait_owned(server, sample, 180.0 if etcd else 60.0)
             restart["rss_kib"] = steady_rss(server.proc.pid)
