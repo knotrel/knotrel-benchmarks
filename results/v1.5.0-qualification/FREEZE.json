@@ -1,0 +1,38 @@
+{
+ "attempts": 1,
+ "candidate": "f361762477f2db1a4e1d167a0395be7e3e86b9e9",
+ "frozen_on": "2026-12-08",
+ "notes": [
+  "Candidate: knotrel origin/main f361762 after #347 (release notes), #348 (cluster-admin stays an unknown role without cluster mode) and #349 (the old owner deletes a moved graph's copy), given by the release session on 2026-12-08.",
+  "Scope recomputed on the candidate (plan section 3): git diff v1.4.0..f361762 is 211 files, +63 420 / -850; crates/knotrel-core, rust-toolchain.toml and .cargo are unchanged, so exclusions E1-E7 hold. 166f5e6..f361762 (30 files) changes cluster-mode code (deletion of a handed-over copy, recovery, placement), gateway-auth role parsing, a behaviour-preserving refactor of the deletion drain in graphs.rs, and docs: no new default single-node path, so the matrix is unchanged.",
+  "The three window matrices regenerate to the same bytes with their caps (1.25, 1.5, 1.25 h).",
+  "Deviation A2: no host restart before a window; run_window_v150q.sh checks processes, load and swap instead.",
+  "Authorized by the maintainer (plan approval on knotrel-benchmarks#103, 2026-12-08); the candidate commit and the run were given by the release session."
+ ],
+ "plan": "results/v1.5.0-qualification/PLAN.md (approved 2026-12-08, dispositions D1-D7 in section 10; pre-freeze amendments A1-A13 in section 12)",
+ "reference": {
+  "commit": "b9f8bb60f3d48b9fe734490b0ae6ec1feca9e429",
+  "tag": "v1.4.0",
+  "tag_object": "50e71722"
+ },
+ "schema": "v150q-freeze-1",
+ "tooling": "4c6a7d399eac8ab379fa7edc3733dcdd2c7d1589",
+ "total_cap_hours": 4.0,
+ "windows": {
+  "1": {
+   "cap_hours": 1.25,
+   "matrix": "results/v1.5.0-qualification/v150q-w1-matrix.json",
+   "matrix_sha256": "bd101dfbe07c744095a5884c4f8126549a8a54de51f65fe260a91da2154957b8"
+  },
+  "2": {
+   "cap_hours": 1.5,
+   "matrix": "results/v1.5.0-qualification/v150q-w2-matrix.json",
+   "matrix_sha256": "75a67a607db859796da8b621547716954f34e07b8b874852e64994ec2cca5443"
+  },
+  "3": {
+   "cap_hours": 1.25,
+   "matrix": "results/v1.5.0-qualification/v150q-w3-matrix.json",
+   "matrix_sha256": "76dd8ce8e3edfa84d4280282e301dee448d0c6eb52009e2cd86bc566f8d41744"
+  }
+ }
+}
