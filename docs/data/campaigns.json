@@ -2,6 +2,62 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.5.0-alignment",
+   "title": "v1.5.0 release-profile alignment evaluation",
+   "kind": "exploratory measurement",
+   "release": "1.5.0",
+   "status": "complete",
+   "scope": "Whether knotrel should pin function and loop alignment (-align-all-functions=6, -align-loops=64) in its release build (knotrel#290): short interleaved A/Bs of V1's compact-workspace core cell across controlled code offsets, all K1 cells and K2 at 10^5 vertices, knotrel-server binary size and build determinism, on knotrel f6aa9db (aarch64-apple-darwin). Exploratory, not qualification data.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/290",
+   "summary": [
+    "Recommendation: do not pin; close knotrel#290.",
+    "A knotrel build setting reaches only knotrel-server. The benchmark harness (V1 core cells, K1, K2) and library users build knotrel-core with their own profile.",
+    "Without the flags, an unrelated 12-96-byte change moves the V1 compact-workspace cell by up to 18 % across seven code offsets; with the flags, by 2.2 %.",
+    "With the flags, three K1 cells are 6-8 % slower at every offset (ett dense-bridge and redundant-bridge churn, compact-bfs sustained-churn-blocks), and compact-bfs cycle-alternatives still moves by 6.5 % with placement. K2 is unaffected.",
+    "knotrel-server grows by 6.0 % (__text +10.1 %). Builds with the flags are deterministic, but check-reproducible-build.sh sets RUSTFLAGS and would drop a .cargo/config.toml setting.",
+    "Proposed instead: a padding-offset sweep of both arms, a few minutes long, when a core microbenchmark exceeds tolerance with unchanged hot code. Adopting it is for the maintainer to decide in the 1.5.0 qualification plan."
+   ],
+   "plans": [
+    {
+     "label": "Evaluation method and proposal (report, sections 2 and 5)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a874ac12de1bfabfeec26e3191137930aa71c1c2/results/v1.5.0-alignment/REPORT.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Exploratory A/B",
+     "candidate": "f6aa9db",
+     "status": "reported",
+     "outcome": "Do not pin: the flags stabilise one V1 cell but cannot reach it from knotrel, cost up to 8 % on three K1 cells and 6 % binary size.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a874ac12de1bfabfeec26e3191137930aa71c1c2/results/v1.5.0-alignment/REPORT.md"
+      },
+      {
+       "label": "K1 and K2 A/B output",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a874ac12de1bfabfeec26e3191137930aa71c1c2/results/v1.5.0-alignment/k1-k2-ab.txt"
+      },
+      {
+       "label": "Tools (padding builder, interleaved A/B runner)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/a874ac12de1bfabfeec26e3191137930aa71c1c2/results/v1.5.0-alignment/tools"
+      },
+      {
+       "label": "Raw evidence checksums",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a874ac12de1bfabfeec26e3191137930aa71c1c2/results/v1.5.0-alignment/evidence-sha256.txt"
+      }
+     ]
+    }
+   ],
+   "evidence": "Per-round values are on the measurement host in evidence/v1.5.0-wp-p-alignment/ (checksums in the report directory) and go to the private repository knotrel/knotrel-qualification-evidence with the 1.5.0 campaign.",
+   "related": [
+    {
+     "label": "v1.4.0 item 4 investigation (the placement effect this follows up)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/06dc7704bc819b3c2f4074cb36fdc75a6eacbf85/results/v1.4.0-qualification/R1-item4-investigation.md"
+    }
+   ]
+  },
+  {
    "id": "v1.4.0-qualification",
    "title": "v1.4.0 release qualification",
    "kind": "release qualification",
