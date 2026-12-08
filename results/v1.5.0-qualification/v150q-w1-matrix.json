@@ -1,0 +1,1128 @@
+{
+ "cap": "set",
+ "cells": [
+  {
+   "block": "V1",
+   "collector": "run_p0_aa.py --execute on the two plans of prepare_bc_qualification.py (B = v1.4.0, C = candidate), n = 24 fixed; analyze_v100q_a.py rules",
+   "comparisons": 9,
+   "id": "V1",
+   "kind": "delegated",
+   "seeds": {
+    "block1": [
+     189110,
+     189111,
+     189112
+    ],
+    "block2": [
+     189120,
+     189121,
+     189122
+    ]
+   },
+   "tier": 1,
+   "v1": {
+    "deciding": [
+     "http_standalone_batch_b1_compact_bfs",
+     "http_standalone_batch_b8_compact_bfs",
+     "http_standalone_batch_b64_compact_bfs",
+     "http_standalone_batch_b256_compact_bfs",
+     "http_lifecycle_compact_bfs_small"
+    ],
+    "deciding_reason": "request path changed; knotrel-core unchanged, so the core cells decide nothing (plan section 4.1, E1)",
+    "descriptive": [
+     "core_sparse_traversal_10k_compact-bfs_warmed",
+     "core_sparse_traversal_10k_compact-workspace_warmed",
+     "core_sustained_churn_10k_compact-bfs_warmed",
+     "core_sustained_churn_10k_compact-workspace_warmed"
+    ]
+   }
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-standalone-off-read95-b8-c16-100k-none",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "10000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 1, \"clients\": 4, \"id\": \"Mreg-standalone-off-read95-b1-c4-10k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "10000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 1, \"clients\": 4, \"id\": \"Mreg-standalone-off-read95-b1-c4-10k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-standalone-off-read95-b1-c4-10k-none",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-on-lifecycle50-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"lifecycle50\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-on-lifecycle50-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"lifecycle50\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"import\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-off-read100-b8-c16-100k-import\", \"measure_ms\": 5000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"import\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-off-read100-b8-c16-100k-import\", \"measure_ms\": 5000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-source-managed-off-read100-b8-c16-100k-import",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "block": "V2",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "V2-Mreg-source-managed-on-read100-b8-c16-100k-events",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 1
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "standalone"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "standalone",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-standalone-off-read95-b8-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"read95\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "standalone"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "standalone",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, created standalone graph, /v1/graphs/{id}/batch",
+    "ref": "v1.4.0, created standalone graph, /v1/graphs/{id}/batch"
+   },
+   "block": "G",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "G1-read",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-standalone-off-read95-b8-c16-100k-none",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0, created standalone graph, /v1/graphs/{id}/batch",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "standalone"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "standalone",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "standalone",
+      "--lifecycle",
+      "false",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"none\", \"batch\": 64, \"clients\": 16, \"id\": \"Mreg-standalone-off-mixed50-b64-c16-100k-none\", \"measure_ms\": 3000, \"mix\": \"mixed50\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "standalone"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "standalone",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, created standalone graph, /v1/graphs/{id}/batch",
+    "ref": "v1.4.0, created standalone graph, /v1/graphs/{id}/batch"
+   },
+   "block": "G",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "G1-write",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-standalone-off-mixed50-b64-c16-100k-none",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0, created standalone graph, /v1/graphs/{id}/batch",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "source_managed"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "source_managed",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--target-graph",
+      "source_managed"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": "source_managed",
+       "line": "kind=setup",
+       "path": "target_graph_mode"
+      },
+      {
+       "equals": "created",
+       "line": "kind=config",
+       "path": "graph_target"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, created source_managed graph, /v1/graphs/{id}/batch and feeder routes",
+    "ref": "v1.4.0, created source_managed graph, /v1/graphs/{id}/batch and feeder routes"
+   },
+   "block": "G",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "G2-feeder",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-source-managed-on-read100-b8-c16-100k-events",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0, created source_managed graph, /v1/graphs/{id}/batch and feeder routes",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  },
+  {
+   "arms": {
+    "cf": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true",
+      "--server-env",
+      "KNOTREL_MEMORY_BUDGET=8589934592"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": 8589934592.0,
+       "line": "kind=setup",
+       "path": "memory_budget_bytes"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_cand"
+    },
+    "ref": {
+     "args": [
+      "--mode",
+      "source-managed",
+      "--lifecycle",
+      "true",
+      "--nodes",
+      "100000",
+      "--seed",
+      "7",
+      "--engine",
+      "compact-bfs",
+      "--configs-json",
+      "{\"background\": \"events\", \"batch\": 8, \"clients\": 16, \"id\": \"Mreg-source-managed-on-read100-b8-c16-100k-events\", \"measure_ms\": 3000, \"mix\": \"read100\", \"open_rate\": null, \"warmup_ms\": 1000}",
+      "--report-memory",
+      "true",
+      "--server-env",
+      "KNOTREL_MEMORY_BUDGET=8589934592"
+     ],
+     "checks": [
+      {
+       "equals": "compact-bfs",
+       "line": "kind=start",
+       "path": "engine"
+      },
+      {
+       "equals": 8589934592.0,
+       "line": "kind=setup",
+       "path": "memory_budget_bytes"
+      }
+     ],
+     "line": "kind=config",
+     "tool": "contention_base"
+    }
+   },
+   "arms_described": {
+    "cf": "candidate, KNOTREL_MEMORY_BUDGET=8 GiB, default graph of a source-managed server",
+    "ref": "v1.4.0, KNOTREL_MEMORY_BUDGET=8 GiB, default graph of a source-managed server"
+   },
+   "block": "M1F",
+   "check": {
+    "equals": 0,
+    "path": "errors"
+   },
+   "coverage": 0.9614,
+   "family": null,
+   "id": "M1F-events",
+   "interval_order_statistics": [
+    3,
+    10
+   ],
+   "kind": "paired",
+   "load": "Mreg-source-managed-on-read100-b8-c16-100k-events",
+   "metrics": [
+    {
+     "direction": "higher_is_better",
+     "margin": 0.1,
+     "margin_kind": "throughput",
+     "name": "requests_per_s",
+     "path": "requests_per_s"
+    },
+    {
+     "direction": "lower_is_better",
+     "margin": 0.25,
+     "margin_kind": "tail",
+     "measurement": {
+      "category": "http_percentile",
+      "limit_ns": 57.7
+     },
+     "name": "latency_ns.p99",
+     "path": "latency_ns.p99"
+    }
+   ],
+   "pairs": 12,
+   "reference": "v1.4.0, KNOTREL_MEMORY_BUDGET=8 GiB, default graph of a source-managed server",
+   "role": "primary",
+   "rule": "regression",
+   "tier": 2
+  }
+ ],
+ "counts": {
+  "G": 3,
+  "M1F": 1,
+  "V2": 6
+ },
+ "plan": "knotrel-benchmarks results/v1.5.0-qualification/PLAN.md",
+ "reference": "v1.4.0",
+ "rules": {
+  "block_order": [
+   [
+    "V1",
+    "V2"
+   ],
+   [
+    "G",
+    "M1F"
+   ]
+  ],
+  "cap_hours": 1.25,
+  "cell_pairs": {
+   "G": 12,
+   "M1F": 12,
+   "V2": 12
+  },
+  "coverage": 0.9614,
+  "interval_order_statistics": [
+   3,
+   10
+  ],
+  "margins": {
+   "memory": 0.2,
+   "tail": 0.25,
+   "throughput": 0.1,
+   "time": 0.1
+  },
+  "measurement_limit": {
+   "calibration": "results/v1.1.0-cf5/timer-calibration/calibration.json",
+   "clock_read_ns": 16,
+   "harness_gap_ns": {
+    "harness": 34,
+    "harness_a_candidate": 26,
+    "harness_a_v100": 25
+   },
+   "tick_ns": 41.667
+  },
+  "min_free_disk_gb": 25,
+  "pairs": 12,
+  "second_session_cap_hours": 0,
+  "tiers": [
+   1,
+   2
+  ],
+  "warmup_pairs": 2
+ },
+ "schema": "cf5-matrix-1",
+ "total_comparisons": 10,
+ "window": 1
+}
