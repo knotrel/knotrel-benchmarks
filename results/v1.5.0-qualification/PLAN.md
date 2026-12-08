@@ -656,3 +656,24 @@ disposition section.*
   are counted and reported separately (`shutting_down_c4` in the C4 record).
 - **For the report.** `knotrel-client` returns this answer to the caller without trying
   another node. That is noted as a possible client follow-up; it does not block.
+
+**A14. Post-freeze orchestration fix: one freeze record per window (2026-12-08, before any
+measurement).** Window 1 stopped before its first step. `run_cf5.py` refused to start with
+"the matrix is not the frozen one". It checks a single top-level `matrix_sha256` in the
+record named by the tool map, but `FREEZE.json` freezes one matrix per window under
+`windows`. `prepare_v150q.sh` checked that per-window form, and the window script passed
+`run_cf5.py` the campaign's single tool map.
+
+`run_window_v150q.sh` now runs `scripts/v150q_window_freeze.py` before the first step. It
+writes the window's own `freeze-window.json` into the window's directory: `FREEZE.json`
+with that window's matrix, its SHA-256 and its cap at the top level. It refuses unless the
+matrix file is the one frozen for the window. It also writes a `tools.json` naming that
+record. The candidate, the matrices, the collectors, the seeds and the thresholds are
+unchanged.
+
+The refused attempts are kept in the campaign directory, marked as not started:
+
+- `w1-preflight-refused-…`: another session's process was running;
+- `w1-not-started-cf5-freeze-check-…`: this refusal.
+
+No data was collected.

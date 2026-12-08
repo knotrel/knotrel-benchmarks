@@ -116,7 +116,12 @@ step() {  # step NAME CMD...: runs CMD unless the cap passed or the window stopp
   echo "{\"step\": \"$NAME\", \"start\": $NOW, \"end\": $(date +%s), \"exit\": $RC, \"free_kb\": $(df -Pk "$CAMP" | awk 'NR==2 {print $4}')}" >> "$OUT/steps.jsonl"
   case "$RC" in 0|-1) ;; *) STOPPED="$NAME exit $RC" ;; esac
 }
-cf5() { step cf5 sh -c "cd '$B' && python3 scripts/run_cf5.py --matrix '$B/$Q/v150q-w$WINDOW-matrix.json' --tools '$CAMP/tools.json' --out '$OUT/cf5'"; }
+# run_cf5.py checks one frozen matrix; FREEZE.json freezes one per window. The window's own
+# freeze record and tool map are derived into OUT (amendment A14; scripts/v150q_window_freeze.py,
+# copied with this script into CAMP/scripts).
+python3 "$CAMP/scripts/v150q_window_freeze.py" "$B/$Q/FREEZE.json" "$B/$Q/v150q-w$WINDOW-matrix.json" \
+  "$WINDOW" "$CAMP/tools.json" "$OUT" || exit 3
+cf5() { step cf5 sh -c "cd '$B' && python3 scripts/run_cf5.py --matrix '$B/$Q/v150q-w$WINDOW-matrix.json' --tools '$OUT/tools.json' --out '$OUT/cf5'"; }
 etcd_up() { step "$1" sh -c "rm -rf '$CAMP/etcd1' && bash '$K/scripts/start-test-etcd.sh' '$CAMP/etcd1'"; }
 etcd_down() { docker rm -f knotrel-test-etcd > /dev/null 2>&1 || true; }
 trap 'etcd_down' EXIT
