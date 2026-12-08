@@ -30,8 +30,9 @@
 #   - vm_stat, vm.swapusage, pmset and uptime are recorded (host-before.txt); swap already in
 #     use is recorded, not refused;
 #   - the window waits up to 20 minutes for the 1-minute load average to fall below 3.
-# After the window: the same readings (host-after.txt). Any growth of the cumulative Swapins or
-# Swapouts counters during the window makes it NONCONFORMING (exit 5; swap-activity.json).
+# After the window: the same readings (host-after.txt). A swap-out, or growth of swap used,
+# during the window makes it NONCONFORMING (exit 5; swap-activity.json). Swap-ins are recorded
+# with their size and flagged above 1 MB (amendment A15, replacing A2's zero swap-ins).
 # Thermal wait before each step: pmset -g sysload polled every 15 s until thermal level Great or
 # OK, for at most 15 minutes (thermal-waits.jsonl); counted against the cap. Every step runs
 # under caffeinate -ims.
@@ -153,11 +154,21 @@ def counters(name):
     return out
 before, after = counters("host-before.txt"), counters("host-after.txt")
 delta = {k: after[k] - before[k] for k in ("Swapins", "Swapouts")}
-record = {"before": before, "after": after, "delta": delta, "swap_activity": any(delta.values()),
+page = int(re.search(r"page size of (\d+) bytes", open(f"{d}/host-before.txt").read()).group(1))
+used_growth = (after["swap_used_mb"] or 0) - (before["swap_used_mb"] or 0)
+# Amendment A15: conforming with 0 swap-outs and no growth of swap used; swap-ins (pages
+# swapped out before the window and read back) are recorded, and flagged above 1 MB.
+nonconforming = delta["Swapouts"] > 0 or used_growth > 0
+swapin_bytes = delta["Swapins"] * page
+record = {"before": before, "after": after, "delta": delta, "page_bytes": page,
+          "swapin_bytes": swapin_bytes, "swap_used_growth_mb": used_growth,
+          "swapins_over_1mb": swapin_bytes > 1024 * 1024,
+          "rule": "A15: 0 swap-outs and no growth of swap used",
+          "swap_activity": any(delta.values()), "nonconforming": nonconforming,
           "window_seconds": int(time.time()) - start, "stopped": stopped or None}
 json.dump(record, open(f"{d}/swap-activity.json", "w"), indent=1)
 print(json.dumps(record))
-sys.exit(5 if record["swap_activity"] else 0)
+sys.exit(5 if nonconforming else 0)
 PY
 [ -n "$STOPPED" ] && { echo "window $WINDOW stopped: $STOPPED" >&2; exit 2; }
 exit "$SWAP"

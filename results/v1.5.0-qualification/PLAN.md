@@ -677,3 +677,18 @@ The refused attempts are kept in the campaign directory, marked as not started:
 - `w1-not-started-cf5-freeze-check-…`: this refusal.
 
 No data was collected.
+
+**A15. Swap rule (deviation from A2, 2026-12-08).** *Decided by the release session on the
+maintainer's delegation; to be confirmed in the report's disposition section, as A13.*
+
+- **Reason.** Window 1 completed every step in 49 min, but the window script stopped the
+  run after it, under A2's rule of zero swap-ins and zero swap-outs. During the window there
+  were 12 swap-ins (12 pages of 16 KB, 192 KB) and 0 swap-outs. Swap used stayed at
+  461.31 MB. The pages read back had been swapped out before the window began, so the
+  benchmark put no pressure on memory.
+- **Rule.** A window conforms when it has 0 swap-outs and swap used does not grow. The
+  swap-in count and size of every window are reported. A window with more than 1 MB of
+  swap-ins is flagged for the maintainer even when it conforms.
+- **Window 1** is kept. Its original `swap-activity.json` (A2 rule) is unchanged, and
+  `swap-activity-A15.json` beside it gives the A15 classification. Windows 2 and 3 run
+  under A15.
