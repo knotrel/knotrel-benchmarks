@@ -106,7 +106,6 @@ SINGLE_ETCD = "knotrel-test-etcd"
 TRIPLE_ETCD = ("knotrel-q-etcd-1", "knotrel-q-etcd-2", "knotrel-q-etcd-3")
 SHUTTING_DOWN = "503 shutting_down"
 ALLOWED_C4 = ("200", "421 graph_not_owned", "503 graph_moving", "503 graph_owner_unavailable")
-MOVED_HERE = re.compile(r"graph moved here.*?graph=\"?(\S+?)\"?\s.*?position=(\d+)")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 NODE_LOG_FILTER = "info,knotrel_server::api=warn"
 
