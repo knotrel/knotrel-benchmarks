@@ -97,6 +97,7 @@ MIN_FREE_GB = 10
 POLL_MOVE_S = 0.050
 MOVE_TIMEOUT_S = 900.0
 DRAIN_TIMEOUT_S = 900.0
+CAPACITY_WAIT_S = 30.0   # after the catalog side of the drain; the advertisement is periodic
 REJOIN_TIMEOUT_S = 180.0
 JOIN_TIMEOUT_S = 90.0
 ETCD_BUSY_WAIT_S = 900.0
@@ -1040,15 +1041,26 @@ def block_c4(ctx: Ctx) -> None:
         while True:
             if time.monotonic() > deadline:
                 raise InfrastructureFailure("C4 drain not complete in time")
-            # Complete when the catalog names no graph on n3 and every graph that was there
-            # is settled on its new owner. capacity.graphs is recorded, not waited for.
+            # The catalog side: no graph on n3, and every graph that was there settled on
+            # its new owner.
             now = owners(cluster, gids)
             if "n3" not in now.values() and \
                     all(settled(cluster.detail(g)) for g in gids if placed[g] == "n3"):
                 break
             time.sleep(0.2)
+        timeline["drain_catalog_done"] = time.time_ns()
+        # The documented completion: n3's capacity.graphs falls to 0 on GET
+        # /v1/cluster/nodes. Waited for at most CAPACITY_WAIT_S after the catalog side; if it
+        # does not fall, the check below is non-PASS and the run goes on.
+        n3_capacity_at_done = None
+        capacity_deadline = time.monotonic() + CAPACITY_WAIT_S
+        while True:
+            n3_capacity_at_done = ((cluster.listed().get("n3", {}).get("capacity") or {})
+                                   .get("graphs"))
+            if n3_capacity_at_done == 0 or time.monotonic() > capacity_deadline:
+                break
+            time.sleep(0.2)
         timeline["drain_done"] = time.time_ns()
-        n3_capacity_at_done = (cluster.listed().get("n3", {}).get("capacity") or {}).get("graphs")
         after_drain = owners(cluster, gids)
         capacity_drained = cluster.listed()
         # Restart n2 and wait until it serves its graphs again.
@@ -1127,7 +1139,9 @@ def block_c4(ctx: Ctx) -> None:
             "n3_capacity_graphs_at_drain_done": n3_capacity_at_done,
             "move_destination": destination, "timeline_s": timeline_rel,
             "move_time_ns": timeline["move_done"] - timeline["move_request"],
-            "drain_time_ns": timeline["drain_done"] - timeline["drain_request"],
+            "drain_time_ns": (timeline["drain_done"] - timeline["drain_request"]
+                              if n3_capacity_at_done == 0 else None),
+            "drain_catalog_time_ns": timeline["drain_catalog_done"] - timeline["drain_request"],
             "rejoin_time_ns": timeline["rejoin_done"] - timeline["restart_stop"],
             "rejoin_from_spawn_ns": timeline["rejoin_done"] - timeline["restart_spawn"],
             "health_from_spawn_ns": timeline["restart_health"] - timeline["restart_spawn"],
@@ -1140,8 +1154,8 @@ def block_c4(ctx: Ctx) -> None:
             "answers_by_class": exchanges, "final_classes": dict(finals),
             "other_answers": others, "split_owner": split[:5], "lost": lost[:5]}
         ctx.emit(record)
-        ctx.check("C4", "3-node", 0, "n3 advertises capacity.graphs 0 once drained (as the "
-                  "drain documentation says)", n3_capacity_at_done == 0,
+        ctx.check("C4", "3-node", 0, "n3 advertises capacity.graphs 0 once drained (the "
+                  "documented drain completion), within 30 s of the catalog side", n3_capacity_at_done == 0,
                   {"n3_capacity_graphs": n3_capacity_at_done,
                    "owned_after_drain": dict(Counter(after_drain.values()))}, decisive=False)
         ctx.check("C4", "3-node", 0, "no acknowledged write lost on any graph", not lost,

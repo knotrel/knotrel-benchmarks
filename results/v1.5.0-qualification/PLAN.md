@@ -598,12 +598,14 @@ smoke run). The write pause stays as defined in section 4.5, a client-side figur
 **It is therefore expected above the 5 s bound, which is non-PASS for a disposition
 (D7).** The cutover time from the polls is reported beside it.
 
-**A9. C4 drain completion.** The source node's `capacity.graphs` on
-`GET /v1/cluster/nodes` did not fall after its graphs moved away in the smoke run.
-The source keeps a quarantined copy of each moved graph, and the count includes it. The
-documentation says to watch that value fall to 0. Drain completion is therefore judged
-from the graph catalog (every graph owned elsewhere). The advertised capacity is recorded
-as a non-PASS check for a disposition.
+**A9. C4 drain completion.** As section 4.5 and the drain documentation say, the drain
+is complete when `n3` advertises `capacity.graphs` 0 on `GET /v1/cluster/nodes`. Drain
+time runs from the request to that moment. The time until the catalog names no graph on
+`n3`, with every moved graph settled, is reported beside it. The runner waits at most
+30 s for the capacity after the catalog side. A capacity that does not fall is non-PASS
+for a disposition, and the drain time is then not given. In the smoke run on `166f5e6`,
+the capacity stayed at 2. The old owner kept a counted copy of each moved graph.
+That is being fixed before the freeze.
 
 **A10. Smoke timings and the window 3 estimate.** The smoke runs put C3 at 15–20 min
 (12 planned) and C2 at 15–18 min. C1b takes about 5 min, C1c 1 min and C4 about 3 min
