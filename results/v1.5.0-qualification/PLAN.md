@@ -1,0 +1,508 @@
+# v1.5.0 release qualification: plan
+
+**Status: DRAFT, awaiting the maintainer's approval
+([knotrel#189](https://github.com/knotrel/knotrel/issues/189)).** Nothing has been
+collected. Nothing is collected before the approval and the freeze (section 11). The
+decisions requested from the maintainer are in section 10.
+
+This is the single performance qualification of v1.5.0 against v1.4.0, under the
+per-release policy of [knotrel#186](https://github.com/knotrel/knotrel/issues/186). It
+reuses the v1.4.0 plan's cells, rules and tools wherever a cell is the same
+([v1.4.0 plan](../v1.4.0-qualification/PLAN.md)). Its scope comes from the diff
+`v1.4.0..main`.
+
+**In short:**
+
+- `knotrel-core`, its dependencies and the toolchain did not change, so there are no
+  core cells.
+- The default single-node server changed in three places: the request path, the feeder
+  path and durable writes. These are re-checked against v1.4.0 with the v1.4.0 cells.
+- Cluster mode (#161) is new and off by default. It gets descriptive cells for routing,
+  migration and resident graphs per node, plus a short 3-node check.
+- The expected total is **about 2.8 hours of collection, 3.2 hours with the Mac idle**.
+  It is split into **three windows of about 60–85 minutes**, which can run on different days
+  (section 8).
+
+## 1. Purpose
+
+1. Check, against v1.4.0, the code that v1.4.0 users already run and that changed in
+   1.5: the HTTP request path, the feeder path and durable writes.
+2. Re-measure the carried v1.4.0 non-PASS results and operator notes whose code path
+   changed. Give a written disposition for the others (section 9).
+3. Measure cluster mode for the first time, descriptively:
+   - routing overhead;
+   - migration overhead (time, write pause, resources);
+   - the maximum safe number of resident graphs per node;
+   - a short 3-node check with etcd.
+
+Failures and inconclusive results are reported as such and never relabelled.
+
+## 2. Candidate, baseline and host
+
+| | |
+| --- | --- |
+| Candidate | knotrel `main` at the freeze, after the last code change of the release. State at the time of writing: `166f5e6` (#346), 2026-12-08. Recorded in the freeze record. |
+| Baseline | knotrel `v1.4.0`, tag object `50e71722`, commit `b9f8bb60f3d48b9fe734490b0ae6ec1feca9e429`, built from source |
+| Builds | toolchain 1.100.0, `--release --locked --offline`, one target directory per binary set |
+| Host | the v1.2.0–v1.4.0 qualification host: Apple M3, 8 cores, 16 GB, internal SSD (APFS), AC power, `caffeinate -ims`. Server, PostgreSQL (window 2 only), etcd (window 3 only) and load generators run on the same machine. No other campaign or build runs on the host. |
+
+**Transfer to the release build**, as in v1.4.0: the release-preparation commits may
+change only version strings, crate documentation and knotrel's own `Cargo.lock` lines.
+Otherwise the affected cells are qualified again.
+
+**Durability on this host.** As in v1.4.0, every durable figure is a property of this
+host's APFS volume (`F_FULLFSYNC`), not of knotrel alone. The report says so next to each
+durable figure.
+
+**Cluster figures on one host.** All three cluster nodes and etcd share one machine, one
+disk and the loopback network. Cluster figures therefore show knotrel's own costs with no
+network latency. They are not deployment figures, and the report says so next to every
+cluster figure.
+
+## 3. Scope from the diff `v1.4.0..166f5e6`
+
+`git diff --shortstat v1.4.0 166f5e6` over `crates/*/src/**`, `integrations/*/src/**`,
+`Cargo.lock` and `rust-toolchain.toml` gives 109 files, +44 038 / −376, from 46 commits.
+The count includes unit-test modules under `src`. The freeze recomputes it on the final
+candidate and records it.
+
+| Area | Diff | Default single-node path | Cells |
+| --- | --- | --- | --- |
+| `knotrel-core` | **empty** | — | none (exclusion E1) |
+| `rust-toolchain.toml`, `.cargo/` | **empty** | — | none (E1) |
+| `Cargo.lock`, existing packages | only `pin-project-lite` 0.2.17 → 0.2.19 (tokio, hyper, tower: every HTTP request) and `serde_json` 1.0.154 → 1.0.157 (#335, RUSTSEC-2026-0649: every JSON body). The core's dependencies (`rustc-hash`, `tinyvec`) are unchanged. | every HTTP cell | **V1, V2, G, M1F, Q** |
+| `Cargo.lock`, new packages | `knotrel-cluster`, `knotrel-client`, rustls 0.23 (ring), tokio-rustls, the hyper client, getrandom and their dependencies. They are linked into `knotrel-server` but not started without `KNOTREL_CLUSTER=true` (ADR 0032). | larger binary, different code layout | covered by V1, V2 (and section 6.3) |
+| `knotrel-runtime` (10 files, +2 040 / −78) | #303 ownership fencing: every job passes `GraphCell::fence_check` (one `AtomicBool` Acquire load plus an `Option` match; `fencing` is `None` with cluster mode off), and `commit.rs` `run_group` checks once per write group. #296: the feeder deduplication ring starts empty and grows on demand, and every event updates a `string_bytes` counter. #295, #339: windows are accounted, and their bounds are computed only with a memory budget. | per job (reads, writes); per feeder event | **V1, V2, G** (request path); **V2 events/import, G2, Q** (feeder); **M1F** (budget) |
+| `knotrel-server` (53 files, +21 434 / −192; most of it `cluster/`, `migration/` and tests) | #310: reads, writes, events and the durable group go through the `*_fenced` paths. `Service::admit_write` (an `Option` check) runs per mutating durable batch and per feeder events, gap or import request. Route lookup with cluster mode off is the v1.4 lookup. `apply_events` builds an O(events) `EventsFootprint` per batch. #301: in-place replace of `external/snapshot` graphs, which runs only when called. #312: `durable.rs::log_options` sets the WAL segment size to a quarter of `KNOTREL_WAL_CHECKPOINT_BYTES`, clamped to 256 KiB–64 MiB. At the default 64 MiB checkpoint, segments are **16 MiB instead of 64 MiB**, so there are four times more rollovers. | per request; per durable write volume; startup | as above, plus **D** (durable) |
+| `knotrel-storage` (21 files, +5 136 / −95) | #312: the append and sync code is unchanged. Segments are removed when a backup or transfer hold is released, and at every durable graph's recovery (`reclaim_after_recovery`). The `IdempotencyWindow` keeps a byte count on every insert and evict. #323: catalog version 2, written only in cluster mode (a single node keeps version 1). #299: format upgrade, opt-in (`KNOTREL_STORAGE_FORMAT_UPGRADE`, default false); the startup check writes nothing off-cluster. `transfer/` is used only by migration. | durable writes, recovery, backup holds; startup | **D, B, P1, C3** |
+| `knotrel-cluster` (new, 17 files), `knotrel-client` (new, 7 files) | new code, opt-in | not run | **C1–C4** |
+| Server configuration defaults | No default of an existing variable changed. The new variables are `KNOTREL_STORAGE_FORMAT_UPGRADE` (false), `KNOTREL_CLUSTER` (false) and the `KNOTREL_CLUSTER_*` set (refused without cluster mode). | — | none of their own |
+| Rate limits and audit (`auth.rs`) | only the new `ClusterAdmin` action and `Resource::Cluster` mapping | unchanged layer | none (E5) |
+| Residency and eviction (`budget.rs`, `residency.rs`) | documentation only. With a budget, accounted bytes now include the deduplication and idempotency windows (#295). | only with a budget | **M1F** |
+| `/metrics`, `/v1/info` | no new metric; `cluster` is added to `/v1/info` only in cluster mode | — | none |
+| `integrations/*/src` | **empty**. The feeder's own `Cargo.lock` moves only `serde_json` to 1.0.157. | the Q feeder binary | rebuilt per arm as in v1.4.0 (section 5) |
+
+**Out of scope, with the diff as evidence.** Each exclusion holds only if the diff on the
+**final candidate** confirms it. The freeze record lists, for each one, the path and the
+check that verified it. If a check fails, the exclusion falls, and its cells come back by
+amendment before collection.
+
+| | Exclusion | Path | Check (state at `166f5e6`) |
+| --- | --- | --- | --- |
+| E1 | All core cells: K1, K2, KL; the V1 core cells as deciding; the CF5 statements | `crates/knotrel-core/**`, `rust-toolchain.toml`, `.cargo/`, and the `Cargo.lock` entries of `rustc-hash`, `tinyvec`, `tinyvec_macros` | `git diff v1.4.0..<candidate>` empty over these paths (none) |
+| E2 | B4 (lifecycle block) and the hub 10k `events` cell | lifecycle core write path (E1). B4 compares lifecycle against plain on the same server, so the request-path change is in both arms. | E1 holds |
+| E3 | Q-K4 (**proposed**, D2) | the query admission and limiter code (`KNOTREL_MAX_CONCURRENT_QUERIES`) in `knotrel-server` `service.rs` and `knotrel-runtime` | no hunk in the limiter functions. The feeder change is measured by Q in the default mode. |
+| E4 | Residency under pressure, cold loads, accounted bytes against RSS (M2, M3, M4) | `knotrel-runtime` `residency.rs`, `budget.rs`, the eviction path | only documentation hunks; the accounting change is measured by M1F |
+| E5 | A1-rate, A1-audit | `crates/knotrel-server/src/auth.rs` rate-limit and audit layers | only the `ClusterAdmin` mapping changes |
+| E6 | Startup with 10 000 catalogued graphs (v1.4.0 P2X) | replaced by C3, which measures startup and memory per graph against v1.4.0 at 1 000 graphs and on the candidate up to 10 000 | — |
+| E7 | `integrations/postgres-feeder` as a measured component | `integrations/*/src` | empty diff |
+
+**HTTP and core stay separate.** The core is unchanged, but HTTP performance is measured
+again (V1, V2, G, Q), because the request path, two HTTP dependencies and the binary's code
+layout changed. A statement about one is never derived from the other.
+
+## 4. Matrix
+
+Arms: `cand` is the candidate; `ref` is v1.4.0 for regression cells, or the candidate in
+another configuration for option-cost cells. Thresholds are those of v1.4.0 (D1 of
+knotrel#188): **time and throughput 10 %, tail (p99) 25 %, memory 20 %**.
+
+### 4.1 Default single-node regression checks against v1.4.0 (deciding)
+
+| Cell | Tool | Arms | Cells and load | Pairs | Metrics and thresholds | Why |
+| --- | --- | --- | --- | --- | --- | --- |
+| **V1** | frozen v1.0.0 experiment A protocol (`run_p0_aa.py`, `analyze_v100q_a.py`) | v1.4.0 vs cand | 9 cells: HTTP standalone batch b1, b8, b64, b256, HTTP lifecycle small, and 4 core cells | two plans of 12 pairs (24), seeds 189110–189112 and 189120–189122 | the frozen v1.0.0 rule, `[r(7), r(18)]`, its UNRESOLVED and INCONCLUSIVE_DISCLOSED classes. **The 4 core cells decide nothing** (E1); they run because the collector runs its 9 cells together. | request path; re-measures the carried b1, b64 and lifecycle small |
+| **V2** | `contention-probe` | v1.4.0 vs cand | the 6 v1.0.0 M_reg cells with `compact-bfs`, as in v1.4.0: standalone `read95-b8-c16-100k`, `mixed50-b64-c16-100k`, `read95-b1-c4-10k`, lifecycle `lifecycle50-b8-c16-100k`, source-managed `read100-b8-c16-100k` with `import` and with `events` background | 12 + 2 warmup | `requests_per_s` (10 %), `latency_ns.p99` (25 %), interval rule 4.4 | request and feeder paths |
+| **G** | `contention-probe --target-graph` (revision 7) | v1.4.0 vs cand, **both on a created graph** | G1-read `read95-b8-c16-100k` and G1-write `mixed50-b64-c16-100k` on a created `standalone` graph (`/v1/graphs/{id}/batch`); G2-feeder: V2's `read100-b8-c16-100k` events cell on a created `source_managed` graph | 12 + 2 | as V2 | per-graph routes and the `owned_graph` lookup, now in the candidate's fenced paths |
+| **M1F** | `contention-probe --server-env` | v1.4.0 vs cand, **both with** `KNOTREL_MEMORY_BUDGET` = 8 GiB (never under pressure) | V2's source-managed `read100-b8-c16-100k` events cell | 12 + 2 | as V2 | #295: with a budget, each events batch reserves its deduplication entries (`record_bound`) under the graph lock |
+| **Q** | the v1.0.0 block Q runner, as in v1.4.0 (PostgreSQL in Docker) | Q5 reference arm on v1.4.0 | Q1–Q5 at 0, 16 and 64 query clients | as frozen (Q cap 45 min) | Q1, Q2, Q4, Q5 deciding. Q3 keeps its absolute rule (≥ 50 % of the unloaded feeder rate at 16 clients, ≥ 25 % at 64). The report gives events/s and the ratio to the unloaded rate at 0, 16 and 64 clients. | feeder path (#296, #295 footprint). The v1.4.0 Q3 results (61.4 %, 66.1 % with K4) are historical context, not a paired comparison. |
+
+### 4.2 Durable writes against v1.4.0
+
+Durable graphs, `compact-bfs`, data directories on the internal SSD, the v1.2.0 `sparse`
+topology (`generate(Topology::Sparse, n, seed)`, seed 5 000 001), fresh processes and
+directories for each observation. Writers and the A5 `503 busy` retry rule are those of
+v1.4.0 (PLAN §13 A4, §14 A5), unchanged.
+
+- **D-reg (deciding, paired).** A durable default graph (`KNOTREL_MODE=durable`) with
+  100 000 nodes. 16 closed-loop writers on `/v1/batch`, batches of 64 link or cut
+  operations, a 3 s warmup and then a 15 s window, at the default
+  `KNOTREL_WAL_CHECKPOINT_BYTES` (64 MiB). Each observation crosses at least one
+  candidate segment rollover: 16 MiB is about 10 s of log at the v1.4.0 rate. Arms are
+  v1.4.0 against the candidate, with **12 pairs plus 2 warmup** under the interval rule
+  of 4.4. Metrics: acknowledged batches/s (10 %) and ack latency p99 (25 %). Log bytes per
+  batch are recorded but decide nothing. **Correctness gate:** after the window, the
+  graph's node and edge counts and `connected` answers on 2 000 seeded pairs agree with an
+  independent union-find over the acknowledged batches.
+- **D3-gate (gate decisive, times descriptive).** As v1.4.0 D3, with `compact-bfs` only
+  (no engine changed), 2 tails × 3 observations, **in both arms**. The run builds the
+  graph, writes a tail, `SIGKILL`s the server and restarts it. It reports time from spawn
+  to `/ready` 200, and, on the candidate, the segments removed at recovery
+  (`reclaim_after_recovery`). The gates of v1.4.0 §6 are decisive: no acknowledged write
+  lost, no restore at the wrong commit, and no premature `ready`.
+- **D-reclaim (descriptive, both arms).** This re-measures the v1.4.0 operator note "no
+  WAL segment removal was observed in the 60 s window". With `KNOTREL_WAL_CHECKPOINT_BYTES`
+  = 1 MiB, 16 writers and batch 64 for 60 s, the run samples the data directory size and
+  segment count every second. It reports the time from each checkpoint to the first
+  removal of a covered segment, the peak and final data directory size, and the write p99
+  during checkpoints against outside them. Then, on the candidate only, a backup is taken
+  in the middle of a write window, and the run reports the time from the backup's end
+  (hold release) to the removal of the segments that only the hold kept. 1 observation per
+  arm and setting; times are descriptive.
+
+### 4.3 Created graphs, backup and catalog: correctness re-checks on the candidate
+
+The descriptive figures are reported next to v1.4.0's published figures as context from a
+different session. They are not a paired comparison.
+
+- **B-gate.** As v1.4.0 B1/B2 at 100 000 nodes only: 3 backups taken during a 4-writer
+  window and 3 restores into new graphs. The B2 gate is decisive: the restored graph equals
+  the acknowledged state at the backup's end position. Also 1 in-place `replace` of an
+  `external/snapshot` graph (new in #301), checked against its backup.
+- **P1-gate.** As v1.4.0 P1 with `compact-bfs` only, 3 observations: snapshot of a created
+  `source_managed` graph with persistence `snapshot`, restart, `catching_up` and then
+  `ready` after the feeder's barrier. The v1.4.0 premature-`ready` and wrong-commit gates
+  are decisive.
+
+### 4.4 Interval rule for 12 pairs (unchanged from v1.4.0 §4.2a)
+
+For V2, G, M1F, D-reg and C1a: the statistic is the median of the 12 paired log ratios
+`ln(cand / ref)` (or `ln(ref / cand)` for throughput). Each pair runs in fresh processes,
+in an order balanced by the frozen schedule. Pairs are the resampled units, not requests.
+The interval is `[r(3), r(10)]`, coverage **96.14 %**. Classes, unchanged (`analyze_cf5.py`,
+rule `regression`):
+
+- **PASS:** `r(10)` ≤ `ln(1 + m)`.
+- **REGRESSION:** `r(3)` > `ln(1 + m)`.
+- **INCONCLUSIVE:** otherwise.
+- **TIMER_LIMITED:** under the CF5 §6.1 measurement limit.
+
+No pairs are added after collection. Every INCONCLUSIVE and TIMER_LIMITED outcome is listed
+by name for a disposition. V1 keeps its frozen rule.
+
+### 4.5 Cluster mode (#161): new, descriptive unless stated
+
+**Setup, used by every C cell.**
+
+- etcd 3.6.5 in Docker, TLS with client certificates, from knotrel's
+  `scripts/start-test-etcd.sh` (see D3 in section 10).
+- Up to three `knotrel-server` nodes from the candidate binary. Each has its own
+  `KNOTREL_DATA_DIR`, `KNOTREL_STORAGE_FORMAT_UPGRADE=true`, client and internal ports, and
+  `KNOTREL_CLUSTER_NODE_ID` `n1`, `n2`, `n3`.
+- `KNOTREL_CLUSTER_CUTOVER_TIMEOUT_MS` keeps its default of 5 000.
+- The etcd keyspace is wiped and every node starts fresh for each observation.
+- Graphs are `durable`, `compact-bfs`, `sparse` topology, because only durable and
+  snapshot graphs can move.
+- Cluster mode has **no 1.4 baseline**, so every C figure is on the candidate.
+
+**C1, routing overhead.** In cluster mode a node never forwards a request. A non-owner
+answers 421 `graph_not_owned` with the owner in the JSON body (`owner {node, url, epoch}`).
+Each request that reaches a non-owner reads the etcd catalog, with no cache. `knotrel-client`
+follows up to 3 hints automatically and caches the last owner per graph.
+
+- **C1a, owner path, cluster on against off (option cost, deciding as M1/G/A of v1.4.0).**
+  - Arms: `cand` is a single node in cluster mode that owns a created durable graph of
+    100 000 nodes. `ref` is the same binary, data directory settings and format upgrade
+    flag with cluster mode off.
+  - Loads: `read95-b8-c16-100k` and `mixed50-b64-c16-100k` on `/v1/graphs/{id}/batch`.
+  - 12 + 2 pairs, rule 4.4, V2 thresholds.
+  - This is what cluster mode costs on the owner's own data path: fencing with a live
+    ownership provider and the per-write `admit_write` gate.
+  - A REGRESSION needs a maintainer disposition. It does not block the release unless the
+    maintainer says so, because cluster mode is Experimental and off by default.
+- **C1b, the 421 answer (descriptive).**
+  - Three nodes. A graph owned by `n1`; `read95-b8` requests sent to `n2` at 1 and 16
+    clients.
+  - Reported: 421 answers/s, 421 latency p50/p95/p99, and etcd CPU time per answer, next to
+    the same load sent to `n1` (200 answers). 3 observations of 15 s per client count.
+  - Each answer must be 421 with a valid hint naming `n1`. Any other answer is counted and
+    reported.
+- **C1c, client hint-following (descriptive).** A small probe linking the candidate's
+  `knotrel-client` (`tools/cluster-probe`, section 7) measures, over 200 fresh client
+  instances:
+  - the first request sent to a non-owner (421, then the followed request) against the
+    first request sent to the owner;
+  - then 1 000 requests from one client after it has cached the owner.
+  - Reported: p50/p99 of each, and the extra time of the first request.
+
+**C2, migration overhead (descriptive, gates decisive).**
+
+- A graph of 100 000 nodes (5 moves) and one of 1 000 000 nodes (3 moves), owned by `n1`,
+  moved to `n2` with `POST /v1/cluster/graphs/{id}/move`.
+- The load: 4 writers with batch 64 (`cluster-probe`, following hints) and 4 readers with
+  `connected` batches of 8.
+- knotrel has no move metric. The runner polls `GET /v1/cluster/graphs/{id}` every 50 ms
+  and records:
+  - **move time**: from the request to `move.state` committed and the new owner;
+  - **phase times**: copying, then cutover, then committed, as polled;
+  - **write pause**: on the client side, the longest gap between two acknowledged writes
+    that spans the move, and the number and total duration of `503 graph_moving` answers
+    (with their `Retry-After`) and of 421 answers;
+  - **read availability**: read errors and read p99 during the move against before it;
+  - **resources**: CPU time and peak RSS of source and destination over the move, bytes
+    written to the destination's data directory, and the source's data directory after
+    commit.
+- **Correctness gates (decisive, as v1.4.0 §6):**
+  1. after the move, the destination's commit position, counts and `connected` answers on
+     2 000 seeded pairs match every acknowledged batch, with an independent union-find;
+  2. no batch is acknowledged by the source after the cutover position;
+  3. no `ready` or 200 from the destination before its takeover.
+- **Reported as non-PASS for a disposition, not a gate:**
+  - a write pause longer than the cutover bound (5 s);
+  - a move that aborts.
+
+**C3, maximum safe resident graphs per node (descriptive).**
+
+- **Definition (D4 in section 10).** On this 16 GB host, a step of N resident graphs is
+  *safe* if all of the following hold:
+  - zero swap-ins and swap-outs;
+  - server RSS ≤ 8 GiB (half of the host);
+  - startup to `/ready` 200 ≤ 30 s (the default request timeout);
+  - a probe of 16 clients `read95-b8` over random resident graphs keeps p99 ≤ 2 × its
+    p99 with 1 graph;
+  - zero errors.
+
+  **The maximum safe N** is the largest measured safe step. A linear extrapolation from
+  the RSS slope is reported separately and labelled as an extrapolation.
+- **Steps.**
+  - Empty created graphs: N = 1 000, 4 000 and 10 000 (10 000 is the
+    `KNOTREL_MAX_GRAPHS` default). With every step safe, the result is "≥ 10 000, the
+    default limit".
+  - Created standalone graphs of 10 000 nodes: N = 128, 512 and 2 048. A step is skipped
+    if the previous step's RSS slope predicts more than 8 GiB.
+- **Configuration.** Each step runs on one node with cluster mode off. One confirmation
+  step at N = 1 000 empty graphs runs **in cluster mode** (one node and etcd), and reports
+  RSS per graph and restart (rejoin) time to ready against cluster mode off.
+- **The #296 change.** v1.4.0 runs the 1 000 empty-graph step too, for the RSS per empty
+  graph (v1.4.0 note: about 0.85 MiB). Reported: RSS per graph, startup time and catalog
+  size in both arms. 1 observation per step, with graph creation as setup.
+
+**C4, short 3-node cluster check (descriptive, gates decisive).**
+
+- Three nodes and etcd. 30 durable graphs of 10 000 nodes are created through `n1`, `n2`
+  and `n3` in turn (placement chooses the owner).
+- Then 60 s of `cluster-probe` load: 8 clients, 90 % reads and 10 % writes, over random
+  graphs, sent to random nodes and following hints.
+- During the load: one move. Then a drain of `n3` (`POST /v1/cluster/nodes/n3/drain`) to
+  completion. Then a restart of `n2`, and the time until it rejoins and serves its graphs.
+- Reported:
+  - the owners per node after placement and after the drain;
+  - throughput, p50/p99 and answers by code;
+  - drain time, rejoin time to ready, and the capacity reported by `GET /v1/cluster/nodes`.
+- **Gates (decisive):**
+  - no acknowledged write lost on any graph;
+  - exactly one owner per graph at the end (admin routes and a probe of all three nodes);
+  - no answer other than 200, 421, `503 graph_moving` and `503 graph_owner_unavailable`
+    while a move, drain or rejoin runs. Any other answer is listed.
+- 1 observation.
+
+## 5. Method
+
+As v1.4.0 §5, with no rule change:
+
+- Fresh processes for every observation and warmup pairs. The order is balanced by a
+  schedule seeded from the matrix hash and the candidate SHA. There is no interim analysis
+  and no extension.
+- The CF5 §6.1 measurement limit applies, with the timer calibration on the same host and
+  toolchain.
+- **Correctness gates** (sections 4 and 6). Every server observation requires
+  `errors == 0`, except the codes a descriptive cell counts. A failed gate stops the
+  campaign.
+- **Recorded:** matrix hash, tool map, executable hashes, checkout and lockfile hashes,
+  host description, free disk space, and the cumulative swap counters before and after
+  each window (CF5 D1).
+- The Q feeder (`integrations/postgres-feeder`) is built per arm from each arm's own
+  lockfile, as in v1.4.0.
+
+**Window rules** (the v1.4.0 session rules, applied to each window):
+
+- Preparation first. Then the maintainer **restarts the host**. The window script refuses
+  to start unless `vm.swapusage` reports 0 used. Any swap-in or swap-out makes that window
+  NONCONFORMING.
+- It waits up to 20 minutes for the 1-minute load to fall below 3.
+- A thermal wait (up to 15 minutes, `Great` or `OK`) runs before each step and counts
+  against the cap.
+- Docker Desktop runs only in window 2 (PostgreSQL for Q) and window 3 (etcd). No other
+  campaign or build runs on the host.
+- **Paired cells never span windows**: both arms of a cell run in the same window, so a
+  window boundary never splits a pair.
+- **Disk:** each window refuses to start below **25 GB free** on the volume after the
+  preparation builds. Each storage or cluster step refuses below 10 GB. The 10⁶-node move
+  writes up to about 4 GB, which is removed after each observation.
+
+## 6. Classification and consequences
+
+### 6.1 Classes
+
+- **V1, V2, G, M1F, D-reg:** the v1.4.0 classes. A REGRESSION blocks the release until it
+  is fixed and qualified again, or until the maintainer accepts it by name in the release
+  notes. An INCONCLUSIVE result needs a disposition.
+- **Q:** its v1.4.0 rules, unchanged. A Q3 FAIL needs a disposition.
+- **C1a:** option cost (section 4.5).
+- **D3-gate, D-reclaim, B, P1, C1b, C1c, C2, C3, C4:** the figures are descriptive. Their
+  **correctness checks are decisive, and each failure blocks the release**:
+  1. a lost acknowledged write (D-reg, D3, B, C2, C4);
+  2. a restore, reload or move at the wrong commit (B, P1, D3, C2);
+  3. a premature `ready` (D3, P1, C2, C4);
+  4. a split owner: a batch acknowledged by a former owner after the cutover position, or
+     two owners of one graph at the end of C4.
+
+  A failure stops the campaign and is reported as FAIL, never as a figure.
+
+### 6.2 Attempts
+
+As v1.4.0 §7:
+
+- one valid attempt per window;
+- an identical repeat of a window only for the recorded host problems listed there (swap,
+  a host check, disk, Docker unavailable after the one allowed rerun, a host restart or a
+  killed process), never on the basis of results;
+- a defect goes back to development, and only the cells whose code path the fix changes
+  are collected again, by amendment.
+
+### 6.3 Padding-offset sweep for placement-suspect items (decision D5)
+
+The method is from
+[knotrel-benchmarks#101](https://github.com/knotrel/knotrel-benchmarks/pull/101)
+(`results/v1.5.0-alignment/REPORT.md` §5). It replaces v1.4.0's diagnostic aligned build.
+
+**Trigger** (fixed now, checked only after the window's analysis). A deciding cell is
+*placement-suspect* if its class is REGRESSION or INCONCLUSIVE and the diff shows no change
+in the code it exercises beyond layout. That is:
+
+- a V1 core cell: by E1 these decide nothing, so the sweep only documents them;
+- an HTTP cell (V1 HTTP, V2, G, M1F) whose regressing component matches no code change.
+  The window's server-phase histograms (queue wait, lock wait, execution per job kind)
+  show where the time went.
+
+**Method.** Each arm is built at **5 padding offsets**. The padding goes into an unrelated
+cold function: `ReferenceGraph::connected` for core probes with `tools/build_core_pad.sh`,
+or a cold admin handler of `knotrel-server` for server cells, with a server variant of the
+same script. The hot function's offset is checked with `nm`. Then a short interleaved A/B
+runs: 2 pairs per offset and arm, the cell's own load, `tools/ab.py`.
+
+**Reading.** If the arms' ranges over the offsets overlap and the difference follows the
+offset, the item is recorded as a **placement effect**, with this evidence attached, for
+the maintainer's disposition.
+
+**What the sweep never does:**
+
+- change the cell's class, which stays as measured;
+- turn a REGRESSION into a PASS;
+- run inside a window.
+
+The sweep runs in its own short window after the analysis: about 15 minutes per item on an
+idle host. It is not in the budget below, because it runs only if an item triggers it.
+
+## 7. Tooling (built after approval, before the freeze)
+
+- **`scripts/v150q_matrix.py`:** V2, G, M1F, D-reg and C1a in the CF5 schema, run by
+  `run_cf5.py` and classified by `analyze_cf5.py`, with no rule change. V1 and Q are
+  delegated as in v1.4.0.
+- **`tools/contention-probe` revision 8:** `--cluster-etcd` starts the probe's server as a
+  one-node cluster (C1a). `--external-url` and `--expect-status 421` let the probe target
+  a node it did not start and count the expected 421 as the outcome (C1b). Without them,
+  the probe behaves and prints exactly as revision 7.
+- **`tools/cluster-probe`** (new, Rust): links the candidate's `knotrel-client` and drives
+  hint-following clients, writers and readers with an acknowledged-batch log (C1c, C2,
+  C4).
+- **`scripts/run_v150q_storage.py`**, from `run_v140q_storage.py` with its gates and A5
+  rule: D-reg (both arms), D3-gate, D-reclaim, B-gate, P1-gate, C3.
+- **`scripts/run_v150q_cluster.py`** (new): etcd through knotrel's
+  `scripts/start-test-etcd.sh`, up to three nodes, the move and drain polling, and the
+  gates of C1b, C2 and C4.
+- **`prepare_v150q.sh`** and **`run_window_v150q.sh <1|2|3>`**, on the model of v1.4.0,
+  with the window rules built in. A server variant of `tools/build_core_pad.sh` is
+  prepared, but used only if 6.3 triggers.
+- **A smoke run of every runner** on small graphs before the freeze. No smoke figure is
+  data.
+
+## 8. Budget: idle-machine time and windows
+
+**Sources** (this host and toolchain):
+
+- v1.4.0 attempt 1 session logs. The 14-pair `contention-probe` cells took 1.9–2.1 min
+  each (V2: 6 cells in 12.6 min). V1 took 27 min, Q about 30 min, and the storage step
+  32 min for D, M2–M4, B and P.
+- The R1 session: D3 with 6 observations in 68 s.
+- The C cells have no earlier timing. Their estimates are the least certain, and the
+  smoke run checks them before the freeze.
+
+| Window | Steps | Collection | Idle Mac (incl. load and thermal waits) | Cap |
+| --- | --- | --- | --- | --- |
+| **1. HTTP regression** (no Docker) | smoke 5; V1 27; V2 13; G (3 cells) 6; M1F 2 | **53 min** | **about 60–70 min** | 1.25 h |
+| **2. Feeder and durable** (Docker PostgreSQL) | Q 30 (cap 45); D-reg 16; D3-gate both arms 3; D-reclaim 5; B-gate 3; P1-gate 1 | **58 min** (73 min if Q uses its cap) | **about 65–85 min** | 1.5 h |
+| **3. Cluster** (Docker etcd) | etcd and node setup 3; C1a 8; C1b 4; C1c 2; C2: 10⁵ ×5 = 6 and 10⁶ ×3 = 9; C3 12; C4 10 | **54 min** | **about 60–70 min** | 1.25 h |
+| **Total** | | **about 2.8 h** | **about 3.2 h** (up to 3.5 h with Q's full cap) | 4.0 h |
+
+- Preparation (builds, matrix, freeze, smoke) and the analysis are outside the windows.
+  The Mac can be used during them, apart from a few minutes of build load.
+- The windows are independent and can run on different days, in any order. Each needs its
+  own host restart and an idle Mac from the restart to its end.
+- Cells still incomplete at a window's cap are INCOMPLETE. A window never grows to finish
+  them.
+
+**If 3 hours is a hard limit** (D6), these are the cuts, in order:
+
+1. **C2 at 10⁶ nodes** (−9 min): migration is then characterised at 10⁵ nodes only, and
+   the size scaling of copy time and pause is not measured.
+2. **The 10 000-node class of C3** (−6 min): resident capacity is then given for empty
+   graphs only, which is the lower bound of per-graph cost.
+3. **D-reclaim's backup-hold part** (−2 min): the #312 hold-release removal is then
+   covered only by knotrel's tests.
+
+Together these bring the total to about 2.6 h of collection and about 3.0 h idle. **Not
+proposed for cutting:** V1, because the carried b1, b64 and lifecycle small results are on
+a changed path, and the policy requires re-measuring them. Q is not proposed for cutting
+either, because the feeder path changed.
+
+**Already left out to keep the total small:**
+
+- Q-K4 (−30 min, E3, D2);
+- all K cells (−75 min in v1.4.0, E1);
+- M2–M4, A and B4 (E2, E4, E5);
+- the 4-engine storage observations, now `compact-bfs` only, because no engine changed.
+
+## 9. Carried items from v1.4.0 (DECISION.md)
+
+| Item | Path changed in v1.5.0? | Treatment |
+| --- | --- | --- |
+| V1 `http_standalone_batch_b1` UNRESOLVED, `http_lifecycle_compact_bfs_small` INCONCLUSIVE_DISCLOSED | yes: request path (#303, #310), `pin-project-lite`, `serde_json`, binary layout | **re-measured in V1** |
+| V1 `b64`: PASS (attempt 1), UNRESOLVED in the descriptive R1 repetition (peak RSS) | yes, as above | **re-measured in V1**; the class is the v1.5.0 one |
+| V1 `core_sparse_traversal_10k_compact-workspace_warmed` REGRESSION, accepted by name as a placement effect | no (E1) | **disposition stands.** The cell runs inside V1 and decides nothing. knotrel#290 was closed without pinning (knotrel-benchmarks#101). |
+| K1 `compact-bfs` `chain-split-rejoin` INCONCLUSIVE; 11 TIMER_LIMITED metrics (7 K1, 4 KL); the CF5 statements | no (E1) | **disposition stands**, as v1.4.0 evidence that still applies to an unchanged core |
+| A1-rate throughput INCONCLUSIVE | no: rate-limit layer unchanged (E5). The request-path change is shared by both arms of A1 and measured by V2 and G. | **disposition stands** |
+| B4 disclosures (`import-high` sparse 10k, `ops` sparse 100k); hub 10k `events` outside the qualified scope | no (E2) | **dispositions stand** |
+| A5 busy retries (73 in D4 at 1 MiB, none exhausted) | the durable path's I/O pattern changed (#312) | A5 counts are reported again in D-reg and D-reclaim |
+| Operator note: disk sync limits durable writes; no group-commit gain observed | segment size changed (#312) | re-measured in D-reg (figures recorded with the class) |
+| Operator note: about 0.85–0.87 MiB RSS per empty graph against 64 KiB accounted | yes (#296) | **re-measured in C3**, against v1.4.0 at 1 000 graphs |
+| Operator note: `hdt` exceeded its graph budget by 1.1 % | engine unchanged (E1); #295 adds window bytes to the accounted total, which can only make the budget stricter | **disposition stands** |
+| Operator note: no WAL segment removal in 60 s; reclaim time not quantified | yes (#312) | **re-measured in D-reclaim** |
+
+## 10. Decisions requested from the maintainer
+
+| | Question | Proposal |
+| --- | --- | --- |
+| **D1** | Scope and exclusions E1–E7 | Approve as written, valid only if the freeze diff confirms each check |
+| **D2** | Q-K4 | **Leave out** (E3): the limiter is unchanged, and Q measures the feeder change. Including it adds 30 min to window 2. |
+| **D3** | "3-node etcd setup" | **Three knotrel nodes on one single-member etcd** (knotrel's `start-test-etcd.sh`, the setup of knotrel's etcd CI). The alternative is a 3-member etcd cluster: about 5 min more setup, and a new script. On one host it adds Raft round trips over loopback and syncs on the same disk, but no real network effect. |
+| **D4** | Definition of "maximum safe resident graphs per node" (C3) | The five conditions of C3: zero swap, RSS ≤ 8 GiB, ready ≤ 30 s, probe p99 ≤ 2× the 1-graph p99, zero errors. The measured maximum is the largest safe step, and the extrapolation is labelled. |
+| **D5** | Padding-offset sweep (6.3) | Adopt for placement-suspect items, **extended to server cells** with a server variant of `build_core_pad.sh`. It documents a disposition and never changes a class. |
+| **D6** | Budget and caps | Three windows, caps 1.25 / 1.5 / 1.25 h (4.0 h in all), about 3.2 h of idle Mac expected. Or, if 3 h is a hard limit, the cuts of section 8 (about 3.0 h). |
+| **D7** | C1a and C2 consequences | C1a REGRESSION needs a disposition but does not block (cluster mode is Experimental). A C2 pause above the 5 s cutover bound, or an aborted move, is non-PASS for a disposition. Every correctness gate blocks. |
+
+## 11. Steps to the freeze and outputs
+
+1. The maintainer approves this plan, with dispositions on D1–D7, on knotrel#189.
+2. The tooling of section 7 is built and smoke-tested. Pre-freeze amendments, if any, are
+   recorded here and change no threshold, rule or deciding cell.
+3. Freeze: `FREEZE.json` records the candidate, the reference, the recomputed diff and the
+   exclusion checks, the matrix hash, the tools and the caps. It is committed and announced
+   on knotrel#189. **Collection starts only after this step**, after a host restart.
+4. Windows 1–3, in any order.
+5. `REPORT.md` and `DECISION.md` in `results/v1.5.0-qualification/`, with every non-PASS
+   result listed separately for a disposition. Raw evidence goes to `evidence/` on the host
+   and then to the private archive, under the evidence retention rules.
+
+The campaign page is
+[v1.5.0 qualification](../../docs/campaigns/v1.5.0-qualification.html).
