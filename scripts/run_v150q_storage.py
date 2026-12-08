@@ -162,9 +162,9 @@ def dreg_schedule(pairs: int, warmup: int, seed: int = DREG_SCHEDULE_SEED
     start. Deterministic: the same arguments give the same schedule."""
     rng = random.Random(seed)
     warm = ["cand" if i % 2 == 0 else "ref" for i in range(warmup)]
-    rng.shuffle(warm)
+    rng.shuffle(warm)  # NOSONAR: seeded PRNG for a reproducible benchmark schedule, not security
     measured = ["cand"] * ((pairs + 1) // 2) + ["ref"] * (pairs // 2)
-    rng.shuffle(measured)
+    rng.shuffle(measured)  # NOSONAR: seeded benchmark PRNG
     out = []
     for index, first in enumerate(warm + measured):
         is_warm = index < warmup
@@ -177,7 +177,7 @@ def dreg_schedule(pairs: int, warmup: int, seed: int = DREG_SCHEDULE_SEED
 def arm_order(seed: int = ARM_ORDER_SEED) -> List[str]:
     """The arm order of the unpaired both-arm blocks (D3-gate, D-reclaim)."""
     order = ["cand", "ref"]
-    random.Random(seed).shuffle(order)
+    random.Random(seed).shuffle(order)  # NOSONAR: seeded benchmark PRNG
     return order
 
 
@@ -861,15 +861,15 @@ def _c3_probe(spec: Dict[str, Any]) -> Dict[str, Any]:
     while time.time_ns() < spec["t_start"]:
         time.sleep(0.0005)
     while time.time_ns() < spec["t_end"]:
-        gid = graphs[rng.randrange(len(graphs))]
-        if spec["class"] == "standalone" and rng.random() < 0.05:
+        gid = graphs[rng.randrange(len(graphs))]  # NOSONAR: seeded benchmark PRNG
+        if spec["class"] == "standalone" and rng.random() < 0.05:  # NOSONAR: seeded benchmark PRNG
             mine = own.setdefault(gid, set())
             count = (n - w + k - 1) // k
             ops = []
             for _ in range(8):
                 a = b = 0
                 while a == b:
-                    a, b = w + k * rng.randrange(count), w + k * rng.randrange(count)
+                    a, b = w + k * rng.randrange(count), w + k * rng.randrange(count)  # NOSONAR: seeded benchmark PRNG
                 edge = v14.key(a, b)
                 if edge in mine:
                     mine.discard(edge)
@@ -878,7 +878,7 @@ def _c3_probe(spec: Dict[str, Any]) -> Dict[str, Any]:
                     mine.add(edge)
                     ops.append(("l", edge[0], edge[1]))
         elif spec["class"] == "standalone":
-            ops = [("q", rng.randrange(n), rng.randrange(n)) for _ in range(8)]
+            ops = [("q", rng.randrange(n), rng.randrange(n)) for _ in range(8)]  # NOSONAR: seeded benchmark PRNG
         else:
             ops = [("q", 0, 1)] * 8
         body = encode(ops)
@@ -1174,7 +1174,7 @@ def c3_step(ctx: Ctx, arm: str, cls: str, count: int,
         try:
             restart = {"measured": True, "health_ns": server.wait_health(600),
                        "ready_ns": server.ready_ns(600)}
-            sample = random.Random(seed).sample(gids, min(C3_REJOIN_SAMPLE, len(gids)))
+            sample = random.Random(seed).sample(gids, min(C3_REJOIN_SAMPLE, len(gids)))  # NOSONAR: seeded benchmark PRNG
             restart["owned_sample"] = len(sample)
             restart["owned_ns"] = wait_owned(server, sample, 180.0 if etcd else 60.0)
             restart["rss_kib"] = steady_rss(server.proc.pid)

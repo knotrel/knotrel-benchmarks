@@ -27,7 +27,7 @@ class ScheduleTests(unittest.TestCase):
 
     def test_arm_order(self):
         self.assertEqual(sorted(run.arm_order()), ["cand", "ref"])
-        self.assertEqual(run.arm_order(), run.arm_order())
+        self.assertEqual(run.arm_order(), run.arm_order(run.ARM_ORDER_SEED))
 
     def test_predicted_rss(self):
         # 1 MiB per extra graph from 100 MiB with 1 graph to 199 MiB with 100 graphs.
