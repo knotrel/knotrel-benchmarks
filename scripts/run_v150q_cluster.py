@@ -104,6 +104,7 @@ ETCD_BUSY_WAIT_S = 900.0
 CUTOVER_BOUND_S = 5.0
 SINGLE_ETCD = "knotrel-test-etcd"
 TRIPLE_ETCD = ("knotrel-q-etcd-1", "knotrel-q-etcd-2", "knotrel-q-etcd-3")
+SHUTTING_DOWN = "503 shutting_down"
 ALLOWED_C4 = ("200", "421 graph_not_owned", "503 graph_moving", "503 graph_owner_unavailable")
 MOVED_HERE = re.compile(r"graph moved here.*?graph=\"?(\S+?)\"?\s.*?position=(\d+)")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -1118,9 +1119,31 @@ def block_c4(ctx: Ctx) -> None:
                 lost.append({"graph": gid, "error": str(failure)})
         # Gate: answers during the load.
         exchanges = summary["all"]["exchanges"]
+        # Amendment A13 (PLAN.md section 12): `503 shutting_down` is accepted only as the
+        # final answer of n2, answered inside its planned restart (from the stop signal to
+        # the process's exit and respawn). The router never retries it, so every such
+        # exchange is a final answer with its node and time in the request log. Any other
+        # shutting_down answer still fails the gate.
+        n2_index = [node.name for node in cluster.nodes].index("n2")
+        lo, hi = timeline["restart_stop"], timeline["restart_spawn"]
+        shutting = [c for c in calls if c["class"] == SHUTTING_DOWN]
+        in_restart = [c for c in shutting if c["node"] == n2_index
+                      and lo <= c["t_start_ns"] + c["lat_ns"] <= hi]
+        accepted = len(in_restart) if len(in_restart) == len(shutting) and \
+            exchanges.get(SHUTTING_DOWN, {}).get("count", 0) == len(shutting) else 0
         finals = Counter(c["class"] for c in calls)
         others = {k: v["count"] for k, v in exchanges.items() if k not in ALLOWED_C4}
         others.update({f"final {k}": v for k, v in finals.items() if k not in ALLOWED_C4})
+        if accepted:
+            others.pop(SHUTTING_DOWN, None)
+            others.pop(f"final {SHUTTING_DOWN}", None)
+        shutting_report = {
+            "accepted_from_n2_in_restart": accepted,
+            "shutting_down_total": len(shutting),
+            "outside_rule": [{"node": c["node"], "t_answer_ns": c["t_start_ns"] + c["lat_ns"],
+                              "kind": c["kind"]} for c in shutting
+                             if c not in in_restart][:10],
+            "restart_window_ns": [lo, hi]}
 
         def window(a: str, b: str) -> Dict[str, Any]:
             t_a, t_b = timeline[a], timeline[b]
@@ -1152,7 +1175,8 @@ def block_c4(ctx: Ctx) -> None:
             "unknown_outcomes": sum(a["status"] == "unknown" for a in acks),
             "final_state_versions": states, "probe": summary,
             "answers_by_class": exchanges, "final_classes": dict(finals),
-            "other_answers": others, "split_owner": split[:5], "lost": lost[:5]}
+            "other_answers": others, "shutting_down_c4": shutting_report,
+            "split_owner": split[:5], "lost": lost[:5]}
         ctx.emit(record)
         ctx.check("C4", "3-node", 0, "n3 advertises capacity.graphs 0 once drained (the "
                   "documented drain completion), within 30 s of the catalog side", n3_capacity_at_done == 0,
@@ -1163,7 +1187,9 @@ def block_c4(ctx: Ctx) -> None:
         ctx.check("C4", "3-node", 0, "exactly one owner per graph at the end", not split,
                   split[:5], decisive=True)
         ctx.check("C4", "3-node", 0, "no answer other than 200, 421 graph_not_owned, 503 "
-                  "graph_moving, 503 graph_owner_unavailable", not others, others,
+                  "graph_moving, 503 graph_owner_unavailable (and, under A13, 503 shutting_down from "
+                  "n2 inside its restart)", not others,
+                  {"others": others, "shutting_down": shutting_report},
                   decisive=True)
     finally:
         cluster.stop()

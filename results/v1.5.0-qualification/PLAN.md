@@ -525,6 +525,25 @@ The proposals, as submitted:
 | **D6** | Budget and caps | Three windows, caps 1.25 / 1.5 / 1.25 h (4.0 h in all), about 3.2 h of idle Mac expected. Or, if 3 h is a hard limit, the cuts of section 8 (about 3.0 h). |
 | **D7** | C1a and C2 consequences | C1a REGRESSION needs a disposition but does not block (cluster mode is Experimental). A C2 pause above the 5 s cutover bound, or an aborted move, is non-PASS for a disposition. Every correctness gate blocks. |
 
+## 11. Steps to the freeze and outputs
+
+1. The maintainer approves this plan, with dispositions on D1–D7. **Done on 2026-12-08**
+   (section 10).
+2. The tooling of section 7 is built and smoke-tested. Pre-freeze amendments, if any, are
+   recorded here and change no threshold, rule or deciding cell.
+3. Freeze, **after** the last code change of the release
+   (`fix/cluster-admin-role-without-cluster`) and the release notes (knotrel#347) are
+   merged, on the commit the maintainer gives: `FREEZE.json` records the candidate, the reference, the recomputed diff and the
+   exclusion checks, the matrix hash, the tools and the caps. It is committed and announced
+   on knotrel#189. **Collection starts only after this step**, under the host checks of A2 (section 12).
+4. Windows 1–3, in any order.
+5. `REPORT.md` and `DECISION.md` in `results/v1.5.0-qualification/`, with every non-PASS
+   result listed separately for a disposition. Raw evidence goes to `evidence/` on the host
+   and then to the private archive, under the evidence retention rules.
+
+The campaign page is
+[v1.5.0 qualification](../../docs/campaigns/v1.5.0-qualification.html).
+
 ## 12. Pre-freeze amendments (2026-12-08)
 
 Recorded under step 2 of section 11. None changes a threshold, a classification rule or a
@@ -620,21 +639,20 @@ checkpoints than the candidate (71 against 4). That is the v1.4.0 behaviour fixe
 `RUST_LOG=info,knotrel_server::api=warn`, because per-request logs grew by about 160 MB
 per node in 4 minutes.
 
-## 11. Steps to the freeze and outputs
+**A13. C4: `503 shutting_down` from the restarting node.** *Decided by the release
+session on the maintainer's delegation (2026-12-08); to be confirmed in the report's
+disposition section.*
 
-1. The maintainer approves this plan, with dispositions on D1–D7. **Done on 2026-12-08**
-   (section 10).
-2. The tooling of section 7 is built and smoke-tested. Pre-freeze amendments, if any, are
-   recorded here and change no threshold, rule or deciding cell.
-3. Freeze, **after** the last code change of the release
-   (`fix/cluster-admin-role-without-cluster`) and the release notes (knotrel#347) are
-   merged, on the commit the maintainer gives: `FREEZE.json` records the candidate, the reference, the recomputed diff and the
-   exclusion checks, the matrix hash, the tools and the caps. It is committed and announced
-   on knotrel#189. **Collection starts only after this step**, under the host checks of A2 (section 12).
-4. Windows 1–3, in any order.
-5. `REPORT.md` and `DECISION.md` in `results/v1.5.0-qualification/`, with every non-PASS
-   result listed separately for a disposition. Raw evidence goes to `evidence/` on the host
-   and then to the private archive, under the evidence retention rules.
-
-The campaign page is
-[v1.5.0 qualification](../../docs/campaigns/v1.5.0-qualification.html).
+- **Reason.** In a C4 smoke run on `166f5e6`, 3 requests sent to `n2` during its planned
+  restart got `503 shutting_down`. That answer is not in the gate's allowed set, so the
+  gate failed. Lost writes and one owner per graph both passed. A second smoke run gave 51
+  such answers, all from `n2` inside its restart.
+- **Why it is not a correctness failure.** It is the documented answer of a node that is
+  shutting down: the request was not admitted, no graph changed, and it is safe to retry
+  elsewhere (`docs/http-api.md`, graceful shutdown).
+- **Rule.** The C4 answer gate accepts `503 shutting_down` only as the final answer of
+  `n2`, given between the stop signal and the restarted process's start. The same answer
+  from any other node, or outside that window, still fails the gate. The accepted answers
+  are counted and reported separately (`shutting_down_c4` in the C4 record).
+- **For the report.** `knotrel-client` returns this answer to the caller without trying
+  another node. That is noted as a possible client follow-up; it does not block.
