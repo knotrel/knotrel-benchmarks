@@ -1,9 +1,12 @@
 # v1.5.0 release qualification: plan
 
-**Status: DRAFT, awaiting the maintainer's approval
-([knotrel#189](https://github.com/knotrel/knotrel/issues/189)).** Nothing has been
-collected. Nothing is collected before the approval and the freeze (section 11). The
-decisions requested from the maintainer are in section 10.
+**Status: APPROVED by the maintainer on 2026-12-08, with dispositions on D1–D7
+(section 10), on [knotrel-benchmarks#103](https://github.com/knotrel/knotrel-benchmarks/pull/103)
+for [knotrel#189](https://github.com/knotrel/knotrel/issues/189). Not frozen.** The
+candidate is frozen only after the last code change of the release and the release notes
+are merged; the maintainer gives that commit (section 11). Nothing has been collected,
+and nothing is collected before the freeze. The proposed original is
+[8a1ff2bb](https://github.com/knotrel/knotrel-benchmarks/blob/8a1ff2bbfeacd87a7fc06984034941a82a3e2248/results/v1.5.0-qualification/PLAN.md).
 
 This is the single performance qualification of v1.5.0 against v1.4.0, under the
 per-release policy of [knotrel#186](https://github.com/knotrel/knotrel/issues/186). It
@@ -19,8 +22,9 @@ reuses the v1.4.0 plan's cells, rules and tools wherever a cell is the same
   path and durable writes. These are re-checked against v1.4.0 with the v1.4.0 cells.
 - Cluster mode (#161) is new and off by default. It gets descriptive cells for routing,
   migration and resident graphs per node, plus a short 3-node check.
-- The expected total is **about 2.8 hours of collection, 3.2 hours with the Mac idle**.
-  It is split into **three windows of about 60–85 minutes**, which can run on different days
+- The expected total is **about 2.9 hours of collection, about 3.3 hours with the Mac
+  idle**, under a **4.0 h total cap** (D6). It is split into **three windows of about
+  65–85 minutes**, which can run on different days
   (section 8).
 
 ## 1. Purpose
@@ -184,8 +188,14 @@ by name for a disposition. V1 keeps its frozen rule.
 
 **Setup, used by every C cell.**
 
-- etcd 3.6.5 in Docker, TLS with client certificates, from knotrel's
-  `scripts/start-test-etcd.sh` (see D3 in section 10).
+- etcd 3.6.5 in Docker, TLS with client certificates required (D3 in section 10):
+  - C1–C3: one member, from knotrel's `scripts/start-test-etcd.sh`;
+  - **C4: a 3-member etcd cluster**, from this repository's `tools/etcd-cluster.sh`, with
+    TLS on the client and peer ports. The script waits until each member is healthy and
+    sees three members and a leader, and checks that a request without a client
+    certificate is refused. Its client ports are 127.0.0.1:23791–23793. On one host the
+    three members share the loopback network and the disk, so Raft adds round trips and
+    syncs on the same SSD, but no network effect.
 - Up to three `knotrel-server` nodes from the candidate binary. Each has its own
   `KNOTREL_DATA_DIR`, `KNOTREL_STORAGE_FORMAT_UPGRADE=true`, client and internal ports, and
   `KNOTREL_CLUSTER_NODE_ID` `n1`, `n2`, `n3`.
@@ -279,7 +289,7 @@ follows up to 3 hints automatically and caches the last owner per graph.
 
 **C4, short 3-node cluster check (descriptive, gates decisive).**
 
-- Three nodes and etcd. 30 durable graphs of 10 000 nodes are created through `n1`, `n2`
+- Three nodes on the 3-member etcd. 30 durable graphs of 10 000 nodes are created through `n1`, `n2`
   and `n3` in turn (placement chooses the owner).
 - Then 60 s of `cluster-probe` load: 8 clients, 90 % reads and 10 % writes, over random
   graphs, sent to random nodes and following hints.
@@ -408,8 +418,12 @@ idle host. It is not in the budget below, because it runs only if an item trigge
   C4).
 - **`scripts/run_v150q_storage.py`**, from `run_v140q_storage.py` with its gates and A5
   rule: D-reg (both arms), D3-gate, D-reclaim, B-gate, P1-gate, C3.
-- **`scripts/run_v150q_cluster.py`** (new): etcd through knotrel's
-  `scripts/start-test-etcd.sh`, up to three nodes, the move and drain polling, and the
+- **`tools/etcd-cluster.sh`** (added with the approval, D3): starts and stops the local
+  3-member etcd for C4 (`start <dir>`, `stop`). It never pulls an image. Checked on
+  2026-12-08: it starts in about 5 s, a write to one member reads back from another, and
+  `stop` removes the containers and the network.
+- **`scripts/run_v150q_cluster.py`** (new): one-member etcd through knotrel's
+  `scripts/start-test-etcd.sh` for C1–C3 and the 3-member etcd for C4, up to three nodes, the move and drain polling, and the
   gates of C1b, C2 and C4.
 - **`prepare_v150q.sh`** and **`run_window_v150q.sh <1|2|3>`**, on the model of v1.4.0,
   with the window rules built in. A server variant of `tools/build_core_pad.sh` is
@@ -432,8 +446,8 @@ idle host. It is not in the budget below, because it runs only if an item trigge
 | --- | --- | --- | --- | --- |
 | **1. HTTP regression** (no Docker) | smoke 5; V1 27; V2 13; G (3 cells) 6; M1F 2 | **53 min** | **about 60–70 min** | 1.25 h |
 | **2. Feeder and durable** (Docker PostgreSQL) | Q 30 (cap 45); D-reg 16; D3-gate both arms 3; D-reclaim 5; B-gate 3; P1-gate 1 | **58 min** (73 min if Q uses its cap) | **about 65–85 min** | 1.5 h |
-| **3. Cluster** (Docker etcd) | etcd and node setup 3; C1a 8; C1b 4; C1c 2; C2: 10⁵ ×5 = 6 and 10⁶ ×3 = 9; C3 12; C4 10 | **54 min** | **about 60–70 min** | 1.25 h |
-| **Total** | | **about 2.8 h** | **about 3.2 h** (up to 3.5 h with Q's full cap) | 4.0 h |
+| **3. Cluster** (Docker etcd) | etcd and node setup 3; C1a 8; C1b 4; C1c 2; C2: 10⁵ ×5 = 6 and 10⁶ ×3 = 9; C3 12; 3-member etcd for C4 5 (D3); C4 10 | **59 min** | **about 65–75 min** | 1.25 h |
+| **Total** | | **about 2.9 h** | **about 3.3 h** (up to 3.6 h with Q's full cap) | **4.0 h** |
 
 - Preparation (builds, matrix, freeze, smoke) and the analysis are outside the windows.
   The Mac can be used during them, apart from a few minutes of build load.
@@ -442,7 +456,9 @@ idle host. It is not in the budget below, because it runs only if an item trigge
 - Cells still incomplete at a window's cap are INCOMPLETE. A window never grows to finish
   them.
 
-**If 3 hours is a hard limit** (D6), these are the cuts, in order:
+**Cuts for a 3-hour limit: not adopted.** The maintainer chose the full version with the
+4.0 h total cap (D6). The cuts proposed for a 3-hour limit are kept here as the record of
+the proposal, in order:
 
 1. **C2 at 10⁶ nodes** (−9 min): migration is then characterised at 10⁵ nodes only, and
    the size scaling of copy time and pause is not measured.
@@ -451,8 +467,8 @@ idle host. It is not in the budget below, because it runs only if an item trigge
 3. **D-reclaim's backup-hold part** (−2 min): the #312 hold-release removal is then
    covered only by knotrel's tests.
 
-Together these bring the total to about 2.6 h of collection and about 3.0 h idle. **Not
-proposed for cutting:** V1, because the carried b1, b64 and lifecycle small results are on
+Together they would have brought the total to about 2.6 h of collection and about 3.0 h
+idle (before the 5 min of D3). **Not proposed for cutting:** V1, because the carried b1, b64 and lifecycle small results are on
 a changed path, and the policy requires re-measuring them. Q is not proposed for cutting
 either, because the feeder path changed.
 
@@ -479,7 +495,24 @@ either, because the feeder path changed.
 | Operator note: `hdt` exceeded its graph budget by 1.1 % | engine unchanged (E1); #295 adds window bytes to the accounted total, which can only make the budget stricter | **disposition stands** |
 | Operator note: no WAL segment removal in 60 s; reclaim time not quantified | yes (#312) | **re-measured in D-reclaim** |
 
-## 10. Decisions requested from the maintainer
+## 10. Maintainer decisions (2026-12-08)
+
+Recorded from the maintainer's decision on
+[knotrel-benchmarks#103](https://github.com/knotrel/knotrel-benchmarks/pull/103)
+(knotrel#189). The proposals are those of the
+[original](https://github.com/knotrel/knotrel-benchmarks/blob/8a1ff2bbfeacd87a7fc06984034941a82a3e2248/results/v1.5.0-qualification/PLAN.md#10-decisions-requested-from-the-maintainer).
+
+| | Disposition |
+| --- | --- |
+| **D1, scope and exclusions** | **Approved**: E1–E7 as written, each valid only if the freeze diff confirms its check (section 3) |
+| **D2, Q-K4** | **Approved: left out** (E3) |
+| **D3, etcd** | **A 3-member etcd for C4**, started by the new `tools/etcd-cluster.sh`, with its about 5 min added to window 3 (sections 4.5, 7, 8). C1–C3 keep the one-member etcd. |
+| **D4, maximum safe resident graphs** | **Approved** as defined in C3 |
+| **D5, padding-offset sweep** | **Approved**, extended to server cells (section 6.3) |
+| **D6, budget and caps** | **The full version in three windows**, caps 1.25 / 1.5 / 1.25 h, **total cap 4.0 h**; with D3, about 3.3 h of idle Mac expected (section 8) |
+| **D7, consequences of C1a and C2** | **Approved** as proposed |
+
+The proposals, as submitted:
 
 | | Question | Proposal |
 | --- | --- | --- |
@@ -493,10 +526,13 @@ either, because the feeder path changed.
 
 ## 11. Steps to the freeze and outputs
 
-1. The maintainer approves this plan, with dispositions on D1–D7, on knotrel#189.
+1. The maintainer approves this plan, with dispositions on D1–D7. **Done on 2026-12-08**
+   (section 10).
 2. The tooling of section 7 is built and smoke-tested. Pre-freeze amendments, if any, are
    recorded here and change no threshold, rule or deciding cell.
-3. Freeze: `FREEZE.json` records the candidate, the reference, the recomputed diff and the
+3. Freeze, **after** the last code change of the release
+   (`fix/cluster-admin-role-without-cluster`) and the release notes (knotrel#347) are
+   merged, on the commit the maintainer gives: `FREEZE.json` records the candidate, the reference, the recomputed diff and the
    exclusion checks, the matrix hash, the tools and the caps. It is committed and announced
    on knotrel#189. **Collection starts only after this step**, after a host restart.
 4. Windows 1–3, in any order.
