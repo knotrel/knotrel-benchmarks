@@ -258,7 +258,7 @@ def q_rows(q: Dict[str, Any]) -> List[Dict[str, Any]]:
     if (crit['status'], q3['c16_pass'], q3['c64_pass']) != ('FAIL', False, True):
         raise ExportError(f'Q3: {crit["status"]} (C=16 {q3["c16_pass"]}, C=64 {q3["c64_pass"]}) is not the outcome '
                           'the declared exception covers')
-    if round(100 * crit['ratio_c16'], 1) != 47.3:
+    if f"{100 * crit['ratio_c16']:.1f}" != '47.3':
         raise ExportError('Q3: the C=16 share is not the 47.3 % the declared exception names')
     roles = {f'Q/Q{i}': 'deciding' for i in range(1, 6)}
 
@@ -290,7 +290,7 @@ def d_reg_rows(storage: Dict[str, Any]) -> List[Dict[str, Any]]:
     rows = []
     for metric, (label, unit, direction) in D_REG_METRICS.items():
         m = d['metrics'][metric]
-        if m['pairs'] != 12 or m['interval_coverage'] != 0.9614:
+        if m['pairs'] != 12 or not math.isclose(m['interval_coverage'], 0.9614, abs_tol=1e-9):
             raise ExportError(f'D-reg {metric}: not a 12-pair interval')
         if (direction == 'higher') != (m['direction'] == 'higher_is_better'):
             raise ExportError(f'D-reg {metric}: unexpected direction {m["direction"]!r}')
