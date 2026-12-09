@@ -69,6 +69,135 @@ comes from recorded evidence; nothing is recomputed. Times are UTC.
 | **A16** | §2: candidate = "knotrel `main` at the freeze" (`f361762`). §6.2: "one valid attempt per window; an identical repeat … only for the recorded host problems … never on the basis of results; a defect goes back to development, and only the cells whose code path the fix changes are collected again, by amendment." | The candidate becomes `5c50998`, then `5a2d7fd`. W3 reruns in full; W1 and W2 of `f361762` stand. Single-node C1a cross-check against `f361762` (10 % / 25 %, else stop). The 4.0 h cap counts every window started. | Graph loss on drain (attempt 1) was fixed in #350. The etcd storm (attempt 2) was fixed in #351. `f361762..5a2d7fd` changes only server code used in cluster mode. Core, runtime, storage, the toolchain and `Cargo.lock` are unchanged. | `352abcac`, 2026-12-08T23:57:39Z. Extended to `5a2d7fd` by `658efffa`, 2026-12-09T01:17:08Z. **W1 and W2 (20:26:19–22:01:43Z) were collected and analysed before both decisions** (analyses at 22:33:20–22:34:30Z, including Q3 FAIL and D-reg INCONCLUSIVE). Attempt 1's W3 (22:01:45–22:30:56Z) was seen: it is the reason. Collected after: attempt 2's W3 (00:05:01–00:12:16Z) and attempt 3's W3 (01:24:17–01:50:31Z). | **Yes.** V1, V2, G, M1F, Q1–Q5, D-reg, D3, D-reclaim, B and P1 compare **`f361762`** with v1.4.0 `b9f8bb6`. C1a compares `5a2d7fd` on/off, with no v1.4.0 arm. C3 compares `5a2d7fd` with v1.4.0. C1b, C1c, C2 and C4 are `5a2d7fd` only. Cross-check, `5a2d7fd` against `f361762`: −1.5 %, +1.9 %, −1.2 %, +3.9 %. | **Yes, for `5a2d7fd`.**<br>New rule: the W1 and W2 verdicts stand for `5a2d7fd`. PASS: V2, G, M1F, Q1, Q2, Q4, Q5, D-reg ack p99, V1 b8/b64/b256, storage gates. Q3 FAIL. D-reg batches/s INCONCLUSIVE. V1 b1 UNRESOLVED. V1 lifecycle INCONCLUSIVE_DISCLOSED.<br>Old rule: every one of these cells is unmeasured on `5a2d7fd`; the verdicts hold for `f361762` only. Repeating W1 and W2 needs 2.75 h of caps against 1 h 24 min left.<br>The W3 cells are on `5a2d7fd` under both rules. |
 | **A17** | §4.5 C1b: "Each answer must be 421 with a valid hint naming `n1`. Any other answer is counted and reported." There was no preflight retry: a failed preflight ended the step. The tooling at `287543a` set `421_bad_hint` = `hint_invalid` + `unexpected`. | Preflight retries `503 graph_owner_unavailable` every 0.5 s for up to 10 s and restarts the probe on that answer. The counts are `a17_preflight` and `answers_503`. `421_bad_hint` counts only invalid or wrong-owner hints. Non-decisive. | Attempt 2's W3 stopped on that preflight 503 during the etcd storm. On attempt 1 one count appeared three times (503, transport errors, bad hint). | `0e1c3198`, 2026-12-09T00:15:00Z. Attempt 2's W3 had stopped at 00:12:16Z and was seen. Attempt 1's C1b records had been seen. Applies only to attempt 3's W3 (01:24:17–01:50:31Z), collected after. | No. C1b is candidate-only. | **No change on `5a2d7fd`.** All six `n2` records have `hint_invalid` 0 and `unexpected` 0. Every record has `answers_503`, `harness_503` and `probe_preflight_503` at 0. Old and new `421_bad_hint` are both 0, and all 12 C1b checks are PASS.<br>For reference (superseded attempt 1): `n2-c16` is NON-PASS under both rules; `421_bad_hint` would go from 3 289 / 10 763 / 11 250 to 0. |
 
+### Supporting evidence for A15, A16 and Q3
+
+Everything below is read from recorded evidence. Each source is named in the subsection that
+uses it. Nothing is recomputed.
+
+#### A15: swap at each window's start and during the window
+
+**Source.** Each window's `host-before.txt` and `host-after.txt`: `vm_stat` and
+`sysctl vm.swapusage`, read before the first step and after the last. The A15
+classification is in `swap-activity.json` (`swap-activity-A15.json` for W1). Copies are in
+`analysis/*swap-activity*.json`.
+
+- The page size is 16 384 bytes.
+- MB means 10⁶ bytes, as in the report.
+- The swap file is 2 048 MB in every reading.
+
+| Window | Swap used at start | Swap used at end | Swapins counter, start → end | Swap-ins in the window | Swapouts counter, start → end | Swap-outs in the window |
+| --- | --- | --- | --- | --- | --- | --- |
+| W1, attempt 1 (`f361762`) | 461.31 MB | 461.31 MB | 143 195 → 143 207 | 12 pages, 196 608 B (0.20 MB) | 331 366 → 331 366 | 0 |
+| W2, attempt 1 (`f361762`) | 461.31 MB | 461.31 MB | 143 207 → 143 262 | 55 pages, 901 120 B (0.90 MB) | 331 366 → 331 366 | 0 |
+| W3, attempt 1 (`f361762`, superseded) | 461.31 MB | 461.31 MB | 143 266 → 143 333 | 67 pages, 1 097 728 B (1.10 MB, flagged) | 331 366 → 331 366 | 0 |
+| W3, attempt 2 (`5c50998`, stopped) | 461.31 MB | 461.31 MB | 143 397 → 143 397 | 0 | 331 366 → 331 366 | 0 |
+| W3, attempt 3 (`5a2d7fd`) | 461.31 MB | 461.31 MB | 143 462 → 143 518 | 56 pages, 917 504 B (0.92 MB) | 331 366 → 331 366 | 0 |
+
+- **The swap in use, 461.31 MB, was already there before W1 and never changed.**
+- The cumulative Swapouts counter stayed at 331 366 from W1's start to the end of attempt 3:
+  nothing was swapped out during any window.
+- The counter also did not move between windows. That stretch includes the builds and smoke
+  runs of attempts 2 and 3.
+- Every swap-in read back a page that had been swapped out before the campaign.
+- The report's earlier "0.19 MB" for W1 is 196 608 bytes, which is 0.19 MiB or 0.20 MB.
+  It is the same measurement.
+
+#### A16: which commit each single-node result was measured on, and what it was compared against
+
+**Source.**
+- The freeze records `a169a5f` and `b23a852` (`candidate`, `reference`).
+- PLAN §4.1–4.3 for the arms.
+- The window 1 and 2 analyses in `analysis/`.
+
+| Comparison | Window | Candidate measurements collected on | Compared against |
+| --- | --- | --- | --- |
+| V1 (9 cells, `run_p0_aa.py`, 24 pairs) | W1, attempt 1 | `f361762` (freeze `a169a5f`) | v1.4.0 `b9f8bb6`, built from source, in the same window, paired |
+| V2 (6 cells), G (3 cells), M1F | W1, attempt 1 | `f361762` | v1.4.0 `b9f8bb6`, same window, 12 pairs |
+| Q1, Q2, Q3, Q4 | W2, attempt 1 | `f361762` | none: absolute rules on the candidate |
+| Q5 | W2, attempt 1 | `f361762` | v1.4.0 `b9f8bb6` reference arm in the same window (L1 G100k, C=16 and C=64) |
+| D-reg | W2, attempt 1 | `f361762` | v1.4.0 `b9f8bb6`, same window, 12 pairs |
+| D3-gate, D-reclaim | W2, attempt 1 | `f361762` | both arms run (`b9f8bb6` too). The gates are judged on the candidate; the times are descriptive. |
+| B-gate, P1-gate | W2, attempt 1 | `f361762` | none: candidate-only gates, with v1.4.0's published figures as context |
+
+**None of these was measured on `5a2d7fd`.** They apply to `5a2d7fd` on two grounds.
+
+1. **The diff.**
+   - `git diff f361762..5a2d7fd` has no change under any of these paths:
+     - `Cargo.lock`;
+     - `rust-toolchain.toml`;
+     - `crates/knotrel-core`, `crates/knotrel-runtime`, `crates/knotrel-storage`;
+     - `integrations/`.
+     I checked this read-only in the knotrel checkout.
+   - The non-test source it changes:
+     - `knotrel-cluster/src/etcd/{transport,mod,fake}.rs` (#351);
+     - `knotrel-server/src/cluster.rs` and `cluster/placement.rs`;
+     - `knotrel-server/src/migration/{destination,drain,recovery,requests,source}.rs` (#350);
+     - `graphs.rs`, a doc comment only (PLAN A16).
+   - These modules run only with cluster mode on. Every single-node comparison above runs
+     with cluster mode off.
+2. **The C1a single-node cross-check.**
+   - The C1a reference arm is the candidate as a single node with cluster mode off. It owns a
+     created durable graph of 100 000 nodes, under `read95-b8-c16-100k` and
+     `mixed50-b64-c16-100k`.
+   - It ran in each attempt's W3, in the same configuration.
+   - Medians (REPORT, "A16 cross-check"):
+
+   | Metric | `f361762` (attempt 1, freeze `a169a5f`) | `5c50998` (attempt 2, freeze `287543a`) | `5a2d7fd` (attempt 3, freeze `b23a852`) | `5a2d7fd` against `f361762` | A16 bound |
+   | --- | --- | --- | --- | --- | --- |
+   | C1a-read requests/s | 1 105 | 1 107 | 1 088 | −1.5 % | 10 % |
+   | C1a-read p99 | 28.4 ms | 29.2 ms | 29.0 ms | +1.9 % | 25 % |
+   | C1a-write requests/s | 208 | 208 | 206 | −1.2 % | 10 % |
+   | C1a-write p99 | 83.3 ms | 82.2 ms | 86.5 ms | +3.9 % | 25 % |
+
+**Limits of the cross-check.**
+- It compares medians from different windows. It is not a paired comparison.
+- It exercises the single-node request path on a created durable graph. It does not exercise
+  the feeder path (Q, G2, M1F events), the V1 core cells or the durable recovery, reclaim and
+  backup paths.
+- For those, the carry rests on the diff alone.
+
+#### Q3: v1.4.0's feeder rate under the same load
+
+- **Not available from this campaign.**
+  - The v1.4.0 reference arm in W2 ran only Q5's L1 cells (`L1 G100k C=16` and `C=64`). L1
+    uses a fixed writer at about 1 000 changes/s, so it does not measure the feeder rate.
+  - Q3's rate comes from the L2 cells (`L2 G100k`, C=0/16/64), which ran on the candidate
+    only (`analysis/w2-q-evaluation.json`, `observations`).
+  - So no v1.4.0 feeder rate at C=16 or C=64 was measured in the same session.
+- **The nearest source is the v1.4.0 qualification**, attempt 1, 2026-12-04
+  (`results/v1.4.0-qualification/analysis/q-evaluation.json`, `criteria.Q3`, and
+  `candidate_cells`).
+  - Its candidate was knotrel `be53ba3`, not the v1.4.0 tag. The v1.4.0 records connect
+    them:
+    - R1 confirmed `15eb118`, which is `be53ba3` plus knotrel#287 (`cluster_forest.rs` only;
+      Q carried).
+    - The release commit `4b82cdd` differs from `15eb118` only by the version bump and docs
+      (v1.4.0 DECISION.md).
+    - The v1.4.0 tag `b9f8bb6` is `4b82cdd` plus two `docs(release)` commits, according to
+      the knotrel git log.
+  - The figures are `events_per_sec`, which the v1.4.0 report labels rows/s. Each is the
+    median of 3 observations, with min–max in brackets:
+
+| L2 G100k | v1.4.0 qualification (`be53ba3`, 2026-12-04) | v1.5.0 W2 (`f361762`, 2026-12-08) |
+| --- | --- | --- |
+| C=0 | 163 842 [161 343–181 752] | 179 631 [177 927–181 369] |
+| C=16 | 100 656 [87 199–119 781], **61.4 %** of C=0 | 85 019 [84 630–143 640], **47.3 %** of C=0 |
+| C=64 | 75 242 [56 718–77 582], 45.9 % of C=0 | 76 870 [76 374–81 088], 42.8 % of C=0 |
+
+**Conditions.** Several conditions match:
+- the host: the same Apple M3 with 16 GB, per PLAN §2;
+- the Q runner and the rule;
+- the L2 G100k load, the client counts and 3 observations per cell.
+
+They differ in four ways:
+- **Different sessions**, four days apart, so this is not a paired comparison. PLAN §4.1
+  calls the v1.4.0 figures historical context.
+- **The v1.4.0 session followed a host restart** and had 0 swap-ins and 0 swap-outs. v1.5.0's
+  W2 had no restart (A2) and 55 swap-ins.
+- **The v1.4.0 build was `be53ba3`**, connected to the tag by the records above.
+- **Both releases' C=16 observations vary widely.** Across the two sessions, C=16 ranges
+  from 84 630 to 143 640 events/s.
+
 Details for each amendment follow the window times.
 
 Windows that collected data:
