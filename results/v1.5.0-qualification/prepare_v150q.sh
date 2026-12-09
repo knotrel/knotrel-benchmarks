@@ -34,7 +34,7 @@ set -eu
 CAND=${1:?usage: prepare_v150q.sh CAND_SHA FREEZE_SHA [ATTEMPT]}
 FREEZE=${2:?usage: prepare_v150q.sh CAND_SHA FREEZE_SHA [ATTEMPT]}
 ATTEMPT=${3:-1}
-case "$ATTEMPT" in 1|2) ;; *) echo "ATTEMPT must be 1 or 2" >&2; exit 3 ;; esac
+case "$ATTEMPT" in 1|2|3) ;; *) echo "ATTEMPT must be 1, 2 or 3" >&2; exit 3 ;; esac
 MIN_FREE_GB=${MIN_FREE_GB:-30}
 REF=b9f8bb60f3d48b9fe734490b0ae6ec1feca9e429          # knotrel v1.4.0 (tag object 50e71722)
 HARNESS=df635a1e872fd9e2d556b166ac23f342ee45d675      # core harness used by A since v0.4.0
@@ -56,10 +56,10 @@ git -C "$KREPO" cat-file -e "$CAND^{commit}" || { echo "candidate $CAND not in $
 F=$Q/FREEZE.json
 git -C "$BREPO" cat-file -e "$FREEZE:$F" 2>/dev/null || { echo "$FREEZE has no $F" >&2; exit 3; }
 CHANGED=$(git -C "$BREPO" diff --name-status "$FREEZE^" "$FREEZE")
-# Attempt 1's freeze commit adds FREEZE.json; attempt 2's changes it (amendment A16).
-FREEZE_OP=A; [ "$ATTEMPT" = 2 ] && FREEZE_OP=M
+# Attempt 1's freeze commit adds FREEZE.json; later attempts change it (amendment A16).
+FREEZE_OP=A; [ "$ATTEMPT" != 1 ] && FREEZE_OP=M
 [ "$CHANGED" = "$(printf '%s\t%s' "$FREEZE_OP" "$F")" ] \
-  || { echo "the freeze commit must only add (attempt 1) or change (attempt 2) $F; it changes: $CHANGED" >&2; exit 3; }
+  || { echo "the freeze commit must only add (attempt 1) or change (later attempts) $F; it changes: $CHANGED" >&2; exit 3; }
 git -C "$BREPO" show "$FREEZE:$F" | python3 -c "
 import hashlib, json, subprocess, sys
 cand, freeze, parent, repo, q, attempt = sys.argv[1:]
@@ -80,8 +80,8 @@ for w in ('1', '2', '3'):
         problems.append('window %s matrix cap is not the freeze record cap_hours' % w)
 if record.get('attempts') != int(attempt):
     problems.append('freeze attempts %s is not %s' % (record.get('attempts'), attempt))
-if int(attempt) == 2 and not record.get('previous_attempts'):
-    problems.append('an attempt-2 freeze names attempt 1 in previous_attempts (A16)')
+if len(record.get('previous_attempts') or []) != int(attempt) - 1:
+    problems.append('freeze previous_attempts must list the %d earlier attempt(s) (A16)' % (int(attempt) - 1))
 for p in problems: print(p, file=sys.stderr)
 sys.exit(1 if problems else 0)
 " "$CAND" "$FREEZE" "$(git -C "$BREPO" rev-parse "$FREEZE^")" "$BREPO" "$Q" "$ATTEMPT" || exit 3

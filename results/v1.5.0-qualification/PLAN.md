@@ -774,3 +774,12 @@ maintainer's delegation; to be confirmed in the report's disposition section.*
   same single-node cross-check, and A17. A `503` or lease-renewal warning there is reported
   as a finding and does not stop the run. If that window fails on infrastructure, the
   campaign stops and reports, with no further rerun.
+
+**Attempt 3 (2026-12-09): A16 extended to `5a2d7fd`.** The release session gave knotrel
+origin/main `5a2d7fd` (#351) as the candidate. #351 bounds and reuses the etcd connections:
+32 for catalog calls and 2 reserved for leases. `git diff 5c50998..5a2d7fd` changes 4 files,
+all in `knotrel-cluster/src/etcd/` (`transport.rs`, `mod.rs`, the fake client and tests).
+That code runs only in cluster mode, and `Cargo.lock` is unchanged. Windows 1 and 2 of
+attempt 1 stand under A16. Window 3 reruns in full, once, with A13, A15, A16 (the same C1a
+single-node cross-check against `f361762`) and A17, within the 1.84 h left. The prepare
+script accepts attempt 3; the freeze record lists both earlier attempts.
