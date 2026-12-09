@@ -6,14 +6,16 @@
    "title": "v1.5.0 release qualification",
    "kind": "release qualification",
    "release": "1.5.0",
-   "status": "planned",
-   "scope": "Knotrel 1.5.0 candidate (main at the freeze; 166f5e6 at drafting) against v1.4.0 (b9f8bb6) on one host. Default single-node regression checks where 1.5 changed code that 1.4 users run: the request path, the feeder path and durable writes (V1, V2, G, M1F, Q, D-reg), with correctness re-checks of recovery, backup and created-graph snapshots. Cluster mode (#161, Experimental, new): routing overhead, migration overhead, maximum safe resident graphs per node and a short 3-node check on a 3-member etcd. No core cells: knotrel-core, its dependencies and the toolchain are unchanged.",
+   "status": "complete",
+   "scope": "Knotrel 1.5.0 candidate 5a2d7fd against v1.4.0 (b9f8bb6) on one host. Default single-node regression checks where 1.5 changed code that 1.4 users run: the request path, the feeder path and durable writes (V1, V2, G, M1F, Q, D-reg), with correctness re-checks of recovery, backup and created-graph snapshots. Cluster mode (#161, Experimental, new): routing overhead, migration overhead, maximum safe resident graphs per node and a short 3-node check on a 3-member etcd. No core cells: knotrel-core, its dependencies and the toolchain are unchanged.",
    "decision_url": "https://github.com/knotrel/knotrel-benchmarks/pull/103",
    "summary": [
-    "Plan approved by the maintainer on 2026-12-08 (knotrel-benchmarks#103, knotrel#189), with dispositions on D1-D7. Not frozen: the candidate is frozen after the release's last code change and its release notes are merged. No results are published, and nothing is collected before the freeze.",
-    "Scope from the diff v1.4.0..166f5e6: knotrel-core, rust-toolchain.toml and the core's dependencies are unchanged, so there are no K cells and the V1 core cells decide nothing. Default-path changes are ownership fencing checks per job, a deduplication ring that grows on demand, serde_json and pin-project-lite updates, and 16 MiB WAL segments instead of 64 MiB.",
-    "Decisions: exclusions E1-E7 approved; Q-K4 left out; a 3-member etcd for the 3-node cluster check (tools/etcd-cluster.sh); maximum safe resident graphs defined by five conditions; padding-offset sweep for placement-suspect items, server cells included; consequences of the cluster cells as proposed.",
-    "Budget: about 2.9 h of collection and about 3.3 h with the Mac idle, in three independent windows (HTTP regression; feeder and durable; cluster). Caps 1.25, 1.5 and 1.25 h, 4.0 h in all."
+    "Candidate 5a2d7fd against v1.4.0 on one Apple M3 host, 2026-12-08 and 2026-12-09, 2 h 36 min of the 4.0 h cap. Windows 1 and 2 ran on f361762 and are carried (amendment A16: only cluster-mode code changed since, and the single-node arm agrees within 4 %); window 3 ran on 5a2d7fd.",
+    "Two release blockers found and fixed before the final run: graph loss on drain on f361762 (3 of 10 graphs committed to the new owner and deleted on the old one, never installed; reproduced by a C4-only diagnostic; knotrel #350), and an etcd connection storm under non-owner load on 5c50998 (lease renewal failures and 503s; knotrel #351).",
+    "No correctness gate failed on the candidate: no acknowledged write lost (C2, C4, D-reg, D3, B), no move or restore at the wrong commit, no premature ready, no split owner; 0 wrong of 199 939 storage oracle pairs.",
+    "PASS against v1.4.0: V2, G and M1F (20 of 20 metrics), C1a (cluster-mode option cost, 4 metrics), D-reg ack p99, Q1, Q2, Q4, Q5, V1 b8, b64, b256. No REGRESSION.",
+    "Needing the maintainer's disposition: Q3 FAIL (47.3 % of the unloaded feeder rate at 16 query clients, rule 50 %), D-reg throughput INCONCLUSIVE (-3.7 % [-9.8, +18.2] %), V1 b1 UNRESOLVED and lifecycle small INCONCLUSIVE_DISCLOSED (as in v1.3.0 and v1.4.0), the C2 write pause (5.00-5.03 s against 5 s, expected), and amendments A13-A17.",
+    "Cluster mode, descriptive: a move of a 10^6-node graph takes 7.0-7.3 s with a polled cutover of 0.70-0.74 s; a drain of 10 graphs 9.7 s; 1 000 empty graphs use 39.7 MiB (881 MiB in v1.4.0); a restarted cluster node owns its graphs again after 28 s."
    ],
    "plans": [
     {
@@ -27,17 +29,63 @@
     {
      "label": "Qualification plan with the pre-freeze amendments: tooling, and window checks in place of a host restart (2026-12-08; not frozen)",
      "url": "https://github.com/knotrel/knotrel-benchmarks/blob/1a209ce46d4cad6af42e6cb13aaf1d1bc7f06734/results/v1.5.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan as run: amendments A14-A17, attempts 2 and 3 (2026-12-09)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/PLAN.md"
     }
    ],
    "attempts": [
     {
      "name": "Attempt 1",
-     "candidate": "not frozen",
-     "status": "planned",
-     "outcome": "Not started: the plan is approved; tooling, the freeze on the commit the maintainer gives, then three collection windows."
+     "candidate": "f361762",
+     "status": "superseded",
+     "outcome": "Frozen at a169a5f. Windows 1 and 2 complete (49 and 44 min) and carried under A16. Window 3 stopped in C4 after 29 min: graph loss on drain, reproduced by a C4-only diagnostic and fixed in knotrel #350.",
+     "documents": [
+      {
+       "label": "Freeze record (attempt 1)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a169a5f49e38954fc2032911d1bd756c036bf25a/results/v1.5.0-qualification/FREEZE.json"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 2",
+     "candidate": "5c50998",
+     "status": "superseded",
+     "outcome": "Frozen at 287543a. Window 3 stopped in C1b after 7.3 min: etcd connection storm under non-owner load, fixed in knotrel #351. C1a completed; its single-node arm matched attempt 1.",
+     "documents": [
+      {
+       "label": "Freeze record (attempt 2)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/287543a7ff0b773935640327aaa911b40093327f/results/v1.5.0-qualification/FREEZE.json"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 3",
+     "candidate": "5a2d7fd",
+     "status": "reported",
+     "outcome": "Frozen at b23a852. Window 3 complete and conforming (26 min). No correctness gate failed; the non-PASS items above await the maintainer.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Decision record (awaiting the maintainer)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Freeze record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/FREEZE.json"
+      },
+      {
+       "label": "Analyses",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/analysis"
+      }
+     ]
     }
    ],
-   "evidence": "None yet. Raw evidence will be kept on the host under evidence/ and archived in the private repository knotrel/knotrel-qualification-evidence once the qualification is closed, with the v1.5.0 alignment evaluation's evidence."
+   "evidence": "Raw evidence is kept on the host under evidence/ (campaigns v1.5.0-qualification-attempt{1,2,3}-*, and the C4 diagnostic v1.5.0-c4-diagnostic-f361762) and will be archived in the private repository knotrel/knotrel-qualification-evidence once the qualification is closed, with the v1.5.0 alignment evaluation's evidence."
   },
   {
    "id": "v1.5.0-alignment",
