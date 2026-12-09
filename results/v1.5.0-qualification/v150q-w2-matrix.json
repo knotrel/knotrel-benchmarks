@@ -1,0 +1,71 @@
+{
+ "cap": "set",
+ "cells": [
+  {
+   "block": "Q",
+   "cap_s": 2700,
+   "collector": "run_q.sh (Docker Desktop and the pinned PostgreSQL container exist only while Q runs) -> run_v100q_q.py (candidate: seven cells on the candidate server; Q5 reference on the v1.4.0 server; 3 rounds) -> evaluate_v100q_q.py: Q1-Q5; events/s and the ratio to the unloaded rate at 0, 16 and 64 clients reported (plan section 4.1)",
+   "comparisons": 5,
+   "id": "Q",
+   "kind": "delegated",
+   "q_rule": {
+    "cost": [],
+    "deciding": [
+     "Q1",
+     "Q2",
+     "Q4",
+     "Q5"
+    ],
+    "mode": "default (KNOTREL_MAX_CONCURRENT_QUERIES unset)",
+    "reported": [
+     "Q3"
+    ]
+   },
+   "tier": 1
+  }
+ ],
+ "counts": {},
+ "plan": "knotrel-benchmarks results/v1.5.0-qualification/PLAN.md",
+ "reference": "v1.4.0",
+ "rules": {
+  "block_order": [
+   [
+    "Q"
+   ]
+  ],
+  "cap_hours": 1.5,
+  "cell_pairs": {},
+  "coverage": 0.9614,
+  "interval_order_statistics": [
+   3,
+   10
+  ],
+  "margins": {
+   "memory": 0.2,
+   "tail": 0.25,
+   "throughput": 0.1,
+   "time": 0.1
+  },
+  "measurement_limit": {
+   "calibration": "results/v1.1.0-cf5/timer-calibration/calibration.json",
+   "clock_read_ns": 16,
+   "harness_gap_ns": {
+    "harness": 34,
+    "harness_a_candidate": 26,
+    "harness_a_v100": 25
+   },
+   "tick_ns": 41.667
+  },
+  "min_free_disk_gb": 25,
+  "pairs": 12,
+  "second_session_cap_hours": 0,
+  "tiers": [
+   1,
+   2
+  ],
+  "warmup_pairs": 2
+ },
+ "schema": "cf5-matrix-1",
+ "total_comparisons": 0,
+ "window": 2
+}

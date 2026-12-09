@@ -225,6 +225,114 @@
 //! `audit_lines` (log lines naming the `knotrel::audit` target so far) and
 //! `audit_seen`.
 //!
+//! # Revision 8 (v1.5.0 qualification, blocks C1a and C1b)
+//!
+//! Options for knotrel 1.5 cluster mode (experimental, knotrel
+//! `docs/http-api.md`, "Cluster mode"). Without them the probe behaves and
+//! prints exactly as revision 7 or earlier (no new field, same server
+//! environment, same requests).
+//!
+//! ```text
+//! contention-probe ... --target-graph durable|standalone
+//!     [--cluster-etcd ENDPOINT[,ENDPOINT...],CA_FILE,CERT_FILE,KEY_FILE
+//!      [--cluster-node-id ID] | --data-dir-temp true]
+//! contention-probe --external-url http://HOST:PORT --mode standalone
+//!     --lifecycle true|false --nodes N --seed S --configs FILE
+//!     (--target-graph-id ID [--expect-status 200|421 [--expect-owner NODE]]
+//!      | --target-graph durable|standalone)
+//! ```
+//!
+//! - `--target-graph durable` (new value; needs `--mode standalone` and a data
+//!   directory, so `--cluster-etcd`, `--data-dir-temp` or `--external-url`):
+//!   the created graph has body `{"name":"probe-target","mode":"durable"}`
+//!   (persistence `wal`, the only one a durable graph takes). It is loaded and
+//!   driven through `/v1/graphs/{id}/batch` exactly as a `standalone` target
+//!   (durable graphs take direct mutations and no feeder). C1a uses it because
+//!   only `durable` graphs and `source_managed` graphs with persistence
+//!   `snapshot` are placed by the cluster and can move; a `standalone` graph is
+//!   always kept by the receiving node.
+//! - `--cluster-etcd ENDPOINTS,CA_FILE,CERT_FILE,KEY_FILE` (C1a `cand` arm):
+//!   the probe still spawns its own server, as a one-node cluster. The last
+//!   three comma-separated items are the PEM files (CA, client certificate,
+//!   client key, which must exist), the items before them 1 to 16 distinct
+//!   `https://` etcd endpoints. The server environment adds
+//!   `KNOTREL_CLUSTER=true`, `KNOTREL_CLUSTER_NODE_ID` (`--cluster-node-id`,
+//!   default [`DEFAULT_NODE_ID`]; 1 to 64 of `[A-Za-z0-9._-]`),
+//!   `KNOTREL_CLUSTER_ADVERTISE_URL=http://127.0.0.1:<port>`,
+//!   `KNOTREL_CLUSTER_INTERNAL_LISTEN=127.0.0.1:<port2>` (a second free port),
+//!   `KNOTREL_CLUSTER_ETCD_ENDPOINTS`, `KNOTREL_CLUSTER_ETCD_CA_FILE`,
+//!   `_CERT_FILE` and `_KEY_FILE`, plus the two settings of `--data-dir-temp`
+//!   (cluster mode requires both). It requires `--target-graph`. After the
+//!   graph is created, `GET /v1/info` must carry a `cluster` object whose
+//!   `node` is the node ID, or the run stops.
+//! - `--data-dir-temp true` (C1a `ref` arm): the spawned server gets
+//!   `KNOTREL_DATA_DIR=<fresh directory under the system temporary directory>`
+//!   and `KNOTREL_STORAGE_FORMAT_UPGRADE=true`, and no cluster setting, so the
+//!   two C1a arms differ only by cluster mode. The directory is removed when
+//!   the probe exits (also after a failed run).
+//!
+//!   With either option `--server-env` may not set a variable the probe sets
+//!   ([`REVISION8_OWNED_SETTINGS`]), but may set the optional cluster settings
+//!   (`KNOTREL_CLUSTER_CUTOVER_TIMEOUT_MS` and others).
+//!
+//!   **etcd keyspace.** knotrel 1.5 has no setting for its etcd key prefix:
+//!   every node writes under the fixed `/knotrel/` (knotrel
+//!   `docs/cluster-deployment.md`, "etcd"). Graph IDs are fresh UUIDs and the
+//!   data directory is fresh, but the node ID repeats and the catalog keeps
+//!   graph entries, claims, node registrations and creation keys of earlier
+//!   runs. The cluster runner therefore wipes the keyspace between
+//!   observations, while no node runs, for example
+//!   `docker exec knotrel-test-etcd etcdctl --endpoints=https://127.0.0.1:2379
+//!   --cacert /tls/ca.pem --cert /tls/client.pem --key /tls/client-key.pem
+//!   del --prefix /knotrel/` (the container of knotrel's
+//!   `scripts/start-test-etcd.sh` mounts its TLS directory at `/tls`). The
+//!   probe itself never touches etcd.
+//! - `--external-url http://HOST:PORT` (C1b): no server is spawned; the probe
+//!   targets that server. It needs `--mode standalone` and refuses
+//!   `--server-bin`, `--port`, `--engine`, `--server-env`, `--server-log`,
+//!   `--prelude`, `--idle-graphs`, `--cluster-etcd` and `--data-dir-temp`.
+//!   Server RSS and thread counts are `null` (no PID); `/metrics` is still
+//!   scraped, and a failed scrape yields empty `server_phases` and
+//!   `metrics_scraped: false` instead of stopping the run. The configurations'
+//!   mixes may only be `read100`, `read95` and `mixed50` (writes toggle
+//!   client-owned extra edges with fresh node IDs, so they need no state from
+//!   setup; `lifecycle50` toggles loaded base items and is refused), with no
+//!   background activity. Repeated runs on one graph reuse the same extra-edge
+//!   IDs, so an edge left linked by an earlier run makes the first link of it a
+//!   counted no-op mutation, not an error. Exactly one of:
+//!   - `--target-graph-id ID` (an existing graph, prepared by the runner, 1 to
+//!     128 of `[A-Za-z0-9_-]`): setup is skipped (nothing is created or
+//!     loaded; the `setup` record says `setup_skipped: true`). Before any
+//!     window a preflight `GET /v1/graphs/{ID}/stats` must answer the expected
+//!     status: 200 with `X-Knotrel-Graph-Id` equal to `ID`, or with
+//!     `--expect-status 421`, 421 with a valid owner hint.
+//!   - `--target-graph durable|standalone`: the graph is created on that
+//!     server and loaded as usual (a runner can prepare a C1b graph this way,
+//!     with an empty `--configs` file; its ID is in the `setup` record).
+//! - `--expect-status 421` (with `--target-graph-id`): every request to the
+//!   graph is expected to answer 421 `graph_not_owned` with an `owner` object
+//!   whose `node`, `url` and `epoch` (decimal) are nonempty strings, and with
+//!   `--expect-owner NODE` whose `node` is `NODE`. Such an answer is the
+//!   outcome: its latency is recorded exactly as a 200 batch's in other runs
+//!   (`latency_ns`, `completed`, `requests_per_s`), and no operation counts as
+//!   applied. A 421 with an invalid hint adds one to `expect.hint_invalid` and
+//!   to `errors`; any other status is counted in `statuses` and adds one to
+//!   `errors`; nothing is resent. `--expect-status 200` is the default
+//!   behaviour, recorded explicitly.
+//!
+//! With any revision 8 option the `start` record carries `probe_revision: 8`
+//! and the revision 7 fields, plus, per option, `cluster` (`node`,
+//! `etcd_endpoints`, `advertise_url`, `internal_listen`), `data_dir: "temp"`
+//! and `storage_format_upgrade: true`, `external_url`, `target_graph_id`,
+//! `expect_status` and `expect_owner` (`server_bin` is `null` when external);
+//! the `setup` record `server_cluster` (the `cluster` member of
+//! `GET /v1/info`, `null` without cluster mode), and with `--target-graph-id`
+//! `setup_skipped` and `target_preflight` (`status`, and `owner` for a 421);
+//! each `config` record, when external, `metrics_scraped`, and with
+//! `--expect-status 421` an `expect` object: `status`, `expected` (valid 421
+//! answers in the window), `unexpected` (other statuses and I/O errors),
+//! `hint_invalid` and `hint_owners` (count per `owner.node`).
+//!
 //! Correctness of answers is not re-verified here (it is covered by the test
 //! suites and the core oracles); the probe measures timing.
 
@@ -422,7 +530,7 @@ fn graph_id() -> &'static str {
 }
 
 /// Revision 7: creates the target graph (`mode` is `standalone` or
-/// `source_managed`; engine and limits follow the server settings) and checks
+/// `source_managed`, or `durable` since revision 8; engine and limits follow the server settings) and checks
 /// that its stats route answers 200 with `X-Knotrel-Graph-Id` equal to its ID.
 /// Returns the ID and the recorded mode.
 fn create_target(address: SocketAddr, mode: &str) -> Result<(String, String), String> {
@@ -479,6 +587,357 @@ fn audit_lines(log: &str) -> u64 {
                 .count() as u64
         })
         .unwrap_or(0)
+}
+
+/// Revision 8: set when the probe targets a server it did not start
+/// (`--external-url`): a failed `/metrics` scrape then yields empty
+/// histograms instead of stopping the run.
+static EXTERNAL: OnceLock<()> = OnceLock::new();
+
+/// Revision 8: the expected non-200 answer of every window request
+/// (`--expect-status 421`); unset, a 200 batch is the outcome as before.
+static EXPECT: OnceLock<Expect> = OnceLock::new();
+
+/// Revision 8: the default `KNOTREL_CLUSTER_NODE_ID` of `--cluster-etcd`.
+const DEFAULT_NODE_ID: &str = "probe-n1";
+
+/// Revision 8: settings the probe sets with `--cluster-etcd` or
+/// `--data-dir-temp`, refused in `--server-env` together with them.
+const REVISION8_OWNED_SETTINGS: [&str; 11] = [
+    "KNOTREL_DATA_DIR",
+    "KNOTREL_SNAPSHOT_DIR",
+    "KNOTREL_STORAGE_FORMAT_UPGRADE",
+    "KNOTREL_CLUSTER",
+    "KNOTREL_CLUSTER_NODE_ID",
+    "KNOTREL_CLUSTER_ADVERTISE_URL",
+    "KNOTREL_CLUSTER_INTERNAL_LISTEN",
+    "KNOTREL_CLUSTER_ETCD_ENDPOINTS",
+    "KNOTREL_CLUSTER_ETCD_CA_FILE",
+    "KNOTREL_CLUSTER_ETCD_CERT_FILE",
+    "KNOTREL_CLUSTER_ETCD_KEY_FILE",
+];
+
+/// Revision 8: the first `REVISION8_OWNED_SETTINGS` name `env` sets, if any.
+fn revision8_env_conflict(env: &ServerEnv) -> Option<&str> {
+    env.0
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .find(|name| REVISION8_OWNED_SETTINGS.contains(name))
+}
+
+/// The revision 8 `--cluster-etcd ENDPOINTS,CA_FILE,CERT_FILE,KEY_FILE` option.
+#[derive(Clone, Debug, PartialEq)]
+struct ClusterEtcd {
+    /// etcd client origins, each `https://...` (1 to 16, distinct).
+    endpoints: Vec<String>,
+    /// PEM certificate authorities of etcd's server certificates.
+    ca_file: String,
+    /// PEM client certificate chain of the node.
+    cert_file: String,
+    /// PEM private key of the node.
+    key_file: String,
+}
+
+impl ClusterEtcd {
+    /// Largest number of endpoints the server accepts
+    /// (`ClusterSettings::MAX_ETCD_ENDPOINTS` in knotrel 1.5).
+    const MAX_ENDPOINTS: usize = 16;
+
+    /// Parses the option: the last three comma-separated items are the files,
+    /// the items before them the endpoints. Files are not opened here.
+    fn parse(spec: &str) -> Result<Self, String> {
+        let usage = || {
+            format!(
+                "--cluster-etcd must be ENDPOINT[,ENDPOINT...],CA_FILE,CERT_FILE,KEY_FILE, got {spec:?}"
+            )
+        };
+        let items: Vec<&str> = spec.split(',').collect();
+        if items.len() < 4 || items.iter().any(|item| item.trim().is_empty()) {
+            return Err(usage());
+        }
+        let (endpoints, files) = items.split_at(items.len() - 3);
+        if endpoints.len() > Self::MAX_ENDPOINTS {
+            return Err(format!(
+                "--cluster-etcd takes at most {} endpoints",
+                Self::MAX_ENDPOINTS
+            ));
+        }
+        let mut seen: Vec<String> = Vec::new();
+        for endpoint in endpoints {
+            let valid = endpoint
+                .strip_prefix("https://")
+                .is_some_and(|rest| !rest.is_empty() && !rest.contains(char::is_whitespace));
+            if !valid {
+                return Err(format!(
+                    "--cluster-etcd endpoint {endpoint:?} is not an https:// origin"
+                ));
+            }
+            if seen.iter().any(|known| known == endpoint) {
+                return Err(format!("--cluster-etcd names {endpoint} twice"));
+            }
+            seen.push((*endpoint).to_owned());
+        }
+        Ok(Self {
+            endpoints: seen,
+            ca_file: files[0].to_owned(),
+            cert_file: files[1].to_owned(),
+            key_file: files[2].to_owned(),
+        })
+    }
+
+    /// The server settings of a one-node cluster: this node `node_id`,
+    /// advertised at `http://127.0.0.1:{port}`, internal listener on
+    /// `127.0.0.1:{internal_port}`.
+    fn env(&self, node_id: &str, port: u16, internal_port: u16) -> Vec<(String, String)> {
+        [
+            ("KNOTREL_CLUSTER", "true".to_owned()),
+            ("KNOTREL_CLUSTER_NODE_ID", node_id.to_owned()),
+            (
+                "KNOTREL_CLUSTER_ADVERTISE_URL",
+                format!("http://127.0.0.1:{port}"),
+            ),
+            (
+                "KNOTREL_CLUSTER_INTERNAL_LISTEN",
+                format!("127.0.0.1:{internal_port}"),
+            ),
+            ("KNOTREL_CLUSTER_ETCD_ENDPOINTS", self.endpoints.join(",")),
+            ("KNOTREL_CLUSTER_ETCD_CA_FILE", self.ca_file.clone()),
+            ("KNOTREL_CLUSTER_ETCD_CERT_FILE", self.cert_file.clone()),
+            ("KNOTREL_CLUSTER_ETCD_KEY_FILE", self.key_file.clone()),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect()
+    }
+}
+
+/// Validates a revision 8 cluster node ID (`--cluster-node-id`,
+/// `--expect-owner`): 1 to 64 of `[A-Za-z0-9._-]`, the server's rule.
+fn parse_node_id(flag: &str, id: &str) -> Result<String, String> {
+    let valid = (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if valid {
+        Ok(id.to_owned())
+    } else {
+        Err(format!(
+            "--{flag} must be 1 to 64 of [A-Za-z0-9._-], got {id:?}"
+        ))
+    }
+}
+
+/// The settings of a fresh data directory (revision 8): the directory and the
+/// storage format upgrade opt-in, which cluster mode requires.
+fn data_dir_env(dir: &str) -> Vec<(String, String)> {
+    vec![
+        ("KNOTREL_DATA_DIR".to_owned(), dir.to_owned()),
+        (
+            "KNOTREL_STORAGE_FORMAT_UPGRADE".to_owned(),
+            "true".to_owned(),
+        ),
+    ]
+}
+
+/// A fresh, empty data directory under the system temporary directory,
+/// removed on [`TempDataDir::remove`] or drop (revision 8).
+struct TempDataDir(std::path::PathBuf);
+
+impl TempDataDir {
+    fn create() -> Result<Self, String> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let path = std::env::temp_dir().join(format!(
+            "contention-probe-data-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&path).map_err(|e| format!("create {}: {e}", path.display()))?;
+        Ok(Self(path))
+    }
+
+    fn path(&self) -> String {
+        self.0.to_string_lossy().into_owned()
+    }
+
+    fn remove(&self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Drop for TempDataDir {
+    fn drop(&mut self) {
+        self.remove();
+    }
+}
+
+/// Parses the revision 8 `--external-url http://HOST:PORT` value into
+/// `HOST:PORT` (one trailing `/` allowed; no path, query or user information).
+fn parse_external_url(spec: &str) -> Result<String, String> {
+    let error = || format!("--external-url must be http://HOST:PORT, got {spec:?}");
+    let rest = spec.strip_prefix("http://").ok_or_else(error)?;
+    let rest = rest.strip_suffix('/').unwrap_or(rest);
+    let (host, port) = rest.rsplit_once(':').ok_or_else(error)?;
+    let host_ok = !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'[' | b']' | b':'));
+    let port_ok =
+        port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|port| port > 0);
+    if host_ok && port_ok {
+        Ok(rest.to_owned())
+    } else {
+        Err(error())
+    }
+}
+
+/// Validates a revision 8 `--target-graph-id`: 1 to 128 of `[A-Za-z0-9_-]`
+/// (knotrel graph IDs are `g_<uuid>`), safe to put in a path.
+fn parse_graph_id(id: &str) -> Result<String, String> {
+    let valid = (1..=128).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+    if valid {
+        Ok(id.to_owned())
+    } else {
+        Err(format!(
+            "--target-graph-id must be 1 to 128 of [A-Za-z0-9_-], got {id:?}"
+        ))
+    }
+}
+
+/// Parses the revision 8 `--expect-status 200|421` value.
+fn parse_expect_status(spec: &str) -> Result<u16, String> {
+    match spec {
+        "200" => Ok(200),
+        "421" => Ok(421),
+        other => Err(format!("--expect-status must be 200 or 421, got {other:?}")),
+    }
+}
+
+/// Mixes allowed with `--external-url` (revision 8): their writes toggle
+/// client-owned extra edges and need nothing from setup.
+const EXTERNAL_MIXES: [&str; 3] = ["read100", "read95", "mixed50"];
+
+/// An owner hint of a 421 `graph_not_owned` answer (revision 8).
+#[derive(Clone, Debug, PartialEq)]
+struct OwnerHint {
+    node: String,
+    url: String,
+    epoch: String,
+}
+
+/// Reads the owner hint of a 421 body: `code` `graph_not_owned` and an
+/// `owner` object whose `node`, `url` and `epoch` are nonempty strings, the
+/// epoch decimal.
+fn owner_hint(reply: &[u8]) -> Result<OwnerHint, String> {
+    let value: Value = serde_json::from_slice(reply).map_err(|e| format!("421 body: {e}"))?;
+    if value["code"] != "graph_not_owned" {
+        return Err(format!("421 code {}", value["code"]));
+    }
+    let field = |name: &str| {
+        value["owner"][name]
+            .as_str()
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| format!("421 owner.{name} missing"))
+    };
+    let hint = OwnerHint {
+        node: field("node")?,
+        url: field("url")?,
+        epoch: field("epoch")?,
+    };
+    if !hint.epoch.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("421 owner.epoch {:?} is not decimal", hint.epoch));
+    }
+    Ok(hint)
+}
+
+/// The revision 8 expected answer (`--expect-status 421`).
+#[derive(Clone, Debug, PartialEq)]
+struct Expect {
+    /// The expected status (421).
+    status: u16,
+    /// The node every hint must name (`--expect-owner`), if given.
+    owner: Option<String>,
+}
+
+/// How a window response compares with the [`Expect`]ed answer.
+#[derive(Debug, PartialEq)]
+enum Answer {
+    /// The expected status with a valid hint naming this owner node.
+    Expected(String),
+    /// The expected status with a missing, malformed or wrong hint.
+    HintInvalid,
+    /// Another status.
+    Unexpected,
+}
+
+impl Expect {
+    fn classify(&self, status: u16, reply: &[u8]) -> Answer {
+        if status != self.status {
+            return Answer::Unexpected;
+        }
+        match owner_hint(reply) {
+            Ok(hint) if self.owner.as_ref().is_none_or(|node| *node == hint.node) => {
+                Answer::Expected(hint.node)
+            }
+            _ => Answer::HintInvalid,
+        }
+    }
+}
+
+/// Revision 8 preflight of an existing target graph: `GET
+/// /v1/graphs/{id}/stats` must answer 200 with `X-Knotrel-Graph-Id` equal to
+/// `id`, or, with an expected 421, a 421 whose hint is valid. Returns the
+/// record of the check.
+fn preflight_target(
+    address: SocketAddr,
+    id: &str,
+    expect: Option<&Expect>,
+) -> Result<Value, String> {
+    let mut conn = Conn::connect(address).map_err(|e| e.to_string())?;
+    let (status, headers, reply) = conn
+        .request("GET", &format!("/v1/graphs/{id}/stats"), &[], b"")
+        .map_err(|e| e.to_string())?;
+    match expect {
+        Some(expect) => match expect.classify(status, &reply) {
+            Answer::Expected(_) => {
+                let hint = owner_hint(&reply)?;
+                Ok(
+                    json!({"status": status, "owner": {"node": hint.node, "url": hint.url, "epoch": hint.epoch}}),
+                )
+            }
+            _ => Err(format!(
+                "target graph preflight: expected {} with a valid owner hint, got {status} {}",
+                expect.status,
+                String::from_utf8_lossy(&reply)
+            )),
+        },
+        None => {
+            let header = headers
+                .iter()
+                .find(|(k, _)| k == "x-knotrel-graph-id")
+                .map(|(_, v)| v.clone());
+            if status != 200 || header.as_deref() != Some(id) {
+                return Err(format!(
+                    "target graph preflight: {status}, X-Knotrel-Graph-Id {header:?} {}",
+                    String::from_utf8_lossy(&reply)
+                ));
+            }
+            Ok(json!({"status": status}))
+        }
+    }
+}
+
+/// [`scrape`] for the measure window: with `--external-url` (revision 8) a
+/// failed scrape yields empty series instead of an error.
+fn scrape_window(address: SocketAddr) -> Result<(Histograms, BTreeMap<String, f64>), String> {
+    match scrape(address) {
+        Err(_) if EXTERNAL.get().is_some() => Ok((BTreeMap::new(), BTreeMap::new())),
+        other => other,
+    }
 }
 
 /// Node-limit headroom above the loaded graph for IDs that toggles and feeder
@@ -1467,7 +1926,7 @@ fn load_chain(address: SocketAddr, prelude: &Prelude) -> Result<(), String> {
 #[allow(clippy::too_many_arguments)]
 fn run_config(
     address: SocketAddr,
-    pid: u32,
+    pid: Option<u32>,
     config: &Value,
     n: u64,
     edges: &Arc<Vec<(u64, u64)>>,
@@ -1578,6 +2037,10 @@ fn run_config(
             // A body refused with a non-200 status is sent again unchanged,
             // so skipped toggles do not desynchronize the link/cut phases.
             let mut pending_body: Option<String> = None;
+            // Revision 8: the expected 421, its hint checks and owners.
+            let expecting = EXPECT.get().cloned();
+            let (mut hint_invalid, mut unexpected) = (0u64, 0u64);
+            let mut hint_owners: BTreeMap<String, u64> = BTreeMap::new();
             loop {
                 let due = match interval {
                     Some(interval) => {
@@ -1602,6 +2065,28 @@ fn run_config(
                 let done = Instant::now();
                 let in_window = due >= measure_start;
                 match result {
+                    // Revision 8: the expected answer is the outcome; nothing
+                    // is applied, so nothing is resent.
+                    Ok((status, _, reply)) if expecting.is_some() => {
+                        if in_window {
+                            *statuses.entry(status).or_default() += 1;
+                            let expect = expecting.as_ref().expect("guarded");
+                            match expect.classify(status, &reply) {
+                                Answer::Expected(node) => {
+                                    *hint_owners.entry(node).or_default() += 1;
+                                    latencies.push((done - due).as_nanos() as u64);
+                                }
+                                Answer::HintInvalid => {
+                                    hint_invalid += 1;
+                                    errors += 1;
+                                }
+                                Answer::Unexpected => {
+                                    unexpected += 1;
+                                    errors += 1;
+                                }
+                            }
+                        }
+                    }
                     Ok((status, _, reply)) => {
                         if status != 200 {
                             pending_body = Some(body);
@@ -1632,12 +2117,18 @@ fn run_config(
                     }
                     Err(_) => {
                         errors += 1;
+                        unexpected += 1;
                         conn = Conn::connect(address).map_err(|e| e.to_string())?;
                     }
                 }
             }
             let mut record = json!({"latencies": latencies, "statuses": statuses, "errors": errors, "operations": operations,
                       "item_errors": item_errors, "noop_mutations": noop_mutations});
+            if expecting.is_some() {
+                record["hint_invalid"] = json!(hint_invalid);
+                record["unexpected"] = json!(unexpected);
+                record["hint_owners"] = json!(hint_owners);
+            }
             if let Some((ok, latency, refused)) = prelude_result {
                 record["prelude_ok"] = Value::Bool(ok);
                 record["prelude_ns"] = json!(latency);
@@ -1820,7 +2311,10 @@ fn run_config(
     let mut prelude_phase = None;
     if let Some(barrier) = &prelude_barrier {
         barrier.wait();
-        prelude_phase = Some((config_start.elapsed().as_nanos() as u64, rss_kib(pid)));
+        prelude_phase = Some((
+            config_start.elapsed().as_nanos() as u64,
+            pid.and_then(rss_kib),
+        ));
     }
     let start = Instant::now();
     epoch.set(start).expect("epoch set once");
@@ -1828,7 +2322,7 @@ fn run_config(
     // Warmup, then bracket the measure window with scrapes and sample
     // outstanding jobs.
     thread::sleep(warmup.saturating_sub(start.elapsed()));
-    let (hist_before, _) = scrape(address)?;
+    let (hist_before, _) = scrape_window(address)?;
     let mut outstanding = Vec::new();
     let mut rss_samples: Vec<u64> = Vec::new();
     let window_end = start + warmup + measure;
@@ -1839,16 +2333,16 @@ fn run_config(
             outstanding.push(*value);
         }
         if prelude.is_some()
-            && let Some(rss) = rss_kib(pid)
+            && let Some(rss) = pid.and_then(rss_kib)
         {
             rss_samples.push(rss);
         }
         thread::sleep(Duration::from_millis(100));
     }
     // Revision 5: thread count and a last RSS sample right after the window.
-    let threads_after_window = prelude.and_then(|_| thread_count(pid));
+    let threads_after_window = prelude.and(pid).and_then(thread_count);
     if prelude.is_some()
-        && let Some(rss) = rss_kib(pid)
+        && let Some(rss) = pid.and_then(rss_kib)
     {
         rss_samples.push(rss);
     }
@@ -1861,6 +2355,8 @@ fn run_config(
     let mut noop_mutations = 0u64;
     let (mut prelude_ok, mut prelude_errors, mut prelude_refused) = (0u64, 0u64, 0u64);
     let mut prelude_latencies: Vec<u64> = Vec::new();
+    let (mut hint_invalid, mut unexpected) = (0u64, 0u64);
+    let mut hint_owners: BTreeMap<String, u64> = BTreeMap::new();
     for handle in handles {
         let result = handle.join().map_err(|_| "client thread panicked")??;
         let client_latencies: Vec<u64> =
@@ -1876,6 +2372,11 @@ fn run_config(
             *item_errors.entry(code.clone()).or_default() += count.as_u64().unwrap_or(0);
         }
         noop_mutations += result["noop_mutations"].as_u64().unwrap_or(0);
+        hint_invalid += result["hint_invalid"].as_u64().unwrap_or(0);
+        unexpected += result["unexpected"].as_u64().unwrap_or(0);
+        for (node, count) in result["hint_owners"].as_object().into_iter().flatten() {
+            *hint_owners.entry(node.clone()).or_default() += count.as_u64().unwrap_or(0);
+        }
         if let Some(ok) = result["prelude_ok"].as_bool() {
             prelude_latencies.push(result["prelude_ns"].as_u64().unwrap_or(0));
             prelude_refused += result["prelude_refused_503"].as_u64().unwrap_or(0);
@@ -1889,7 +2390,7 @@ fn run_config(
     // A wrong prelude answer or a failed prelude request is an error.
     errors += prelude_errors;
     let scrape_start = Instant::now();
-    let (hist_after, _) = scrape(address)?;
+    let (hist_after, _) = scrape_window(address)?;
     let scrape_ns = scrape_start.elapsed().as_nanos() as u64;
     stop.store(true, Ordering::Relaxed);
     let background_summary = match background_handle {
@@ -1935,7 +2436,7 @@ fn run_config(
                              "max": outstanding.last().copied()},
         "server_phases": histogram_delta(&hist_before, &hist_after),
         "background": background_summary,
-        "server_rss_kib": rss_kib(pid),
+        "server_rss_kib": pid.and_then(rss_kib),
     });
     if REVISION7.get().is_some() {
         // One `/metrics` scrape right after the window (client time), and the
@@ -1951,6 +2452,13 @@ fn run_config(
         } else {
             "default"
         });
+    }
+    if EXTERNAL.get().is_some() {
+        record["metrics_scraped"] = json!(!hist_after.is_empty());
+    }
+    if let Some(expect) = EXPECT.get() {
+        record["expect"] = json!({"status": expect.status, "expected": latencies.len(),
+            "unexpected": unexpected, "hint_invalid": hint_invalid, "hint_owners": hint_owners});
     }
     if let Some(prelude) = prelude {
         prelude_latencies.sort_unstable();
@@ -1981,7 +2489,12 @@ fn main() {
             .cloned()
             .unwrap_or_else(|| panic!("--{key} is required"))
     };
-    let bin = get("server-bin");
+    // Revision 8: no server binary when the probe targets an external server.
+    let bin = if args.contains_key("external-url") {
+        None
+    } else {
+        Some(get("server-bin"))
+    };
     let mode = get("mode");
     let lifecycle: bool = get("lifecycle").parse().expect("--lifecycle true|false");
     let n: u64 = get("nodes").parse().expect("--nodes");
@@ -2030,9 +2543,11 @@ fn main() {
         None => {}
         Some("standalone") if mode == "standalone" => {}
         Some("source_managed") if mode == "source-managed" => {}
+        // Revision 8: a created durable graph, loaded through batches.
+        Some("durable") if mode == "standalone" => {}
         Some(other) => fail(format!(
-            "--target-graph must be standalone (with --mode standalone) or source_managed \
-             (with --mode source-managed), got {other:?} with --mode {mode}"
+            "--target-graph must be standalone or durable (with --mode standalone) or \
+             source_managed (with --mode source-managed), got {other:?} with --mode {mode}"
         )),
     }
     if target_mode.is_some() && (idle.is_some() || prelude.is_some()) {
@@ -2060,7 +2575,113 @@ fn main() {
     if let Some(path) = &server_log {
         SERVER_LOG.set(path.clone()).expect("server log set once");
     }
-    let revision7 = target_mode.is_some() || server_log.is_some() || report_memory;
+    // Revision 8 options (module documentation).
+    let cluster = args
+        .get("cluster-etcd")
+        .map(|spec| ClusterEtcd::parse(spec).unwrap_or_else(|e| fail(e)));
+    let node_id_arg = args
+        .get("cluster-node-id")
+        .map(|id| parse_node_id("cluster-node-id", id).unwrap_or_else(|e| fail(e)));
+    let data_dir_temp = match args.get("data-dir-temp").map(String::as_str) {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(other) => fail(format!(
+            "--data-dir-temp must be true or false, got {other:?}"
+        )),
+    };
+    let external = args
+        .get("external-url")
+        .map(|spec| parse_external_url(spec).unwrap_or_else(|e| fail(e)));
+    let target_id = args
+        .get("target-graph-id")
+        .map(|id| parse_graph_id(id).unwrap_or_else(|e| fail(e)));
+    let expect_status = args
+        .get("expect-status")
+        .map(|spec| parse_expect_status(spec).unwrap_or_else(|e| fail(e)));
+    let expect_owner = args
+        .get("expect-owner")
+        .map(|id| parse_node_id("expect-owner", id).unwrap_or_else(|e| fail(e)));
+    if node_id_arg.is_some() && cluster.is_none() {
+        fail("--cluster-node-id needs --cluster-etcd".into());
+    }
+    if cluster.is_some() && target_mode.is_none() {
+        fail("--cluster-etcd needs --target-graph".into());
+    }
+    if let Some(etcd) = &cluster {
+        for file in [&etcd.ca_file, &etcd.cert_file, &etcd.key_file] {
+            if !std::path::Path::new(file).is_file() {
+                fail(format!("--cluster-etcd file {file} does not exist"));
+            }
+        }
+    }
+    let spawned_data_dir = cluster.is_some() || data_dir_temp;
+    if target_mode.as_deref() == Some("durable") && !spawned_data_dir && external.is_none() {
+        fail(
+            "--target-graph durable needs a data directory: --cluster-etcd, --data-dir-temp \
+             or --external-url"
+                .into(),
+        );
+    }
+    if spawned_data_dir && let Some(name) = server_env.as_ref().and_then(revision8_env_conflict) {
+        fail(format!(
+            "--server-env cannot set {name} with --cluster-etcd or --data-dir-temp: the probe sets it"
+        ));
+    }
+    if external.is_some() {
+        for flag in [
+            "server-bin",
+            "port",
+            "engine",
+            "server-env",
+            "server-log",
+            "prelude",
+            "idle-graphs",
+            "cluster-etcd",
+            "data-dir-temp",
+        ] {
+            if args.contains_key(flag) {
+                fail(format!("--external-url cannot be combined with --{flag}"));
+            }
+        }
+        if mode != "standalone" {
+            fail("--external-url needs --mode standalone".into());
+        }
+        if target_id.is_some() == target_mode.is_some() {
+            fail("--external-url needs exactly one of --target-graph-id and --target-graph".into());
+        }
+        for config in &configs {
+            let mix = config["mix"].as_str().unwrap_or_default();
+            if !EXTERNAL_MIXES.contains(&mix) {
+                fail(format!(
+                    "--external-url allows only the mixes {EXTERNAL_MIXES:?}, got {mix:?}"
+                ));
+            }
+            if config["background"].as_str().is_some_and(|b| b != "none") {
+                fail("--external-url allows no background activity".into());
+            }
+        }
+    } else if target_id.is_some() {
+        fail("--target-graph-id needs --external-url".into());
+    }
+    if expect_status.is_some() && target_id.is_none() {
+        fail("--expect-status needs --external-url and --target-graph-id".into());
+    }
+    if expect_owner.is_some() && expect_status != Some(421) {
+        fail("--expect-owner needs --expect-status 421".into());
+    }
+    let revision8 = cluster.is_some() || data_dir_temp || external.is_some();
+    if external.is_some() {
+        EXTERNAL.set(()).expect("external set once");
+    }
+    if expect_status == Some(421) {
+        EXPECT
+            .set(Expect {
+                status: 421,
+                owner: expect_owner.clone(),
+            })
+            .expect("expect set once");
+    }
+    let revision7 = target_mode.is_some() || server_log.is_some() || report_memory || revision8;
     if revision7 {
         REVISION7.set(()).expect("revision 7 set once");
     }
@@ -2099,6 +2720,16 @@ fn main() {
         .get("port")
         .and_then(|p| p.parse().ok())
         .unwrap_or_else(free_port);
+    // Revision 8: the internal listener of a cluster node, on another port.
+    let internal_port = cluster.as_ref().map(|_| {
+        loop {
+            let candidate = free_port();
+            if candidate != port {
+                break candidate;
+            }
+        }
+    });
+    let node_id = node_id_arg.unwrap_or_else(|| DEFAULT_NODE_ID.to_owned());
     let chain_len = prelude.as_ref().map_or(0, |p| p.len);
     let max_nodes = n + NODE_HEADROOM + chain_len;
     let max_edges = prelude
@@ -2111,7 +2742,13 @@ fn main() {
         start["max_edges"] = json!(max_edges);
     }
     if revision6 || revision7 {
-        start["probe_revision"] = json!(if revision7 { 7 } else { 6 });
+        start["probe_revision"] = json!(if revision8 {
+            8
+        } else if revision7 {
+            7
+        } else {
+            6
+        });
         if let Some(server_env) = &server_env {
             start["server_env"] = server_env.to_json();
         }
@@ -2128,36 +2765,88 @@ fn main() {
             start["server_log"] = json!(server_log);
             start["report_memory"] = json!(report_memory);
         }
+        if let (Some(etcd), Some(internal_port)) = (&cluster, internal_port) {
+            start["cluster"] = json!({"node": node_id, "etcd_endpoints": etcd.endpoints,
+                "advertise_url": format!("http://127.0.0.1:{port}"),
+                "internal_listen": format!("127.0.0.1:{internal_port}")});
+        }
+        if spawned_data_dir {
+            start["data_dir"] = json!("temp");
+            start["storage_format_upgrade"] = json!(true);
+        }
+        if let Some(url) = &external {
+            start["external_url"] = json!(format!("http://{url}"));
+            start["target_graph_id"] = json!(target_id);
+            start["expect_status"] = json!(expect_status.unwrap_or(200));
+            start["expect_owner"] = json!(expect_owner);
+        }
     }
     println!("{start}");
-    let mut child = match start_server(
-        &bin,
-        port,
-        &server_mode,
-        lifecycle,
-        max_nodes,
-        &engine,
-        max_edges,
-        &extra_env,
-        server_log.as_deref(),
-    ) {
-        Ok(child) => child,
-        Err(error) => {
-            eprintln!("contention-probe: {error}");
-            std::process::exit(1);
-        }
+    // Revision 8: a fresh data directory, removed whatever the outcome.
+    let data_dir = if spawned_data_dir {
+        Some(TempDataDir::create().unwrap_or_else(|e| fail(e)))
+    } else {
+        None
     };
-    let address: SocketAddr = ([127, 0, 0, 1], port).into();
+    if let Some(dir) = &data_dir {
+        extra_env.extend(data_dir_env(&dir.path()));
+    }
+    if let (Some(etcd), Some(internal_port)) = (&cluster, internal_port) {
+        extra_env.extend(etcd.env(&node_id, port, internal_port));
+    }
+    let (address, mut child) = match (&external, &bin) {
+        (Some(url), _) => {
+            use std::net::ToSocketAddrs;
+            let resolved = url
+                .to_socket_addrs()
+                .ok()
+                .and_then(|mut addresses| addresses.next());
+            match resolved {
+                Some(address) => (address, None),
+                None => fail(format!("--external-url: cannot resolve {url}")),
+            }
+        }
+        (None, Some(bin)) => match start_server(
+            bin,
+            port,
+            &server_mode,
+            lifecycle,
+            max_nodes,
+            &engine,
+            max_edges,
+            &extra_env,
+            server_log.as_deref(),
+        ) {
+            Ok(child) => (SocketAddr::from(([127, 0, 0, 1], port)), Some(child)),
+            Err(error) => {
+                eprintln!("contention-probe: {error}");
+                drop(data_dir);
+                std::process::exit(1);
+            }
+        },
+        (None, None) => unreachable!("--server-bin is required without --external-url"),
+    };
+    let pid = child.as_ref().map(Child::id);
     let edges = Arc::new(graph(n, seed));
     let outcome = (|| -> Result<(), String> {
         let mut target_record = None;
-        if let Some(target) = &target_mode {
+        let mut preflight = None;
+        if let Some(id) = &target_id {
+            // Revision 8: an existing graph on an external server.
+            preflight = Some(preflight_target(address, id, EXPECT.get())?);
+            TARGET.set(id.clone()).expect("target set once");
+            target_record = Some((id.clone(), None));
+        } else if let Some(target) = &target_mode {
             let (id, recorded) = create_target(address, target)?;
             TARGET.set(id.clone()).expect("target set once");
-            target_record = Some((id, recorded));
+            target_record = Some((id, Some(recorded)));
         }
         let setup_start = Instant::now();
-        let mut feeder = setup(address, &mode, n, &edges)?;
+        let mut feeder = if target_id.is_some() {
+            None
+        } else {
+            setup(address, &mode, n, &edges)?
+        };
         let mut prelude_setup_ns = None;
         if let Some(prelude) = &prelude {
             let chain_start = Instant::now();
@@ -2170,7 +2859,7 @@ fn main() {
             let counts = create_idle_graphs(address, count)?;
             idle_setup = Some((idle_start.elapsed().as_nanos() as u64, counts));
         }
-        let mut setup_record = json!({"kind": "setup", "edges": edges.len(), "setup_ns": setup_start.elapsed().as_nanos() as u64, "server_rss_kib": rss_kib(child.id())});
+        let mut setup_record = json!({"kind": "setup", "edges": edges.len(), "setup_ns": setup_start.elapsed().as_nanos() as u64, "server_rss_kib": pid.and_then(rss_kib)});
         if let Some(prelude) = &prelude {
             setup_record["prelude"] = json!(prelude.spec);
             setup_record["prelude_setup_ns"] = json!(prelude_setup_ns);
@@ -2184,7 +2873,12 @@ fn main() {
         if revision7 {
             setup_record["target_graph_id"] = json!(target_record.as_ref().map(|t| &t.0));
             setup_record["target_graph_mode"] = json!(target_record.as_ref().map(|t| &t.1));
-            setup_record["memory_budget_bytes"] = json!(memory_budget(address)?);
+            // An external server may not expose its metrics to the probe.
+            setup_record["memory_budget_bytes"] = if external.is_some() {
+                json!(memory_budget(address).ok().flatten())
+            } else {
+                json!(memory_budget(address)?)
+            };
             setup_record["audit_lines"] = json!(server_log.as_deref().map(audit_lines));
         }
         if revision6 || revision7 {
@@ -2199,12 +2893,27 @@ fn main() {
             }
             let info: Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
             setup_record["server_authentication"] = info["authentication"].clone();
+            if revision8 {
+                // Revision 8: the node a cluster-mode server reports; the
+                // probe's own one-node cluster must name its node ID.
+                if cluster.is_some() && info["cluster"]["node"] != node_id.as_str() {
+                    return Err(format!(
+                        "GET /v1/info: cluster {} does not name node {node_id}",
+                        info["cluster"]
+                    ));
+                }
+                setup_record["server_cluster"] = info["cluster"].clone();
+            }
+        }
+        if target_id.is_some() {
+            setup_record["setup_skipped"] = json!(true);
+            setup_record["target_preflight"] = json!(preflight);
         }
         println!("{setup_record}");
         for (ordinal, config) in configs.iter().enumerate() {
             let record = run_config(
                 address,
-                child.id(),
+                pid,
                 config,
                 n,
                 &edges,
@@ -2217,8 +2926,12 @@ fn main() {
         }
         Ok(())
     })();
-    let _ = child.kill();
-    let _ = child.wait();
+    if let Some(child) = child.as_mut() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    // The server is gone: its data directory can go too.
+    drop(data_dir);
     if let Err(error) = outcome {
         eprintln!("contention-probe: {error}");
         std::process::exit(1);
@@ -2947,6 +3660,237 @@ mod tests {
         // Other tests run concurrently, so only a lower bound holds.
         assert!(before >= 1);
         assert!(during >= 5, "{during}");
+    }
+
+    #[test]
+    fn cluster_etcd_option_parses_and_rejects() {
+        let one = ClusterEtcd::parse("https://127.0.0.1:2379,/t/ca.pem,/t/c.pem,/t/k.pem").unwrap();
+        assert_eq!(one.endpoints, vec!["https://127.0.0.1:2379".to_owned()]);
+        assert_eq!(
+            (
+                one.ca_file.as_str(),
+                one.cert_file.as_str(),
+                one.key_file.as_str()
+            ),
+            ("/t/ca.pem", "/t/c.pem", "/t/k.pem")
+        );
+        let three = ClusterEtcd::parse(
+            "https://127.0.0.1:23791,https://127.0.0.1:23792,https://127.0.0.1:23793,ca,c,k",
+        )
+        .unwrap();
+        assert_eq!(three.endpoints.len(), 3);
+        assert_eq!(three.key_file, "k");
+        let seventeen = format!(
+            "{},ca,c,k",
+            (0..17)
+                .map(|i| format!("https://e{i}:2379"))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        for bad in [
+            "",
+            "ca,c,k",
+            "https://e:2379,ca,c",
+            "http://e:2379,ca,c,k",
+            "e:2379,ca,c,k",
+            "https://,ca,c,k",
+            "https://e:2379,,c,k",
+            "https://e:2379,https://e:2379,ca,c,k",
+            seventeen.as_str(),
+        ] {
+            assert!(ClusterEtcd::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn cluster_env_sets_every_required_setting() {
+        let etcd = ClusterEtcd::parse("https://a:1,https://b:2,ca,c,k").unwrap();
+        let env: BTreeMap<String, String> = etcd.env("probe-n1", 8080, 7000).into_iter().collect();
+        let expected: BTreeMap<String, String> = [
+            ("KNOTREL_CLUSTER", "true"),
+            ("KNOTREL_CLUSTER_NODE_ID", "probe-n1"),
+            ("KNOTREL_CLUSTER_ADVERTISE_URL", "http://127.0.0.1:8080"),
+            ("KNOTREL_CLUSTER_INTERNAL_LISTEN", "127.0.0.1:7000"),
+            ("KNOTREL_CLUSTER_ETCD_ENDPOINTS", "https://a:1,https://b:2"),
+            ("KNOTREL_CLUSTER_ETCD_CA_FILE", "ca"),
+            ("KNOTREL_CLUSTER_ETCD_CERT_FILE", "c"),
+            ("KNOTREL_CLUSTER_ETCD_KEY_FILE", "k"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+        assert_eq!(env, expected);
+        let data = data_dir_env("/tmp/d");
+        assert_eq!(
+            data[0],
+            ("KNOTREL_DATA_DIR".to_owned(), "/tmp/d".to_owned())
+        );
+        assert_eq!(
+            data[1],
+            (
+                "KNOTREL_STORAGE_FORMAT_UPGRADE".to_owned(),
+                "true".to_owned()
+            )
+        );
+        // Every setting the probe sets is refused in --server-env with the option.
+        for (name, _) in env.iter().chain(data.iter().map(|(k, v)| (k, v))) {
+            assert!(REVISION8_OWNED_SETTINGS.contains(&name.as_str()), "{name}");
+            assert!(name.starts_with("KNOTREL_"));
+        }
+    }
+
+    #[test]
+    fn revision8_server_env_conflicts() {
+        let cutover = ServerEnv::parse("KNOTREL_CLUSTER_CUTOVER_TIMEOUT_MS=5000").unwrap();
+        assert_eq!(revision8_env_conflict(&cutover), None);
+        let data = ServerEnv::parse("KNOTREL_AUTH=none,KNOTREL_DATA_DIR=/x").unwrap();
+        assert_eq!(revision8_env_conflict(&data), Some("KNOTREL_DATA_DIR"));
+        // Revision 7 behaviour: without revision 8 options the name is allowed.
+        assert!(ServerEnv::parse("KNOTREL_DATA_DIR=/x").is_ok());
+    }
+
+    #[test]
+    fn node_id_option_parses_and_rejects() {
+        assert_eq!(parse_node_id("x", "probe-n1").unwrap(), "probe-n1");
+        assert_eq!(parse_node_id("x", "a.B_9").unwrap(), "a.B_9");
+        assert!(parse_node_id("x", &"n".repeat(64)).is_ok());
+        for bad in ["", "n 1", "n/1", "é", "n:1"] {
+            assert!(parse_node_id("x", bad).is_err(), "{bad:?}");
+        }
+        assert!(parse_node_id("x", &"n".repeat(65)).is_err());
+        assert!(parse_node_id(DEFAULT_NODE_ID, DEFAULT_NODE_ID).is_ok());
+    }
+
+    #[test]
+    fn external_url_option_parses_and_rejects() {
+        assert_eq!(
+            parse_external_url("http://127.0.0.1:18081").unwrap(),
+            "127.0.0.1:18081"
+        );
+        assert_eq!(
+            parse_external_url("http://localhost:8080/").unwrap(),
+            "localhost:8080"
+        );
+        for bad in [
+            "",
+            "127.0.0.1:8080",
+            "https://127.0.0.1:8080",
+            "http://127.0.0.1",
+            "http://127.0.0.1:",
+            "http://127.0.0.1:0",
+            "http://127.0.0.1:65536",
+            "http://127.0.0.1:80/v1",
+            "http://u@h:80",
+            "http://:80",
+        ] {
+            assert!(parse_external_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn graph_id_and_expect_status_parse_and_reject() {
+        let id = "g_0b9f3c52-7a41-4e8d-9c6f-2d1e5a7b8c90";
+        assert_eq!(parse_graph_id(id).unwrap(), id);
+        for bad in ["", "g/x", "g x", "g?x", "../x"] {
+            assert!(parse_graph_id(bad).is_err(), "{bad}");
+        }
+        assert!(parse_graph_id(&"g".repeat(129)).is_err());
+        assert_eq!(parse_expect_status("421").unwrap(), 421);
+        assert_eq!(parse_expect_status("200").unwrap(), 200);
+        for bad in ["", "503", "421 ", "x"] {
+            assert!(parse_expect_status(bad).is_err(), "{bad}");
+        }
+        for mix in EXTERNAL_MIXES {
+            assert_ne!(mix, "lifecycle50");
+        }
+    }
+
+    const HINT: &str = r#"{"result":"error","code":"graph_not_owned","message":"m","owner":{"node":"n1","url":"http://127.0.0.1:1","epoch":"7"}}"#;
+
+    #[test]
+    fn owner_hints_are_validated() {
+        assert_eq!(
+            owner_hint(HINT.as_bytes()).unwrap(),
+            OwnerHint {
+                node: "n1".into(),
+                url: "http://127.0.0.1:1".into(),
+                epoch: "7".into()
+            }
+        );
+        for bad in [
+            "",
+            "{}",
+            r#"{"code":"graph_moving","owner":{"node":"n1","url":"u","epoch":"7"}}"#,
+            r#"{"code":"graph_not_owned"}"#,
+            r#"{"code":"graph_not_owned","owner":{"url":"u","epoch":"7"}}"#,
+            r#"{"code":"graph_not_owned","owner":{"node":"n1","epoch":"7"}}"#,
+            r#"{"code":"graph_not_owned","owner":{"node":"n1","url":"u"}}"#,
+            r#"{"code":"graph_not_owned","owner":{"node":"","url":"u","epoch":"7"}}"#,
+            r#"{"code":"graph_not_owned","owner":{"node":"n1","url":"u","epoch":7}}"#,
+            r#"{"code":"graph_not_owned","owner":{"node":"n1","url":"u","epoch":"x7"}}"#,
+        ] {
+            assert!(owner_hint(bad.as_bytes()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn expected_answers_are_classified() {
+        let any = Expect {
+            status: 421,
+            owner: None,
+        };
+        assert_eq!(
+            any.classify(421, HINT.as_bytes()),
+            Answer::Expected("n1".into())
+        );
+        assert_eq!(any.classify(421, b"{}"), Answer::HintInvalid);
+        assert_eq!(any.classify(200, br#"{"results":[]}"#), Answer::Unexpected);
+        assert_eq!(any.classify(503, HINT.as_bytes()), Answer::Unexpected);
+        let n1 = Expect {
+            status: 421,
+            owner: Some("n1".into()),
+        };
+        assert_eq!(
+            n1.classify(421, HINT.as_bytes()),
+            Answer::Expected("n1".into())
+        );
+        let n3 = Expect {
+            status: 421,
+            owner: Some("n3".into()),
+        };
+        assert_eq!(n3.classify(421, HINT.as_bytes()), Answer::HintInvalid);
+    }
+
+    #[test]
+    fn preflight_checks_the_expected_answer() {
+        let expect = Expect {
+            status: 421,
+            owner: Some("n1".into()),
+        };
+        let (address, seen) = scripted_server(vec![(421, HINT)]);
+        let record = preflight_target(address, "g_x", Some(&expect)).unwrap();
+        assert_eq!(record["status"], 421);
+        assert_eq!(record["owner"]["node"], "n1");
+        assert_eq!(record["owner"]["epoch"], "7");
+        assert_eq!(seen.lock().unwrap()[0], "GET /v1/graphs/g_x/stats HTTP/1.1");
+        // A 200 when a 421 is expected, and a 200 without the graph header.
+        let (address, _) = scripted_server(vec![(200, "{}")]);
+        assert!(preflight_target(address, "g_x", Some(&expect)).is_err());
+        let (address, _) = scripted_server(vec![(200, "{}")]);
+        assert!(preflight_target(address, "g_x", None).is_err());
+        let (address, _) = scripted_server(vec![(421, HINT)]);
+        assert!(preflight_target(address, "g_x", None).is_err());
+    }
+
+    #[test]
+    fn temp_data_dir_is_fresh_and_removed() {
+        let dir = TempDataDir::create().unwrap();
+        let path = dir.0.clone();
+        assert!(path.is_dir());
+        assert_eq!(std::fs::read_dir(&path).unwrap().count(), 0);
+        std::fs::write(path.join("f"), "x").unwrap();
+        drop(dir);
+        assert!(!path.exists());
     }
 
     #[test]

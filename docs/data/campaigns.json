@@ -2,6 +2,113 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.5.0-qualification",
+   "title": "v1.5.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.5.0",
+   "status": "complete",
+   "scope": "Knotrel 1.5.0 candidate 5a2d7fd against v1.4.0 (b9f8bb6) on one host. Default single-node regression checks where 1.5 changed code that 1.4 users run: the request path, the feeder path and durable writes (V1, V2, G, M1F, Q, D-reg), with correctness re-checks of recovery, backup and created-graph snapshots. Cluster mode (#161, Experimental, new): routing overhead, migration overhead, maximum safe resident graphs per node and a short 3-node check on a 3-member etcd. No core cells: knotrel-core, its dependencies and the toolchain are unchanged.",
+   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/pull/103",
+   "summary": [
+    "Candidate 5a2d7fd against v1.4.0 on one Apple M3 host, 2026-12-08 and 2026-12-09, 2 h 36 min of the 4.0 h cap. Windows 1 and 2 ran on f361762 and are carried (amendment A16: only cluster-mode code changed since, and the single-node arm agrees within 4 %); window 3 ran on 5a2d7fd.",
+    "Two release blockers found and fixed before the final run: graph loss on drain on f361762 (3 of 10 graphs committed to the new owner and deleted on the old one, never installed; reproduced by a C4-only diagnostic; knotrel #350), and an etcd connection storm under non-owner load on 5c50998 (lease renewal failures and 503s; knotrel #351).",
+    "No correctness gate failed on the candidate: no acknowledged write lost (C2, C4, D-reg, D3, B), no move or restore at the wrong commit, no premature ready, no split owner; 0 wrong of 199 939 storage oracle pairs.",
+    "Paired against v1.4.0, measured on f361762 and carried under A16: V2, G and M1F (20 of 20 metrics), D-reg ack p99, Q5, V1 b8, b64 and b256 PASS; no REGRESSION. Absolute thresholds on the candidate: Q1, Q2, Q4 PASS. Cluster-mode option cost on 5a2d7fd: C1a PASS (4 metrics).",
+    "Maintainer decisions of 2026-12-09: A13, A14 and A17 confirmed; A15 and A16 accepted; the dispositions of D-reg throughput (INCONCLUSIVE, -3.7 % [-9.8, +18.2] %), the two V1 classes and the C2 write pause (5 s client wait; ownership handover 41-88 ms) confirmed. Q3 accepted as a declared exception for v1.5.0, its official verdict kept as FAIL.",
+    "Q3: FAIL, the official verdict (47.3 % kept at 16 query clients, rule 50 %), accepted as a declared exception for v1.5.0: under this load the feeder can fall below half of its own rate. The 61.4 % for v1.4.0 comes from the previous campaign. A pre-registered paired window, published as diagnostic evidence (12 ABBA pairs, v1.4.0 against 5a2d7fd, one session) gave -1.0 % events/s at C=16 [-10.1, +12.7] % (both versions kept 53.6 %) and -5.8 % at C=64 [-13.5, +1.8] %, both INCONCLUSIVE. That window is NONCONFORMING under A15 (37.2 MB of swap-outs); the supplementary measurement closed there, as pre-registered.",
+    "Cluster mode, descriptive: a move of a 10^6-node graph takes 7.0-7.3 s with a polled cutover of 0.70-0.74 s; a drain of 10 graphs 9.7 s; 1 000 empty graphs use 39.7 MiB (881 MiB in v1.4.0); a restarted cluster node owns its graphs again after 28 s."
+   ],
+   "plans": [
+    {
+     "label": "Qualification plan (draft, 2026-12-08, awaiting approval)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/8a1ff2bbfeacd87a7fc06984034941a82a3e2248/results/v1.5.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan, approved with the maintainer's dispositions D1-D7 (2026-12-08; not frozen)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/91f09b57e6d20851b5960b671f4c1b6f69f36284/results/v1.5.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan with the pre-freeze amendments: tooling, and window checks in place of a host restart (2026-12-08; not frozen)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/1a209ce46d4cad6af42e6cb13aaf1d1bc7f06734/results/v1.5.0-qualification/PLAN.md"
+    },
+    {
+     "label": "Qualification plan as run: amendments A14-A17, attempts 2 and 3 (2026-12-09)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/PLAN.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Attempt 1",
+     "candidate": "f361762",
+     "status": "superseded",
+     "outcome": "Frozen at a169a5f. Windows 1 and 2 complete (49 and 44 min) and carried under A16. Window 3 stopped in C4 after 29 min: graph loss on drain, reproduced by a C4-only diagnostic and fixed in knotrel #350.",
+     "documents": [
+      {
+       "label": "Freeze record (attempt 1)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a169a5f49e38954fc2032911d1bd756c036bf25a/results/v1.5.0-qualification/FREEZE.json"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 2",
+     "candidate": "5c50998",
+     "status": "superseded",
+     "outcome": "Frozen at 287543a. Window 3 stopped in C1b after 7.3 min: etcd connection storm under non-owner load, fixed in knotrel #351. C1a completed; its single-node arm matched attempt 1.",
+     "documents": [
+      {
+       "label": "Freeze record (attempt 2)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/287543a7ff0b773935640327aaa911b40093327f/results/v1.5.0-qualification/FREEZE.json"
+      }
+     ]
+    },
+    {
+     "name": "Attempt 3",
+     "candidate": "5a2d7fd",
+     "status": "reported",
+     "outcome": "Frozen at b23a852. Window 3 complete and conforming (26 min). No correctness gate failed; the non-PASS items above await the maintainer.",
+     "documents": [
+      {
+       "label": "Report (with the paired Q3 window)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Decision record (maintainer decisions of 2026-12-09; Q3 pending)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Freeze record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/FREEZE.json"
+      },
+      {
+       "label": "Analyses",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/analysis"
+      }
+     ]
+    },
+    {
+     "name": "Paired Q3 window",
+     "candidate": "5a2d7fd",
+     "status": "reported",
+     "outcome": "Authorized by the maintainer beyond the 4.0 h cap and pre-registered at c10b4af. 12 ABBA pairs against v1.4.0 in 27 min: C=16 change -1.0 % [-10.1, +12.7] %, INCONCLUSIVE. NONCONFORMING under A15 (2 268 swap-outs, +35.44 MB swap used); reported without a rerun.",
+     "documents": [
+      {
+       "label": "Pre-registration",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/c10b4afbbcd008b3b7f45dacb45305ec1548aac3/results/v1.5.0-qualification/Q3-PAIRED-PREREGISTRATION.md"
+      },
+      {
+       "label": "Result (report section)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/REPORT.md#paired-q3-window-added-result-nonconforming-under-a15"
+      },
+      {
+       "label": "Evaluation",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/analysis/q3pair-evaluation.json"
+      }
+     ]
+    }
+   ],
+   "evidence": "Raw evidence is kept on the host under evidence/ (campaigns v1.5.0-qualification-attempt{1,2,3}-*, and the C4 diagnostic v1.5.0-c4-diagnostic-f361762) and will be archived in the private repository knotrel/knotrel-qualification-evidence once the qualification is closed, with the v1.5.0 alignment evaluation's evidence."
+  },
+  {
    "id": "v1.5.0-alignment",
    "title": "v1.5.0 release-profile alignment evaluation",
    "kind": "exploratory measurement",

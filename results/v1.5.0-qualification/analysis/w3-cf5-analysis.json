@@ -1,0 +1,94 @@
+{
+ "campaign_failed": false,
+ "cells": {
+  "C1a-read": {
+   "block": "C1a",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 29223812.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.02430001739414376,
+      0.06682849023772383
+     ],
+     "limit_log": 3.9661224327199315e-06,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 253604.0,
+     "median_log": -0.007796373662299084,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 28970208.5
+    },
+    "requests_per_s": {
+     "cf_median": 1084.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.026742887254365785,
+      0.012544144907488229
+     ],
+     "median_difference": -3.6666666666667425,
+     "median_log": -0.013942154600479543,
+     "n": 12,
+     "ref_median": 1088.1666666666667
+    }
+   },
+   "reference": "candidate, cluster mode off, same data directory settings and KNOTREL_STORAGE_FORMAT_UPGRADE=true, created durable graph, /v1/graphs/{id}/batch",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "C1a-write": {
+   "block": "C1a",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 84360041.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.14339932599027838,
+      0.03349831338946323
+     ],
+     "limit_log": 1.350738618836632e-06,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -2177187.5,
+     "median_log": -0.035839226668330004,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 86537229.0
+    },
+    "requests_per_s": {
+     "cf_median": 208.66666666666669,
+     "class": "PASS",
+     "interval_log": [
+      -0.029081209300841737,
+      0.011336153786336307
+     ],
+     "median_difference": 2.8333333333333712,
+     "median_log": -0.010624580422918126,
+     "n": 12,
+     "ref_median": 205.83333333333331
+    }
+   },
+   "reference": "candidate, cluster mode off, same data directory settings and KNOTREL_STORAGE_FORMAT_UPGRADE=true, created durable graph, /v1/graphs/{id}/batch",
+   "role": "primary",
+   "state": "COMPLETE"
+  }
+ },
+ "family_statements": {},
+ "report_notes": [
+  "The measurement limit E is a calibration estimate (one host, one day; only the tick term is guaranteed), not a mathematical upper bound. A class that stands was not changed by the calibrated limit; it is not immune to every measurement error.",
+  "Per-operation timing (K1, V2, V3 workload_wall_ns; L3 churn) also removes overlap between consecutive operations; the effect depends on the operation and is not quantified (listed per metric in not_in_limit).",
+  "Preemption, interrupts, frequency changes and client scheduling or wake-up delays are not bounded by E; they act on both arms and enter the pair dispersion."
+ ],
+ "schema": "cf5-analysis-2"
+}

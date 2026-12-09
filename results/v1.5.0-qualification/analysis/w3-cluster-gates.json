@@ -1,0 +1,1029 @@
+{
+ "preparatory": false,
+ "summary": {
+  "PASS": 57,
+  "NON-PASS": 8
+ },
+ "decisive_failures": [],
+ "non_pass": [
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 0,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5006769000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 1,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5005720000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 2,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5003732000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 3,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5006537000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 4,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5016740000
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 0,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5028250000
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 1,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5016418000
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 2,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5021768000
+  }
+ ],
+ "checks": [
+  {
+   "block": "C1b",
+   "config": "n2-c1",
+   "obs": 0,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": {
+     "expected": 16606,
+     "hint_invalid": 0,
+     "hint_owners": {
+      "n1": 16606
+     },
+     "status": 421,
+     "unexpected": 0
+    }
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n1-c1",
+   "obs": 0,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": null
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n2-c16",
+   "obs": 0,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": {
+     "expected": 82955,
+     "hint_invalid": 0,
+     "hint_owners": {
+      "n1": 82955
+     },
+     "status": 421,
+     "unexpected": 0
+    }
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n1-c16",
+   "obs": 0,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": null
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n1-c1",
+   "obs": 1,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": null
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n2-c16",
+   "obs": 1,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": {
+     "expected": 81887,
+     "hint_invalid": 0,
+     "hint_owners": {
+      "n1": 81887
+     },
+     "status": 421,
+     "unexpected": 0
+    }
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n1-c16",
+   "obs": 1,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": null
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n2-c1",
+   "obs": 1,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": {
+     "expected": 16453,
+     "hint_invalid": 0,
+     "hint_owners": {
+      "n1": 16453
+     },
+     "status": 421,
+     "unexpected": 0
+    }
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n2-c16",
+   "obs": 2,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": {
+     "expected": 80462,
+     "hint_invalid": 0,
+     "hint_owners": {
+      "n1": 80462
+     },
+     "status": 421,
+     "unexpected": 0
+    }
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n1-c16",
+   "obs": 2,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": null
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n2-c1",
+   "obs": 2,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": {
+     "expected": 16588,
+     "hint_invalid": 0,
+     "hint_owners": {
+      "n1": 16588
+     },
+     "status": 421,
+     "unexpected": 0
+    }
+   }
+  },
+  {
+   "block": "C1b",
+   "config": "n1-c1",
+   "obs": 2,
+   "check": "every answer as expected (421 with a valid hint naming n1 from n2, 200 from n1)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "other": {},
+    "expect": null
+   }
+  },
+  {
+   "block": "C1c",
+   "config": "first-request",
+   "obs": 0,
+   "check": "one hint per first request to the non-owner, none otherwise",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "wrong": 0,
+    "steady_hints": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 0,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5006769000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 0,
+   "check": "move committed (not aborted)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "id": "g_2feb5b14-c394-46de-ac02-7730e108f4b8",
+    "tenant": null,
+    "owner": "n2",
+    "owner_registered": true,
+    "epoch": "2",
+    "state": "active",
+    "movable": true,
+    "claim": {
+     "node": "n2",
+     "epoch": "2"
+    },
+    "move": null,
+    "move_request": null
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 0,
+   "check": "no 4xx/5xx other than graph_moving/graph_not_owned and no no-op write",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "unexpected": [],
+    "noop": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 0,
+   "check": "destination state equals every acknowledged batch",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "node_count": 100000,
+    "edge_count": 200508,
+    "state_version": "653018",
+    "oracle_pairs": 3959,
+    "oracle_wrong": 0,
+    "oracle_sha256": "35c939d57b57cb05a5fd7dc71f32e18c8db251f70467df34d3ab4ec14b61b56a"
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 0,
+   "check": "no batch acknowledged by the source after the cutover position",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "cutover_position": 536346,
+    "method": "destination log",
+    "source_acks_after": 0,
+    "destination_acks_before": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 0,
+   "check": "no 200 from the destination before takeover",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "poller": [],
+    "client_200_before_commit": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 1,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5005720000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 1,
+   "check": "move committed (not aborted)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "id": "g_f0905e8c-8084-44a5-9d5f-770e8c63f02e",
+    "tenant": null,
+    "owner": "n2",
+    "owner_registered": true,
+    "epoch": "2",
+    "state": "active",
+    "movable": true,
+    "claim": {
+     "node": "n2",
+     "epoch": "2"
+    },
+    "move": null,
+    "move_request": null
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 1,
+   "check": "no 4xx/5xx other than graph_moving/graph_not_owned and no no-op write",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "unexpected": [],
+    "noop": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 1,
+   "check": "destination state equals every acknowledged batch",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "node_count": 100000,
+    "edge_count": 200720,
+    "state_version": "657306",
+    "oracle_pairs": 3947,
+    "oracle_wrong": 0,
+    "oracle_sha256": "fcbd0fbb558b3680307b69e4fa647fcf2d04898fd79bfbd4ffce74dbad6eff82"
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 1,
+   "check": "no batch acknowledged by the source after the cutover position",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "cutover_position": 538266,
+    "method": "destination log",
+    "source_acks_after": 0,
+    "destination_acks_before": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 1,
+   "check": "no 200 from the destination before takeover",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "poller": [],
+    "client_200_before_commit": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 2,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5003732000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 2,
+   "check": "move committed (not aborted)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "id": "g_0f5ea517-7bbb-48a8-8406-3c5a883a2873",
+    "tenant": null,
+    "owner": "n2",
+    "owner_registered": true,
+    "epoch": "2",
+    "state": "active",
+    "movable": true,
+    "claim": {
+     "node": "n2",
+     "epoch": "2"
+    },
+    "move": null,
+    "move_request": null
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 2,
+   "check": "no 4xx/5xx other than graph_moving/graph_not_owned and no no-op write",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "unexpected": [],
+    "noop": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 2,
+   "check": "destination state equals every acknowledged batch",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "node_count": 100000,
+    "edge_count": 200830,
+    "state_version": "659354",
+    "oracle_pairs": 3940,
+    "oracle_wrong": 0,
+    "oracle_sha256": "76c67d132d48c593fdff68ecc90b2d22b6b9678d52c6912b460f6d45daef6c9a"
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 2,
+   "check": "no batch acknowledged by the source after the cutover position",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "cutover_position": 543834,
+    "method": "destination log",
+    "source_acks_after": 0,
+    "destination_acks_before": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 2,
+   "check": "no 200 from the destination before takeover",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "poller": [],
+    "client_200_before_commit": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 3,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5006537000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 3,
+   "check": "move committed (not aborted)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "id": "g_13878f7e-dcc8-4d2b-a0a6-ce00b03ff63c",
+    "tenant": null,
+    "owner": "n2",
+    "owner_registered": true,
+    "epoch": "2",
+    "state": "active",
+    "movable": true,
+    "claim": {
+     "node": "n2",
+     "epoch": "2"
+    },
+    "move": null,
+    "move_request": null
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 3,
+   "check": "no 4xx/5xx other than graph_moving/graph_not_owned and no no-op write",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "unexpected": [],
+    "noop": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 3,
+   "check": "destination state equals every acknowledged batch",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "node_count": 100000,
+    "edge_count": 201392,
+    "state_version": "652442",
+    "oracle_pairs": 3932,
+    "oracle_wrong": 0,
+    "oracle_sha256": "cdb311fd9fe4a5db926c979222b22e4a08f50c1d3f9a55daba5075193880f02e"
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 3,
+   "check": "no batch acknowledged by the source after the cutover position",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "cutover_position": 539866,
+    "method": "destination log",
+    "source_acks_after": 0,
+    "destination_acks_before": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 3,
+   "check": "no 200 from the destination before takeover",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "poller": [],
+    "client_200_before_commit": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 4,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5016740000
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 4,
+   "check": "move committed (not aborted)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "id": "g_ded57f5b-c52b-4b10-a3c4-818eb9a43d37",
+    "tenant": null,
+    "owner": "n2",
+    "owner_registered": true,
+    "epoch": "2",
+    "state": "active",
+    "movable": true,
+    "claim": {
+     "node": "n2",
+     "epoch": "2"
+    },
+    "move": null,
+    "move_request": null
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 4,
+   "check": "no 4xx/5xx other than graph_moving/graph_not_owned and no no-op write",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "unexpected": [],
+    "noop": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 4,
+   "check": "destination state equals every acknowledged batch",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "node_count": 100000,
+    "edge_count": 200880,
+    "state_version": "666714",
+    "oracle_pairs": 3934,
+    "oracle_wrong": 0,
+    "oracle_sha256": "d16665e50590f2655b24cbd683be408f8288301bd38dd9623e52aa2074c2b40d"
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 4,
+   "check": "no batch acknowledged by the source after the cutover position",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "cutover_position": 542746,
+    "method": "destination log",
+    "source_acks_after": 0,
+    "destination_acks_before": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n100000",
+   "obs": 4,
+   "check": "no 200 from the destination before takeover",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "poller": [],
+    "client_200_before_commit": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 0,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5028250000
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 0,
+   "check": "move committed (not aborted)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "id": "g_4bc34523-2282-4ceb-83fd-e3d3f76cbbac",
+    "tenant": null,
+    "owner": "n2",
+    "owner_registered": true,
+    "epoch": "2",
+    "state": "active",
+    "movable": true,
+    "claim": {
+     "node": "n2",
+     "epoch": "2"
+    },
+    "move": null,
+    "move_request": null
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 0,
+   "check": "no 4xx/5xx other than graph_moving/graph_not_owned and no no-op write",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "unexpected": [],
+    "noop": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 0,
+   "check": "destination state equals every acknowledged batch",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "node_count": 1000000,
+    "edge_count": 2001060,
+    "state_version": "3558456",
+    "oracle_pairs": 20940,
+    "oracle_wrong": 0,
+    "oracle_sha256": "db102b3f7e4282b8ce6aff9e7bf2d2451a3184f806de397611520ff9d6085e1d"
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 0,
+   "check": "no batch acknowledged by the source after the cutover position",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "cutover_position": 3423864,
+    "method": "destination log",
+    "source_acks_after": 0,
+    "destination_acks_before": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 0,
+   "check": "no 200 from the destination before takeover",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "poller": [],
+    "client_200_before_commit": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 1,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5016418000
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 1,
+   "check": "move committed (not aborted)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "id": "g_b0c15252-7011-455a-aa78-e059c24b81f0",
+    "tenant": null,
+    "owner": "n2",
+    "owner_registered": true,
+    "epoch": "2",
+    "state": "active",
+    "movable": true,
+    "claim": {
+     "node": "n2",
+     "epoch": "2"
+    },
+    "move": null,
+    "move_request": null
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 1,
+   "check": "no 4xx/5xx other than graph_moving/graph_not_owned and no no-op write",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "unexpected": [],
+    "noop": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 1,
+   "check": "destination state equals every acknowledged batch",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "node_count": 1000000,
+    "edge_count": 2000632,
+    "state_version": "3565048",
+    "oracle_pairs": 20978,
+    "oracle_wrong": 0,
+    "oracle_sha256": "8ad20ddf2c04e5c6d16f8f1662597ab65458a473daed933a433f0483e56053df"
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 1,
+   "check": "no batch acknowledged by the source after the cutover position",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "cutover_position": 3410168,
+    "method": "destination log",
+    "source_acks_after": 0,
+    "destination_acks_before": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 1,
+   "check": "no 200 from the destination before takeover",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "poller": [],
+    "client_200_before_commit": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 2,
+   "check": "pause within the cutover bound (5 s)",
+   "decisive": false,
+   "verdict": "NON-PASS",
+   "detail": 5021768000
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 2,
+   "check": "move committed (not aborted)",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "id": "g_7578b5a0-b77b-46d8-8423-61664afa79ba",
+    "tenant": null,
+    "owner": "n2",
+    "owner_registered": true,
+    "epoch": "2",
+    "state": "active",
+    "movable": true,
+    "claim": {
+     "node": "n2",
+     "epoch": "2"
+    },
+    "move": null,
+    "move_request": null
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 2,
+   "check": "no 4xx/5xx other than graph_moving/graph_not_owned and no no-op write",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "unexpected": [],
+    "noop": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 2,
+   "check": "destination state equals every acknowledged batch",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "node_count": 1000000,
+    "edge_count": 2001648,
+    "state_version": "3594424",
+    "oracle_pairs": 20938,
+    "oracle_wrong": 0,
+    "oracle_sha256": "2665b8cbac1c06c7f080d63f5c0fba5d7a2d25f6b46db3f2953d43199742e988"
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 2,
+   "check": "no batch acknowledged by the source after the cutover position",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "cutover_position": 3445880,
+    "method": "destination log",
+    "source_acks_after": 0,
+    "destination_acks_before": 0
+   }
+  },
+  {
+   "block": "C2",
+   "config": "n1000000",
+   "obs": 2,
+   "check": "no 200 from the destination before takeover",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "poller": [],
+    "client_200_before_commit": 0
+   }
+  },
+  {
+   "block": "C4",
+   "config": "3-node",
+   "obs": 0,
+   "check": "n3 advertises capacity.graphs 0 once drained (the documented drain completion), within 30 s of the catalog side",
+   "decisive": false,
+   "verdict": "PASS",
+   "detail": {
+    "n3_capacity_graphs": 0,
+    "owned_after_drain": {
+     "n2": 15,
+     "n1": 15
+    }
+   }
+  },
+  {
+   "block": "C4",
+   "config": "3-node",
+   "obs": 0,
+   "check": "no acknowledged write lost on any graph",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": []
+  },
+  {
+   "block": "C4",
+   "config": "3-node",
+   "obs": 0,
+   "check": "exactly one owner per graph at the end",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": []
+  },
+  {
+   "block": "C4",
+   "config": "3-node",
+   "obs": 0,
+   "check": "no answer other than 200, 421 graph_not_owned, 503 graph_moving, 503 graph_owner_unavailable (and, under A13, 503 shutting_down from n2 inside its restart)",
+   "decisive": true,
+   "verdict": "PASS",
+   "detail": {
+    "others": {},
+    "shutting_down": {
+     "accepted_from_n2_in_restart": 0,
+     "shutting_down_total": 0,
+     "outside_rule": [],
+     "restart_window_ns": [
+      1796780317005289000,
+      1796780317035524000
+     ]
+    }
+   }
+  }
+ ]
+}

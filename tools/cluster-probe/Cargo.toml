@@ -1,0 +1,45 @@
+# Cluster probe for the v1.5.0 qualification (results/v1.5.0-qualification/PLAN.md,
+# C1c, C2 and C4). It links the candidate's `knotrel-client` for the hint-following
+# measurement (C1c) and drives writers and readers with an acknowledged-batch log
+# (C2, C4). Own workspace root, outside the knotrel-benchmarks workspace (like
+# tools/contention-probe), with its own Cargo.lock.
+#
+# The knotrel checkout is the sibling `../knotrel` of this repository's checkout,
+# as for tools/lifecycle-probes: the preparation script places the candidate there.
+# For development against another checkout, build through a scratch layout whose
+# `knotrel` entry is a symbolic link to that checkout (crate documentation in
+# src/main.rs, "Building").
+[package]
+name = "cluster-probe"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "Apache-2.0"
+publish = false
+description = "Hint-following cluster clients for knotrel-server nodes in cluster mode."
+
+[workspace]
+
+[dependencies]
+knotrel-client = { path = "../../../knotrel/crates/knotrel-client" }
+bytes = "1"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["net", "rt", "rt-multi-thread", "time", "sync"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+[profile.release]
+codegen-units = 1
