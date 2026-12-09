@@ -97,6 +97,9 @@ MIN_FREE_GB = 10
 POLL_MOVE_S = 0.050
 MOVE_TIMEOUT_S = 900.0
 DRAIN_TIMEOUT_S = 900.0
+PREFLIGHT_RETRY_S = 10.0       # amendment A17: C1b retries a 503 graph_owner_unavailable
+PREFLIGHT_RETRY_EVERY_S = 0.5
+OWNER_UNAVAILABLE = "graph_owner_unavailable"
 CAPACITY_WAIT_S = 30.0   # after the catalog side of the drain; the advertisement is periodic
 REJOIN_TIMEOUT_S = 180.0
 JOIN_TIMEOUT_S = 90.0
@@ -640,24 +643,52 @@ def c1b_load(ctx: Ctx, cluster: Cluster, gid: str, target: Node, clients: int, n
         if expect_421:
             argv += ["--no-follow", "--expect-owner", "n1"]
         tool = "cluster-probe"
-    proc = subprocess.Popen([str(a) for a in argv], stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True)
-    REGISTRY.probes.append(proc)
-    try:
-        time.sleep(warm)
-        cpu0 = etcd_cpu(cluster)
-        out, err = proc.communicate(timeout=warm + window + 300)
-        cpu1 = etcd_cpu(cluster)
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait()
-        REGISTRY.probes.remove(proc)
+    # Amendment A17 (PLAN.md section 12): a 503 graph_owner_unavailable before the load (the
+    # node cannot read the catalog now) is retried for up to PREFLIGHT_RETRY_S, first by the
+    # harness's own GET of the graph, then by restarting a probe whose preflight got it.
+    # Every such 503 is counted and reported; any other preflight answer still fails.
+    preflight = {"harness_503": 0, "probe_preflight_503": 0, "waited_s": 0.0}
+    want = 421 if expect_421 else 200
+    t_first = time.monotonic()
+    deadline = t_first + PREFLIGHT_RETRY_S
+    while True:
+        status, _, body = target.try_req("GET", f"/v1/graphs/{gid}/stats")
+        if status == want or not (status == 503 and isinstance(body, dict)
+                                  and body.get("code") == OWNER_UNAVAILABLE) \
+                or time.monotonic() > deadline:
+            break
+        preflight["harness_503"] += 1
+        time.sleep(PREFLIGHT_RETRY_EVERY_S)
+    while True:
+        proc = subprocess.Popen([str(a) for a in argv], stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        REGISTRY.probes.append(proc)
+        try:
+            time.sleep(warm)
+            cpu0 = etcd_cpu(cluster)
+            out, err = proc.communicate(timeout=warm + window + 300)
+            cpu1 = etcd_cpu(cluster)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            REGISTRY.probes.remove(proc)
+        retry = (proc.returncode != 0 and "target graph preflight" in err
+                 and OWNER_UNAVAILABLE in err and time.monotonic() <= deadline)
+        if not retry:
+            break
+        preflight["probe_preflight_503"] += 1
+        (ctx.logs / f"{tag}.{tool}.preflight-503-{preflight['probe_preflight_503']}.out") \
+            .write_text(out + err)
+        time.sleep(PREFLIGHT_RETRY_EVERY_S)
+    preflight["waited_s"] = round(time.monotonic() - t_first, 3)
     (ctx.logs / f"{tag}.{tool}.out").write_text(out + err)
     if proc.returncode != 0:
         raise InfrastructureFailure(f"{tool} exit {proc.returncode}: {err[-1000:]}")
     usec = cpu1 - cpu0 if cpu0 is not None and cpu1 is not None else None
-    return tool, last_json(out), usec
+    result = last_json(out)
+    result["a17_preflight"] = preflight
+    return tool, result, usec
 
 
 def etcd_cpu(cluster: Cluster) -> Optional[int]:
@@ -712,7 +743,9 @@ def block_c1b(ctx: Ctx) -> None:
                     valid = statuses.get(want, 0)
                     if want == "421":
                         expect = result.get("expect") or {}
-                        bad = int(expect.get("hint_invalid", 0)) + int(expect.get("unexpected", 0))
+                        # Answers other than 421 (`unexpected`) are already counted by
+                        # status above; only invalid or wrong hints are added here.
+                        bad = int(expect.get("hint_invalid", 0))
                         wrong_owner = sum(c for o, c in (expect.get("hint_owners") or {}).items()
                                           if o != "n1")
                         if bad or wrong_owner or not expect:
@@ -731,7 +764,13 @@ def block_c1b(ctx: Ctx) -> None:
                           "answers": answers, "expected_answers": valid,
                           "expected_answers_per_s": (valid / measured_s
                                                      if valid is not None else None),
-                          "other_answers": other, "result": result}
+                          "other_answers": other,
+                          "answers_503": (int((result.get("statuses") or {}).get("503", 0))
+                                          if tool == "contention-probe" else
+                                          sum(v["count"] for k, v in
+                                              result["all"]["final"].items()
+                                              if k.startswith("503"))),
+                          "a17_preflight": result.get("a17_preflight"), "result": result}
                 ctx.emit(record)
                 if tool == "contention-probe":
                     ctx.check("C1b", config, obs, "every answer as expected (421 with a valid "

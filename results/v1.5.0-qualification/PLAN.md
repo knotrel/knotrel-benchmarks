@@ -723,3 +723,54 @@ report's disposition section, as A13 and A15.*
 - `prepare_v150q.sh` accepts, for attempt 2, a freeze commit that changes `FREEZE.json` (it
   added it for attempt 1). The record must name attempt 1 in `previous_attempts`. The
   prepare script also copies `v150q_window_freeze.py` (A14) into the campaign.
+
+**Attempt 2, window 3: stopped by an infrastructure failure (2026-12-09).** The campaign
+`v1.5.0-qualification-attempt2-5c50998-287543a` (freeze `287543a`) was prepared with every
+smoke run complete. Two starts of window 3 follow.
+
+- **00:04Z: not started.** `v150q_window_freeze.py`, copied into the campaign by the
+  prepare script, could not import `cli_paths`. `cli_paths.py` was copied from the frozen
+  checkout, unchanged, and recorded in the campaign's `scripts/`. No data was collected.
+  The prepare script now copies it too.
+- **00:05Z: stopped in C1b after 7.3 min.**
+  - etcd1 and C1a completed. C1a is PASS: the option cost is +0.5 % on reads and 0.0 % on
+    writes, within the plan's bound.
+  - C1b observation 0 completed: n2-c16 had 3 860 answers `503` out of 52 151.
+  - In observation 1, the probe's preflight on n2 got `503 graph_owner_unavailable`. Both
+    nodes logged "lease renewal failed … cannot connect to etcd … tls handshake eof".
+  - C1c, C2, C4 and C3 did not run.
+  - Swap: 0 swap-ins and 0 swap-outs.
+- **Cause, as the release session reads it.** The candidate's etcd transport is HTTP/1.1
+  with at most 4 idle connections. Under 16 concurrent non-owner clients, every extra
+  catalog read opens a new TLS connection, and the surplus is dropped. The resulting
+  handshake storm starves lease renewal. The fix goes into knotrel before the next
+  candidate.
+- **A16 cross-check (kept as evidence).** The C1a reference arm (one node, durable graph,
+  cluster mode off) on `5c50998`, against attempt 1 on `f361762`:
+
+  | Metric | C1a-read | C1a-write |
+  | --- | --- | --- |
+  | Throughput | +0.1 % | −0.2 % |
+  | p99 | +2.8 % | −1.3 % |
+
+  These are within the 10 % / 25 % thresholds.
+- **Budget.** 2.04 h + 0.12 h = 2.16 h used, 1.84 h left for one more window 3.
+
+**A17. C1b preflight retry (2026-12-09).** *Decided by the release session on the
+maintainer's delegation; to be confirmed in the report's disposition section.*
+
+- **Rule.** Before each C1b load, the harness reads the graph from the target node. If the
+  answer is `503 graph_owner_unavailable`, it retries every 0.5 s for up to 10 s.
+- The probe is restarted, inside the same 10 s, if its own preflight got that answer.
+- Every such 503 is counted: `a17_preflight` in the record, with the probe's refused
+  output kept in the logs.
+- The 503s during the load are reported as `answers_503`. Any other preflight answer
+  still fails the run.
+- **Reporting fix in the same change.** The C1b check's `421_bad_hint` count added the
+  probe's `unexpected` answers, which were already counted by status. So in attempt 1 one
+  count appeared three times (503, transport errors, bad hint). It now counts only invalid
+  or wrong owner hints. The check stays non-decisive.
+- **Next run.** The final window 3 runs on the next candidate, with A16 extended to it, the
+  same single-node cross-check, and A17. A `503` or lease-renewal warning there is reported
+  as a finding and does not stop the run. If that window fails on infrastructure, the
+  campaign stops and reports, with no further rerun.

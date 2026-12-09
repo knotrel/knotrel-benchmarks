@@ -103,8 +103,10 @@ L=$CAMP/logs
 LIFECYCLE_QUALIFICATION_ROOTS="$CAMP"
 export LIFECYCLE_QUALIFICATION_ROOTS
 trap 'RC=$?; [ "$RC" -eq 0 ] || echo "prepare failed (exit $RC) at $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$L/PREPARE-FAILED.txt"' EXIT
-cp "$SELF_DIR/prepare_v150q.sh" "$SELF_DIR/run_window_v150q.sh" "$SELF_DIR/../../scripts/v150q_window_freeze.py" "$CAMP/scripts/"
-( cd "$CAMP/scripts" && shasum -a 256 prepare_v150q.sh run_window_v150q.sh v150q_window_freeze.py ) > "$CAMP/scripts/SHA256SUMS"
+# v150q_window_freeze.py (A14) imports cli_paths from its own directory.
+cp "$SELF_DIR/prepare_v150q.sh" "$SELF_DIR/run_window_v150q.sh" "$SELF_DIR/../../scripts/v150q_window_freeze.py" \
+  "$SELF_DIR/../../scripts/cli_paths.py" "$CAMP/scripts/"
+( cd "$CAMP/scripts" && shasum -a 256 prepare_v150q.sh run_window_v150q.sh v150q_window_freeze.py cli_paths.py ) > "$CAMP/scripts/SHA256SUMS"
 echo "before: $FREE_KB KB free (minimum ${MIN_FREE_GB} GB)" > "$L/disk.txt"
 clone() { git clone --quiet "$1" "$2" && git -C "$2" checkout --quiet --detach "$3" && test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
 
