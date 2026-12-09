@@ -119,8 +119,9 @@ NOTE = ('Qualification complete with one declared exception (maintainer, 2026-12
         '199 939 oracle pairs) and D-reg log bytes per batch (descriptive); the cluster checks C1b, C1c, C2, C3 and '
         'C4 (57 PASS, 8 NON-PASS, all of them the C2 write pause, recorded as expected: ownership passed in 41-88 ms '
         'at 10^5 nodes, and a writer waits the 5 s of Retry-After before it retries; 1 000 empty graphs use 39.7 MiB '
-        'against 881.5 MiB in v1.4.0); all are in the campaign report. The release commit is still open; knotrel '
-        '#359, on main after the candidate, changes test files only.')
+        'against 881.5 MiB in v1.4.0); all are in the campaign report. The release commit is knotrel 0381d32 '
+        '(knotrel#366): against 5a2d7fd it changes only tests (knotrel #359), version numbers, documentation and '
+        'the files the knotrel-cluster package includes.')
 HIGHER = ' (higher-is-better metric: analyzed as ln(reference/candidate), shown as candidate/reference)'
 WITHIN = '; the reference is an arm within the candidate build (cluster mode off), not v1.4.0'
 #: Reference of each paired block in the cf5 analyses, as the analyzer records it.
