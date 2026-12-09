@@ -51,17 +51,228 @@ These are proposed by the qualification. Each needs the maintainer's decision.
 
 ## Amendments for the maintainer's confirmation
 
-All five were decided by the release session on the maintainer's delegation.
+All five were decided by the release session on the maintainer's delegation. Every entry
+comes from recorded evidence; nothing is recomputed. Times are UTC.
 
-| | Amendment | Effect on results |
-| --- | --- | --- |
-| **A13** | C4 accepts `503 shutting_down` only from n2, inside its planned restart, counted separately. `knotrel-client` does not retry it on another node: a possible client follow-up. | None on `5a2d7fd`: no `shutting_down` answer occurred. |
-| **A14** | One freeze record per window (`v150q_window_freeze.py`), because `run_cf5.py` checks one matrix. Orchestration only. Attempt 1 ran the helper from `273a4ca`; `6bc5482` only adds path confinement. | None |
-| **A15** | Swap rule: a window conforms with 0 swap-outs and no growth of swap used. Swap-ins are reported, and above 1 MB flagged. Deviation from A2. | Window 1 kept: 12 swap-ins, 0.19 MB. Flagged: attempt 1's window 3 (1.10 MB), superseded. |
-| **A16** | Window 3 reran on the fixed candidates; windows 1 and 2 of `f361762` stand. The diffs touch only cluster-mode code. The single-node C1a arm agrees within 4 %. The 4.0 h cap counts every window started. | Windows 1 and 2 are carried for `5a2d7fd`. |
-| **A17** | C1b's preflight retries `503 graph_owner_unavailable` for up to 10 s and counts every 503. Same change: `421_bad_hint` no longer recounts non-421 answers. | None on `5a2d7fd`: no retry was needed, and no 503 occurred. |
+- Decision times are the commit times of the amendment on this branch.
+- Data times are the window start and end recorded in each window's `window.json` and
+  `steps.jsonl`.
+- No analysis of any campaign data existed before 2026-12-08T22:33:20Z. That is when the
+  first analysis files (windows 1 and 2) were written in the attempt 1 campaign's
+  `analysis/`.
 
-Deviation **A2** (no host restart, preflight checks instead) was approved with the plan.
+| Amendment | 1. Previous rule (plan text before the amendment) | 2. Change | 3. Reason | 4. Decided, and data it applies to (UTC) | 5. Changes the comparison with v1.4.0? | 6. Changes a verdict or conformance? Old rule / new rule |
+| --- | --- | --- | --- | --- | --- | --- |
+| **A13** | §4.5 C4 gate: "no answer other than 200, 421, `503 graph_moving` and `503 graph_owner_unavailable` while a move, drain or rejoin runs. Any other answer is listed." | Also accept `503 shutting_down`, but only as `n2`'s final answer between its stop signal and its restart. These answers are counted separately. | Pre-freeze C4 smoke runs on `166f5e6` got 3 and 51 such answers, all from `n2` in its restart. This is the documented answer of a node that is shutting down: not admitted, safe to retry. | `fd1e89a1`, 2026-12-08T15:21:31Z, before freeze `a169a5f` (20:12:16Z). Applies to C4 in attempt 1's W3 (22:01:45–22:30:56Z; never reached its gates) and attempt 3's W3 (2026-12-09T01:24:17–01:50:31Z). No campaign data had been collected or seen. | No. C4 is candidate-only. | No. On `5a2d7fd`, `shutting_down_total` is 0. The C4 answer gate is PASS under both rules. |
+| **A14** | §12 A1: "`FREEZE.json` records each matrix's SHA-256 and the window's cap." `run_cf5.py` got the campaign tool map and checks one top-level `matrix_sha256`. | The window script derives a per-window `freeze-window.json` (that window's matrix, SHA-256 and cap) and `tools.json`, and refuses a matrix that is not frozen. Nothing measured changes. | W1 refused to start: "the matrix is not the frozen one". | `273a4cab`, 2026-12-08T20:26:06Z. Applies to every window from W1 (20:26:19Z). The refused start at 20:24Z collected nothing. No data existed. | No. | No. Orchestration only. Under the old orchestration, no window could start. |
+| **A15** | §12 A2: "Any swap-in or swap-out during a window makes it nonconforming." | Conforming means 0 swap-outs and no growth of swap used. Swap-ins are reported; more than 1 MB is flagged. | W1 completed but stopped the chain on 12 swap-ins (192 KB), 0 swap-outs, swap used unchanged at 461.31 MB. The pages had been swapped out before the window. | `f4b7dcce`, 2026-12-08T21:16:30Z. **W1 (20:26:19–21:15:05Z) was already collected.** Its execution state (exits, wall times) and swap counters had been read. No measurement or verdict had been read: the first analysis was written at 22:33:20Z. W2 and every W3 started after the decision. | No. | Conformance only; no value or verdict changes. Old / new:<br>W1 (12 pages): nonconforming / conforming.<br>W2 (55): nonconforming / conforming.<br>W3 attempt 1 (67, 1.10 MB): nonconforming / conforming, flagged, superseded.<br>W3 attempt 2 (0): conforming / conforming.<br>W3 attempt 3 (56): nonconforming / conforming.<br>**Under A2, no window whose results are used conforms, so no cell has a conforming measurement.** The §6.2 swap repeat of W1–W3 needs 4.0 h of caps against 1 h 24 min left, so there is no verdict within the cap. In practice the chain stopped after W1. |
+| **A16** | §2: candidate = "knotrel `main` at the freeze" (`f361762`). §6.2: "one valid attempt per window; an identical repeat … only for the recorded host problems … never on the basis of results; a defect goes back to development, and only the cells whose code path the fix changes are collected again, by amendment." | The candidate becomes `5c50998`, then `5a2d7fd`. W3 reruns in full; W1 and W2 of `f361762` stand. Single-node C1a cross-check against `f361762` (10 % / 25 %, else stop). The 4.0 h cap counts every window started. | Graph loss on drain (attempt 1) was fixed in #350. The etcd storm (attempt 2) was fixed in #351. `f361762..5a2d7fd` changes only server code used in cluster mode. Core, runtime, storage, the toolchain and `Cargo.lock` are unchanged. | `352abcac`, 2026-12-08T23:57:39Z. Extended to `5a2d7fd` by `658efffa`, 2026-12-09T01:17:08Z. **W1 and W2 (20:26:19–22:01:43Z) were collected and analysed before both decisions** (analyses at 22:33:20–22:34:30Z, including Q3 FAIL and D-reg INCONCLUSIVE). Attempt 1's W3 (22:01:45–22:30:56Z) was seen: it is the reason. Collected after: attempt 2's W3 (00:05:01–00:12:16Z) and attempt 3's W3 (01:24:17–01:50:31Z). | **Yes.** V1, V2, G, M1F, Q1–Q5, D-reg, D3, D-reclaim, B and P1 compare **`f361762`** with v1.4.0 `b9f8bb6`. C1a compares `5a2d7fd` on/off, with no v1.4.0 arm. C3 compares `5a2d7fd` with v1.4.0. C1b, C1c, C2 and C4 are `5a2d7fd` only. Cross-check, `5a2d7fd` against `f361762`: −1.5 %, +1.9 %, −1.2 %, +3.9 %. | **Yes, for `5a2d7fd`.**<br>New rule: the W1 and W2 verdicts stand for `5a2d7fd`. PASS: V2, G, M1F, Q1, Q2, Q4, Q5, D-reg ack p99, V1 b8/b64/b256, storage gates. Q3 FAIL. D-reg batches/s INCONCLUSIVE. V1 b1 UNRESOLVED. V1 lifecycle INCONCLUSIVE_DISCLOSED.<br>Old rule: every one of these cells is unmeasured on `5a2d7fd`; the verdicts hold for `f361762` only. Repeating W1 and W2 needs 2.75 h of caps against 1 h 24 min left.<br>The W3 cells are on `5a2d7fd` under both rules. |
+| **A17** | §4.5 C1b: "Each answer must be 421 with a valid hint naming `n1`. Any other answer is counted and reported." There was no preflight retry: a failed preflight ended the step. The tooling at `287543a` set `421_bad_hint` = `hint_invalid` + `unexpected`. | Preflight retries `503 graph_owner_unavailable` every 0.5 s for up to 10 s and restarts the probe on that answer. The counts are `a17_preflight` and `answers_503`. `421_bad_hint` counts only invalid or wrong-owner hints. Non-decisive. | Attempt 2's W3 stopped on that preflight 503 during the etcd storm. On attempt 1 one count appeared three times (503, transport errors, bad hint). | `0e1c3198`, 2026-12-09T00:15:00Z. Attempt 2's W3 had stopped at 00:12:16Z and was seen. Attempt 1's C1b records had been seen. Applies only to attempt 3's W3 (01:24:17–01:50:31Z), collected after. | No. C1b is candidate-only. | **No change on `5a2d7fd`.** All six `n2` records have `hint_invalid` 0 and `unexpected` 0. Every record has `answers_503`, `harness_503` and `probe_preflight_503` at 0. Old and new `421_bad_hint` are both 0, and all 12 C1b checks are PASS.<br>For reference (superseded attempt 1): `n2-c16` is NON-PASS under both rules; `421_bad_hint` would go from 3 289 / 10 763 / 11 250 to 0. |
+
+Details for each amendment follow the window times.
+
+Windows that collected data:
+
+| Window | Candidate | Start | End |
+| --- | --- | --- | --- |
+| W1, attempt 1 | `f361762` | 2026-12-08T20:26:19Z | 21:15:05Z |
+| W2, attempt 1 | `f361762` | 2026-12-08T21:17:21Z | 22:01:43Z |
+| W3, attempt 1 | `f361762` | 2026-12-08T22:01:45Z | 22:30:56Z (stopped in C4) |
+| W3, attempt 2 | `5c50998` | 2026-12-09T00:05:01Z | 00:12:16Z (stopped in C1b) |
+| W3, attempt 3 | `5a2d7fd` | 2026-12-09T01:24:17Z | 01:50:31Z |
+
+The two starts before W1 collected nothing: the preflight refusal at 20:23Z and the
+`run_cf5` freeze check at 20:24Z. Freeze `a169a5f` was committed at 2026-12-08T20:12:16Z.
+
+### A13: C4 `503 shutting_down` from the restarting node
+
+1. **Previous rule** (PLAN §4.5, C4 gates): "no answer other than 200, 421, `503 graph_moving`
+   and `503 graph_owner_unavailable` while a move, drain or rejoin runs. Any other answer is
+   listed."
+2. **Change.** `503 shutting_down` is also accepted, but only as the final answer of `n2`,
+   between its stop signal and the restarted process's start. These answers are counted
+   separately (`shutting_down_c4`). The answer from any other node, or outside that interval,
+   still fails the gate.
+3. **Reason.** Two C4 smoke runs on `166f5e6` (pre-freeze, not campaign data) got 3 and 51
+   such answers, all from `n2` inside its planned restart. This is the documented answer of
+   a node that is shutting down: the request was not admitted, so it is safe to retry
+   elsewhere.
+4. **When decided.** `fd1e89a1`, 2026-12-08T15:21:31Z. That is before freeze `a169a5f` and
+   before any campaign data.
+   - The rule applies to C4 in W3 of attempt 1 (C4 never reached its gates) and of attempt 3
+     (C4 ran in 2026-12-09T01:24:17Z–01:50:31Z).
+   - No campaign data had been collected or looked at.
+5. **Comparison with v1.4.0.** Unchanged. C4 is a candidate-only check.
+6. **Effect on measured cells.** None. On `5a2d7fd`, `w3-cluster-gates.json` records
+   `shutting_down_total` 0 and `accepted_from_n2_in_restart` 0. The C4 answer gate is PASS
+   under both the old and the new rule.
+
+### A14: one freeze record per window
+
+1. **Previous rule** (PLAN §12, A1): "`FREEZE.json` records each matrix's SHA-256 and the
+   window's cap."
+   - Implemented as one campaign tool map for `run_cf5.py`, which checks a single top-level
+     `matrix_sha256`.
+2. **Change.** Before its first step, `run_window_v150q.sh` runs `v150q_window_freeze.py`.
+   That derives the window's own `freeze-window.json`, with the window's matrix, its SHA-256
+   and its cap at the top level, and a `tools.json` naming it. It refuses unless the matrix
+   is the frozen one. The candidate, matrices, collectors, seeds and thresholds are
+   unchanged.
+3. **Reason.** W1 stopped before its first step. `run_cf5.py` refused with "the matrix is
+   not the frozen one", because `FREEZE.json` freezes one matrix per window under `windows`.
+4. **When decided.** `273a4cab`, 2026-12-08T20:26:06Z.
+   - The rule applies to every window of every attempt, from W1 at 20:26:19Z.
+   - No data had been collected: the refused start at 20:24Z collected nothing.
+   - `6bc54824` (20:29:52Z) only confines the helper's paths. Attempt 1 ran the copy from
+     `273a4ca`.
+5. **Comparison with v1.4.0.** Unchanged.
+6. **Effect on measured cells.** None. It is orchestration only. Under the old
+   orchestration, no window could start.
+
+### A15: swap rule (deviation from A2)
+
+1. **Previous rule** (PLAN §12, A2): "**Any swap-in or swap-out during a window makes it
+   nonconforming.**"
+2. **Change.** A window conforms when it has 0 swap-outs and swap used does not grow.
+   Swap-ins are reported for every window, and a window with more than 1 MB of them is
+   flagged.
+3. **Reason.** W1 completed every step, but the window script stopped the chain on 12
+   swap-ins (192 KB) with 0 swap-outs, and swap used stayed at 461.31 MB. The pages read
+   back had been swapped out before the window began.
+4. **When decided.** `f4b7dcce`, 2026-12-08T21:16:30Z.
+   - W1's data was collected before the decision: 20:26:19Z–21:15:05Z.
+   - Before the decision, the session read W1's execution state (`cf5/status.json`: exits
+     and wall times), its swap counters and the window script's verdict.
+   - It read no measurement and no verdict: the first analysis was written at 22:33:20Z.
+   - W2 and every W3 started after the decision.
+5. **Comparison with v1.4.0.** Unchanged. The rule decides whether a window conforms, not
+   what is compared.
+6. **Effect on measured windows.** No value or verdict changes; only conformance does.
+
+   | Window | Swap-ins, swap-outs | A2 (old) | A15 (new) |
+   | --- | --- | --- | --- |
+   | W1, attempt 1 | 12 pages (0.19 MB), 0 | nonconforming | conforming |
+   | W2, attempt 1 | 55 pages (0.90 MB), 0 | nonconforming | conforming |
+   | W3, attempt 1 | 67 pages (1.10 MB), 0 | nonconforming | conforming, flagged (superseded) |
+   | W3, attempt 2 | 0, 0 | conforming | conforming (stopped in C1b) |
+   | W3, attempt 3 | 56 pages (0.92 MB), 0 | nonconforming | conforming |
+
+   **Implication under A2.**
+   - No window whose results are used would conform: W1, W2 and attempt 3's W3.
+   - So no cell of the campaign would have a conforming measurement.
+   - PLAN §6.2 allows an identical repeat for swap. Repeating W1, W2 and W3 needs
+     1.25 + 1.5 + 1.25 = 4.0 h of caps, against the 1 h 24 min left of the 4.0 h total
+     (2 h 36 min used). The campaign could not reach a verdict within its cap.
+   - In practice, under A2 the chain stopped after W1 at 21:15Z, and W2 would not have
+     started.
+
+### A16: window 3 rerun on the fixed candidates; windows 1 and 2 carried
+
+1. **Previous rule.**
+   - PLAN §2: the candidate is "knotrel `main` at the freeze, after the last code change of
+     the release", which was `f361762` at freeze `a169a5f`.
+   - PLAN §6.2: "one valid attempt per window; an identical repeat of a window only for the
+     recorded host problems listed there … never on the basis of results; a defect goes
+     back to development, and only the cells whose code path the fix changes are collected
+     again, by amendment."
+2. **Change.**
+   - The candidate becomes `5c50998` (attempt 2, freeze `287543a`), then `5a2d7fd`
+     (attempt 3, freeze `b23a852`).
+   - W3 (C1a, C1b, C1c, C2, C4, C3) reruns in full. W1 and W2 of attempt 1 on `f361762`
+     stand for the candidate.
+   - Cross-check: the single-node C1a arm must agree with `f361762` within 10 % (throughput)
+     and 25 % (p99), or the campaign stops. The 4.0 h cap counts every window started.
+3. **Reason.**
+   - Attempt 1's W3 stopped in C4 on graph loss on drain, fixed in knotrel #350
+     (`5c50998`).
+   - Attempt 2's W3 stopped on the etcd connection storm, fixed in knotrel #351
+     (`5a2d7fd`).
+   - `git diff f361762..5a2d7fd` changes only server code used in cluster mode
+     (`cluster.rs`, `cluster/placement.rs`, `migration/*`, `knotrel-cluster/src/etcd/*`), a
+     doc comment in `graphs.rs`, tests, docs, OpenAPI and console types.
+   - `knotrel-core`, `knotrel-runtime`, `knotrel-storage`, the toolchain and `Cargo.lock`
+     are unchanged.
+4. **When decided.** `352abcac`, 2026-12-08T23:57:39Z, for attempt 2. Extended to
+   `5a2d7fd` by `658efffa`, 2026-12-09T01:17:08Z.
+   - **W1 and W2 data (20:26:19Z–22:01:43Z) was collected, analysed and known before both
+     decisions.** Their analyses were written at 22:33:20Z–22:34:30Z, including Q3 FAIL,
+     D-reg INCONCLUSIVE and the V1 classes.
+   - Attempt 1's W3 data (22:01:45Z–22:30:56Z) was collected and examined: it is the
+     reason.
+   - Data collected after the decisions: attempt 2's W3 (00:05:01Z–00:12:16Z) and attempt
+     3's W3 (01:24:17Z–01:50:31Z).
+   - The choice not to repeat W1 and W2 was therefore made with their results known. §6.2's
+     "never on the basis of results" governs repeats for host problems. §6.2's own
+     defect-fix path ("only the cells whose code path the fix changes … by amendment") is
+     the one A16 follows.
+5. **Comparison with v1.4.0. Yes, it changes which data is compared.**
+   - V1, V2, G, M1F, Q1–Q5, D-reg, D3, D-reclaim, B and P1 compare **`f361762`** against
+     v1.4.0 `b9f8bb6`.
+   - C1a compares `5a2d7fd` with cluster mode on against `5a2d7fd` with it off; there is no
+     v1.4.0 arm.
+   - C1b, C1c, C2 and C4 are `5a2d7fd` only.
+   - C3 compares `5a2d7fd` with v1.4.0 for 1 000 empty graphs.
+   - Cross-check: `5a2d7fd` single-node arm against `f361762`. Requests/s −1.5 % (read) and
+     −1.2 % (write); p99 +1.9 % (read) and +3.9 % (write). REPORT, A16 cross-check.
+6. **Effect on measured cells.**
+   - **New rule:** the W1 and W2 verdicts stand for `5a2d7fd`:
+     - V2, G, M1F (20 of 20 metrics), Q1, Q2, Q4, Q5, D-reg ack p99, V1 b8, b64 and b256:
+       PASS;
+     - Q3: FAIL;
+     - D-reg batches/s: INCONCLUSIVE;
+     - V1 b1: UNRESOLVED;
+     - V1 lifecycle small: INCONCLUSIVE_DISCLOSED;
+     - the storage gates: PASS.
+   - **Old rule (no A16):** none of these cells has a window on `5a2d7fd`. Their verdicts
+     hold for `f361762` only; for `5a2d7fd` every one is unmeasured.
+   - Repeating W1 and W2 needs 1.25 + 1.5 = 2.75 h of caps, against the 1 h 24 min left.
+   - The W3 cells (C1a, C1b, C1c, C2, C4, C3) were measured on `5a2d7fd` under either rule.
+   - Without A16, the campaign could not qualify `5a2d7fd`'s single-node path within the
+     4.0 h cap.
+
+### A17: C1b preflight retry and the `421_bad_hint` recount
+
+1. **Previous rule.**
+   - PLAN §4.5, C1b: "Each answer must be 421 with a valid hint naming `n1`. Any other
+     answer is counted and reported."
+   - There was no preflight retry. A failed probe preflight ended the cluster step with
+     exit 1.
+   - The tooling at `287543a` reported `421_bad_hint` as `hint_invalid + unexpected`.
+2. **Change.**
+   - Before each C1b load, the harness retries `503 graph_owner_unavailable` every 0.5 s for
+     up to 10 s, and restarts the probe if the probe's own preflight got that answer.
+   - Every such 503 is counted (`a17_preflight`), and the 503s during the load are reported
+     as `answers_503`. Any other preflight answer still fails.
+   - `421_bad_hint` now counts only invalid or wrong-owner hints. The check stays
+     non-decisive.
+3. **Reason.**
+   - Attempt 2's W3 stopped in C1b: the probe preflight on n2 got `503
+     graph_owner_unavailable` during the etcd connection storm.
+   - Separately, on attempt 1, one count of non-421 answers appeared three times: as 503,
+     as transport errors, and as bad hints.
+4. **When decided.** `0e1c3198`, 2026-12-09T00:15:00Z.
+   - Attempt 2's W3 had stopped at 00:12:16Z, and its C1b data had been looked at: it is the
+     reason.
+   - Attempt 1's C1b records (22:01:45Z–22:30:56Z) had been looked at.
+   - The only data collected under A17 is attempt 3's W3, 01:24:17Z–01:50:31Z, after the
+     decision.
+5. **Comparison with v1.4.0.** Unchanged. C1b is a candidate-only check.
+6. **Effect on measured cells.** None on `5a2d7fd`.
+   - In `w3-cluster-records.jsonl`, all six `n2` C1b records have `hint_invalid` 0 and
+     `unexpected` 0.
+   - Every C1b record has `answers_503` 0, `harness_503` 0 and `probe_preflight_503` 0, so
+     no retry was used.
+   - The old and the new `421_bad_hint` are both 0, and the 12 C1b checks are PASS under
+     both rules.
+   - For reference only (superseded), on attempt 1 the three `n2-c16` observations were
+     NON-PASS under either rule.
+     - The old count put 3 289, 10 763 and 11 250 in each of 503, transport errors and
+       `421_bad_hint`.
+     - The new count would put 0 in `421_bad_hint`, with the 503 and transport counts
+       unchanged.
+
+Deviation **A2** (no host restart, preflight checks instead) was approved with the plan,
+before the freeze.
 
 ## Findings
 
