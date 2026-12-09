@@ -37,7 +37,7 @@ things:
   v0.6.0 against published v0.5.0; v0.7.0 against published v0.6.0; v0.9.0
   against published v0.7.0; v1.0.0 against published v0.9.0; v1.1.0 against
   published v1.0.0; v1.2.0 against published v1.1.0; v1.3.0 against
-  published v1.2.0.
+  published v1.2.0; v1.4.0 against published v1.3.0.
 - **Binaries and days differ.** Host noise, toolchain and code layout change
   between campaigns. v0.4.0's `compact-workspace` regression is a measured
   example of layout sensitivity.
@@ -60,7 +60,101 @@ commit's `crates/`, `Cargo.toml` and `Cargo.lock` are identical); v0.9.0
 release); v1.0.0 `0c49b2a` (`1.0.0-rc.1`, transferred to 1.0.0 under a
 waiver, see below); v1.1.0 `02cba68` (CF5 regression checks, see below); v1.2.0
 `96c0689` (attempt 4 and its supplement, see below); v1.3.0 `051afb7` (attempt
-3, see below).
+3, see below); v1.4.0 `15eb118` (re-collection R1, with the attempt 1
+results on `be53ba3` carried over unchanged paths, see below).
+
+## v1.4.0 compared with v1.3.0
+
+v1.4.0 ships candidate `15eb118`. Its release commit `4b82cdd` equals the
+candidate in `crates/`, `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml`
+apart from the version bump to 1.4.0 and documentation; its release date is
+still open. The results come from
+two collections against the published v1.3.0 (`3db99e5`), built from source
+with the same toolchain, on 2026-12-04
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.4.0-qualification.html)):
+- **R1 on `15eb118`**: the 10 `cluster-forest` K cells, measured again after the
+  fix of knotrel#287 (deciding), and V1 again (deciding nothing);
+- **attempt 1 on `be53ba3`**: every other result. `15eb118` is `be53ba3` plus
+  knotrel#287, which changes only `cluster_forest.rs`, so these results are
+  carried to `15eb118` over paths the diff leaves unchanged.
+
+The qualification is **accepted with exceptions** (maintainer, 2026-12-04,
+[knotrel#188](https://github.com/knotrel/knotrel/issues/188#issuecomment-7422837569)):
+- one deciding result is a regression, V1 `compact-workspace` sparse traversal,
+  accepted by name as a code-placement effect;
+- the three `cluster-forest` K1 regressions of attempt 1 were fixed (knotrel#287)
+  and are PASS in R1;
+- the results without a PASS keep their class and are accepted with
+  disclosure, each listed below with its interval;
+- hub 10k `events` stays outside the qualified scope.
+
+One Apple M3 host (8 cores, 16 GB, macOS), toolchain 1.100.0; server, load
+generator and PostgreSQL on the same machine; each collection in one session
+after a host restart, no swap activity, AC power, no thermal warning, no sleep.
+The results hold for this host, these workloads and these builds only.
+
+### How to read these numbers
+
+V1 runs v1.3.0 and the candidate 24 times each in fresh processes; V2, K1, K2
+and KL 12 times each; M1, G and A compare two configurations of the candidate
+12 times each. The interval is the distribution-free interval of the median
+paired change (coverage 97.73 % for 24 pairs, 96.14 % for 12; not a 95 %
+interval); positive is slower or larger. PASS means the interval lies within the
+tolerance approved before the campaign: 10 % for times and throughput, 25 % for
+p99 latency, 20 % for memory. It is a decision under a tolerance, not a
+significance test. TIMER_LIMITED means the class could change within the
+calibrated measurement limit; it is neither a pass nor a regression. Q and B4
+are absolute criteria: Q on the feeder under query load, B4 on the lifecycle
+cost within the candidate build.
+
+### Results
+
+| Check | Measured on | Outcome |
+|---|---|---|
+| K1 `cluster-forest` core churn (8 cells) | `15eb118` (R1) | 7 PASS, every interval within [−0.8 %, +3.3 %] (attempt 1 on `be53ba3`, before the fix: `chain-split-rejoin` +15.3 %, `cycle-alternatives` +16.3 %, `sustained-churn-path` +18.4 % REGRESSION, `components-join-split` INCONCLUSIVE); **`hub-alternatives` TIMER_LIMITED**, +0.4 % [−1.1 %, +1.9 %], limit 60.1 µs on 0.95 ms |
+| K2 `cluster-forest` updates, 10⁵ and 10⁶ vertices | `15eb118` (R1) | 2 PASS, within [−0.6 %, +0.8 %] |
+| K1 `compact-bfs`, `ett`, `hdt` core churn (24 cells) | `be53ba3` | 17 PASS; **`compact-bfs` `chain-split-rejoin` INCONCLUSIVE**, −4.7 % [−45.2 %, +40.6 %]; **6 TIMER_LIMITED** (5 `ett` families, `hdt` `hub-alternatives`), every median within ±1 % |
+| K2 updates, `compact-bfs`, `ett`, `hdt` (6 cells) | `be53ba3` | 6 PASS, within [−0.2 %, +2.2 %]; query times descriptive, within ±1.3 % |
+| KL lifecycle churn (4 cells) | `be53ba3` | **4 TIMER_LIMITED**, medians +0.3 % to +0.7 %, limits 9.2 to 12.0 ms on 86 to 184 ms |
+| V2 server mixes against v1.3.0 (6 cells) | `be53ba3` | 12 of 12 metrics PASS |
+| M1 memory budget of 8 GiB against none | `be53ba3` | 4 PASS; mixed writes cost about 5 % of throughput (+5.2 % [+5.1 %, +5.4 %]) and p99 +4.9 % |
+| G per-graph routes against the default graph | `be53ba3` | 6 PASS; p99 lower on the per-graph read (−39.7 %) and feeder routes (−24.8 %) |
+| A gateway identity: audit, rate limit (never reached) | `be53ba3` | 3 PASS; **A1-rate throughput INCONCLUSIVE**, cost +0.1 % [−14.6 %, +12.4 %] (p99 PASS) |
+| V1 core cells and HTTP batches b8 and b256 | `be53ba3` | 5 PASS |
+| V1 `core_sparse_traversal_10k_compact-workspace_warmed` | `be53ba3` | **REGRESSION**, +11.1 % [+6.3 %, +17.6 %] (tolerance 10 %), accepted by name as a code-placement effect: the hot query function compiles to identical code, only its alignment differs. R1 on `15eb118`: +5.5 % [+1.3 %, +9.8 %], descriptive |
+| V1 HTTP batch b64 | `be53ba3`; R1 on `15eb118` | PASS in attempt 1 (the class), peak RSS +7.9 % [+6.1 %, +10.9 %]; **UNRESOLVED** in the descriptive R1 repetition: window and p99 PASS, peak RSS +7.0 % [+6.1 %, +25.4 %] against 20 %. Both are published |
+| V1 HTTP batch b1 | `be53ba3` | **UNRESOLVED**, accepted with disclosure: window PASS [−6.0 %, +7.1 %], request p99 INCONCLUSIVE [−44.0 %, +65.4 %] |
+| V1 HTTP lifecycle, small | `be53ba3` | **INCONCLUSIVE_DISCLOSED**, accepted with disclosure: time to ready −6.4 % [−17.6 %, +17.1 %] |
+| Q, default configuration | `be53ba3` | Q1 to Q5 PASS; Q3 61.4 % at 16 clients (threshold 50 %) and 45.9 % at 64 (threshold 25 %): the v1.3.0 Q3 FAIL does not recur |
+| Q with `KNOTREL_MAX_CONCURRENT_QUERIES=4` | `be53ba3` | Q1 to Q5 PASS; Q3 66.1 % and 44.4 % |
+| Q5 query load against v1.3.0, same session | `be53ba3` | default: throughput ×1.32 and ×1.12, p99 ×0.84 (16 and 64 clients); with `4`: throughput ×1.28 and ×1.17, p99 ×0.60 and ×0.54 |
+| B4 lifecycle cost, 23 deciding cells | `be53ba3` | 23 PASS |
+| B4 hub 10k `events` (outside the qualified scope) | `be53ba3` | +5.5 % [+4.5 %, +7.1 %] against 25 %, descriptive |
+| B4 descriptive cells (no release verdict) | `be53ba3` | 9 PASS; `import-high` sparse 10k REGRESSION +379 %, `ops` sparse 100k INCONCLUSIVE +20.5 %, as in v1.0.0 to v1.3.0 |
+
+**Storage (correctness gates decisive, figures descriptive).** No gate failed:
+no acknowledged write was lost, no restore or reload landed at the wrong
+commit, no `ready` came too early, and 0 of 374,666 oracle pairs were wrong in
+attempt 1. The 11 `cluster-forest` observations were measured again on
+`15eb118` in R1 and passed every gate (0 of 52,111 oracle pairs wrong); the
+others are from attempt 1. On the host tested, disk
+sync limited durable writes and no throughput gain from group commit was
+observed. The fixed accounting share is 64 KiB per graph; the observed RSS is
+about 0.85 to 0.87 MiB per empty graph.
+
+The [1.4.0 page of the performance site](https://knotrel.github.io/knotrel-benchmarks/releases/1.4.0.html)
+shows every classified metric with its interval, verdict, disposition and the
+candidate it was measured on.
+
+### What this means for you
+
+| If you | Then |
+|---|---|
+| Upgrade from v1.3.0 and keep the default configuration | Most server workloads, feeder catch-up and core updates measured within tolerance; the results without a PASS are listed above. One core query cell measured +11.1 % on a layout-sensitive binary (+5.5 % on the released candidate). For HTTP batches of 1 operation and for lifecycle readiness, a relevant worsening of p99 or time to ready is not excluded by the data |
+| Use `cluster-forest` | After knotrel#287 its update workloads measured within ±1 % of v1.3.0 on the released candidate |
+| Run a source-managed feeder under heavy query load | The default configuration now meets the catch-up thresholds; `KNOTREL_MAX_CONCURRENT_QUERIES=4` remains an option |
+| Enable `KNOTREL_MEMORY_BUDGET` | Expect about 5 % less mixed-write throughput on the measured cell; reads are unaffected |
+| Need durable writes | On the host tested, the disk sync bounded the durable write rate; measure on your storage |
 
 ## v1.3.0 compared with v1.2.0
 
