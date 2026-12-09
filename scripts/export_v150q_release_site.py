@@ -139,6 +139,7 @@ ON_A1 = ('measured on f361762 (attempt 1), carried to 5a2d7fd under A16: f361762
 ON_A3 = 'measured on 5a2d7fd (attempt 3)'
 ON_PAIR = 'measured on 5a2d7fd and v1.4.0 in one session (paired Q3 window)'
 A3_TAG = ' [attempt 3, 5a2d7fd]'
+PAIR_LABEL = 'NONCONFORMING — diagnostic only: '
 PAIR_TAG = ' [paired Q3 window, 5a2d7fd, NONCONFORMING under A15]'
 DECIDED = 'Maintainer decision 2026-12-09 (knotrel#189): '
 DISCLOSED = DECIDED + 'disposition confirmed, accepted with disclosure; '
@@ -328,7 +329,10 @@ def pair_rows(pair: Dict[str, Any], swap: Dict[str, Any]) -> List[Dict[str, Any]
         if not all(math.isclose(a, b, abs_tol=1e-9) for a, b in zip(ci, stats['interval_change_pct'])):
             raise ExportError(f'paired Q3 window C={level}: interval and its percentage disagree')
         label = 'primary' if level == 16 else 'descriptive'
-        scenario = f'Q3 L2 G100k C={level} ({label}){PAIR_TAG}'
+        # The label states the median of the 12 paired changes, the statistic the decision record
+        # publishes (-1.0 % at C=16); the change column shows the ratio of the two medians.
+        scenario = (f'{PAIR_LABEL}Q3 L2 G100k C={level} ({label}), paired median change '
+                    f'{stats["median_change_pct"]:+.1f} % [{ci[0]:+.1f}, {ci[1]:+.1f}]{PAIR_TAG}')
         level_role = role
         if level == 16:
             level_role += (f'; kept on the medians at C=16: {100 * kept["candidate"]:.1f} % (candidate), '

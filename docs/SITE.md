@@ -223,8 +223,10 @@ and `qualification_note` explains the carry-over.
 A window that the decision record publishes as diagnostic evidence although it
 did not conform to the campaign's host rule (1.5.0: the paired Q3 window,
 NONCONFORMING under amendment A15) is published with its classes as measured,
-in the category `disclosure`, never `decisive`; the scenario and the `role`
-say that it did not conform and decides nothing.
+in the category `disclosure`, never `decisive`. Its scenario starts with
+"NONCONFORMING — diagnostic only" and states the median of the paired changes
+with its interval, as the decision record publishes it, and the `role` says
+that it decides nothing.
 
 A release entry may name its campaign with `campaign_page`. The release page
 then links the campaign page, and a planned entry may do so as well. A planned
