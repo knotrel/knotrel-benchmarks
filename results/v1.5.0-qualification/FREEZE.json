@@ -1,15 +1,15 @@
 {
  "schema": "v150q-freeze-1",
- "attempts": 2,
- "candidate": "5c509980c50a7e17bbbc894f398a69337ba32c29",
+ "attempts": 3,
+ "candidate": "5a2d7fd7478a2f15f7abeb181abbe3b54f585344",
  "reference": {
   "commit": "b9f8bb60f3d48b9fe734490b0ae6ec1feca9e429",
   "tag": "v1.4.0",
   "tag_object": "50e71722"
  },
- "tooling": "352abcac5138c4ff3edd839328919e30dbfc460b",
+ "tooling": "658efffa092abe11ad2d59b7f6a7d3821c59b35c",
  "frozen_on": "2026-12-09",
- "plan": "results/v1.5.0-qualification/PLAN.md (approved 2026-12-08, dispositions D1-D7 in section 10; pre-freeze amendments A1-A13 and post-freeze amendments A14-A16 in section 12)",
+ "plan": "results/v1.5.0-qualification/PLAN.md (approved 2026-12-08, dispositions D1-D7 in section 10; pre-freeze amendments A1-A13 and post-freeze amendments A14-A17 in section 12)",
  "total_cap_hours": 4.0,
  "windows": {
   "1": {
@@ -43,13 +43,29 @@
     "Deviation A2: no host restart before a window; run_window_v150q.sh checks processes, load and swap instead.",
     "Authorized by the maintainer (plan approval on knotrel-benchmarks#103, 2026-12-08); the candidate commit and the run were given by the release session."
    ]
+  },
+  {
+   "attempt": 2,
+   "candidate": "5c509980c50a7e17bbbc894f398a69337ba32c29",
+   "freeze": "287543a7ff0b773935640327aaa911b40093327f",
+   "tooling": "352abcac5138c4ff3edd839328919e30dbfc460b",
+   "frozen_on": "2026-12-09",
+   "outcome": "Window 3 stopped by an infrastructure failure in C1b after 7.3 min: the candidate etcd transport (HTTP/1.1, 4 idle connections) opened a new TLS connection per extra catalog call under 16 non-owner clients; the handshake storm starved lease renewal and the probe preflight got 503 graph_owner_unavailable. Fixed by knotrel #351. C1a completed (PASS); its single-node arm matched f361762 within 3 % (A16 cross-check). A first start at 00:04Z did not start (cli_paths import), no data.",
+   "notes": [
+    "Candidate: knotrel origin/main 5c50998 after #350 (a move that cannot install is refused before the commit, the source keeps its copy until the new owner claims it, placement and drains respect the per-node tenant quota), given by the release session on 2026-12-09.",
+    "Scope of f361762..5c50998 (23 files, +1 128 / -189): server code in cluster.rs (move slots, cluster mode only), cluster/placement.rs and migration/{destination,drain,recovery,requests,source}.rs; graphs.rs doc comment only; tests, docs, OpenAPI and console types otherwise. knotrel-core, knotrel-runtime, knotrel-storage, the toolchain and Cargo.lock are unchanged.",
+    "Amendment A16: window 3 reruns in full on this candidate; windows 1 and 2 of attempt 1 stand. The matrices, caps, collectors, seeds and thresholds are unchanged (same matrix SHA-256 values).",
+    "Budget: 2.04 h of the 4.0 h total used by attempt 1 (W1 49 min, W2 44 min, W3 29 min); window 3 keeps its 1.25 h cap.",
+    "Deviations A2 (no host restart) and A15 (swap rule) apply; A13 applies to C4."
+   ]
   }
  ],
  "notes": [
-  "Candidate: knotrel origin/main 5c50998 after #350 (a move that cannot install is refused before the commit, the source keeps its copy until the new owner claims it, placement and drains respect the per-node tenant quota), given by the release session on 2026-12-09.",
-  "Scope of f361762..5c50998 (23 files, +1 128 / -189): server code in cluster.rs (move slots, cluster mode only), cluster/placement.rs and migration/{destination,drain,recovery,requests,source}.rs; graphs.rs doc comment only; tests, docs, OpenAPI and console types otherwise. knotrel-core, knotrel-runtime, knotrel-storage, the toolchain and Cargo.lock are unchanged.",
-  "Amendment A16: window 3 reruns in full on this candidate; windows 1 and 2 of attempt 1 stand. The matrices, caps, collectors, seeds and thresholds are unchanged (same matrix SHA-256 values).",
-  "Budget: 2.04 h of the 4.0 h total used by attempt 1 (W1 49 min, W2 44 min, W3 29 min); window 3 keeps its 1.25 h cap.",
-  "Deviations A2 (no host restart) and A15 (swap rule) apply; A13 applies to C4."
+  "Candidate: knotrel origin/main 5a2d7fd after #351 (etcd connections bounded and reused: 32 catalog connections plus 2 reserved for leases), given by the release session on 2026-12-09.",
+  "Scope of 5c50998..5a2d7fd: 4 files in crates/knotrel-cluster/src/etcd (transport.rs, mod.rs, fake.rs, tests.rs), cluster mode only; Cargo.lock unchanged. With f361762..5c50998 (A16), nothing on the default single-node path changes from attempt 1.",
+  "Amendments A16 (window 3 reruns in full; windows 1 and 2 of attempt 1 stand; C1a single-node cross-check) and A17 (C1b preflight retries 503 graph_owner_unavailable for up to 10 s, every 503 counted). The matrices, caps, collectors, seeds and thresholds are unchanged.",
+  "Budget: 2.16 h of the 4.0 h total used (attempt 1: W1 49 min, W2 44 min, W3 29 min; attempt 2: W3 7.3 min); 1.84 h left for this window 3 (cap 1.25 h). One run; an infrastructure failure stops the campaign.",
+  "Deviations A2 (no host restart) and A15 (swap rule) apply; A13 applies to C4.",
+  "knotrel #359 (test files only) may land on main before the tag; the tagged commit may then differ from this candidate only by test files."
  ]
 }
