@@ -1,0 +1,178 @@
+{
+ "schema": "cf5-status-3",
+ "preparatory": false,
+ "session": 1,
+ "campaign": "complete",
+ "end_cause": "all steps ran",
+ "cells": {
+  "V1": {
+   "state": "DELEGATED_DONE",
+   "attempts": [
+    {
+     "attempt": 1,
+     "argv": [
+      "/bin/sh",
+      "/Users/rt/workspace/knotrel/evidence/v1.5.0-qualification-attempt1-f361762-a169a5f/delegated/V1.sh",
+      "/Users/rt/workspace/knotrel/evidence/v1.5.0-qualification-attempt1-f361762-a169a5f/w1/cf5/delegated/V1-attempt1"
+     ],
+     "exit": 0,
+     "wall_s": 1613.3464189579827,
+     "log": "/Users/rt/workspace/knotrel/evidence/v1.5.0-qualification-attempt1-f361762-a169a5f/w1/cf5/delegated/V1-attempt1.log",
+     "run_dir": "/Users/rt/workspace/knotrel/evidence/v1.5.0-qualification-attempt1-f361762-a169a5f/w1/cf5/delegated/V1-attempt1"
+    }
+   ]
+  },
+  "V2-Mreg-standalone-off-read95-b8-c16-100k-none": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "V2-Mreg-standalone-off-read95-b1-c4-10k-none": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "V2-Mreg-source-managed-off-read100-b8-c16-100k-import": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "V2-Mreg-source-managed-on-read100-b8-c16-100k-events": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "G1-read": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "G1-write": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "G2-feeder": {
+   "state": "COMPLETE",
+   "pairs": 12
+  },
+  "M1F-events": {
+   "state": "COMPLETE",
+   "pairs": 12
+  }
+ },
+ "snapshots": [
+  {
+   "label": "before smoke",
+   "time": 1796761579.397959,
+   "loadavg": [
+    1.443359375,
+    2.5390625,
+    2.86279296875
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "after smoke",
+   "time": 1796761666.977607,
+   "loadavg": [
+    8.47705078125,
+    4.31640625,
+    3.49560546875
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "before V1",
+   "time": 1796761666.9866161,
+   "loadavg": [
+    8.47705078125,
+    4.31640625,
+    3.49560546875
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "after V1",
+   "time": 1796763280.359078,
+   "loadavg": [
+    1.6953125,
+    1.728515625,
+    1.9453125
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "before V2",
+   "time": 1796763280.367747,
+   "loadavg": [
+    1.6953125,
+    1.728515625,
+    1.9453125
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "after V2",
+   "time": 1796764038.0249228,
+   "loadavg": [
+    7.90771484375,
+    7.90576171875,
+    5.84326171875
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "before G",
+   "time": 1796764038.0341299,
+   "loadavg": [
+    7.90771484375,
+    7.90576171875,
+    5.84326171875
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "after G",
+   "time": 1796764389.477984,
+   "loadavg": [
+    5.8115234375,
+    6.96240234375,
+    6.10205078125
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "before M1F",
+   "time": 1796764389.48738,
+   "loadavg": [
+    5.8115234375,
+    6.96240234375,
+    6.10205078125
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  {
+   "label": "end",
+   "time": 1796764505.300838,
+   "loadavg": [
+    14.001953125,
+    9.51904296875,
+    7.2138671875
+   ],
+   "swap": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  }
+ ]
+}

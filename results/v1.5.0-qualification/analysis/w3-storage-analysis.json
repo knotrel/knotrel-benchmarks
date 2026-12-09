@@ -1,0 +1,474 @@
+{
+ "C3": {
+  "comparisons": {
+   "cluster on vs off, empty 1000": {
+    "catalog_kib": {
+     "off": 103.55078125,
+     "on": 126.99609375
+    },
+    "restart_owned_ms": {
+     "off": 30.169375,
+     "on": 28111.857291
+    },
+    "restart_ready_ms": {
+     "off": 27.332,
+     "on": 37.051541
+    },
+    "rss_mib": {
+     "off": 39.703125,
+     "on": 124.5
+    },
+    "rss_per_graph_kib": {
+     "off": 33.36136136136136,
+     "on": 117.42942942942943
+    }
+   },
+   "v1.4.0 vs candidate, empty 1000": {
+    "catalog_kib": {
+     "cand": 103.55078125,
+     "ref": 103.55078125
+    },
+    "restart_ready_ms": {
+     "cand": 27.332,
+     "ref": 83.446708
+    },
+    "rss_mib": {
+     "cand": 39.703125,
+     "ref": 881.484375
+    },
+    "rss_per_graph_kib": {
+     "cand": 33.36136136136136,
+     "ref": 895.2792792792793
+    }
+   }
+  },
+  "extrapolation": {
+   "empty": {
+    "bytes_per_graph": 11197.945394539454,
+    "from_step": 10000,
+    "graphs_at_8gib": 766429,
+    "label": "EXTRAPOLATION (linear in the RSS slope of the largest measured step; not a measurement)"
+   },
+   "standalone": {
+    "bytes_per_graph": 979350.1983390327,
+    "from_step": 2048,
+    "graphs_at_8gib": 8758,
+    "label": "EXTRAPOLATION (linear in the RSS slope of the largest measured step; not a measurement)"
+   }
+  },
+  "max_safe": {
+   "empty": {
+    "max_safe_graphs": 10000,
+    "startup_condition_measured": true,
+    "steps_measured": [
+     1000,
+     4000,
+     10000
+    ],
+    "unsafe_steps": []
+   },
+   "standalone": {
+    "max_safe_graphs": 2048,
+    "startup_condition_measured": false,
+    "steps_measured": [
+     128,
+     512,
+     2048
+    ],
+    "unsafe_steps": []
+   }
+  },
+  "steps": [
+   {
+    "arm": "cand",
+    "catalog_kib": 103.55078125,
+    "class": "empty",
+    "cluster": false,
+    "config": "empty-1000-cand-cluster_off",
+    "creation_retries": {},
+    "errors": 0,
+    "graphs": 1000,
+    "probe_one_graph_p99_ms": 2.692292,
+    "probe_p99_ms": 2.995542,
+    "probe_requests_per_s": 41012.8,
+    "restart_measured": true,
+    "restart_note": null,
+    "restart_owned_ms": 30.169375,
+    "restart_ready_ms": 27.332,
+    "restart_rss_mib": 11.21875,
+    "rss_mib": 39.703125,
+    "rss_one_graph_mib": 7.15625,
+    "rss_per_graph_kib": 33.36136136136136,
+    "safety": {
+     "conditions": {
+      "no_swap": true,
+      "probe_p99_le_2x_one_graph": true,
+      "rss_le_8gib": true,
+      "startup_le_30s": true,
+      "zero_errors": true
+     },
+     "safe": true,
+     "startup_measured": true
+    },
+    "setup_s": 16.9,
+    "skipped": false,
+    "swap_delta": {
+     "pageins": 145,
+     "swapins": 0,
+     "swapouts": 0
+    }
+   },
+   {
+    "arm": "cand",
+    "catalog_kib": 414.09765625,
+    "class": "empty",
+    "cluster": false,
+    "config": "empty-4000-cand-cluster_off",
+    "creation_retries": {},
+    "errors": 0,
+    "graphs": 4000,
+    "probe_one_graph_p99_ms": 2.806709,
+    "probe_p99_ms": 2.778,
+    "probe_requests_per_s": 41618.0,
+    "restart_measured": true,
+    "restart_note": null,
+    "restart_owned_ms": 88.827709,
+    "restart_ready_ms": 85.88525,
+    "restart_rss_mib": 21.0625,
+    "rss_mib": 87.453125,
+    "rss_one_graph_mib": 7.015625,
+    "rss_per_graph_kib": 20.59714928732183,
+    "safety": {
+     "conditions": {
+      "no_swap": true,
+      "probe_p99_le_2x_one_graph": true,
+      "rss_le_8gib": true,
+      "startup_le_30s": true,
+      "zero_errors": true
+     },
+     "safe": true,
+     "startup_measured": true
+    },
+    "setup_s": 77.0,
+    "skipped": false,
+    "swap_delta": {
+     "pageins": 317,
+     "swapins": 0,
+     "swapouts": 0
+    }
+   },
+   {
+    "arm": "cand",
+    "catalog_kib": 1035.19140625,
+    "class": "empty",
+    "cluster": false,
+    "config": "empty-10000-cand-cluster_off",
+    "creation_retries": {},
+    "errors": 0,
+    "graphs": 10000,
+    "probe_one_graph_p99_ms": 2.795458,
+    "probe_p99_ms": 3.593042,
+    "probe_requests_per_s": 38226.8,
+    "restart_measured": true,
+    "restart_note": null,
+    "restart_owned_ms": 221.706958,
+    "restart_ready_ms": 219.398583,
+    "restart_rss_mib": 50.34375,
+    "rss_mib": 113.9375,
+    "rss_one_graph_mib": 7.15625,
+    "rss_per_graph_kib": 10.935493549354936,
+    "safety": {
+     "conditions": {
+      "no_swap": true,
+      "probe_p99_le_2x_one_graph": true,
+      "rss_le_8gib": true,
+      "startup_le_30s": true,
+      "zero_errors": true
+     },
+     "safe": true,
+     "startup_measured": true
+    },
+    "setup_s": 224.1,
+    "skipped": false,
+    "swap_delta": {
+     "pageins": 6293,
+     "swapins": 0,
+     "swapouts": 0
+    }
+   },
+   {
+    "arm": "cand",
+    "catalog_kib": null,
+    "class": "standalone",
+    "cluster": false,
+    "config": "standalone-128-cand-cluster_off",
+    "creation_retries": {},
+    "errors": 0,
+    "graphs": 128,
+    "probe_one_graph_p99_ms": 3.335875,
+    "probe_p99_ms": 3.74325,
+    "probe_requests_per_s": 33565.4,
+    "restart_measured": false,
+    "restart_note": "standalone graphs are removed at a restart (docs/cluster-deployment.md, Rolling restarts): no persisted class",
+    "restart_owned_ms": null,
+    "restart_ready_ms": null,
+    "restart_rss_mib": null,
+    "rss_mib": 189.765625,
+    "rss_one_graph_mib": 11.453125,
+    "rss_per_graph_kib": 1437.732283464567,
+    "safety": {
+     "conditions": {
+      "no_swap": true,
+      "probe_p99_le_2x_one_graph": true,
+      "rss_le_8gib": true,
+      "startup_le_30s": null,
+      "zero_errors": true
+     },
+     "safe": true,
+     "startup_measured": false
+    },
+    "setup_s": 1.0,
+    "skipped": false,
+    "swap_delta": {
+     "pageins": 1226,
+     "swapins": 0,
+     "swapouts": 0
+    }
+   },
+   {
+    "arm": "cand",
+    "catalog_kib": null,
+    "class": "standalone",
+    "cluster": false,
+    "config": "standalone-512-cand-cluster_off",
+    "creation_retries": {},
+    "errors": 0,
+    "graphs": 512,
+    "probe_one_graph_p99_ms": 3.316458,
+    "probe_p99_ms": 3.75225,
+    "probe_requests_per_s": 32637.1,
+    "restart_measured": false,
+    "restart_note": "standalone graphs are removed at a restart (docs/cluster-deployment.md, Rolling restarts): no persisted class",
+    "restart_owned_ms": null,
+    "restart_ready_ms": null,
+    "restart_rss_mib": null,
+    "rss_mib": 542.28125,
+    "rss_one_graph_mib": 10.71875,
+    "rss_per_graph_kib": 1065.2054794520548,
+    "safety": {
+     "conditions": {
+      "no_swap": true,
+      "probe_p99_le_2x_one_graph": true,
+      "rss_le_8gib": true,
+      "startup_le_30s": null,
+      "zero_errors": true
+     },
+     "safe": true,
+     "startup_measured": false
+    },
+    "setup_s": 4.2,
+    "skipped": false,
+    "swap_delta": {
+     "pageins": 102,
+     "swapins": 0,
+     "swapouts": 0
+    }
+   },
+   {
+    "arm": "cand",
+    "catalog_kib": null,
+    "class": "standalone",
+    "cluster": false,
+    "config": "standalone-2048-cand-cluster_off",
+    "creation_retries": {},
+    "errors": 0,
+    "graphs": 2048,
+    "probe_one_graph_p99_ms": 3.171042,
+    "probe_p99_ms": 3.615166,
+    "probe_requests_per_s": 32192.7,
+    "restart_measured": false,
+    "restart_note": "standalone graphs are removed at a restart (docs/cluster-deployment.md, Rolling restarts): no persisted class",
+    "restart_owned_ms": null,
+    "restart_ready_ms": null,
+    "restart_rss_mib": null,
+    "rss_mib": 1923.375,
+    "rss_one_graph_mib": 11.515625,
+    "rss_per_graph_kib": 956.3966780654616,
+    "safety": {
+     "conditions": {
+      "no_swap": true,
+      "probe_p99_le_2x_one_graph": true,
+      "rss_le_8gib": true,
+      "startup_le_30s": null,
+      "zero_errors": true
+     },
+     "safe": true,
+     "startup_measured": false
+    },
+    "setup_s": 16.9,
+    "skipped": false,
+    "swap_delta": {
+     "pageins": 2318,
+     "swapins": 0,
+     "swapouts": 0
+    }
+   },
+   {
+    "arm": "ref",
+    "catalog_kib": 103.55078125,
+    "class": "empty",
+    "cluster": false,
+    "config": "empty-1000-ref-cluster_off",
+    "creation_retries": {},
+    "errors": 0,
+    "graphs": 1000,
+    "probe_one_graph_p99_ms": 2.457292,
+    "probe_p99_ms": 2.799417,
+    "probe_requests_per_s": 41110.5,
+    "restart_measured": true,
+    "restart_note": null,
+    "restart_owned_ms": 87.120416,
+    "restart_ready_ms": 83.446708,
+    "restart_rss_mib": 856.421875,
+    "rss_mib": 881.484375,
+    "rss_one_graph_mib": 8.0625,
+    "rss_per_graph_kib": 895.2792792792793,
+    "safety": {
+     "conditions": {
+      "no_swap": true,
+      "probe_p99_le_2x_one_graph": true,
+      "rss_le_8gib": true,
+      "startup_le_30s": true,
+      "zero_errors": true
+     },
+     "safe": true,
+     "startup_measured": true
+    },
+    "setup_s": 17.3,
+    "skipped": false,
+    "swap_delta": {
+     "pageins": 591,
+     "swapins": 0,
+     "swapouts": 0
+    }
+   },
+   {
+    "arm": "cand",
+    "catalog_kib": 126.99609375,
+    "class": "empty",
+    "cluster": true,
+    "config": "empty-1000-cand-cluster_on",
+    "creation_retries": {
+     "graph_owner_unavailable": 1474
+    },
+    "errors": 0,
+    "graphs": 1000,
+    "probe_one_graph_p99_ms": 2.199791,
+    "probe_p99_ms": 1.500583,
+    "probe_requests_per_s": 41618.3,
+    "restart_measured": true,
+    "restart_note": null,
+    "restart_owned_ms": 28111.857291,
+    "restart_ready_ms": 37.051541,
+    "restart_rss_mib": 20.671875,
+    "rss_mib": 124.5,
+    "rss_one_graph_mib": 9.9375,
+    "rss_per_graph_kib": 117.42942942942943,
+    "safety": {
+     "conditions": {
+      "no_swap": true,
+      "probe_p99_le_2x_one_graph": true,
+      "rss_le_8gib": true,
+      "startup_le_30s": true,
+      "zero_errors": true
+     },
+     "safe": true,
+     "startup_measured": true
+    },
+    "setup_s": 24.3,
+    "skipped": false,
+    "swap_delta": {
+     "pageins": 360,
+     "swapins": 0,
+     "swapouts": 0
+    }
+   }
+  ]
+ },
+ "blocks_run": [
+  "C3"
+ ],
+ "gates": {
+  "blocks": {
+   "B-gate": {
+    "cause": null,
+    "gated_records": 0,
+    "observations": 0,
+    "oracle_pairs": 0,
+    "oracle_wrong": 0,
+    "verdict": "NOT_RUN"
+   },
+   "D-reclaim": {
+    "cause": null,
+    "gated_records": 0,
+    "observations": 0,
+    "oracle_pairs": 0,
+    "oracle_wrong": 0,
+    "verdict": "NOT_RUN"
+   },
+   "D-reg": {
+    "cause": null,
+    "gated_records": 0,
+    "observations": 0,
+    "oracle_pairs": 0,
+    "oracle_wrong": 0,
+    "verdict": "NOT_RUN"
+   },
+   "D3-gate": {
+    "cause": null,
+    "gated_records": 0,
+    "observations": 0,
+    "oracle_pairs": 0,
+    "oracle_wrong": 0,
+    "verdict": "NOT_RUN"
+   },
+   "P1-gate": {
+    "cause": null,
+    "gated_records": 0,
+    "observations": 0,
+    "oracle_pairs": 0,
+    "oracle_wrong": 0,
+    "verdict": "NOT_RUN"
+   }
+  },
+  "overall": "PASS"
+ },
+ "preparatory": false,
+ "schema": "v150q-storage-analysis-1",
+ "server_sha256": {
+  "cand": "eeef82f7188f425864fe07b37c8fb66fd71b0f17efbe6eace59ae62080b35f60",
+  "ref": "10c03853273d3e7af522f563366f93c6e7aab127ea16fb04d579fe281e547880"
+ },
+ "status": {
+  "block_wall_s": {
+   "C3": 671.9
+  },
+  "end": 1796781031.203378,
+  "end_cause": "all blocks ran",
+  "failed_block": null,
+  "free_gb_end": 42.661322752,
+  "gate_failure": false,
+  "preparatory": false,
+  "records": 8,
+  "state": "complete",
+  "swap_end": {
+   "pageins": 67643850,
+   "swap_used_mib": 461.31,
+   "swapins": 143518,
+   "swapouts": 331366,
+   "swapusage": "total = 2048.00M  used = 461.31M  free = 1586.69M  (encrypted)",
+   "t": 1796781031.199727
+  },
+  "wall_s": 671.9
+ }
+}
