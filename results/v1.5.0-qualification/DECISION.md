@@ -19,6 +19,13 @@ Two separate statements, which should not be confused:
      query clients, under the 50 % target. The paired Q3 window is published as diagnostic
      evidence, and the supplementary measurement closes there, as pre-registered.
 
+**Release commit:** knotrel `0eba04dc446c557c33fe46b329eb36a4614882a8` (knotrel#366; the reproducible-build section of the notes, knotrel#367). Against `5a2d7fd`, `crates/`,
+`Cargo.toml`, `Cargo.lock`, `integrations/`, `rust-toolchain.toml` and `console/src` differ only by
+the version bump 1.4.0 → 1.5.0, documentation (crate READMEs and `//!` lines), three
+`#[cfg(test)]` migration test modules (knotrel #359) and the `include` list of the
+`knotrel-cluster` package, which leaves its integration tests and test-only TLS keys out of the
+published crate.
+
 Every class, interval and threshold stands as computed. Nothing is converted into PASS and
 nothing is measured again to improve a result (plan §6).
 

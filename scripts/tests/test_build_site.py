@@ -529,7 +529,8 @@ class Release130Tests(ReleaseExportBase, unittest.TestCase):
     VERSION = '1.3.0'
 
     def test_the_entry_follows_1_4_0(self):
-        self.assertEqual([r['version'] for r in self.live['releases'][:2]], ['1.4.0', '1.3.0'])
+        versions = [r['version'] for r in self.live['releases']]
+        self.assertEqual(versions[versions.index('1.4.0') + 1], '1.3.0')
 
     def test_classes_as_measured_with_dispositions(self):
         rows = self.rows()
@@ -592,8 +593,8 @@ class Release140Tests(ReleaseExportBase, unittest.TestCase):
     A1 = 'be53ba398906cd2793ebb2db258bd8157049a3a6'
     R1 = '15eb1180b658e024b9fe7ae42a7b7a9f8e7a4bdb'
 
-    def test_the_entry_is_listed_first(self):
-        self.assertEqual(self.live['releases'][0]['version'], '1.4.0')
+    def test_the_entry_follows_1_5_0(self):
+        self.assertEqual([r['version'] for r in self.live['releases'][:2]], ['1.5.0', '1.4.0'])
 
     def test_one_comparison_on_the_confirmed_candidate(self):
         entry = self.exporter.build(*self.inputs)
@@ -696,6 +697,127 @@ class Release140Tests(ReleaseExportBase, unittest.TestCase):
         inputs = copy.deepcopy(self.inputs)
         inputs[6]['timing'] = inputs[6]['timing'][1:]
         with self.assertRaisesRegex(self.exporter.ExportError, 'different cells'):
+            self.rows(inputs)
+
+
+class Release150Tests(ReleaseExportBase, unittest.TestCase):
+    """The 1.5.0 entry: windows 1 and 2 of attempt 1 on f361762, carried under A16, window 3 of attempt 3
+    and the paired Q3 window on 5a2d7fd, against v1.4.0; exported, never hand-copied, with every row
+    naming the candidate it was measured on."""
+
+    EXPORTER = 'export_v150q_release_site'
+    VERSION = '1.5.0'
+    A1 = 'f361762477f2db1a4e1d167a0395be7e3e86b9e9'
+    A3 = '5a2d7fd7478a2f15f7abeb181abbe3b54f585344'
+
+    def test_the_entry_is_listed_first(self):
+        self.assertEqual(self.live['releases'][0]['version'], '1.5.0')
+
+    def test_one_comparison_on_the_candidate(self):
+        entry = self.exporter.build(*self.inputs)
+        self.assertEqual(len(entry['comparisons']), 1)
+        comparison = entry['comparisons'][0]
+        self.assertEqual(comparison['candidate_sha'], self.A3)
+        self.assertEqual((comparison['reference_version'], comparison['reference_sha']),
+                         ('1.4.0', 'b9f8bb60f3d48b9fe734490b0ae6ec1feca9e429'))
+        self.assertEqual(entry['decision_url'], 'https://github.com/knotrel/knotrel/issues/189#issuecomment-7551199766')
+        for text in ('declared exception', 'stays FAIL', '47.3 %', 'carried to the candidate 5a2d7fd under '
+                     'amendment A16', 'NONCONFORMING under A15', 'not a paired comparison'):
+            self.assertIn(text, entry['qualification_note'])
+
+    def test_every_row_names_where_it_was_measured(self):
+        for r in self.rows():
+            self.assertIn(r['collection'], ('attempt 1', 'attempt 3', 'paired Q3 window'), r['scenario'])
+            on_a1 = r['collection'] == 'attempt 1'
+            self.assertEqual(r['measured_on'], self.A1 if on_a1 else self.A3, r['scenario'])
+            self.assertIn('/cf8add132f7b7915f9f7b0a1f53bdb2d0a581217/', r['evidence_url'])
+            self.assertTrue(r['evidence_url'].endswith('/results/v1.5.0-qualification/analysis'))
+            self.assertIn('f361762 (attempt 1), carried to 5a2d7fd under A16' if on_a1 else 'measured on 5a2d7fd',
+                          r['role'])
+            self.assertEqual(', 5a2d7fd' in r['scenario'], not on_a1, r['scenario'])
+        c1a = [r for r in self.rows() if r['experiment'] == 'C1a']
+        self.assertEqual(len(c1a), 4)
+        self.assertTrue(all(r['collection'] == 'attempt 3' and r['verdict'] == 'PASS' for r in c1a))
+
+    def test_classes_as_measured_with_dispositions(self):
+        rows = self.rows()
+        decisive = [r for r in rows if r['category'] == 'decisive']
+        counts = {}
+        for r in decisive:
+            counts[r['verdict']] = counts.get(r['verdict'], 0) + 1
+        self.assertEqual(counts, {'PASS': 46, 'FAIL': 1, 'UNRESOLVED': 1, 'INCONCLUSIVE': 2,
+                                  'INCONCLUSIVE_DISCLOSED': 1})
+        for r in decisive:
+            self.assertEqual('disposition' in r, r['verdict'] != 'PASS', (r['scenario'], r['metric']))
+        core = [r for r in rows if r['scenario'].startswith('core_')]
+        self.assertEqual(len(core), 12)
+        self.assertTrue(all(r['category'] == 'descriptive' and 'decides nothing' in r['role'] for r in core))
+        self.assertFalse(any(r['verdict'] == 'REGRESSION' for r in rows))
+        d_reg = {r['metric']: r for r in rows if r['experiment'] == 'D-reg'}
+        self.assertEqual({m: r['verdict'] for m, r in d_reg.items()},
+                         {'ack_p99_ns': 'PASS', 'batches_per_s': 'INCONCLUSIVE'})
+        self.assertIn('-3.7 % [-9.8, +18.2]', d_reg['batches_per_s']['disposition'])
+
+    def test_q3_stays_fail_as_a_declared_exception(self):
+        q3 = [r for r in self.rows() if r.get('criterion') == 'Q3']
+        self.assertEqual(sorted(r['verdict'] for r in q3), ['FAIL', 'PASS'])
+        self.assertTrue(all(r['criterion_verdict'] == 'FAIL' and r['category'] == 'decisive' for r in q3))
+        fail = next(r for r in q3 if r['verdict'] == 'FAIL')
+        self.assertAlmostEqual(fail['candidate'], 0.4733, places=4)
+        for text in ('declared exception for v1.5.0', 'official verdict stays FAIL', 'not a paired comparison'):
+            self.assertIn(text, fail['disposition'])
+        self.assertFalse(any(r['experiment'] == 'Q-K4' for r in self.rows()))
+
+    def test_paired_q3_window_is_diagnostic_and_nonconforming(self):
+        pair = [r for r in self.rows() if r['collection'] == 'paired Q3 window']
+        self.assertEqual([r['verdict'] for r in pair], ['INCONCLUSIVE', 'PASS', 'INCONCLUSIVE'])
+        self.assertTrue(all(r['category'] == 'disclosure' for r in pair))
+        self.assertTrue(all('NONCONFORMING under A15' in r['scenario'] and '2268 swap-outs, 37.2 MB' in r['role']
+                            for r in pair))
+        c16 = pair[0]
+        self.assertEqual([round(x, 1) for x in c16['delta_ci95']], [-10.1, 12.7])
+        self.assertIn('53.6 % (candidate), 53.6 % (v1.4.0)', c16['role'])
+
+    def test_page_shows_the_decision_and_both_candidates(self):
+        page = self.page()
+        self.assertIn('accepted with exceptions', page)
+        self.assertIn('../campaigns/v1.5.0-qualification.html', page)
+        self.assertIn(self.A3, page)
+        self.assertIn('[attempt 3, 5a2d7fd]', page)
+        self.assertIn('NONCONFORMING under A15', page)
+
+    def test_refusals(self):
+        inputs = copy.deepcopy(self.inputs)
+        inputs[0]['cells'][-1]['status'] = 'SLOWER'
+        with self.assertRaises(Exception):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        next(iter(inputs[1]['cells']['G1-read']['metrics'].values()))['class'] = 'INCONCLUSIVE'
+        with self.assertRaisesRegex(self.exporter.ExportError, 'without a recorded disposition'):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        inputs[2]['cells']['V2-extra'] = {'block': 'V2', 'state': 'COMPLETE', 'reference': 'v1.4.0', 'metrics': {}}
+        with self.assertRaisesRegex(self.exporter.ExportError, 'unexpected block'):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        inputs[3]['criteria']['Q3']['ratio_c16'] = 0.51
+        with self.assertRaises(self.exporter.ExportError):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        inputs[4]['D-reg']['metrics']['ack_p99_ns']['class'] = 'INCONCLUSIVE'
+        with self.assertRaisesRegex(self.exporter.ExportError, 'without a recorded disposition'):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        inputs[5]['primary_c16']['class'] = 'PASS'
+        with self.assertRaisesRegex(self.exporter.ExportError, 'decision record names'):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        inputs[6]['nonconforming'] = False
+        with self.assertRaisesRegex(self.exporter.ExportError, 'NONCONFORMING'):
+            self.rows(inputs)
+        inputs = copy.deepcopy(self.inputs)
+        inputs[8]['decisive_failures'] = ['C4 lost write']
+        with self.assertRaisesRegex(self.exporter.ExportError, 'decisive gate failed'):
             self.rows(inputs)
 
 
