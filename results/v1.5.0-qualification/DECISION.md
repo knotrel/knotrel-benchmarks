@@ -19,7 +19,7 @@ Two separate statements, which should not be confused:
      query clients, under the 50 % target. The paired Q3 window is published as diagnostic
      evidence, and the supplementary measurement closes there, as pre-registered.
 
-**Release commit:** knotrel `0381d32eb730e0bfe7e89c7efbb67915fc1d8fb5` (knotrel#366). Against `5a2d7fd`, `crates/`,
+**Release commit:** knotrel `0eba04dc446c557c33fe46b329eb36a4614882a8` (knotrel#366; the reproducible-build section of the notes, knotrel#367). Against `5a2d7fd`, `crates/`,
 `Cargo.toml`, `Cargo.lock`, `integrations/`, `rust-toolchain.toml` and `console/src` differ only by
 the version bump 1.4.0 → 1.5.0, documentation (crate READMEs and `//!` lines), three
 `#[cfg(test)]` migration test modules (knotrel #359) and the `include` list of the
