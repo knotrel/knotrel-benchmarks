@@ -36,22 +36,25 @@ Release decision record: [DECISION.md](DECISION.md). Tracking issue: knotrel#189
 - **Absolute-threshold checks on the candidate, measured on `f361762`.** These are not
   comparisons with v1.4.0.
   - Q1, Q2 and Q4: PASS.
-  - **Q3: FAIL.** The feeder kept 47.3 % of its unloaded rate at 16 query clients, against a
-    rule of ≥ 50 %.
+  - **Q3: FAIL, accepted by the maintainer as a declared exception for v1.5.0.** The feeder
+    kept 47.3 % of its unloaded rate at 16 query clients, against a rule of ≥ 50 %. Under
+    this load the feeder can fall below half of its own rate.
   - The 61.4 % for v1.4.0 comes from the previous campaign, the v1.4.0 qualification
     (2026-12-04, `be53ba3`). It is not a paired comparison.
-  - **Paired Q3 window (added result, pre-registered; this FAIL stays as recorded).** It ran
-    v1.4.0 against `5a2d7fd` in one session, 12 ABBA pairs.
+  - **Paired Q3 window (diagnostic evidence, pre-registered; this FAIL stays as recorded).** It
+    ran v1.4.0 against `5a2d7fd` in one session, 12 ABBA pairs. The supplementary measurement
+    closes here, as pre-registered.
     - At C=16 the candidate's events/s changed −1.0 % [−10.1, +12.7] %: INCONCLUSIVE at the
-      10 % threshold.
+      10 % threshold. At C=64 it changed −5.8 % [−13.5, +1.8] %: INCONCLUSIVE.
     - On the medians, both versions kept 53.6 % at C=16 and met Q3's absolute rule.
-    - **The window is NONCONFORMING under A15:** 2 268 swap-outs, and swap used grew by
-      35.44 MB. It is reported with no rerun (section "Paired Q3 window").
+    - **The window is NONCONFORMING under A15:** 2 268 swap-outs (37.2 MB), and swap used grew
+      by 35.44 MB. It is reported with no rerun (section "Paired Q3 window").
 - **Cluster-mode option cost on `5a2d7fd` (cluster on against off, same binary):** C1a PASS.
 - **Cluster mode (descriptive):** C2's write pause exceeds the 5 s bound by 4–28 ms, the
   expected NON-PASS. The ownership handover itself took 41–88 ms (10⁵ nodes) and 697–743 ms
   (10⁶ nodes). Every other cluster check is PASS.
 - **Amendments:** the maintainer confirmed A13, A14 and A17, and accepted A15 and A16 (2026-12-09; see [DECISION.md](DECISION.md)).
+- **Q3 decision (2026-12-09):** declared exception for v1.5.0, official verdict FAIL; the paired window is diagnostic evidence.
 
 ## Run
 

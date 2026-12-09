@@ -8,14 +8,16 @@ Two separate statements, which should not be confused:
    - Windows 1 and 2 ran on `f361762` (attempt 1) and are carried under A16.
    - Window 3 ran on `5a2d7fd` (attempt 3).
    - Attempts 1 and 2 each stopped in window 3 on a defect, fixed in knotrel #350 and #351.
-2. **Qualification for v1.5.0: AWAITING THE MAINTAINER'S DECISION ON Q3.**
+2. **Qualification for v1.5.0: COMPLETE. Q3 is a declared exception; its verdict stays FAIL.**
    - There is no REGRESSION, and no correctness gate failed on the candidate.
    - On 2026-12-09 the maintainer took these decisions (section "Maintainer decisions"):
      - confirmed A13, A14 and A17;
      - accepted A15 and A16;
      - confirmed the dispositions of D-reg throughput, the two V1 classes and C2.
-   - Q3 is pending a pre-registered paired window, v1.4.0 against `5a2d7fd`. The window 2
-     FAIL stays as recorded.
+   - The maintainer accepted Q3 as a declared exception for v1.5.0. The official verdict stays
+     **FAIL**: in the qualification window the feeder kept 47.3 % of its unloaded rate at 16
+     query clients, under the 50 % target. The paired Q3 window is published as diagnostic
+     evidence, and the supplementary measurement closes there, as pre-registered.
 
 Every class, interval and threshold stands as computed. Nothing is converted into PASS and
 nothing is measured again to improve a result (plan §6).
@@ -35,7 +37,7 @@ The release session relayed these decisions. They are recorded as given.
 | **V1 `b1`** | **Disposition confirmed:** accept with disclosure. UNRESOLVED: primary `window_duration_ns` +3.6 % [−6.2, +8.9] PASS; request p99 +29.1 % [−40.4, +73.1]. |
 | **V1 lifecycle small** | **Disposition confirmed:** accept with disclosure. INCONCLUSIVE_DISCLOSED: `time_to_ready_ms` −5.9 % [−17.0, +23.2]. |
 | **C2** | **Disposition confirmed:** record as expected. Both figures are published: the ownership handover seen by polling, 41–88 ms at 10⁵ nodes (697–743 ms at 10⁶), and the 5 s wait the client observes before it retries (`Retry-After: 5`; write pause 5.004–5.028 s). |
-| **Q3** | **Pending.** The FAIL stays as recorded. The maintainer authorized one paired window, v1.4.0 against `5a2d7fd`, pre-registered in [Q3-PAIRED-PREREGISTRATION.md](Q3-PAIRED-PREREGISTRATION.md) (`c10b4af`). It ran on 2026-12-09, 06:27:45–06:54:42Z, and is reported in the report's "Paired Q3 window" section and in the Q3 disposition row. The maintainer decides Q3 on both results. |
+| **Q3** | **Accepted as a declared exception for v1.5.0. The official verdict stays FAIL:** in the qualification window the feeder kept **47.3 %** of its unloaded rate at 16 query clients, under the 50 % target. The release notes tell operators that under this load the feeder can fall below half of its own rate. The paired window ([Q3-PAIRED-PREREGISTRATION.md](Q3-PAIRED-PREREGISTRATION.md), `c10b4af`; run 2026-12-09, 06:27:45–06:54:42Z) is published as **diagnostic evidence**: at 16 clients **−1.0 % events/s** [−10.1, +12.7] %, with **53.6 %** of the unloaded rate kept by both versions; at 64 clients **−5.8 %** [−13.5, +1.8] %. Both comparisons are `INCONCLUSIVE`. The window is **NONCONFORMING under A15** (37.2 MB of swap-outs). The supplementary measurement closes here, as pre-registered. |
 | **Summary** | Q1–Q4 are absolute-threshold checks, not comparisons with v1.4.0. The 61.4 % for v1.4.0 comes from the previous campaign, the v1.4.0 qualification. Both are corrected in the report. |
 
 ### A15: swap per window (documented exception)
@@ -114,11 +116,11 @@ true hint count, `hint_invalid`, from the same records.
 
 ## Dispositions
 
-These were proposed by the qualification. On 2026-12-09 the maintainer confirmed the dispositions of D-reg throughput, the two V1 classes and C2 (section "Maintainer decisions"). Q3 is pending the paired window.
+These were proposed by the qualification. On 2026-12-09 the maintainer confirmed the dispositions of D-reg throughput, the two V1 classes and C2 (section "Maintainer decisions"). On the same day the maintainer accepted Q3 as a declared exception with its verdict kept as FAIL.
 
 | Item | Class, metric, interval | Proposed disposition |
 | --- | --- | --- |
-| **Q3**, feeder rate under query load | **Window 2 (stays as recorded):** FAIL: 47.3 % of the C=0 rate at C=16 (rule ≥ 50 %); 42.8 % at C=64 (rule ≥ 25 %, met). C=16 observations 84 630, 85 019 and 143 640 events/s. **Paired window (added, 2026-12-09):** 12 ABBA pairs, v1.4.0 `b9f8bb6` against `5a2d7fd` in one session. C=16 change −1.0 % [−10.1, +12.7] %, INCONCLUSIVE (m = 10 %). C=0 −1.5 % [−7.5, +1.0] % PASS; C=64 −5.8 % [−13.5, +1.8] % INCONCLUSIVE. Kept at C=16 on the medians: 53.6 % for both versions; Q3's rule met by the candidate in 10 of 12 pairs and by v1.4.0 in 8 of 12. **NONCONFORMING under A15** (2 268 swap-outs, swap used +35.44 MB), reported with no rerun. | **Pending the maintainer's decision on both results.** Proposed: **accept with disclosure** and a documented operating envelope (plan §6.1): at 16 concurrent query clients the feeder kept 47–80 % of its unloaded rate. The plan left Q3 at its v1.4.0 rule and did not measure Q-K4 (D2). `KNOTREL_MAX_CONCURRENT_QUERIES` bounds query concurrency (66.1 % with K = 4 in the v1.4.0 qualification). The feeder change in 1.5 is the deduplication ring and its footprint (#296, #295). The bimodal observations suggest scheduling variance rather than a fixed cost. |
+| **Q3**, feeder rate under query load | **Window 2 (stays as recorded):** FAIL: 47.3 % of the C=0 rate at C=16 (rule ≥ 50 %); 42.8 % at C=64 (rule ≥ 25 %, met). C=16 observations 84 630, 85 019 and 143 640 events/s. **Paired window (added, 2026-12-09):** 12 ABBA pairs, v1.4.0 `b9f8bb6` against `5a2d7fd` in one session. C=16 change −1.0 % [−10.1, +12.7] %, INCONCLUSIVE (m = 10 %). C=0 −1.5 % [−7.5, +1.0] % PASS; C=64 −5.8 % [−13.5, +1.8] % INCONCLUSIVE. Kept at C=16 on the medians: 53.6 % for both versions; Q3's rule met by the candidate in 10 of 12 pairs and by v1.4.0 in 8 of 12. **NONCONFORMING under A15** (2 268 swap-outs, swap used +35.44 MB), reported with no rerun. | **Decided 2026-12-09: declared exception for v1.5.0, official verdict FAIL;** the paired window is diagnostic evidence (NONCONFORMING under A15, 37.2 MB of swap-outs). Proposed before the decision: **accept with disclosure** and a documented operating envelope (plan §6.1): at 16 concurrent query clients the feeder kept 47–80 % of its unloaded rate. The plan left Q3 at its v1.4.0 rule and did not measure Q-K4 (D2). `KNOTREL_MAX_CONCURRENT_QUERIES` bounds query concurrency (66.1 % with K = 4 in the v1.4.0 qualification). The feeder change in 1.5 is the deduplication ring and its footprint (#296, #295). The bimodal observations suggest scheduling variance rather than a fixed cost. |
 | **D-reg batches/s** | INCONCLUSIVE: cost −3.7 % [−9.8, +18.2] (threshold 10 %). Ack p99 PASS. | **Accept with disclosure.** The median favours the candidate; only the interval's upper end exceeds the threshold. The durable path changed on purpose (#312, 16 MiB segments, reclamation after checkpoints), and D-reclaim shows the intended effect. |
 | **V1 b1** | UNRESOLVED: primary `window_duration_ns` +3.6 % [−6.2, +8.9] PASS; request p99 +29.1 % [−40.4, +73.1] | **Accept with disclosure**, as in v1.3.0 and v1.4.0: same class, and the p99 interval at batch size 1 is too wide to decide. |
 | **V1 lifecycle small** | INCONCLUSIVE_DISCLOSED: `time_to_ready_ms` −5.9 % [−17.0, +23.2] | **Accept with disclosure**, as in v1.3.0 and v1.4.0. |
