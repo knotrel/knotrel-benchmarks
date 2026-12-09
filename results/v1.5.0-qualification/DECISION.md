@@ -8,28 +8,103 @@ Two separate statements, which should not be confused:
    - Windows 1 and 2 ran on `f361762` (attempt 1) and are carried under A16.
    - Window 3 ran on `5a2d7fd` (attempt 3).
    - Attempts 1 and 2 each stopped in window 3 on a defect, fixed in knotrel #350 and #351.
-2. **Qualification for v1.5.0: AWAITING THE MAINTAINER.**
+2. **Qualification for v1.5.0: AWAITING THE MAINTAINER'S DECISION ON Q3.**
    - There is no REGRESSION, and no correctness gate failed on the candidate.
-   - The following need a disposition below:
-     - one Q3 FAIL;
-     - one INCONCLUSIVE (D-reg throughput);
-     - the two V1 classes carried from v1.3.0 and v1.4.0;
-     - the descriptive C2 NON-PASS.
-   - Amendments A13–A17 need confirmation.
+   - On 2026-12-09 the maintainer took these decisions (section "Maintainer decisions"):
+     - confirmed A13, A14 and A17;
+     - accepted A15 and A16;
+     - confirmed the dispositions of D-reg throughput, the two V1 classes and C2.
+   - Q3 is pending a pre-registered paired window, v1.4.0 against `5a2d7fd`. The window 2
+     FAIL stays as recorded.
 
 Every class, interval and threshold stands as computed. Nothing is converted into PASS and
 nothing is measured again to improve a result (plan §6).
 
+## Maintainer decisions (2026-12-09)
+
+The release session relayed these decisions. They are recorded as given.
+
+| Item | Decision |
+| --- | --- |
+| **A13** | **Confirmed.** The exception covers only `503 shutting_down` from `n2` during its planned restart. On `5a2d7fd` there were none. |
+| **A14** | **Confirmed.** One freeze record per window, with the matrix hashes frozen in [FREEZE.json](FREEZE.json): window 1 `bd101dfb…2154957b8`, window 2 `75a67a60…2cca5443`, window 3 `76dd8ce8…f8d41744` (SHA-256 of `v150q-w{1,2,3}-matrix.json`). They are unchanged across the three attempts. |
+| **A15** | **Accepted as a documented exception for this campaign.** 461.31 MB of swap was already in use before window 1. Every window had zero swap-outs. Swap-ins per window are in the table below. Attempt 1's window 3 went over the 1 MB flag (1.10 MB) and was superseded by attempts 2 and 3. |
+| **A16** | **Accepted** as a carry of the single-node results from `f361762` to `5a2d7fd`, on the basis of the diff. The tables name `f361762` as the commit actually measured. The evidence for each cell is in the A16 table below. Q3 also has a direct paired measurement (the paired Q3 window). |
+| **A17** | **Confirmed.** Attempt 2's stop stays visible. The three C1b counts are reported separately (table below). |
+| **D-reg batches/s** | **Disposition confirmed:** accept with disclosure. INCONCLUSIVE, −3.7 % [−9.8, +18.2] % (threshold 10 %). Ack p99 PASS. |
+| **V1 `b1`** | **Disposition confirmed:** accept with disclosure. UNRESOLVED: primary `window_duration_ns` +3.6 % [−6.2, +8.9] PASS; request p99 +29.1 % [−40.4, +73.1]. |
+| **V1 lifecycle small** | **Disposition confirmed:** accept with disclosure. INCONCLUSIVE_DISCLOSED: `time_to_ready_ms` −5.9 % [−17.0, +23.2]. |
+| **C2** | **Disposition confirmed:** record as expected. Both figures are published: the ownership handover seen by polling, 41–88 ms at 10⁵ nodes (697–743 ms at 10⁶), and the 5 s wait the client observes before it retries (`Retry-After: 5`; write pause 5.004–5.028 s). |
+| **Q3** | **Pending.** The FAIL stays as recorded. The maintainer authorized one paired window, v1.4.0 against `5a2d7fd`, pre-registered in [Q3-PAIRED-PREREGISTRATION.md](Q3-PAIRED-PREREGISTRATION.md) (`c10b4af`). It ran on 2026-12-09, 06:27:45–06:54:42Z, and is reported in the report's "Paired Q3 window" section and in the Q3 disposition row. The maintainer decides Q3 on both results. |
+| **Summary** | Q1–Q4 are absolute-threshold checks, not comparisons with v1.4.0. The 61.4 % for v1.4.0 comes from the previous campaign, the v1.4.0 qualification. Both are corrected in the report. |
+
+### A15: swap per window (documented exception)
+
+| Window | Swap in use at start and end | Swap-outs | Swap-ins |
+| --- | --- | --- | --- |
+| W1, attempt 1 (`f361762`) | 461.31 MB | 0 | 12 pages, 0.20 MB |
+| W2, attempt 1 (`f361762`) | 461.31 MB | 0 | 55 pages, 0.90 MB |
+| W3, attempt 1 (`f361762`) | 461.31 MB | 0 | 67 pages, **1.10 MB: over the 1 MB flag; superseded by attempts 2 and 3** |
+| W3, attempt 2 (`5c50998`) | 461.31 MB | 0 | 0 (stopped in C1b) |
+| W3, attempt 3 (`5a2d7fd`) | 461.31 MB | 0 | 56 pages, 0.92 MB |
+| Paired Q3 window (extra, 2026-12-09; `5a2d7fd` and v1.4.0) | 445.31 MB at start, 480.75 MB at end | **2 268** | 60 pages, 0.98 MB. **NONCONFORMING under A15** (swap-outs and +35.44 MB of swap used); reported, not rerun |
+
+### A16: evidence for each carried cell
+
+Every cell below was measured on `f361762`.
+
+- **C1a gives experimental support** where the cell exercises the same path. C1a is the
+  candidate as a single node, cluster mode off, on a created durable graph of 100 000 nodes,
+  under `read95-b8-c16-100k` and `mixed50-b64-c16-100k` on `/v1/graphs/{id}/batch`. It agrees
+  between `f361762` and `5a2d7fd` within 4 %: −1.5 %, +1.9 %, −1.2 %, +3.9 %.
+- **Elsewhere the diff is the only evidence.** The diff leaves `knotrel-core`,
+  `knotrel-runtime`, `knotrel-storage`, `integrations/`, the toolchain and `Cargo.lock`
+  unchanged, and changes only server code used in cluster mode.
+
+| Cell | Path exercised | Evidence that it holds for `5a2d7fd` |
+| --- | --- | --- |
+| V2 standalone `read95-b8-c16-100k`, `mixed50-b64-c16-100k`, `read95-b1-c4-10k` | single-node HTTP request path (reads, batch writes) | diff, **and C1a** |
+| V2 lifecycle `lifecycle50-b8-c16-100k` | HTTP request path with lifecycle operations | diff, and C1a for the request path only |
+| V2 source-managed `read100-b8-c16-100k`, import and events background | feeder path | **diff only** |
+| G1-read, G1-write (created graph, `/v1/graphs/{id}/batch`) | single-node HTTP request path, same route as C1a | diff, **and C1a** |
+| G2-feeder | feeder path | **diff only** |
+| M1F (events cell with a memory budget) | feeder path | **diff only** |
+| V1 HTTP standalone batch `b1`, `b8`, `b64`, `b256` | single-node HTTP request path | diff, **and C1a** |
+| V1 HTTP lifecycle small | graph lifecycle (time to ready) | **diff only** |
+| V1 core cells (4, decide nothing) | engine only, no HTTP | **diff only** |
+| Q1, Q2, Q4, Q5 | feeder path under query load | **diff only** |
+| Q3 | feeder path under query load | diff, **and the direct paired Q3 window on `5a2d7fd`** |
+| D-reg (ack p99, batches/s) | durable batch writes | diff, and C1a's durable write load (`mixed50-b64` on a durable graph) |
+| D3-gate (recovery), D-reclaim, B-gate (backup), P1-gate (snapshot and reload) | durable recovery, reclamation, backup, snapshot | **diff only** |
+
+### A17: the three C1b counts, per attempt
+
+Source: the cluster records of each attempt's window 3, `gates.json` and `raw.jsonl`. In the
+table, "n2 non-owner" means the C1b configuration with 16 clients sent to `n2`, which does
+not own the graph.
+
+| Attempt | Preflight `503 graph_owner_unavailable` | Non-421 answers during the load (n2 non-owner) | 421 with a wrong or invalid owner hint |
+| --- | --- | --- | --- |
+| 1, `f361762` (superseded) | 0 (no preflight check then) | 3 289, 10 763, 11 250 in the three 16-client observations (all `503`); 0 at 1 client | 0 (`hint_invalid` 0 in every record) |
+| 2, `5c50998` (**stopped**) | **1: the probe's preflight in observation 1, which stopped the run** (no retry existed then) | 3 860 `503` of 52 151 answers in observation 0 (16 clients); 0 at 1 client | 0 |
+| 3, `5a2d7fd` | 0 (`harness_503` and `probe_preflight_503` 0 in every record; no retry used) | 0 (`unexpected` 0, `answers_503` 0) | 0 |
+
+Before A17, the tooling's `421_bad_hint` figure added the non-421 answers to the hint count.
+In attempts 1 and 2 it therefore showed the 503 counts again. The column above gives the
+true hint count, `hint_invalid`, from the same records.
+
 ## What was measured
 
-| Result | Candidate | Class |
+| Result | Measured on | Class |
 | --- | --- | --- |
 | V2 (6 cells), G (3 cells), M1F | `f361762` (A16) | 20 of 20 metrics PASS |
 | V1 b8, b64, b256; 4 core cells (decide nothing) | `f361762` (A16) | PASS |
 | V1 `http_standalone_batch_b1_compact_bfs` | `f361762` (A16) | UNRESOLVED |
 | V1 `http_lifecycle_compact_bfs_small` | `f361762` (A16) | INCONCLUSIVE_DISCLOSED |
-| Q1, Q2, Q4, Q5 | `f361762` (A16) | PASS |
-| Q3 | `f361762` (A16) | FAIL |
+| Q1, Q2, Q4: absolute thresholds, no v1.4.0 arm | `f361762` (A16) | PASS |
+| Q5: against v1.4.0 `b9f8bb6` in the same window | `f361762` (A16) | PASS |
+| Q3: absolute threshold, no v1.4.0 arm | `f361762` (A16) | FAIL (stays as recorded) |
+| Q3 paired window: v1.4.0 `b9f8bb6` against the candidate, same session (added result) | `5a2d7fd` | C=16: −1.0 % [−10.1, +12.7] %, **INCONCLUSIVE**. The window is **NONCONFORMING** (A15: 2 268 swap-outs, swap used +35.44 MB). |
 | D-reg ack p99 | `f361762` (A16) | PASS |
 | D-reg batches/s | `f361762` (A16) | INCONCLUSIVE |
 | D-reg, D3, D-reclaim, B, P1 gates | `f361762` (A16) | PASS (0 wrong of 199 939 oracle pairs) |
@@ -39,19 +114,21 @@ nothing is measured again to improve a result (plan §6).
 
 ## Dispositions
 
-These are proposed by the qualification. Each needs the maintainer's decision.
+These were proposed by the qualification. On 2026-12-09 the maintainer confirmed the dispositions of D-reg throughput, the two V1 classes and C2 (section "Maintainer decisions"). Q3 is pending the paired window.
 
 | Item | Class, metric, interval | Proposed disposition |
 | --- | --- | --- |
-| **Q3**, feeder rate under query load | FAIL: 47.3 % of the C=0 rate at C=16 (rule ≥ 50 %); 42.8 % at C=64 (rule ≥ 25 %, met). C=16 observations 84 630, 85 019 and 143 640 events/s. | **Accept with disclosure** and a documented operating envelope (plan §6.1): at 16 concurrent query clients the feeder kept 47–80 % of its unloaded rate. The plan left Q3 at its v1.4.0 rule and did not measure Q-K4 (D2). `KNOTREL_MAX_CONCURRENT_QUERIES` bounds query concurrency (66.1 % with K = 4 in v1.4.0). The feeder change in 1.5 is the deduplication ring and its footprint (#296, #295). The bimodal observations suggest scheduling variance rather than a fixed cost. |
+| **Q3**, feeder rate under query load | **Window 2 (stays as recorded):** FAIL: 47.3 % of the C=0 rate at C=16 (rule ≥ 50 %); 42.8 % at C=64 (rule ≥ 25 %, met). C=16 observations 84 630, 85 019 and 143 640 events/s. **Paired window (added, 2026-12-09):** 12 ABBA pairs, v1.4.0 `b9f8bb6` against `5a2d7fd` in one session. C=16 change −1.0 % [−10.1, +12.7] %, INCONCLUSIVE (m = 10 %). C=0 −1.5 % [−7.5, +1.0] % PASS; C=64 −5.8 % [−13.5, +1.8] % INCONCLUSIVE. Kept at C=16 on the medians: 53.6 % for both versions; Q3's rule met by the candidate in 10 of 12 pairs and by v1.4.0 in 8 of 12. **NONCONFORMING under A15** (2 268 swap-outs, swap used +35.44 MB), reported with no rerun. | **Pending the maintainer's decision on both results.** Proposed: **accept with disclosure** and a documented operating envelope (plan §6.1): at 16 concurrent query clients the feeder kept 47–80 % of its unloaded rate. The plan left Q3 at its v1.4.0 rule and did not measure Q-K4 (D2). `KNOTREL_MAX_CONCURRENT_QUERIES` bounds query concurrency (66.1 % with K = 4 in the v1.4.0 qualification). The feeder change in 1.5 is the deduplication ring and its footprint (#296, #295). The bimodal observations suggest scheduling variance rather than a fixed cost. |
 | **D-reg batches/s** | INCONCLUSIVE: cost −3.7 % [−9.8, +18.2] (threshold 10 %). Ack p99 PASS. | **Accept with disclosure.** The median favours the candidate; only the interval's upper end exceeds the threshold. The durable path changed on purpose (#312, 16 MiB segments, reclamation after checkpoints), and D-reclaim shows the intended effect. |
 | **V1 b1** | UNRESOLVED: primary `window_duration_ns` +3.6 % [−6.2, +8.9] PASS; request p99 +29.1 % [−40.4, +73.1] | **Accept with disclosure**, as in v1.3.0 and v1.4.0: same class, and the p99 interval at batch size 1 is too wide to decide. |
 | **V1 lifecycle small** | INCONCLUSIVE_DISCLOSED: `time_to_ready_ms` −5.9 % [−17.0, +23.2] | **Accept with disclosure**, as in v1.3.0 and v1.4.0. |
 | **C2 write pause** | NON-PASS, descriptive: 5.004–5.028 s against the 5 s bound (8 of 8). Cutover seen by polling: 41–88 ms (10⁵ nodes), 697–743 ms (10⁶). | **Record as expected.** The pause is the writer's `Retry-After: 5` wait, not the cutover; no write was lost or misplaced. |
 
-## Amendments for the maintainer's confirmation
+## Amendments A13–A17: the record the maintainer decided on
 
-All five were decided by the release session on the maintainer's delegation. Every entry
+All five were decided by the release session on the maintainer's delegation. On 2026-12-09
+the maintainer confirmed A13, A14 and A17, and accepted A15 and A16 (section "Maintainer
+decisions"). Every entry
 comes from recorded evidence; nothing is recomputed. Times are UTC.
 
 - Decision times are the commit times of the amendment on this branch.
