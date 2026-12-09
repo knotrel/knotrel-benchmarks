@@ -45,7 +45,7 @@ those results cannot be compared with this page or chained into a trend.
 v1.5.0 ships candidate `5a2d7fd`: its release commit
 [`0eba04d`](https://github.com/knotrel/knotrel/commit/0eba04dc446c557c33fe46b329eb36a4614882a8) (knotrel#366, knotrel#367)
 differs from it only by tests, version numbers, documentation and the files
-the `knotrel-cluster` package includes. Its release date is still open. The results were measured against the published v1.4.0
+the `knotrel-cluster` package includes. It was released on 2026-12-09 (tags `v1.5.0` in both repositories). The results were measured against the published v1.4.0
 (`b9f8bb6`), built from source with the same toolchain, on 2026-12-08 and
 2026-12-09
 ([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.5.0-qualification.html)):
