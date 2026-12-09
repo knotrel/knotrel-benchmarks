@@ -13,8 +13,9 @@
     "Candidate 5a2d7fd against v1.4.0 on one Apple M3 host, 2026-12-08 and 2026-12-09, 2 h 36 min of the 4.0 h cap. Windows 1 and 2 ran on f361762 and are carried (amendment A16: only cluster-mode code changed since, and the single-node arm agrees within 4 %); window 3 ran on 5a2d7fd.",
     "Two release blockers found and fixed before the final run: graph loss on drain on f361762 (3 of 10 graphs committed to the new owner and deleted on the old one, never installed; reproduced by a C4-only diagnostic; knotrel #350), and an etcd connection storm under non-owner load on 5c50998 (lease renewal failures and 503s; knotrel #351).",
     "No correctness gate failed on the candidate: no acknowledged write lost (C2, C4, D-reg, D3, B), no move or restore at the wrong commit, no premature ready, no split owner; 0 wrong of 199 939 storage oracle pairs.",
-    "PASS against v1.4.0: V2, G and M1F (20 of 20 metrics), C1a (cluster-mode option cost, 4 metrics), D-reg ack p99, Q1, Q2, Q4, Q5, V1 b8, b64, b256. No REGRESSION.",
-    "Needing the maintainer's disposition: Q3 FAIL (47.3 % of the unloaded feeder rate at 16 query clients, rule 50 %), D-reg throughput INCONCLUSIVE (-3.7 % [-9.8, +18.2] %), V1 b1 UNRESOLVED and lifecycle small INCONCLUSIVE_DISCLOSED (as in v1.3.0 and v1.4.0), the C2 write pause (5.00-5.03 s against 5 s, expected), and amendments A13-A17.",
+    "Paired against v1.4.0, measured on f361762 and carried under A16: V2, G and M1F (20 of 20 metrics), D-reg ack p99, Q5, V1 b8, b64 and b256 PASS; no REGRESSION. Absolute thresholds on the candidate: Q1, Q2, Q4 PASS. Cluster-mode option cost on 5a2d7fd: C1a PASS (4 metrics).",
+    "Maintainer decisions of 2026-12-09: A13, A14 and A17 confirmed; A15 and A16 accepted; the dispositions of D-reg throughput (INCONCLUSIVE, -3.7 % [-9.8, +18.2] %), the two V1 classes and the C2 write pause (5 s client wait; ownership handover 41-88 ms) confirmed. Q3 is pending.",
+    "Q3: the window 2 FAIL (47.3 % kept at 16 query clients, rule 50 %) stays as recorded. The 61.4 % for v1.4.0 comes from the previous campaign. An added, pre-registered paired window (12 ABBA pairs, v1.4.0 against 5a2d7fd, one session) gave a C=16 change of -1.0 % [-10.1, +12.7] %, INCONCLUSIVE; both versions kept 53.6 % on the medians. That window is NONCONFORMING under A15 (2 268 swap-outs) and was not rerun.",
     "Cluster mode, descriptive: a move of a 10^6-node graph takes 7.0-7.3 s with a polled cutover of 0.70-0.74 s; a drain of 10 graphs 9.7 s; 1 000 empty graphs use 39.7 MiB (881 MiB in v1.4.0); a restarted cluster node owns its graphs again after 28 s."
    ],
    "plans": [
@@ -67,12 +68,12 @@
      "outcome": "Frozen at b23a852. Window 3 complete and conforming (26 min). No correctness gate failed; the non-PASS items above await the maintainer.",
      "documents": [
       {
-       "label": "Report",
-       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/REPORT.md"
+       "label": "Report (with the paired Q3 window)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/REPORT.md"
       },
       {
-       "label": "Decision record with the amendment table (awaiting the maintainer)",
-       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/42f8393f31d58697c5ac034bebd7a50e359f13f3/results/v1.5.0-qualification/DECISION.md"
+       "label": "Decision record (maintainer decisions of 2026-12-09; Q3 pending)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/DECISION.md"
       },
       {
        "label": "Freeze record",
@@ -81,6 +82,26 @@
       {
        "label": "Analyses",
        "url": "https://github.com/knotrel/knotrel-benchmarks/tree/80252c201276dc41288fdf26210b83df0dd6a543/results/v1.5.0-qualification/analysis"
+      }
+     ]
+    },
+    {
+     "name": "Paired Q3 window",
+     "candidate": "5a2d7fd",
+     "status": "reported",
+     "outcome": "Authorized by the maintainer beyond the 4.0 h cap and pre-registered at c10b4af. 12 ABBA pairs against v1.4.0 in 27 min: C=16 change -1.0 % [-10.1, +12.7] %, INCONCLUSIVE. NONCONFORMING under A15 (2 268 swap-outs, +35.44 MB swap used); reported without a rerun.",
+     "documents": [
+      {
+       "label": "Pre-registration",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/c10b4afbbcd008b3b7f45dacb45305ec1548aac3/results/v1.5.0-qualification/Q3-PAIRED-PREREGISTRATION.md"
+      },
+      {
+       "label": "Result (report section)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/REPORT.md#paired-q3-window-added-result-nonconforming-under-a15"
+      },
+      {
+       "label": "Evaluation",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/analysis/q3pair-evaluation.json"
       }
      ]
     }
