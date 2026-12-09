@@ -41,8 +41,12 @@ qualification **accepted with exceptions**, exported by
 `scripts/export_v130q_release_site.py`, which takes no arguments), the 1.4.0
 report (the v1.4.0 qualification against v1.3.0 on the confirmed candidate
 `15eb118`, qualification **accepted with exceptions**, exported by
-`scripts/export_v140q_release_site.py`, which takes no arguments) and no
-fabricated values or verdicts. 1.4.0 is the latest published release. A release entry is merged right before its
+`scripts/export_v140q_release_site.py`, which takes no arguments), the 1.5.0
+report (the v1.5.0 qualification against v1.4.0 on the candidate `5a2d7fd`,
+complete with one declared exception, Q3, whose verdict stays FAIL; entry
+decision **accepted with exceptions**; exported by
+`scripts/export_v150q_release_site.py`, which takes no arguments) and no
+fabricated values or verdicts. 1.5.0 is the latest published release. A release entry is merged right before its
 release tag, so the site never lists a release that does not exist. Planned
 entries contain no values or verdicts.
 
@@ -208,11 +212,19 @@ knotrel revision as a permalink:
 
 A comparison has one `candidate_sha`. When a qualification measured part of its
 results on an earlier candidate and carried them to the released one over
-unchanged paths (1.4.0: attempt 1 on `be53ba3`, re-collection R1 on `15eb118`),
+unchanged paths (1.4.0: attempt 1 on `be53ba3`, re-collection R1 on `15eb118`;
+1.5.0: windows 1 and 2 of attempt 1 on `f361762`, carried under amendment A16,
+window 3 of attempt 3 and the paired Q3 window on `5a2d7fd`),
 the comparison names the released candidate and every row names where it was
 measured: `measured_on` (40-character SHA), `collection`, its `evidence_url`
 and its `role`; the rows of the later collection are marked in the scenario,
 and `qualification_note` explains the carry-over.
+
+A window that the decision record publishes as diagnostic evidence although it
+did not conform to the campaign's host rule (1.5.0: the paired Q3 window,
+NONCONFORMING under amendment A15) is published with its classes as measured,
+in the category `disclosure`, never `decisive`; the scenario and the `role`
+say that it did not conform and decides nothing.
 
 A release entry may name its campaign with `campaign_page`. The release page
 then links the campaign page, and a planned entry may do so as well. A planned

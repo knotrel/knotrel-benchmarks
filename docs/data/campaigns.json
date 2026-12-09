@@ -8,7 +8,7 @@
    "release": "1.5.0",
    "status": "complete",
    "scope": "Knotrel 1.5.0 candidate 5a2d7fd against v1.4.0 (b9f8bb6) on one host. Default single-node regression checks where 1.5 changed code that 1.4 users run: the request path, the feeder path and durable writes (V1, V2, G, M1F, Q, D-reg), with correctness re-checks of recovery, backup and created-graph snapshots. Cluster mode (#161, Experimental, new): routing overhead, migration overhead, maximum safe resident graphs per node and a short 3-node check on a 3-member etcd. No core cells: knotrel-core, its dependencies and the toolchain are unchanged.",
-   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/pull/103",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/189#issuecomment-7551199766",
    "summary": [
     "Candidate 5a2d7fd against v1.4.0 on one Apple M3 host, 2026-12-08 and 2026-12-09, 2 h 36 min of the 4.0 h cap. Windows 1 and 2 ran on f361762 and are carried (amendment A16: only cluster-mode code changed since, and the single-node arm agrees within 4 %); window 3 ran on 5a2d7fd.",
     "Two release blockers found and fixed before the final run: graph loss on drain on f361762 (3 of 10 graphs committed to the new owner and deleted on the old one, never installed; reproduced by a C4-only diagnostic; knotrel #350), and an etcd connection storm under non-owner load on 5c50998 (lease renewal failures and 503s; knotrel #351).",
@@ -65,7 +65,7 @@
      "name": "Attempt 3",
      "candidate": "5a2d7fd",
      "status": "reported",
-     "outcome": "Frozen at b23a852. Window 3 complete and conforming (26 min). No correctness gate failed; the non-PASS items above await the maintainer.",
+     "outcome": "Frozen at b23a852. Window 3 complete and conforming (26 min). No correctness gate failed; the maintainer decided the non-PASS items on 2026-12-09, Q3 as a declared exception with its verdict kept as FAIL (see the decision record).",
      "documents": [
       {
        "label": "Report (with the paired Q3 window)",
@@ -74,6 +74,14 @@
       {
        "label": "Decision record (maintainer decisions of 2026-12-09; Q3 pending)",
        "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7406769257d5500f3751398cb7808707904032f1/results/v1.5.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Report (final)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/cf8add132f7b7915f9f7b0a1f53bdb2d0a581217/results/v1.5.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Decision record (final: maintainer decisions and the Q3 declared exception, 2026-12-09)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/cf8add132f7b7915f9f7b0a1f53bdb2d0a581217/results/v1.5.0-qualification/DECISION.md"
       },
       {
        "label": "Freeze record",
@@ -732,13 +740,13 @@
  "history": [
   {
    "label": "Performance by version",
-   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/fdbaeafe8b898373c99e6e9d2afe2564a7fa0bd8/history/performance-by-version.md",
-   "description": "the user-facing summary of the latest performance-qualified release (v1.4.0 compared with v1.3.0), maintained here from 2026-11-29; earlier revisions are listed in its header."
+   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/1f7d967def9409a6effe02a710fcad7b900dcf0a/history/performance-by-version.md",
+   "description": "the user-facing summary of the latest performance-qualified release (v1.5.0 compared with v1.4.0), maintained here from 2026-11-29; earlier revisions are listed in its header."
   },
   {
    "label": "Performance history",
-   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/fdbaeafe8b898373c99e6e9d2afe2564a7fa0bd8/history/performance-history.md",
-   "description": "earlier release-to-release comparisons, from v0.3.0 to v1.3.0, each with its own conditions; maintained here from 2026-11-29."
+   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/1f7d967def9409a6effe02a710fcad7b900dcf0a/history/performance-history.md",
+   "description": "earlier release-to-release comparisons, from v0.3.0 to v1.4.0, each with its own conditions; maintained here from 2026-11-29."
   }
  ]
 }
