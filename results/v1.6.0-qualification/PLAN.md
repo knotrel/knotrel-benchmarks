@@ -204,3 +204,12 @@ result.
 - `analysis/`: the evaluations and swap records copied from the campaign.
 - The raw campaign stays in `evidence/v1.6.0-qualification-833d07a` on the qualification host,
   as for earlier releases.
+
+## 9. Amendments after the freeze
+
+- **A1 (2026-12-11, before window 3 collected anything).** The first run of window 3 stopped
+  in its first step: `run_v150q_cluster.py` refused the server binary because
+  `run_window_v160q.sh` did not pass `LIFECYCLE_QUALIFICATION_ROOTS` (the campaign directory)
+  to it, as the v1.5.0 window script did. No observation was collected. The script now passes
+  it; nothing else changes. The stopped run is kept as `w3-tool-error-1` in the campaign, and
+  window 3 runs once more. Windows 1 and 2 had already run and are not affected.

@@ -108,7 +108,7 @@ case "$WINDOW" in
   1) step cf5 sh -c "cd '$B' && LIFECYCLE_QUALIFICATION_ROOTS='$CAMP' CONTENTION_PROBE_LOG_DIR='$OUT/cf5-logs' python3 scripts/run_cf5.py --matrix '$B/$Q/v160q-w1-matrix.json' --tools '$CAMP/tools.json' --out '$OUT/cf5'" ;;
   3) for RUN in 1-candidate:cand-server 2-v1.5.0:ref-server 3-v1.5.0:ref-server 4-candidate:cand-server; do
        NAME=c1b-${RUN%%:*}; SRV=${RUN#*:}
-       step "$NAME" sh -c "cd '$B' && python3 scripts/run_v150q_cluster.py --knotrel-dir '$K' --server-bin '$T/$SRV/release/knotrel-server' --cluster-probe-bin '$T/cluster-probe/release/cluster-probe' --contention-bin '$T/contention/release/contention-probe' --out '$OUT/$NAME' --blocks C1b --deadline-epoch $DEADLINE"
+       step "$NAME" sh -c "cd '$B' && LIFECYCLE_QUALIFICATION_ROOTS='$CAMP' python3 scripts/run_v150q_cluster.py --knotrel-dir '$K' --server-bin '$T/$SRV/release/knotrel-server' --cluster-probe-bin '$T/cluster-probe/release/cluster-probe' --contention-bin '$T/contention/release/contention-probe' --out '$OUT/$NAME' --blocks C1b --deadline-epoch $DEADLINE"
      done ;;
 esac
 snapshot "$OUT/host-after.txt"
