@@ -213,3 +213,22 @@ result.
   to it, as the v1.5.0 window script did. No observation was collected. The script now passes
   it; nothing else changes. The stopped run is kept as `w3-tool-error-1` in the campaign, and
   window 3 runs once more. Windows 1 and 2 had already run and are not affected.
+- **A2 (2026-12-12, after windows 1–3 of `833d07a`, before any window of the new candidate).**
+  Window 3 of `833d07a` showed that the shared confirmation read was not shared: with 16
+  clients a node answered 421 at about half the v1.5.0 rate (REPORT.md, finding F1). The
+  maintainer chose to fix it before the release. The fix, knotrel#376, changes only
+  `crates/knotrel-server/src/cluster/owners.rs` (the owner-hint cache, created only in cluster
+  mode); it was merged into `main` and then into the release branch. **The candidate becomes
+  `39687577c729abc4a7ab6f9a7f7872671145661c`** (`3968757`); `git diff 833d07a 3968757` over the paths of section 2 is that file only.
+  Following the transfer rule of section 2:
+  - **C1b is measured again** on the new candidate (window 3, unchanged, in a new campaign
+    `evidence/v1.6.0-qualification-3968757` built by the unchanged `prepare_v160q.sh`).
+  - **Q3P is measured again** on the new candidate (window 2, unchanged: smoke pair, then 12
+    pairs), because the Q3 check must run on the final candidate; it runs before window 3.
+  - **V2 is not measured again.** Its cells run single-node servers, which never create the
+    owner-hint cache; its result for `833d07a` transfers, with the diff above as evidence.
+  - The results of `833d07a` stay in the report as they were collected and are not replaced:
+    its Q3P window stays NONCONFORMING and its C1b figures stay reported, now as the state
+    before the fix. The new windows follow the same host checks and A15.
+  `FREEZE.json` names the new candidate and keeps the first one under `amendments`.
+

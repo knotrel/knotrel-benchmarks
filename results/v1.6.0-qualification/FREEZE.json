@@ -1,6 +1,6 @@
 {
  "schema": "v160q-freeze-1",
- "candidate": "833d07a597fddd173643fa2dd169458fc4909fab",
+ "candidate": "39687577c729abc4a7ab6f9a7f7872671145661c",
  "reference": {
   "commit": "0eba04dc446c557c33fe46b329eb36a4614882a8",
   "tag": "v1.5.0"
@@ -25,15 +25,8 @@
    "cap_s": 2700
   }
  },
- "campaign": "evidence/v1.6.0-qualification-833d07a",
- "binaries_sha256": {
-  "targets/feeder/release/knotrel-pg-feeder": "d94765f9938ccffeff3714f867ba7d24e85cc280b757c51e9975762c7dc3992a",
-  "targets/feeder/release/examples/load": "c305e05e15a2b2b1ab259098c4b3d52b12f19f265af830548c9faf433e8fc3e3",
-  "targets/cluster-probe/release/cluster-probe": "7776bbbac76d73d10fff93465d36ca2e8d4aa5f2ef6bcfd1c578bd7f2280fe67",
-  "targets/cand-server/release/knotrel-server": "bac025854878caac8b775566bac93aedd684a0a0ba7bfa99e407b0f09c761115",
-  "targets/contention/release/contention-probe": "d4e8173c508c3f5f57fa5946c1a8002d2635a537b7ce49f812833e8f4edc1e0a",
-  "targets/ref-server/release/knotrel-server": "7ab963135da681cdd71a863be68d5e422d5b22283dbbcc008c943be036116d4a"
- },
+ "campaign": "evidence/v1.6.0-qualification-3968757",
+ "binaries_sha256": "see the campaign binaries-sha256.txt (recorded in analysis/ after preparation)",
  "diff_checks": {
   "crates/knotrel-core": "empty",
   "crates/knotrel-storage": "empty",
@@ -43,5 +36,28 @@
   "integrations/*/src": "empty",
   "knotrel-client in knotrel-server": "not linked",
   "Cargo.lock": "http 1.6.0, bytes 1.12.2, rustc-hash 2.1.4, workspace versions"
+ },
+ "amendments": {
+  "A2": {
+   "date": "2026-12-12",
+   "previous_candidate": "833d07a597fddd173643fa2dd169458fc4909fab",
+   "previous_campaign": "evidence/v1.6.0-qualification-833d07a",
+   "previous_binaries_sha256": {
+    "targets/feeder/release/knotrel-pg-feeder": "d94765f9938ccffeff3714f867ba7d24e85cc280b757c51e9975762c7dc3992a",
+    "targets/feeder/release/examples/load": "c305e05e15a2b2b1ab259098c4b3d52b12f19f265af830548c9faf433e8fc3e3",
+    "targets/cluster-probe/release/cluster-probe": "7776bbbac76d73d10fff93465d36ca2e8d4aa5f2ef6bcfd1c578bd7f2280fe67",
+    "targets/cand-server/release/knotrel-server": "bac025854878caac8b775566bac93aedd684a0a0ba7bfa99e407b0f09c761115",
+    "targets/contention/release/contention-probe": "d4e8173c508c3f5f57fa5946c1a8002d2635a537b7ce49f812833e8f4edc1e0a",
+    "targets/ref-server/release/knotrel-server": "7ab963135da681cdd71a863be68d5e422d5b22283dbbcc008c943be036116d4a"
+   },
+   "change": "knotrel#376, crates/knotrel-server/src/cluster/owners.rs only",
+   "measured_again": [
+    "Q3P (window 2)",
+    "C1b (window 3)"
+   ],
+   "transferred": [
+    "V2 (window 1)"
+   ]
+  }
  }
 }
