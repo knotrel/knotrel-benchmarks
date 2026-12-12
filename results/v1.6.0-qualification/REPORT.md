@@ -1,38 +1,50 @@
 # v1.6.0 release qualification: report
 
-Candidate knotrel `833d07a597fddd173643fa2dd169458fc4909fab` (release branch of
-[knotrel#375](https://github.com/knotrel/knotrel/pull/375)) against v1.5.0
+Final candidate knotrel `39687577c729abc4a7ab6f9a7f7872671145661c` (`3968757`, release
+branch of [knotrel#375](https://github.com/knotrel/knotrel/pull/375)) against v1.5.0
 (`0eba04dc446c557c33fe46b329eb36a4614882a8`), on the qualification host (Apple M3, 8 cores,
-16 GB, internal SSD), 2026-12-11. Plan: [PLAN.md](PLAN.md), frozen in `ca341a5d`, with
-amendment A1 (`1904edfa`). Issue: [knotrel#190](https://github.com/knotrel/knotrel/issues/190).
+16 GB, internal SSD), 2026-12-11 and 2026-12-12. Plan: [PLAN.md](PLAN.md), frozen in
+`ca341a5d`, with amendments A1 (`1904edfa`) and A2 (`ca892faa`). Issue:
+[knotrel#190](https://github.com/knotrel/knotrel/issues/190).
 
-## Outcome
+The first candidate, `833d07a`, was measured in full. Its C1b window found that concurrent
+421 answers were throttled (finding F1). The maintainer chose to fix it before the release:
+[knotrel#376](https://github.com/knotrel/knotrel/pull/376) changes only
+`crates/knotrel-server/src/cluster/owners.rs`. Under amendment A2, Q3P and C1b ran again on
+the final candidate `3968757`, and V2 transfers. The results of `833d07a` are kept below as
+they were collected.
+
+## Outcome (final candidate `3968757`)
 
 | Result | Class |
 | --- | --- |
-| V2, default request and feeder paths against v1.5.0 (6 cells, 12 metrics) | **PASS**, 12 of 12 |
-| Q3, feeder catch-up under 16 query clients (absolute rule) | **NOT MEASURED**: the paired window was complete but **nonconforming** (A15: 49 832 swap-outs, swap used +778.6 MB). The v1.5.0 Q3 exception stays in force. |
-| Q3P regression check against v1.5.0 at C=16 | **INCONCLUSIVE** in a nonconforming window: +3.0 % events/s [−11.8, +31.1] |
-| C1b, 421 answers, v1.5.0 against the candidate (descriptive) | etcd CPU per 421 answer halved at 1 and 16 clients; 421 answers per second **lower at 16 clients** (finding F1, below). Window nonconforming (swap used +449.6 MB). |
-| Correctness gates of C1b (every answer a 421 with a valid hint naming the owner; no 503) | **PASS**, 48 of 48 |
+| V2, default request and feeder paths against v1.5.0 (6 cells, 12 metrics; run on `833d07a`, transferred) | **PASS**, 12 of 12 |
+| Q3, feeder catch-up under 16 query clients (absolute rule) | **FAIL**, conforming window: the candidate kept **49.5 %** of its unloaded rate at C=16 (rule ≥ 50 %) and 44.0 % at C=64 (rule ≥ 25 %). The v1.5.0 Q3 exception stays in force. |
+| Q3P regression check against v1.5.0 at C=16 | **INCONCLUSIVE**: −3.7 % events/s [−13.6, +2.3] |
+| C1b, 421 answers, v1.5.0 against the candidate (descriptive) | etcd CPU per 421 answer about half of v1.5.0 at one client and one sixteenth at 16 clients; at 16 clients **about four times as many** 421 answers per second as v1.5.0. F1 is resolved. |
+| Correctness gates of C1b | **PASS**, 48 of 48 |
 
-No result was relabelled. Two of the three windows are nonconforming under A15: the host
-ran out of free memory during the Docker windows (swap used rose from 722.6 MB to
-1 950.8 MB of 2 048 MB over windows 2 and 3, with the desktop applications of the
-session open). Window 1, without Docker, is conforming.
+No result was relabelled. All windows of the final candidate are conforming under A15.
 
 ## Windows
 
-| Window | Steps | Duration | A15 | State |
-| --- | --- | --- | --- | --- |
-| Preflight 1 | all windows | 0 s | — | stopped at the process check before any measurement: the launching shell's own command line contained `knotrel-server`. Relaunched (PLAN section 6). Kept in `preflight-failed-1/`. |
-| 1 | V2 | 812 s | conforming (16 swap-ins, 256 KiB; no swap-out) | complete |
-| 2 smoke | Q3P, 1 pair (excluded) | 141 s | conforming | complete |
-| 2 | Q3P, 12 pairs | 1 619 s | **NONCONFORMING**: 49 832 swap-outs, swap used +778.6 MB | complete |
-| 3 (first run) | C1b | 0 s | — | tool error before any observation (A1); kept as `w3-tool-error-1/` |
-| 3 | C1b × 4 | 861 s | **NONCONFORMING**: 29 796 swap-outs, swap used +449.6 MB, 17.2 MB swapped in | complete |
+| Campaign | Window | Steps | Duration | A15 | State |
+| --- | --- | --- | --- | --- | --- |
+| `833d07a` | Preflight 1 | all windows | 0 s | — | stopped at the process check before any measurement: the launching shell's own command line contained `knotrel-server`. Relaunched (PLAN section 6). Kept in `preflight-failed-1/`. |
+| `833d07a` | 1 | V2 | 812 s | conforming (16 swap-ins, 256 KiB; no swap-out) | complete |
+| `833d07a` | 2 smoke | Q3P, 1 pair (excluded) | 141 s | conforming | complete |
+| `833d07a` | 2 | Q3P, 12 pairs | 1 619 s | **NONCONFORMING**: 49 832 swap-outs, swap used +778.6 MB | complete |
+| `833d07a` | 3 (first run) | C1b | 0 s | — | tool error before any observation (A1); kept as `w3-tool-error-1/` |
+| `833d07a` | 3 | C1b × 4 | 861 s | **NONCONFORMING**: 29 796 swap-outs, swap used +449.6 MB, 17.2 MB swapped in | complete |
+| `3968757` | 2 smoke | Q3P, 1 pair (excluded) | 137 s | conforming (4 swap-ins, 64 KiB) | complete |
+| `3968757` | 2 | Q3P, 12 pairs | 1 623 s | conforming: no swap-out, swap used −8 MB; 204 swap-ins (3.2 MiB), recorded | complete |
+| `3968757` | 3 | C1b × 4 | 860 s | conforming (28 swap-ins, 448 KiB) | complete |
 
-## V2 (window 1, 12 pairs, deciding)
+The windows of `833d07a` ran out of free memory during the Docker windows, with the
+desktop applications of the session open. Before the windows of `3968757`, about 1 GB of
+swap was in use and stayed constant.
+
+## V2 (window 1 of `833d07a`, 12 pairs, deciding; transferred to the final candidate)
 
 Throughput is the candidate's change in requests per second (positive is faster); p99 is
 the change in p99 latency (positive is slower). Median and interval `[r(3), r(10)]`.
@@ -50,7 +62,97 @@ The `http` 1.6.0 and `bytes` 1.12.2 updates cost no measurable throughput or tai
 on the default request and feeder paths. Analysis: `analysis/w1-v2-analysis.json`
 (`scripts/analyze_cf5.py`, unchanged).
 
-## Q3P (window 2, 12 pairs ABBA, nonconforming)
+V2 ran on `833d07a`. The final candidate differs from it only in
+`crates/knotrel-server/src/cluster/owners.rs`, the owner-hint cache, which is created only
+in cluster mode (`config.cluster()`); the V2 servers are single-node. The result transfers
+(amendment A2).
+
+## Q3P (final candidate, window 2, 12 pairs ABBA, conforming)
+
+| | v1.6.0 `3968757` | v1.5.0 |
+| --- | --- | --- |
+| Median events/s at C=0 / C=16 / C=64 | 178 069 / 88 063 / 78 399 | 173 452 / 97 961 / 80 766 |
+| Share kept on the medians, C=16 (rule ≥ 50 %) | **49.5 %** | 56.5 % |
+| Share kept on the medians, C=64 (rule ≥ 25 %) | 44.0 % | 46.6 % |
+| Pairs meeting the absolute rule | 7 of 12 | 10 of 12 |
+| Share kept at C=16, range over the pairs | 44–59 % | 47–62 % |
+
+Paired, candidate against v1.5.0 (events/s; positive is faster):
+
+| Level | Median change | Interval | Class |
+| --- | --- | --- | --- |
+| C=16 (primary) | −3.7 % | [−13.6, +2.3] | INCONCLUSIVE |
+| C=0 | +1.0 % | [−4.2, +6.5] | PASS |
+| C=64 | −2.9 % | [−16.7, +9.3] | INCONCLUSIVE |
+
+**Q3 verdict: FAIL.** The window is complete and conforming, and the candidate's share at
+C=16 on the medians, 49.5 %, misses the 50 % rule (PLAN section 4.2, rule 1). The v1.5.0
+exception therefore stays in force: under 16 query clients the feeder can fall below half
+of its unloaded rate. The C=64 share meets its rule.
+
+The regression check against v1.5.0 is inconclusive: the median pair is 3.7 % slower, the
+interval reaches 13.6 % slower, and it includes no change. In the same window v1.5.0 kept
+56.5 %; in its own qualification it kept 47.3 %, and in the nonconforming window of
+`833d07a` it kept 53.6 % against the first candidate's 54.0 %. The query and feeder code is
+the same in `833d07a` and `3968757` (the only change is in cluster mode). The candidate's
+share was lower in the last pairs of the window (55–59 % in pairs 1–4, 44–52 % in pairs
+8–12), which v1.5.0 did not show; the window does not say whether that is a difference
+between the versions or drift of the host. Evaluation: `analysis/3968757/q3pair-evaluation.json`
+(`scripts/evaluate_v150q_q3pair.py`, unchanged).
+
+## C1b (final candidate, window 3, descriptive, conforming)
+
+Three nodes and a one-member etcd on this host, a durable graph of 100 000 nodes owned by
+`n1`, `read95-b8` requests for 15 s per observation, 6 observations per binary and
+configuration (two runs of 3, in the order candidate, v1.5.0, v1.5.0, candidate). Ranges
+over the 6 observations.
+
+| Target and clients | Version | Answers/s | p50 | p99 | etcd CPU per answer |
+| --- | --- | --- | --- | --- | --- |
+| `n2` (421), 1 | v1.5.0 | 1 063–1 094 | 866–888 µs | 2.37–2.43 ms | 382–418 µs |
+| `n2` (421), 1 | `3968757` | 2 047–2 070 | 465–471 µs | 1.33–1.61 ms | 172–186 µs |
+| `n2` (421), 16 | v1.5.0 | 5 327–5 480 | 2.43–2.48 ms | 6.86–7.34 ms | 343–362 µs |
+| `n2` (421), 16 | `3968757` | 21 168–21 721 | 653–659 µs | 2.03–2.25 ms | 22 µs |
+| `n1` (200), 1 | v1.5.0 | 965–1 014 | 492–518 µs | 2.98–3.71 ms | 11–13 µs |
+| `n1` (200), 1 | `3968757` | 957–1 032 | 482–520 µs | 2.85–3.89 ms | 11–13 µs |
+| `n1` (200), 16 | v1.5.0 | 1 680–1 834 | 8.47–9.31 ms | 18.6–20.9 ms | 6–9 µs |
+| `n1` (200), 16 | `3968757` | 1 611–1 755 | 8.93–9.32 ms | 18.6–25.7 ms | 7–9 µs |
+
+Every answer from `n2` was a 421 with a valid hint naming `n1`, and no answer was a 503.
+
+**What matches the prediction (PLAN section 4.3).** At one client, a 421 costs etcd about
+half the CPU of v1.5.0 (one linearizable read instead of two), the p50 falls by 47 % and
+twice as many answers are served. At 16 clients the confirmation read is now shared: etcd
+CPU per answer falls to 22 µs, about one sixteenth of v1.5.0, and the node serves about four
+times as many 421 answers, with a p50 of 0.65 ms against 2.4 ms. Finding F1 of `833d07a`
+(2 678–2 740 answers per second at 16 clients) is resolved. The owner's path (200) is
+unchanged within the spread between observations.
+
+These are single-host figures with no network latency, not deployment figures. Summary:
+`analysis/3968757/w3-c1b-summary.txt`; records: `analysis/3968757/w3-c1b-records.jsonl`.
+
+## Transfer to the release commit
+
+`git diff 3968757 <release branch head>` over `crates/*/src/**`, `integrations/*/src/**`,
+every `Cargo.lock` and `Cargo.toml`, `rust-toolchain.toml` and `.cargo/` is empty when the
+release commit is recorded in knotrel#375; later commits of the release branch change only
+documentation. (The first version of this report gave the same check for `833d07a` with a
+pathspec, `crates/*/src`, that matches no file below `src/`. Rerun with the pathspecs above,
+the diff from `833d07a` to the documentation-only head before the fix is empty, so that
+statement held.)
+
+## Not measured, with the diff as evidence
+
+Core (E1), storage and durable writes (E2), G, M1F and V1 (E3), `knotrel-client` (E4), C1a,
+C2 and C4 (E5): PLAN section 3. Carried v1.5.0 results: PLAN section 7. The restart times of
+knotrel#374 are local observations from that pull request, not results of this campaign.
+
+## First candidate `833d07a`
+
+The two windows below were collected on `833d07a`, before the fix of knotrel#376. They are
+kept unchanged; they do not decide anything for the release.
+
+### Q3P of `833d07a` (window 2, 12 pairs ABBA, nonconforming)
 
 | | v1.6.0 candidate | v1.5.0 |
 | --- | --- | --- |
@@ -74,7 +176,7 @@ not close the v1.5.0 exception. As in v1.5.0, the share kept at C=16 varies wide
 pairs (42–85 % for the candidate). Evaluation: `analysis/q3pair-evaluation.json`
 (`scripts/evaluate_v150q_q3pair.py`, unchanged).
 
-## C1b (window 3, descriptive, nonconforming)
+### C1b of `833d07a` (window 3, descriptive, nonconforming): before the fix
 
 Three nodes and a one-member etcd on this host, a durable graph of 100 000 nodes owned by
 `n1`, `read95-b8` requests for 15 s per observation, 6 observations per binary and
@@ -106,29 +208,23 @@ shared confirmation read is not shared in practice: each answer seems to wait fo
 read, and those reads run one at a time per node. This is consistent with a throughput
 ceiling of about one read round trip per answer. It affects only requests sent to a node
 that does not own the graph, in cluster mode (Experimental). `knotrel-client` follows the
-hint and caches the owner, so it sends few such requests. The cause is not diagnosed here.
+hint and caches the owner, so it sends few such requests. The cause was then found and fixed: see the C1b section of the final candidate.
 
 The window was nonconforming (swap used +449.6 MB). Both binaries ran alternately in the
 same window, and the 421 differences are far larger than the spread between observations.
 They are still single-host figures with no network latency, not deployment figures.
 Summary: `analysis/w3-c1b-summary.txt`; records: `analysis/w3-c1b-records.jsonl`.
 
-## Transfer to the release commit
-
-`git diff 833d07a <release branch head>` over `crates/*/src`, `integrations/*/src`,
-`Cargo.lock`, the `Cargo.toml` files, `rust-toolchain.toml` and `.cargo/` is empty: the
-later commits of the release branch change only documentation.
-
-## Not measured, with the diff as evidence
-
-Core (E1), storage and durable writes (E2), G, M1F and V1 (E3), `knotrel-client` (E4), C1a,
-C2 and C4 (E5): PLAN section 3. Carried v1.5.0 results: PLAN section 7. The restart times of
-knotrel#374 are local observations from that pull request, not results of this campaign.
-
 ## Evidence
 
-The raw campaign is `evidence/v1.6.0-qualification-833d07a` on the qualification host:
-build logs, binaries and their SHA-256 (`analysis/binaries-sha256.txt`), the window
-records, host readings before and after each window, and the runners' raw output.
-`analysis/cluster-probe-lock-derivation.diff` records the only change to a tool's lockfile
-(the `knotrel-client` version in `tools/cluster-probe`).
+Two raw campaigns on the qualification host: `evidence/v1.6.0-qualification-833d07a`
+(windows 1–3 of the first candidate) and `evidence/v1.6.0-qualification-3968757` (windows 2
+and 3 of the final candidate), each with build logs, binaries and their SHA-256, the window
+records, host readings before and after each window, and the runners' raw output. Copies:
+`analysis/` (first candidate) and `analysis/3968757/` (final candidate).
+`cluster-probe-lock-derivation.diff` records the only change to a tool's lockfile (the
+`knotrel-client` version in `tools/cluster-probe`). The v1.5.0 server was rebuilt for the
+second campaign from the same commit with the same toolchain and flags; its SHA-256 differs
+from the first campaign's. The cause was not investigated (neither binary contains its
+campaign path), and both builds pass knotrel's release-binary smoke test. The feeder and `contention-probe` are byte-identical
+across the two campaigns.
