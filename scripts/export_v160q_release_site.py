@@ -112,7 +112,7 @@ NOTE = ('Qualification complete with one continuing exception (maintainer, 2026-
         '(throttled concurrent 421 answers) is resolved by knotrel#376. The C1b correctness gates passed, {gates} of '
         '{gates}. The other windows of 833d07a (Q3P NONCONFORMING under A15, so NOT MEASURED; C1b before the fix) '
         'are historical evidence and decide nothing. The two v1.5.0 reference builds have different SHA-256, '
-        'unexplained (see the environment). All are in the campaign report. The release commit equals 3968757 '
+        'unexplained (see the environment). All are in the campaign report. The release commit is knotrel 33ee0d6 (knotrel#375, #377): it equals 3968757 '
         'apart from documentation (report, "Transfer to the release commit").')
 HIGHER = ' (higher-is-better metric: analyzed as ln(reference/candidate), shown as candidate/reference)'
 #: The single paired block of window 1 and its reference, as the analyzer records it.
