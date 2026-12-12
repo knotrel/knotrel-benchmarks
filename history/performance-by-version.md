@@ -44,7 +44,9 @@ those results cannot be compared with this page or chained into a trend.
 
 v1.6.0 ships the final candidate `3968757`
 ([`39687577`](https://github.com/knotrel/knotrel/commit/39687577c729abc4a7ab6f9a7f7872671145661c));
-the release commit differs from it only by documentation. It was released on
+the release commit
+[`33ee0d6`](https://github.com/knotrel/knotrel/commit/33ee0d6838cd7e9eb263e81c3b705ebf4e0518b4)
+(knotrel#375, #377) differs from it only by documentation. It was released on
 2026-12-12 (tags `v1.6.0` in both repositories). The results were measured
 against the published v1.5.0 (`0eba04d`), built from source with the same
 toolchain, on 2026-12-11 and 2026-12-12, on the code paths that changed since
