@@ -16,13 +16,21 @@ they were collected.
 
 ## Outcome (final candidate `3968757`)
 
-| Result | Class |
-| --- | --- |
-| V2, default request and feeder paths against v1.5.0 (6 cells, 12 metrics; run on `833d07a`, transferred) | **PASS**, 12 of 12 |
-| Q3, feeder catch-up under 16 query clients (absolute rule) | **FAIL**, conforming window: the candidate kept **49.5 %** of its unloaded rate at C=16 (rule ≥ 50 %) and 44.0 % at C=64 (rule ≥ 25 %). The v1.5.0 Q3 exception stays in force. |
-| Q3P regression check against v1.5.0 at C=16 | **INCONCLUSIVE**: −3.7 % events/s [−13.6, +2.3] |
-| C1b, 421 answers, v1.5.0 against the candidate (descriptive) | etcd CPU per 421 answer about half of v1.5.0 at one client and one sixteenth at 16 clients; at 16 clients **about four times as many** 421 answers per second as v1.5.0. F1 is resolved. |
-| Correctness gates of C1b | **PASS**, 48 of 48 |
+V2 was not run again on the final candidate: its result is **transferred** from `833d07a`,
+because the corrected diff shows that the fix of knotrel#376 does not touch the paths V2
+measures (amendment A2; see [Transfer](#transfer-to-the-release-commit)). Q3P and C1b were
+**re-measured** on `3968757`.
+
+| Result | Measured on | Class |
+| --- | --- | --- |
+| V2, default request and feeder paths against v1.5.0 (6 cells, 12 metrics) | `833d07a`, **transferred** | **PASS**, 12 of 12 |
+| Q3, feeder catch-up under 16 query clients (absolute rule) | `3968757`, **re-measured** | **FAIL**, conforming window: the candidate kept **49.5 %** of its unloaded rate at C=16 (rule ≥ 50 %) and 44.0 % at C=64 (rule ≥ 25 %). The v1.5.0 Q3 exception stays in force. |
+| Q3P regression check against v1.5.0 at C=16 | `3968757`, **re-measured** | **INCONCLUSIVE**: −3.7 % events/s [−13.6, +2.3] |
+| C1b, 421 answers, v1.5.0 against the candidate (descriptive) | `3968757`, **re-measured** | etcd CPU per 421 answer about half of v1.5.0 at one client and one sixteenth at 16 clients; at 16 clients **about four times as many** 421 answers per second as v1.5.0. F1 is resolved. |
+| Correctness gates of C1b | `3968757`, **re-measured** | **PASS**, 48 of 48 |
+
+All Q3 cells ran in the default configuration, with `KNOTREL_MAX_CONCURRENT_QUERIES` unset;
+no other query-concurrency setting was measured in this campaign.
 
 No result was relabelled. All windows of the final candidate are conforming under A15.
 
@@ -223,8 +231,19 @@ and 3 of the final candidate), each with build logs, binaries and their SHA-256,
 records, host readings before and after each window, and the runners' raw output. Copies:
 `analysis/` (first candidate) and `analysis/3968757/` (final candidate).
 `cluster-probe-lock-derivation.diff` records the only change to a tool's lockfile (the
-`knotrel-client` version in `tools/cluster-probe`). The v1.5.0 server was rebuilt for the
-second campaign from the same commit with the same toolchain and flags; its SHA-256 differs
-from the first campaign's. The cause was not investigated (neither binary contains its
-campaign path), and both builds pass knotrel's release-binary smoke test. The feeder and `contention-probe` are byte-identical
-across the two campaigns.
+`knotrel-client` version in `tools/cluster-probe`). The feeder and `contention-probe` are
+byte-identical across the two campaigns.
+
+### Unexplained difference between the two v1.5.0 reference builds
+
+The v1.5.0 server was rebuilt for the second campaign from the same commit (`0eba04d`) with
+the same toolchain and flags, but the two binaries differ:
+
+| Campaign | v1.5.0 reference server, SHA-256 |
+| --- | --- |
+| `833d07a` | `7ab963135da681cdd71a863be68d5e422d5b22283dbbcc008c943be036116d4a` |
+| `3968757` | `44aaa4c82cffe45e9a8601bf97de4f2ef1ec427d62ef91ee0c01064ca6c9a3a3` |
+
+The cause is **not explained**. It was not investigated beyond checking that neither binary
+contains its campaign path. Both builds pass knotrel's release-binary smoke test. The
+reference results of the final candidate's windows come from the second build only.
