@@ -53,7 +53,27 @@ checks, trace interchange and further limitations.
 
 ## Evidence by release and purpose
 
-### Latest published release: v1.5.0
+### Latest published release: v1.6.0
+
+v1.6.0 is compared with v1.5.0 on its final candidate `3968757`, on the code
+paths that changed since v1.5.0. V2, the default request and feeder paths, is
+**PASS** for 12 of 12 metrics; it was measured on the first candidate
+`833d07a` and is transferred to `3968757` under amendment A2, because
+`833d07a..3968757` changes only the owner-hint cache of cluster mode
+(knotrel#376). Q3 in the default configuration, measured again on `3968757` in
+a conforming window, is **FAIL** (49.5 % of the unloaded feeder rate kept at
+16 query clients, target 50 %): the v1.5.0 exception continues and the verdict
+is kept. The paired Q3P check against v1.5.0 at 16 clients is
+**INCONCLUSIVE** (−3.7 % events/s [−13.6 %, +2.3 %]). C1b (descriptive) shows
+cluster-mode 421 answers costing etcd about half the CPU of v1.5.0 at one
+client and one sixteenth at 16; its correctness gates pass, 48 of 48. The two
+v1.5.0 reference builds have different SHA-256, unexplained. The
+qualification is **complete with one continuing exception**
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.6.0-qualification.html),
+[1.6.0 page](docs/releases/1.6.0.html),
+[decision record](results/v1.6.0-qualification/DECISION.md)).
+
+### Earlier evidence: v1.5.0 release qualification
 
 v1.5.0 is compared with v1.4.0 on its candidate `5a2d7fd`. Attempt 3 measured
 cluster mode on `5a2d7fd` (window 3); every single-node result comes from
@@ -175,7 +195,7 @@ repository. `ett` and `hdt` were not re-qualified.
 
 The hot-path and metrics-overhead campaigns above, and the v0.5.0–v0.7.0
 qualifications, are kept at their release tags; the current release's
-qualification is [`results/v1.5.0-qualification`](results/v1.5.0-qualification/DECISION.md).
+qualification is [`results/v1.6.0-qualification`](results/v1.6.0-qualification/DECISION.md).
 See [results/README.md](results/README.md#earlier-release-evidence-at-tags).
 
 ### Historical engine and competitor comparison
@@ -364,7 +384,15 @@ validated JSON by `scripts/build_site.py`, never written by hand.
   stays FAIL (the entry's decision reads **accepted with exceptions**;
   [1.5.0 page](docs/releases/1.5.0.html),
   [decision record](results/v1.5.0-qualification/DECISION.md)), exported by
-  `scripts/export_v150q_release_site.py`. 1.5.0 is the
+  `scripts/export_v150q_release_site.py`. **1.6.0 compared with v1.5.0**
+  holds the v1.6.0 qualification of the final candidate `3968757` (Q3 and
+  Q3P) with the V2 results of the first candidate `833d07a` transferred under
+  amendment A2, each row naming its candidate; its qualification is complete
+  with one continuing exception, Q3, whose verdict stays FAIL (the entry's
+  decision reads **accepted with exceptions**;
+  [1.6.0 page](docs/releases/1.6.0.html),
+  [decision record](results/v1.6.0-qualification/DECISION.md)), exported by
+  `scripts/export_v160q_release_site.py`. 1.6.0 is the
   latest published release.
 - **Engine comparisons.** Engines measured on one build, not one release
   against another. The first is the v1.1.0 CF5 qualification of

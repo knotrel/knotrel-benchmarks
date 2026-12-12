@@ -37,7 +37,8 @@ things:
   v0.6.0 against published v0.5.0; v0.7.0 against published v0.6.0; v0.9.0
   against published v0.7.0; v1.0.0 against published v0.9.0; v1.1.0 against
   published v1.0.0; v1.2.0 against published v1.1.0; v1.3.0 against
-  published v1.2.0; v1.4.0 against published v1.3.0.
+  published v1.2.0; v1.4.0 against published v1.3.0; v1.5.0 against
+  published v1.4.0.
 - **Binaries and days differ.** Host noise, toolchain and code layout change
   between campaigns. v0.4.0's `compact-workspace` regression is a measured
   example of layout sensitivity.
@@ -61,7 +62,116 @@ release); v1.0.0 `0c49b2a` (`1.0.0-rc.1`, transferred to 1.0.0 under a
 waiver, see below); v1.1.0 `02cba68` (CF5 regression checks, see below); v1.2.0
 `96c0689` (attempt 4 and its supplement, see below); v1.3.0 `051afb7` (attempt
 3, see below); v1.4.0 `15eb118` (re-collection R1, with the attempt 1
-results on `be53ba3` carried over unchanged paths, see below).
+results on `be53ba3` carried over unchanged paths, see below); v1.5.0
+`5a2d7fd` (window 3 of attempt 3 and the paired Q3 window, with the
+single-node results of attempt 1 on `f361762` carried under amendment A16,
+see below).
+
+## v1.5.0 compared with v1.4.0
+
+v1.5.0 ships candidate `5a2d7fd`: its release commit
+[`0eba04d`](https://github.com/knotrel/knotrel/commit/0eba04dc446c557c33fe46b329eb36a4614882a8) (knotrel#366, knotrel#367)
+differs from it only by tests, version numbers, documentation and the files
+the `knotrel-cluster` package includes. It was released on 2026-12-09 (tags `v1.5.0` in both repositories). The results were measured against the published v1.4.0
+(`b9f8bb6`), built from source with the same toolchain, on 2026-12-08 and
+2026-12-09
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.5.0-qualification.html)):
+- **attempt 3 on `5a2d7fd`** (window 3): cluster mode, including the cost of
+  turning it on (C1a);
+- **attempt 1 on `f361762`** (windows 1 and 2): every single-node result.
+  `f361762..5a2d7fd` changes only server code that runs in cluster mode
+  (knotrel #350 and #351); `knotrel-core`, `knotrel-runtime`,
+  `knotrel-storage`, the toolchain and `Cargo.lock` are unchanged. These
+  results are carried to `5a2d7fd` under amendment A16, and the single-node
+  arm of C1a on `5a2d7fd` agrees with `f361762` within 4 %;
+- **a paired Q3 window on `5a2d7fd`**, v1.4.0 and the candidate in one session:
+  diagnostic evidence only.
+
+The qualification is **complete with one declared exception** (maintainer,
+2026-12-09,
+[knotrel#189](https://github.com/knotrel/knotrel/issues/189#issuecomment-7551199766)):
+- no comparison with v1.4.0 is a regression, and no correctness gate failed;
+- Q3, feeder catch-up under query load, is accepted as a declared exception;
+  its official verdict stays **FAIL**;
+- the results without a PASS keep their class and are accepted with
+  disclosure, each listed below with its interval;
+- the C2 write pause is recorded as expected, and both of its figures are
+  published.
+
+One Apple M3 host (8 cores, 16 GB, macOS), toolchain 1.100.0; server, load
+generator, PostgreSQL (window 2) and etcd (window 3) on the same machine. The
+host was not restarted before the windows (deviation A2, approved with the
+plan). 461.31 MB of swap was in use before window 1 and did not change; every
+window had 0 swap-outs, which conforms to amendment A15, accepted as a
+documented exception for this campaign. The results hold for this host, these
+workloads and these builds only.
+
+### How to read these numbers
+
+V1 runs v1.4.0 and the candidate 24 times each in fresh processes; V2, G,
+M1F and D-reg 12 times each; C1a compares cluster mode on against off on the
+candidate 12 times. The interval is the distribution-free interval of the
+median paired change (coverage 97.73 % for 24 pairs, 96.14 % for 12; not a
+95 % interval); positive is slower, larger or, for throughput, a cost. PASS
+means the interval lies within the tolerance approved before the campaign:
+10 % for times and throughput, 25 % for p99 latency, 20 % for memory. It is a
+decision under a tolerance, not a significance test. Q1 to Q4 are absolute
+thresholds on the candidate, not comparisons with v1.4.0; Q5 compares the
+query load with v1.4.0 in the same session.
+
+### Results
+
+| Check | Measured on | Outcome |
+|---|---|---|
+| V2 server mixes against v1.4.0 (6 cells) | `f361762` | 12 of 12 metrics PASS |
+| G per-graph routes against v1.4.0 (3 cells) | `f361762` | 6 PASS |
+| M1F memory budget, events, against v1.4.0 | `f361762` | 2 PASS: throughput cost +0.6 % [+0.1 %, +2.7 %], p99 +1.7 % [+0.3 %, +6.5 %] |
+| V1 HTTP batches b8, b64 and b256 | `f361762` | 3 PASS |
+| V1 HTTP batch b1 | `f361762` | **UNRESOLVED**, accepted with disclosure: window PASS +3.6 % [−6.2 %, +8.9 %], request p99 +29.1 % [−40.4 %, +73.1 %] (tolerance 25 %) |
+| V1 HTTP lifecycle, small | `f361762` | **INCONCLUSIVE_DISCLOSED**, accepted with disclosure: time to ready −5.9 % [−17.0 %, +23.2 %] (tolerance 10 %) |
+| V1 core cells (4, decide nothing) | `f361762` | 4 PASS, −1.9 % to +0.7 %; peak RSS 9.6 to 9.9 % lower |
+| D-reg durable writes against v1.4.0 | `f361762` | ack p99 PASS, −0.2 % [−5.3 %, +6.0 %]; **batches/s INCONCLUSIVE**, accepted with disclosure: cost −3.7 % [−9.8 %, +18.2 %] (threshold 10 %). The median favours the candidate; only the upper end of the interval exceeds the threshold |
+| Q1, Q2, Q4 (absolute thresholds) | `f361762` | PASS: Q1 marker p99 57.7 ms; Q2 12 of 12 observations; Q4 ready in 1.23 s at 64 clients |
+| Q3 feeder catch-up under query load (absolute threshold) | `f361762` | **FAIL**, accepted as a declared exception: 47.3 % of the unloaded rate kept at 16 clients (threshold 50 %), 42.8 % at 64 (threshold 25 %, met); the three 16-client observations are 84,630, 85,019 and 143,640 events/s. v1.4.0 kept 61.4 % at 16 clients in its own qualification (2026-12-04, on `be53ba3`): not a paired comparison |
+| Q3 paired window, v1.4.0 against the candidate in one session (diagnostic) | `5a2d7fd` | 16 clients: −1.0 % events/s [−10.1 %, +12.7 %], **INCONCLUSIVE**; both versions kept 53.6 % of their unloaded rate (on the medians). 64 clients: −5.8 % [−13.5 %, +1.8 %], **INCONCLUSIVE**. The window is **NONCONFORMING under A15** (2,268 swap-outs, 37.2 MB; swap used +35.44 MB): published as diagnostic evidence, not rerun |
+| Q5 query load against v1.4.0, same session | `f361762` | PASS: throughput ×1.11 and ×1.10, p99 ×0.83 and ×0.90 (16 and 64 clients) |
+| C1a cluster mode on against off (owner path) | `5a2d7fd` | 4 PASS: throughput cost −1.4 % [−2.6 %, +1.3 %] (reads) and −1.1 % [−2.9 %, +1.1 %] (mixed writes); p99 −0.8 % [−2.4 %, +6.9 %] and −3.5 % [−13.4 %, +3.4 %] |
+
+**Storage (correctness gates decisive, figures descriptive; `f361762`).** The
+D-reg, D3, D-reclaim, backup and snapshot gates passed: 0 wrong of 199,939
+oracle pairs. With checkpoints every 1 MiB, log segments are now removed after
+checkpoints: the data directory peaked at 11.4 MiB, against 44.4 MiB for
+v1.4.0, and the candidate's write p99 was 63.2 ms against 52.9 ms. Recovery to
+ready took 302 ms against 237 ms for the long log, and 88 ms against 76 ms for
+the short one.
+
+**Cluster mode (descriptive unless stated; `5a2d7fd`).** In a planned move
+under write load, ownership passed to the new node in 41 to 88 ms for a graph
+of 10⁵ nodes (697 to 743 ms for 10⁶), but a writer waits the 5 s of
+`Retry-After: 5` before it retries, so it sees writes pause for 5.004 to
+5.028 s: NON-PASS against the 5 s bound in 8 of 8 observations, recorded as
+expected; no acknowledged write was lost. On 3 nodes with a 3-member etcd,
+draining a node took 9.66 s, and none of 15,676 acknowledged batches was lost
+through moves, the drain and a node restart.
+Each request answered with 421 by a node that does not own the graph costs
+etcd about 350 µs of CPU. 1,000 empty graphs use 39.7 MiB of RSS, against
+881.5 MiB in v1.4.0 (124.5 MiB with cluster mode on). A restarted cluster node
+owned its graphs again only after 28 s.
+
+The [1.5.0 page of the performance site](https://knotrel.github.io/knotrel-benchmarks/releases/1.5.0.html)
+shows every classified metric with its interval, verdict, disposition and the
+candidate it was measured on; the cluster checks and the storage gates are in
+the campaign report.
+
+### What this means for you
+
+| If you | Then |
+|---|---|
+| Upgrade from v1.4.0 and keep the default configuration | No comparison with v1.4.0 is a regression; the results without a PASS are listed above. For HTTP batches of 1 operation and for lifecycle readiness, a relevant worsening of p99 or time to ready is not excluded by the data, as in v1.3.0 and v1.4.0 |
+| Run a source-managed feeder under heavy query load | With 16 concurrent query clients on a 100,000-node graph, the feeder can fall below half of its own unloaded rate (Q3 FAIL, the declared exception). `KNOTREL_MAX_CONCURRENT_QUERIES` bounds query concurrency (with `4`, the v1.4.0 qualification measured 66.1 %); evaluate it on your deployment, since it can reduce query throughput |
+| Need durable writes | The throughput change is not resolved (cost −3.7 % [−9.8 %, +18.2 %]); with 1 MiB checkpoints, log segments are removed after checkpoints. Measure on your storage |
+| Create many graphs | 1,000 empty graphs used 39.7 MiB of RSS, against 881.5 MiB in v1.4.0 |
+| Try cluster mode (experimental) | A writer that meets a planned move waits the 5 s of `Retry-After`, although ownership passes in 41 to 88 ms (10⁵ nodes); a restarted node owned its graphs again only after about 28 s |
 
 ## v1.4.0 compared with v1.3.0
 

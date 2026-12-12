@@ -1,0 +1,258 @@
+{
+ "campaign_failed": false,
+ "cells": {
+  "V2-Mreg-source-managed-off-read100-b8-c16-100k-import": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 1354187.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.03533637416578701,
+      0.057003205509502455
+     ],
+     "limit_log": 8.559791195342917e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 11937.0,
+     "median_log": 0.0008806143358266109,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1342250.5
+    },
+    "requests_per_s": {
+     "cf_median": 53678.8,
+     "class": "PASS",
+     "interval_log": [
+      -0.028716913735788423,
+      0.0032198865670588044
+     ],
+     "median_difference": 48.19999999999709,
+     "median_log": -0.009445568642867991,
+     "n": 12,
+     "ref_median": 53630.600000000006
+    }
+   },
+   "reference": "v1.5.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-source-managed-on-read100-b8-c16-100k-events": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 961770.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.1059045908895926,
+      0.0002548330730263061
+     ],
+     "limit_log": 0.00011815500749261205,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -30354.5,
+     "median_log": -0.02954001348146402,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 992125.0
+    },
+    "requests_per_s": {
+     "cf_median": 46860.333333333336,
+     "class": "PASS",
+     "interval_log": [
+      -0.036032252398076677,
+      0.0008820789178882352
+     ],
+     "median_difference": 911.1666666666642,
+     "median_log": -0.013822847504894785,
+     "n": 12,
+     "ref_median": 45949.16666666667
+    }
+   },
+   "reference": "v1.5.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-standalone-off-mixed50-b64-c16-100k-none": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 2809853.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.006723009095296471,
+      0.04667524116470578
+     ],
+     "limit_log": 4.116101534171594e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 12374.5,
+     "median_log": 0.001833688523494542,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 2797479.0
+    },
+    "requests_per_s": {
+     "cf_median": 6203.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.0037628383913278726,
+      0.0028055049423818066
+     ],
+     "median_difference": 14.5,
+     "median_log": -0.0011023773265311312,
+     "n": 12,
+     "ref_median": 6189.0
+    }
+   },
+   "reference": "v1.5.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-standalone-off-read95-b1-c4-10k-none": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 112770.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.025911107762686868,
+      0.0007425414705819215
+     ],
+     "limit_log": 0.0010188923209457558,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -1042.0,
+     "median_log": -0.010307353421502057,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 113812.5
+    },
+    "requests_per_s": {
+     "cf_median": 68463.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.02037878791771958,
+      -0.004409726068885001
+     ],
+     "median_difference": 363.5,
+     "median_log": -0.007489519178576246,
+     "n": 12,
+     "ref_median": 68100.0
+    }
+   },
+   "reference": "v1.5.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-standalone-off-read95-b8-c16-100k-none": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 1364583.5,
+     "class": "PASS",
+     "interval_log": [
+      -0.008627929135769572,
+      0.023827222457304557
+     ],
+     "limit_log": 8.526395314130704e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": 22041.5,
+     "median_log": 0.0031241628981537495,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1342542.0
+    },
+    "requests_per_s": {
+     "cf_median": 32986.833333333336,
+     "class": "PASS",
+     "interval_log": [
+      -0.007222214388215853,
+      0.00818894026060541
+     ],
+     "median_difference": 110.83333333333576,
+     "median_log": -0.0006544854773140922,
+     "n": 12,
+     "ref_median": 32876.0
+    }
+   },
+   "reference": "v1.5.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  },
+  "V2-Mreg-standalone-on-lifecycle50-b8-c16-100k-none": {
+   "block": "V2",
+   "family": null,
+   "metrics": {
+    "latency_ns.p99": {
+     "cf_median": 1278479.0,
+     "class": "PASS",
+     "interval_log": [
+      -0.012078918027383362,
+      0.012854025777556533
+     ],
+     "limit_log": 9.023319597656918e-05,
+     "measurement_category": "http_percentile",
+     "measurement_limit_ns": 57.7,
+     "median_difference": -917.0,
+     "median_log": -0.007977530556637621,
+     "n": 12,
+     "not_in_limit": [
+      "client thread scheduling and wake-up delays inside the request interval (part of the measured latency of both arms)",
+      "preemption and interrupts inside an interval (random, both arms; in the pair dispersion, not bounded)",
+      "clock-read and harness-gap constants are calibrated maxima, not guaranteed bounds"
+     ],
+     "ref_median": 1279396.0
+    },
+    "requests_per_s": {
+     "cf_median": 34579.33333333333,
+     "class": "PASS",
+     "interval_log": [
+      -0.015487395667641372,
+      0.003655572559842984
+     ],
+     "median_difference": 133.33333333332848,
+     "median_log": -0.008082707879595198,
+     "n": 12,
+     "ref_median": 34446.0
+    }
+   },
+   "reference": "v1.5.0",
+   "role": "primary",
+   "state": "COMPLETE"
+  }
+ },
+ "family_statements": {},
+ "report_notes": [
+  "The measurement limit E is a calibration estimate (one host, one day; only the tick term is guaranteed), not a mathematical upper bound. A class that stands was not changed by the calibrated limit; it is not immune to every measurement error.",
+  "Per-operation timing (K1, V2, V3 workload_wall_ns; L3 churn) also removes overlap between consecutive operations; the effect depends on the operation and is not quantified (listed per metric in not_in_limit).",
+  "Preemption, interrupts, frequency changes and client scheduling or wake-up delays are not bounded by E; they act on both arms and enter the pair dispersion."
+ ],
+ "schema": "cf5-analysis-2"
+}
