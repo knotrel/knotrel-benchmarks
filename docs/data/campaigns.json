@@ -2,6 +2,73 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.6.0-qualification",
+   "title": "v1.6.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.6.0",
+   "status": "complete",
+   "scope": "Knotrel 1.6.0 final candidate 3968757 against v1.5.0 (0eba04d) on one host, scoped from the diff against v1.5.0. V2 re-checks the default request and feeder paths, which use the updated http 1.6.0 and bytes 1.12.2 dependencies. Q3P repeats the paired Q3 window of v1.5.0 with v1.5.0 as the reference: the Q3 absolute rule on the candidate and the regression check of the feeder under query load. C1b measures the 421 answer of cluster mode (Experimental) on v1.5.0 and on the candidate. No core, storage, G, M1F or V1 cells: their code and dependencies are unchanged (exclusions E1-E5).",
+   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/blob/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/DECISION.md",
+   "summary": [
+    "Final candidate 3968757 against v1.5.0 on one Apple M3 host, 2026-12-11 and 2026-12-12. The first candidate 833d07a was measured in full (windows 1-3); its C1b window found finding F1 (concurrent 421 answers throttled), which the maintainer chose to fix before the release (knotrel#376, crates/knotrel-server/src/cluster/owners.rs only). Under amendment A2, Q3P and C1b ran again on 3968757 and V2 transfers.",
+    "V2, default request and feeder paths against v1.5.0 (6 cells, 12 metrics): PASS, 12 of 12. Measured on 833d07a (window 1, conforming) and transferred to 3968757 under A2: the fix changes only the owner-hint cache, which exists only in cluster mode, and the V2 servers are single-node (corrected diff in the report).",
+    "Q3, feeder catch-up under 16 query clients (absolute rule), re-measured on 3968757 in a conforming window: official FAIL. The candidate kept 49.5 % of its unloaded rate at C=16 (rule 50 %) and 44.0 % at C=64 (rule 25 %, met). The v1.5.0 Q3 exception continues for v1.6.0; the verdict stays FAIL. Only the default configuration was measured (KNOTREL_MAX_CONCURRENT_QUERIES unset).",
+    "Q3P regression check against v1.5.0 at C=16, re-measured on 3968757: INCONCLUSIVE, -3.7 % events/s [-13.6 %, +2.3 %] (median of 12 ABBA pairs). In the same window v1.5.0 kept 56.5 %. C=0 PASS, +1.0 % [-4.2, +6.5]; C=64 INCONCLUSIVE, -2.9 % [-16.7, +9.3] (descriptive).",
+    "C1b, descriptive, re-measured on 3968757: etcd CPU per 421 answer about half of v1.5.0 at one client and about one sixteenth at 16 clients; at 16 clients about four times as many 421 answers per second as v1.5.0. F1 is resolved by knotrel#376. Correctness gates PASS, 48 of 48. Single-host figures, no network latency.",
+    "Maintainer decisions of 2026-12-12 (knotrel#190, knotrel#375): amendment A2 and the V2 transfer approved; Q3 official FAIL with the v1.5.0 exception continuing, disclosed with the measured share and an operator note limited to the measured configuration; Q3P INCONCLUSIVE disclosed. The results of 833d07a (Q3P NOT MEASURED, NONCONFORMING under A15; C1b before the fix) are kept as historical evidence and decide nothing.",
+    "The v1.5.0 reference server was rebuilt for the 3968757 campaign from the same commit, toolchain and flags, and the two builds have different SHA-256 (7ab96313... and 44aaa4c8...). The cause is not explained; the reference results of the final candidate's windows come from the second build only."
+   ],
+   "plans": [
+    {
+     "label": "Qualification plan as run: frozen at ca341a5 on 833d07a, amendments A1 (1904edf) and A2 (ca892fa, new candidate 3968757)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/PLAN.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "First candidate",
+     "candidate": "833d07a",
+     "status": "superseded",
+     "outcome": "Frozen at ca341a5. Window 1 (V2) complete and conforming: PASS 12 of 12, transferred to 3968757 under A2. Window 2 (Q3P) complete but NONCONFORMING under A15 (49 832 swap-outs, swap used +778.6 MB): Q3 NOT MEASURED, figures diagnostic only. Window 3 (C1b) NONCONFORMING: finding F1, concurrent 421 answers throttled, fixed in knotrel#376. Kept as historical evidence; decides nothing.",
+     "documents": [
+      {
+       "label": "Report (first-candidate sections)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/REPORT.md#first-candidate-833d07a"
+      },
+      {
+       "label": "Analyses (833d07a)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/analysis"
+      }
+     ]
+    },
+    {
+     "name": "Final candidate (amendment A2)",
+     "candidate": "3968757",
+     "status": "reported",
+     "outcome": "Windows 2 (Q3P) and 3 (C1b) complete and conforming. Q3 official FAIL at 49.5 % (C=16, rule 50 %), the v1.5.0 exception continues; Q3P INCONCLUSIVE, -3.7 % [-13.6 %, +2.3 %]; C1b descriptive, F1 resolved, gates 48 of 48 PASS; V2 transferred from 833d07a. Maintainer decisions of 2026-12-12 (see the decision record).",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Decision record (maintainer decisions of 2026-12-12)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Freeze record (names 3968757; 833d07a under amendments)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/FREEZE.json"
+      },
+      {
+       "label": "Analyses (3968757)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/analysis/3968757"
+      }
+     ]
+    }
+   ],
+   "evidence": "Raw evidence is kept on the qualification host in evidence/v1.6.0-qualification-833d07a (windows 1-3 of the first candidate) and evidence/v1.6.0-qualification-3968757 (windows 2 and 3 of the final candidate), pending archival in the private repository knotrel/knotrel-qualification-evidence once the qualification is closed. Copies of the analyses and binary checksums are under analysis/ and analysis/3968757/ of the campaign directory."
+  },
+  {
    "id": "v1.5.0-qualification",
    "title": "v1.5.0 release qualification",
    "kind": "release qualification",
@@ -740,13 +807,13 @@
  "history": [
   {
    "label": "Performance by version",
-   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/1f7d967def9409a6effe02a710fcad7b900dcf0a/history/performance-by-version.md",
-   "description": "the user-facing summary of the latest performance-qualified release (v1.5.0 compared with v1.4.0), maintained here from 2026-11-29; earlier revisions are listed in its header."
+   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/857921083b1eaf36f3bd2f06c57f8613a37096b2/history/performance-by-version.md",
+   "description": "the user-facing summary of the latest performance-qualified release (v1.6.0 compared with v1.5.0), maintained here from 2026-11-29; earlier revisions are listed in its header."
   },
   {
    "label": "Performance history",
-   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/1f7d967def9409a6effe02a710fcad7b900dcf0a/history/performance-history.md",
-   "description": "earlier release-to-release comparisons, from v0.3.0 to v1.4.0, each with its own conditions; maintained here from 2026-11-29."
+   "url": "https://github.com/knotrel/knotrel-benchmarks/blob/857921083b1eaf36f3bd2f06c57f8613a37096b2/history/performance-history.md",
+   "description": "earlier release-to-release comparisons, from v0.3.0 to v1.5.0, each with its own conditions; maintained here from 2026-11-29."
   }
  ]
 }
