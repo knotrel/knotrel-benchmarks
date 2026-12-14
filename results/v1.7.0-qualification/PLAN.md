@@ -412,4 +412,38 @@ result.
 
 ## 9. Amendments after the freeze
 
-None yet.
+- **A1 (2026-12-14, after window F, before any other window).** Window F (12 rounds, 108
+  observations, 4 337 s) completed every observation and passed every correctness gate, but A15
+  made it **NONCONFORMING**: 85 636 swap-outs and +1 226 MB of swap used. Free memory fell from
+  57 % to 39 % during the window. The maintainer authorized, on 2026-12-14:
+  - **F1 is kept unchanged** as nonconforming evidence (campaign directory `F/`). It is reported
+    as such, never replaced and never deleted. The criteria and thresholds of sections 4.1 and
+    4.4 do not change.
+  - **A second window F2** runs block F again with the same arms, cells, rounds and order
+    (`block_f_order` of `FREEZE.json`), the same scripts and the same caps. The decision on B
+    (B1–B3, the gates of B5) uses F2. If F2 is not conforming, B1–B3 are computed from F2 and
+    reported with its state, and none of them can be **met**: the recommendation is then at best
+    unresolved.
+  - **The total collection cap stays 4 h 15 min.** Used so far: F-smoke 6 min, F1 72 min.
+    Planned: F2 about 75 min, Q5 about 51 min, Q3P about 30 min, about 3 h 55 min in all.
+  - **Before each remaining window:**
+    - Docker Desktop must not be running. The window starts a fresh virtual machine and quits it
+      afterwards.
+    - The maintainer closes heavy applications.
+    - The memory check of section 6 applies.
+  - **Light memory sampling during each remaining window** (`scripts/monitor_v170q_memory.py`,
+    `memory.jsonl` in the window directory):
+    - every 10 s: the swap counters, swap used, the memory-pressure free percentage, and the RSS
+      of the server, the feeder, the load tool and Docker;
+    - every 60 s: the 12 largest memory footprints, and the Linux memory of the Docker virtual
+      machine.
+    The samples serve the investigation of the memory growth seen in recent campaigns; they
+    decide nothing.
+  - **Stop rule, registered before F2.** A swap-out makes a window nonconforming under A15, and
+    the swap-out counter never decreases. So the first sample with a swap-out count above the
+    window's starting count makes the window **definitively NONCONFORMING**. The sampler then
+    writes `STOP-NONCONFORMING.json`, and the runner runs no further step: the step in progress
+    finishes, at most one tool invocation, about 2 to 3 minutes. The window is
+    `STOPPED_NONCONFORMING`, its collected data are kept and reported, and the time saved stays
+    within the cap. Growth of swap used alone does not stop a window, because it can reverse
+    before the end. A15 still judges the window at its end, unchanged.

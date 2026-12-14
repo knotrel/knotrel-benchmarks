@@ -160,5 +160,23 @@
  },
  "scope_163": "no code on main at the freeze: out of this campaign unless a revision is approved before measuring it",
  "scope_164": "no cells in this release (feasibility study, PLAN section 3)",
- "amendments": {}
+ "amendments": {
+  "A1": {
+   "date": "2026-12-14",
+   "reason": "window F NONCONFORMING under A15 (85 636 swap-outs, +1 226 MB swap used)",
+   "kept": "F (campaign directory F/), unchanged, as nonconforming evidence",
+   "added_window": "F2: block F again, same order, scripts and caps",
+   "decision_on_b_uses": "F2",
+   "stop_rule": "first swap-out during a window: no further step, STOPPED_NONCONFORMING, data kept",
+   "memory_sampling": "scripts/monitor_v170q_memory.py, memory.jsonl per window",
+   "docker": "not running at the preflight; fresh virtual machine per window",
+   "windows": {
+    "F2": {
+     "max_s": 7200,
+     "runner_cap_s": 6900
+    }
+   },
+   "total_collection_cap": "unchanged, 4 h 15 min"
+  }
+ }
 }

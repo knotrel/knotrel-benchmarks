@@ -21,6 +21,7 @@ os.environ["LIFECYCLE_QUALIFICATION_ROOTS"] = os.pathsep.join(
 import evaluate_v170q_feeders as ev  # noqa: E402
 import run_v170q_feeders as rf  # noqa: E402
 import run_v170q_q3pair as rq  # noqa: E402
+import monitor_v170q_memory as mon  # noqa: E402
 
 ROOT = SCRIPTS.parent
 SEQ12 = [list(p) for p in permutations(rf.ARMS)] * 2
@@ -96,6 +97,52 @@ class RunnerEnvTest(unittest.TestCase):
         if "LOAD_FIXED_SECS" not in src:
             self.skipTest("sibling checkout predates knotrel#382")
         self.assertEqual(rf.check_cells(src), [])
+
+
+class StopRuleTest(unittest.TestCase):
+    """Amendment A1: the memory sampler's stop rule and the runner's response to it."""
+
+    def test_first_swap_out_is_definitive(self):
+        self.assertFalse(mon.stop_reached({"swapouts": 10}, {"swapouts": 10}))
+        self.assertTrue(mon.stop_reached({"swapouts": 10}, {"swapouts": 11}))
+        self.assertFalse(mon.stop_reached({}, {"swapouts": 11}))
+
+    def test_parsers(self):
+        vm = mon.parse_vm_stat("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+                               "Pages free:   97271.\nSwapins:  12.\nSwapouts:  0.\n"
+                               "Pages occupied by compressor:   117360.\n")
+        self.assertEqual(vm, {"free": 97271, "swapins": 12, "swapouts": 0, "compressor_pages": 117360,
+                              "page_bytes": 16384})
+        self.assertEqual(mon.parse_swap("vm.swapusage: total = 5120.00M  used = 3911.75M  free = 1208.25M"), 3911.75)
+        self.assertEqual(mon.parse_pressure("System-wide memory free percentage: 57%"), 57)
+        ps = mon.parse_ps("  10 20480 /x/knotrel-server\n 11 1024 /x/knotrel-pg-feeder\n"
+                          " 12 2048 /S/com.apple.Virtualization.VirtualMachine\n 13 99 /bin/zsh\n")
+        self.assertEqual(ps["knotrel_server"]["rss_mib"], 20.0)
+        self.assertEqual(ps["docker_vm"]["pids"], [12])
+        self.assertNotIn("zsh", json.dumps(ps))
+        self.assertEqual(mon.parse_meminfo("MemTotal:  8000000 kB\nCached:  1024 kB\n"),
+                         {"memtotal_mib": 8000000 / 1024, "cached_mib": 1.0})
+        self.assertEqual(mon.parse_top("PID COMMAND MEM\n1220 Claude Helper (R 1351M\n405 WindowServer 1.5G\n"),
+                         [{"pid": 1220, "command": "Claude Helper (R", "footprint_mib": 1351.0},
+                          {"pid": 405, "command": "WindowServer", "footprint_mib": 1536.0}])
+
+    def test_runner_runs_no_step_after_the_stop_file(self):
+        tmp = Path(tempfile.mkdtemp())
+        stop = tmp / "STOP-NONCONFORMING.json"
+        os.environ["V170Q_STOP_FILE"] = str(stop)
+        try:
+            r = rf.FeederRunner(tmp, tmp / "out", "F", SEQ12, 10.0)
+            (tmp / "out").mkdir()
+            calls = []
+            r.launch = lambda *a, **k: calls.append(a) or 0
+            r.deadline = float("inf")
+            stop.write_text(json.dumps({"utc": "x", "swapouts_start": 1, "swapouts_now": 2}))
+            left = r.step("round1-a", "a", list(rf.F_CELLS))
+            self.assertEqual(left, list(rf.F_CELLS))
+            self.assertEqual(calls, [])
+            self.assertIn("A1 stop", (tmp / "out" / "steps.jsonl").read_text())
+        finally:
+            os.environ.pop("V170Q_STOP_FILE", None)
 
 
 def record(cell, *, events=100_000, eps=150_000.0, secs=0.7, rps=30_000.0, p99=2.0, ops20=8_000_000,
