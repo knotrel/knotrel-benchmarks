@@ -17,7 +17,7 @@
     "Cost during the catch-up: while the feeder catches up, queries are slower. At 16 clients, query requests per second -27.1 % and request p95 +49.7 % (median of paired ratios; +40.0 % between the medians, 1.116 to 1.563 ms). Because the catch-up is about a third shorter, the total queries completed are unchanged.",
     "Optimization B against A: +13.0 % [-8.9 %, +27.2 %] at 16 clients (criterion B1 unresolved) and +26.3 % [+9.2 %, +39.2 %] at 64; B2-B5 met, so the registered result is UNRESOLVED. The maintainer decided on 2026-12-14 to ship A alone; knotrel#381 stays in draft for a later evaluation.",
     "Windows F1 (NONCONFORMING, 85 636 swap-outs) and F2 (stopped by the A1 rule after 2 of 12 rounds) are kept as collected and decide nothing. Memory samples show the growth comes from the Docker Desktop virtual machine; Knotrel, the feeders and the load tool return to baseline after each observation (knotrel-benchmarks#110).",
-    "Dispositions other than the decision on B are proposed in the decision record for the maintainer's review."
+    "Maintainer decisions of 2026-12-14 (knotrel#191, decision record): A alone in 1.7.0; the Q3 exception closed, disclosed in the release notes with the measured shares; the query cost during the catch-up accepted as the cost of the shorter catch-up and disclosed in the release notes with the figures and the measured configuration."
    ],
    "plans": [
     {
@@ -34,7 +34,7 @@
      "name": "Qualification",
      "candidate": "3b9ad2d",
      "status": "reported",
-     "outcome": "Window F1 NONCONFORMING and F2 stopped (kept, decide nothing). F3, Q5 and Q3P complete and conforming. Q3 PASS (exception closed), Q5 PASS, A +63 % and +49 % feeder throughput at 16 and 64 query clients, B UNRESOLVED and not adopted.",
+     "outcome": "Window F1 NONCONFORMING and F2 stopped (kept, decide nothing). F3, Q5 and Q3P complete and conforming. Q3 PASS (exception closed), Q5 PASS, A +63 % and +49 % feeder throughput at 16 and 64 query clients, B UNRESOLVED and not adopted. Maintainer decisions of 2026-12-14 (see the decision record).",
      "documents": [
       {
        "label": "Report",
