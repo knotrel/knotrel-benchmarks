@@ -6,32 +6,49 @@
    "title": "v1.7.0 release qualification",
    "kind": "release qualification",
    "release": "1.7.0",
-   "status": "in progress",
-   "scope": "Knotrel 1.7.0 candidate against v1.6.0 on one host, scoped from the diff against v1.6.0: today only the feeder changed (knotrel#378, and knotrel#379 if adopted). Block F compares the v1.6.0 feeder, A and A+B on the same candidate server; Q3P repeats the paired Q3 window against v1.6.0 with each release's feeder; Q5 checks the query cost in steady state. Registered criteria decide whether B is recommended. #164 adds no cells; #163 is added by a revision only if merged before the freeze.",
-   "decision_url": "https://github.com/knotrel/knotrel/issues/191",
+   "status": "complete",
+   "scope": "Knotrel 1.7.0 candidate 3b9ad2d against v1.6.0 (33ee0d6) on one host, scoped from the diff against v1.6.0: only the PostgreSQL feeder changed (optimization A, knotrel#380; optimization B, knotrel#381, evaluated separately). Block F compares the v1.6.0 feeder, A and A+B on the same candidate server; Q5 checks the query cost in steady state; Q3P repeats the paired Q3 window against v1.6.0 with each release's feeder. Registered criteria B1-B5 decide whether B is recommended. No server, core, storage, cluster or client cells: their code is unchanged (exclusions E1-E4). #163 and #164 add no cells.",
+   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/DECISION.md",
    "summary": [
-    "Plan approved and frozen on 2026-12-14 (freeze 6d9906b): candidate 3b9ad2d, B head b40bf1e, reference v1.6.0. Collection in progress; no results published.",
-    "Block F: three feeders (v1.6.0, A, A+B) on the candidate server at 0, 16 and 64 query clients, 12 rounds. Feeder throughput, catch-up time, query throughput and latency during the catch-up, query requests and operations completed at 2 s, 5 s and 20 s, CPU and memory.",
-    "B is recommended only if five registered criteria all hold with their intervals; otherwise A alone is evaluated, and a Q5 failure of A goes to the maintainer as a measured trade-off before any decision.",
-    "Q3 and Q5 keep their rules and thresholds. Expected collection about 2 h 45 min in three windows.",
-    "Amendment A1: window F completed but was NONCONFORMING under A15 (swap-outs). It is kept as evidence; a second window F2 runs with memory sampling and a stop rule registered before it."
+    "Candidate 3b9ad2d against v1.6.0 on one Apple M3 host, 2026-12-14. Plan frozen at 6d9906b, amendments A1 and A2. Collection time 240 minutes, within the 4 h 15 min cap.",
+    "Q3, feeder catch-up under query load, in the conforming paired window against v1.6.0 (12 ABBA pairs, each release with its own feeder): PASS. The feeder kept 82.4 % of its unloaded rate at 16 query clients (rule 50 %) and 67.6 % at 64 (rule 25 %); all 12 pairs meet both rules. This closes the Q3 exception carried since v1.5.0. Regression check at C=16: +52.9 % events/s [+21.2 %, +73.2 %].",
+    "Q5, query cost in steady state: PASS for A (throughput 99.8 % and 99.4 %, p99 97.6 % and 101.0 % of v1.6.0 at 16 and 64 clients) and for A+B.",
+    "Block F, A against v1.6.0 (window F3, 12 rounds, 20 s fixed interval): feeder throughput +63.3 % [+38.7, +73.0] at 16 query clients and +48.5 % [+24.1, +75.3] at 64; catch-up 39 % and 33 % shorter; feeder CPU about 40 % lower and peak RSS 16 % lower. Query operations completed by 2 s, 5 s and 20 s and the 20 s p99 are unchanged within 2 %.",
+    "Cost during the catch-up: while the feeder catches up, queries are slower. At 16 clients, query requests per second -27.1 % and request p95 +49.7 % (median of paired ratios; +40.0 % between the medians, 1.116 to 1.563 ms). Because the catch-up is about a third shorter, the total queries completed are unchanged.",
+    "Optimization B against A: +13.0 % [-8.9 %, +27.2 %] at 16 clients (criterion B1 unresolved) and +26.3 % [+9.2 %, +39.2 %] at 64; B2-B5 met, so the registered result is UNRESOLVED. The maintainer decided on 2026-12-14 to ship A alone; knotrel#381 stays in draft for a later evaluation.",
+    "Windows F1 (NONCONFORMING, 85 636 swap-outs) and F2 (stopped by the A1 rule after 2 of 12 rounds) are kept as collected and decide nothing. Memory samples show the growth comes from the Docker Desktop virtual machine; Knotrel, the feeders and the load tool return to baseline after each observation (knotrel-benchmarks#110).",
+    "Maintainer decisions of 2026-12-14 (knotrel#191, decision record): A alone in 1.7.0; the Q3 exception closed, disclosed in the release notes with the measured shares; the query cost during the catch-up accepted as the cost of the shorter catch-up and disclosed in the release notes with the figures and the measured configuration."
    ],
    "plans": [
     {
-     "label": "v1.7.0 qualification plan, with amendment A1",
-     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/44c396bb0c771ae80dc1173acd1b3324d8b20d8b/results/v1.7.0-qualification/PLAN.md"
+     "label": "Qualification plan as run: frozen at 6d9906b, amendments A1 (106b3a2) and A2 (a0090c6)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/PLAN.md"
     },
     {
      "label": "Freeze record",
-     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/44c396bb0c771ae80dc1173acd1b3324d8b20d8b/results/v1.7.0-qualification/FREEZE.json"
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/FREEZE.json"
     }
    ],
    "attempts": [
     {
      "name": "Qualification",
      "candidate": "3b9ad2d",
-     "status": "collecting",
-     "outcome": "Collecting. Window F NONCONFORMING (kept); F2, Q5 and Q3P to run."
+     "status": "reported",
+     "outcome": "Window F1 NONCONFORMING and F2 stopped (kept, decide nothing). F3, Q5 and Q3P complete and conforming. Q3 PASS (exception closed), Q5 PASS, A +63 % and +49 % feeder throughput at 16 and 64 query clients, B UNRESOLVED and not adopted. Maintainer decisions of 2026-12-14 (see the decision record).",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/REPORT.md"
+      },
+      {
+       "label": "Decision record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Analyses",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/analysis"
+      }
+     ]
     }
    ],
    "evidence": "Raw campaign on the qualification host: evidence/v1.7.0-qualification-3b9ad2d. It will be archived in knotrel/knotrel-qualification-evidence when the qualification closes."

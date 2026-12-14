@@ -53,6 +53,23 @@ checks, trace interchange and further limitations.
 
 ## Evidence by release and purpose
 
+### Qualified for the next release: v1.7.0
+
+v1.7.0 is compared with v1.6.0 on its candidate `3b9ad2d`. Only the PostgreSQL
+feeder changed. Q3, the feeder catch-up under query load, is **PASS** in a
+conforming paired window against v1.6.0: the feeder keeps 82.4 % of its
+unloaded rate at 16 query clients (target 50 %) and 67.6 % at 64 (target 25 %).
+This closes the Q3 exception carried since v1.5.0. Q5, the query cost in steady
+state, is **PASS**. Against the v1.6.0 feeder, the 1.7.0 feeder applies the
+backlog 63 % faster at 16 query clients and 49 % faster at 64, and the catch-up
+is about a third shorter. The queries completed by 2, 5 and 20 s are unchanged.
+While the catch-up lasts, the queries are slower (request p95 +40 % to +50 %
+at 16 clients). A second feeder optimization (knotrel#381) did not meet its
+registered criterion at 16 clients and is not in 1.7.0
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.7.0-qualification.html),
+[report](results/v1.7.0-qualification/REPORT.md),
+[decision record](results/v1.7.0-qualification/DECISION.md)).
+
 ### Latest published release: v1.6.0
 
 v1.6.0 is compared with v1.5.0 on its final candidate `3968757`, on the code

@@ -1,0 +1,7 @@
+v1.6.0 33ee0d6838cd7e9eb263e81c3b705ebf4e0518b4 .. candidate 3b9ad2dd0e42d74f25beec79df8d2f28b52a3009, integrations/postgres-feeder
+3b9ad2d feat(feeder): fixed-interval mode for the feeder load tool (#382)
+2d3a1d0 perf(feeder): serialize events directly into the request body (#380)
+ integrations/postgres-feeder/examples/load.rs | 346 +++++++++++++++++++++++++-
+ integrations/postgres-feeder/src/knotrel.rs   | 186 ++++++++++++--
+ integrations/postgres-feeder/src/mapping.rs   |  83 +++---
+ 3 files changed, 555 insertions(+), 60 deletions(-)
