@@ -7,17 +7,18 @@
    "kind": "release qualification",
    "release": "1.7.0",
    "status": "planned",
-   "scope": "Knotrel 1.7.0 candidate against v1.6.0 on one host, scoped from the diff against v1.6.0 at freeze. The feeder path changes (knotrel#378, and knotrel#379 if adopted): block F compares the v1.6.0 feeder, A and A+B on the same candidate server; Q3P repeats the paired Q3 window against v1.6.0; Q5 checks the query cost in steady state. Cells for the other stories of the release are set at freeze.",
+   "scope": "Knotrel 1.7.0 candidate against v1.6.0 on one host, scoped from the diff against v1.6.0: today only the feeder changed (knotrel#378, and knotrel#379 if adopted). Block F compares the v1.6.0 feeder, A and A+B on the same candidate server; Q3P repeats the paired Q3 window against v1.6.0 with each release's feeder; Q5 checks the query cost in steady state. Registered criteria decide whether B is recommended. #164 adds no cells; #163 is added by a revision only if merged before the freeze.",
    "decision_url": "https://github.com/knotrel/knotrel/issues/191",
    "summary": [
-    "Draft plan, not yet approved or frozen. No results published.",
-    "Block F: three feeders (v1.6.0, A, A+B) on the candidate server at 0, 16 and 64 query clients, 12 rounds: feeder throughput, catch-up time, query throughput and latency during the catch-up, total queries in a 20 s fixed interval, CPU and memory. Descriptive; decision input for adopting B.",
-    "Q3 and Q5 keep their rules and thresholds; Q3 is decided by the paired window against v1.6.0 on the final candidate."
+    "Plan under review, not yet frozen. The maintainer approved the design of the feeder blocks on 2026-12-14. No results published.",
+    "Block F: three feeders (v1.6.0, A, A+B) on the candidate server at 0, 16 and 64 query clients, 12 rounds. Feeder throughput, catch-up time, query throughput and latency during the catch-up, query requests and operations completed at 2 s, 5 s and 20 s, CPU and memory.",
+    "B is recommended only if five registered criteria all hold with their intervals; otherwise A alone is evaluated, and a Q5 failure of A goes to the maintainer as a measured trade-off before any decision.",
+    "Q3 and Q5 keep their rules and thresholds. Expected collection about 2 h 45 min in three windows."
    ],
    "plans": [
     {
-     "label": "v1.7.0 qualification plan (draft)",
-     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f2618e3256fd825c72ef003fdf2eb456cde01dbe/results/v1.7.0-qualification/PLAN.md"
+     "label": "v1.7.0 qualification plan (under review)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b7a1a073c241501cbf6e171e4af41cd2b6716f56/results/v1.7.0-qualification/PLAN.md"
     }
    ],
    "attempts": [
