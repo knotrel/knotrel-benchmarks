@@ -447,3 +447,28 @@ result.
     `STOPPED_NONCONFORMING`, its collected data are kept and reported, and the time saved stays
     within the cap. Growth of swap used alone does not stop a window, because it can reverse
     before the end. A15 still judges the window at its end, unchanged.
+- **A2 (2026-12-14, after windows F2 and Q5, before F3).**
+  - **What happened.**
+    - The A1 stop rule ended window F2 after 12 minutes and 2 of its 12 rounds, with 26 107
+      swap-outs. Its data are kept as `STOPPED_NONCONFORMING`.
+    - The memory samples show that free memory was 70–74 % when the swap-outs happened. At the
+      same moment, swap in use fell from 2 772 to 827 MB. These were macOS consolidating the
+      swap left over from before the window, not memory pressure.
+    - Window Q5 then completed and was conforming: 0 swap-outs.
+    - Investigation: knotrel/knotrel-benchmarks#110.
+  - **What the maintainer authorized** on 2026-12-14:
+    - **A third window F3** runs block F again, with the same arms, cells, rounds, order, scripts
+      and caps. The decision on B (B1–B3, the gates of B5) uses F3.
+    - F1 and F2 stay in the report as nonconforming, unchanged. The criteria and thresholds do
+      not change.
+    - The A1 rules apply to F3: a fresh Docker virtual machine, memory sampling and the stop
+      rule.
+    - **F3 must also start with no swap in use**, so the host is rebooted first. The window
+      script refuses to start F3 otherwise.
+    - If F3 is not conforming, B1–B3 cannot be met, and the recommendation on B is at best
+      unresolved.
+  - **The total collection cap stays 4 h 15 min.**
+    - Used before F3: F-smoke 6 min, F1 72, F2 12, Q5 48, so 138 min.
+    - Planned: F3 about 75 min and Q3P about 30 min, about 4 h 3 min in all.
+    - If the remaining time does not cover the whole of Q3P, its pairs stop at the cap and the
+      pairs collected are reported.

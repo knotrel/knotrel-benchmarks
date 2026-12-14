@@ -6,6 +6,7 @@
 #   NAME  F-smoke  block F, first round only (excluded from the analysis)   max 15 min
 #         F        block F, 12 rounds                                       max 120 min (runner 115)
 #         F2       block F again, 12 rounds (amendment A1)                  max 120 min (runner 115)
+#         F3       block F again, 12 rounds (amendment A2)                  max 120 min (runner 115)
 #         Q5       block Q5, 6 rounds                                       max 75 min (runner 70)
 #         Q3P-smoke  Q3P, one pair (excluded)                                max 15 min
 #         Q3P      Q3P, 12 pairs in ABBA order                              max 60 min (runner 45)
@@ -33,15 +34,17 @@
 # monitor_v170q_memory.py samples memory during the window (OUT/memory.jsonl). Its stop file
 # (OUT/STOP-NONCONFORMING.json) is written at the first swap-out: the runner then runs no
 # further step, the window is STOPPED_NONCONFORMING and exits 6, and the collected data are kept.
+#
+# Amendment A2 (2026-12-14, before F3): F3 also requires no swap in use at the preflight.
 set -eu
 CAMP=${1:?usage: run_window_v170q.sh CAMP NAME [CANDIDATE_FEEDER]}
 NAME=${2:?usage: run_window_v170q.sh CAMP NAME [CANDIDATE_FEEDER]}
 CFEED=${3:-}
 CAMP=${CAMP%/}
 case "$NAME" in
-  F-smoke) MAX_S=900; CAP_S=800 ;; F|F2) MAX_S=7200; CAP_S=6900 ;; Q5) MAX_S=4500; CAP_S=4200 ;;
+  F-smoke) MAX_S=900; CAP_S=800 ;; F|F2|F3) MAX_S=7200; CAP_S=6900 ;; Q5) MAX_S=4500; CAP_S=4200 ;;
   Q3P-smoke) MAX_S=900; CAP_S=800 ;; Q3P) MAX_S=3600; CAP_S=2700 ;;
-  *) echo "NAME must be F-smoke, F, F2, Q5, Q3P-smoke or Q3P" >&2; exit 3 ;;
+  *) echo "NAME must be F-smoke, F, F2, F3, Q5, Q3P-smoke or Q3P" >&2; exit 3 ;;
 esac
 case "$NAME" in Q3P*) case "$CFEED" in a|ab) ;; *) echo "Q3P needs CANDIDATE_FEEDER a or ab" >&2; exit 3 ;; esac ;; esac
 for D in /usr/local/bin /opt/homebrew/bin /Applications/Docker.app/Contents/Resources/bin "$HOME/.docker/bin"; do
@@ -118,6 +121,13 @@ while :; do
   sleep 15
 done
 echo "{\"waited_s\": $(( $(date +%s) - MW0 )), \"memory_free_percent_at_start\": $MEMFREE}" > "$OUT/memory-wait.json"
+# Amendment A2: F3 starts with no swap in use (after a reboot), so that macOS cannot consolidate
+# leftover swap during the window (the cause of F2's swap-outs).
+SWAPUSED=$(sysctl -n vm.swapusage | sed -n 's/.*used = *\([0-9.]*\)M.*/\1/p')
+echo "{\"swap_used_mb_at_start\": \"$SWAPUSED\"}" > "$OUT/swap-start.json"
+if [ "$NAME" = F3 ] && [ "$SWAPUSED" != "0.00" ]; then
+  fail "swap in use ${SWAPUSED} MB; A2 requires none at the start of F3 (reboot the host first)"
+fi
 snapshot "$OUT/host-before.txt"
 LIFECYCLE_QUALIFICATION_ROOTS="$CAMP" python3 "$OUT/scripts/monitor_v170q_memory.py" "$OUT" --stop-file "$OUT/STOP-NONCONFORMING.json" > "$OUT/monitor.log" 2>&1 &
 MONITOR=$!
@@ -166,7 +176,7 @@ if [ "$RC" = 0 ]; then
   log "PostgreSQL ready"
   case "$NAME" in
     F-smoke) SET="run_v170q_feeders.py $CAMP $OUT/Q --block F --freeze $B/$Q/FREEZE.json --rounds 1 --cap-s $CAP_S" ;;
-    F|F2) SET="run_v170q_feeders.py $CAMP $OUT/Q --block F --freeze $B/$Q/FREEZE.json --cap-s $CAP_S" ;;
+    F|F2|F3) SET="run_v170q_feeders.py $CAMP $OUT/Q --block F --freeze $B/$Q/FREEZE.json --cap-s $CAP_S" ;;
     Q5) SET="run_v170q_feeders.py $CAMP $OUT/Q --block Q5 --freeze $B/$Q/FREEZE.json --cap-s $CAP_S" ;;
     Q3P-smoke) SET="run_v170q_q3pair.py $CAMP $OUT/Q --candidate-feeder $CFEED --pairs 1 --cap-s $CAP_S" ;;
     Q3P) SET="run_v170q_q3pair.py $CAMP $OUT/Q --candidate-feeder $CFEED --cap-s $CAP_S" ;;
