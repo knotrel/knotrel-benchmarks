@@ -23,7 +23,6 @@ Cost: one ``vm_stat``, ``sysctl``, ``memory_pressure`` and ``ps`` call per inter
 ``top`` and one ``docker exec`` per slow interval.
 
 Usage: monitor_v170q_memory.py OUT --stop-file PATH [--interval 10] [--slow-interval 60]
-       [--container knotrel-pg-test-18]
 """
 from __future__ import annotations
 
@@ -39,8 +38,8 @@ from typing import Any, Dict, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cli_paths import confined  # noqa: E402
 
-#: Docker container names: letters, digits, '_', '.', '-' (validated before use as an argument).
-CONTAINER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+#: The PostgreSQL container of the windows (knotrel's start-test-postgres.sh 18).
+CONTAINER = "knotrel-pg-test-18"
 WATCHED = {"knotrel-server": "knotrel_server", "knotrel-pg-feeder": "feeder", "load": "load_tool",
            "com.apple.Virtualization.VirtualMachine": "docker_vm", "com.docker.backend": "docker_backend"}
 
@@ -131,10 +130,7 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--stop-file", type=Path, required=True)
     p.add_argument("--interval", type=float, default=10.0)
     p.add_argument("--slow-interval", type=float, default=60.0)
-    p.add_argument("--container", default="knotrel-pg-test-18")
     a = p.parse_args(argv)
-    if not CONTAINER.fullmatch(a.container):
-        p.error(f"invalid container name {a.container!r}")
     a.out = confined(a.out, "OUT")
     a.stop_file = confined(a.stop_file, "STOP_FILE")
     a.out.mkdir(parents=True, exist_ok=True)
@@ -150,7 +146,7 @@ def main(argv: Optional[list] = None) -> int:
             if t - last_slow >= a.slow_interval:
                 last_slow = t
                 rec["top"] = parse_top(run(["top", "-l", "1", "-o", "mem", "-n", "12", "-stats", "pid,command,mem"]))[:12]
-                rec["docker_vm_meminfo"] = parse_meminfo(run(["docker", "exec", a.container, "cat", "/proc/meminfo"]))
+                rec["docker_vm_meminfo"] = parse_meminfo(run(["docker", "exec", CONTAINER, "cat", "/proc/meminfo"]))
             if stop_reached(start, vm) and not a.stop_file.exists():
                 a.stop_file.write_text(json.dumps({"utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)),
                                                    "rule": "A1: a swap-out during the window makes it definitively "
