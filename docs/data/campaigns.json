@@ -2,6 +2,36 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.7.0-qualification",
+   "title": "v1.7.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.7.0",
+   "status": "planned",
+   "scope": "Knotrel 1.7.0 candidate against v1.6.0 on one host, scoped from the diff against v1.6.0: today only the feeder changed (knotrel#378, and knotrel#379 if adopted). Block F compares the v1.6.0 feeder, A and A+B on the same candidate server; Q3P repeats the paired Q3 window against v1.6.0 with each release's feeder; Q5 checks the query cost in steady state. Registered criteria decide whether B is recommended. #164 adds no cells; #163 is added by a revision only if merged before the freeze.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/191",
+   "summary": [
+    "Plan approved by the maintainer on 2026-12-14, not yet frozen. No results published.",
+    "Block F: three feeders (v1.6.0, A, A+B) on the candidate server at 0, 16 and 64 query clients, 12 rounds. Feeder throughput, catch-up time, query throughput and latency during the catch-up, query requests and operations completed at 2 s, 5 s and 20 s, CPU and memory.",
+    "B is recommended only if five registered criteria all hold with their intervals; otherwise A alone is evaluated, and a Q5 failure of A goes to the maintainer as a measured trade-off before any decision.",
+    "Q3 and Q5 keep their rules and thresholds. Expected collection about 2 h 45 min in three windows."
+   ],
+   "plans": [
+    {
+     "label": "v1.7.0 qualification plan",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/431c61eb96c9d607f1c8bb2747b949ba1af3125b/results/v1.7.0-qualification/PLAN.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Qualification",
+     "candidate": "to be set at freeze",
+     "status": "planned",
+     "outcome": "Not started: the plan awaits approval and freeze."
+    }
+   ],
+   "evidence": "No evidence yet. The raw campaign will be kept on the qualification host and archived in knotrel/knotrel-qualification-evidence."
+  },
+  {
    "id": "v1.6.0-qualification",
    "title": "v1.6.0 release qualification",
    "kind": "release qualification",
