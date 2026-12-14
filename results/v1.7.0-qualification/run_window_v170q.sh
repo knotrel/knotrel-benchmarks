@@ -5,6 +5,7 @@
 # Usage: run_window_v170q.sh CAMP NAME [CANDIDATE_FEEDER]
 #   NAME  F-smoke  block F, first round only (excluded from the analysis)   max 15 min
 #         F        block F, 12 rounds                                       max 120 min (runner 115)
+#         F2       block F again, 12 rounds (amendment A1)                  max 120 min (runner 115)
 #         Q5       block Q5, 6 rounds                                       max 75 min (runner 70)
 #         Q3P-smoke  Q3P, one pair (excluded)                                max 15 min
 #         Q3P      Q3P, 12 pairs in ABBA order                              max 60 min (runner 45)
@@ -26,15 +27,21 @@
 # A preflight failure exits 3 before any measurement. Exceeding the window's maximum exits 7.
 # Docker and PostgreSQL follow run_q.sh: the pinned PostgreSQL 18 container exists only during
 # the run. Nothing is rerun by this script.
+#
+# Amendment A1 (2026-12-14, before F2): Docker Desktop must not be running at the preflight
+# (the window starts a fresh virtual machine and quits it afterwards), and
+# monitor_v170q_memory.py samples memory during the window (OUT/memory.jsonl). Its stop file
+# (OUT/STOP-NONCONFORMING.json) is written at the first swap-out: the runner then runs no
+# further step, the window is STOPPED_NONCONFORMING and exits 6, and the collected data are kept.
 set -eu
 CAMP=${1:?usage: run_window_v170q.sh CAMP NAME [CANDIDATE_FEEDER]}
 NAME=${2:?usage: run_window_v170q.sh CAMP NAME [CANDIDATE_FEEDER]}
 CFEED=${3:-}
 CAMP=${CAMP%/}
 case "$NAME" in
-  F-smoke) MAX_S=900; CAP_S=800 ;; F) MAX_S=7200; CAP_S=6900 ;; Q5) MAX_S=4500; CAP_S=4200 ;;
+  F-smoke) MAX_S=900; CAP_S=800 ;; F|F2) MAX_S=7200; CAP_S=6900 ;; Q5) MAX_S=4500; CAP_S=4200 ;;
   Q3P-smoke) MAX_S=900; CAP_S=800 ;; Q3P) MAX_S=3600; CAP_S=2700 ;;
-  *) echo "NAME must be F-smoke, F, Q5, Q3P-smoke or Q3P" >&2; exit 3 ;;
+  *) echo "NAME must be F-smoke, F, F2, Q5, Q3P-smoke or Q3P" >&2; exit 3 ;;
 esac
 case "$NAME" in Q3P*) case "$CFEED" in a|ab) ;; *) echo "Q3P needs CANDIDATE_FEEDER a or ab" >&2; exit 3 ;; esac ;; esac
 for D in /usr/local/bin /opt/homebrew/bin /Applications/Docker.app/Contents/Resources/bin "$HOME/.docker/bin"; do
@@ -51,7 +58,7 @@ if [ -e "$OUT" ]; then echo "refusing to reuse $OUT" >&2; exit 3; fi
 mkdir -p "$OUT/scripts"
 fail() { echo "$1" > "$OUT/PREFLIGHT-FAILED.txt"; echo "preflight failed: $1" >&2; exit 3; }
 cp "$0" "$B/scripts/run_v100q_q.py" "$B/scripts/cli_paths.py" "$B/scripts/run_v150q_q3pair.py" \
-   "$B/scripts/run_v170q_feeders.py" "$B/scripts/run_v170q_q3pair.py" "$OUT/scripts/"
+   "$B/scripts/run_v170q_feeders.py" "$B/scripts/run_v170q_q3pair.py" "$B/scripts/monitor_v170q_memory.py" "$OUT/scripts/"
 ( cd "$OUT/scripts" && shasum -a 256 ./*.py ./*.sh > SHA256SUMS )
 git -C "$B" rev-parse HEAD > "$OUT/scripts/benchmarks-commit.txt"
 [ -z "$(git -C "$B" status --porcelain)" ] || fail "the benchmark checkout is dirty"
@@ -70,6 +77,9 @@ ps -axo pid,ppid,etime,command > "$OUT/preflight-ps.txt"
 grep -E '(^|/)(cargo|rustc|cargo-clippy|clippy-driver)( |$)|docker( |-)build|buildkitd|run_cf5\.py|run_p0_aa\.py|run_v1[0-9]0q_|run_q\.sh|contention-probe|cluster-probe|knotrel-server|knotrel-benchmarks |cf5-core|release-cells|knotrel-pg-feeder' "$OUT/preflight-ps.txt" \
   | grep -v -E 'grep -E|run_window_v170q' > "$OUT/preflight-processes.txt" || true
 [ ! -s "$OUT/preflight-processes.txt" ] || fail "other build, benchmark or server processes are running (preflight-processes.txt)"
+if docker info > /dev/null 2>&1; then
+  fail "Docker Desktop is running; A1 requires a fresh virtual machine for each window (quit it first)"
+fi
 if docker ps --format '{{.Names}}' 2>/dev/null | grep -q .; then
   docker ps --format '{{.Names}} {{.Image}} {{.Status}}' > "$OUT/preflight-containers.txt" 2>&1
   fail "containers are running (preflight-containers.txt)"
@@ -109,6 +119,8 @@ while :; do
 done
 echo "{\"waited_s\": $(( $(date +%s) - MW0 )), \"memory_free_percent_at_start\": $MEMFREE}" > "$OUT/memory-wait.json"
 snapshot "$OUT/host-before.txt"
+LIFECYCLE_QUALIFICATION_ROOTS="$CAMP" python3 "$OUT/scripts/monitor_v170q_memory.py" "$OUT" --stop-file "$OUT/STOP-NONCONFORMING.json" > "$OUT/monitor.log" 2>&1 &
+MONITOR=$!
 START=$(date +%s)
 echo "{\"name\": \"$NAME\", \"candidate_feeder\": \"$CFEED\", \"start\": $START, \"max_s\": $MAX_S, \"runner_cap_s\": $CAP_S, \"host_restart\": false, \"rule\": \"A15; PLAN.md section 6\"}" > "$OUT/window.json"
 
@@ -118,6 +130,7 @@ vm_running() { pgrep -f 'com.docker.backend|com.docker.virtualization|com.docker
 STARTED_DOCKER=0
 PG_STARTED=0
 cleanup() {
+  [ -n "${MONITOR:-}" ] && kill "$MONITOR" 2> /dev/null || true
   if [ "$PG_STARTED" = 1 ]; then
     bash "$F/scripts/stop-test-postgres.sh" 18 > /dev/null 2>&1 || true
     if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$PGNAME"; then log "container $PGNAME still present after stop"
@@ -153,19 +166,20 @@ if [ "$RC" = 0 ]; then
   log "PostgreSQL ready"
   case "$NAME" in
     F-smoke) SET="run_v170q_feeders.py $CAMP $OUT/Q --block F --freeze $B/$Q/FREEZE.json --rounds 1 --cap-s $CAP_S" ;;
-    F) SET="run_v170q_feeders.py $CAMP $OUT/Q --block F --freeze $B/$Q/FREEZE.json --cap-s $CAP_S" ;;
+    F|F2) SET="run_v170q_feeders.py $CAMP $OUT/Q --block F --freeze $B/$Q/FREEZE.json --cap-s $CAP_S" ;;
     Q5) SET="run_v170q_feeders.py $CAMP $OUT/Q --block Q5 --freeze $B/$Q/FREEZE.json --cap-s $CAP_S" ;;
     Q3P-smoke) SET="run_v170q_q3pair.py $CAMP $OUT/Q --candidate-feeder $CFEED --pairs 1 --cap-s $CAP_S" ;;
     Q3P) SET="run_v170q_q3pair.py $CAMP $OUT/Q --candidate-feeder $CFEED --cap-s $CAP_S" ;;
   esac
   # shellcheck disable=SC2086
   ( cd "$OUT/scripts" && LIFECYCLE_QUALIFICATION_ROOTS="$CAMP" KNOTREL_PG_ADMIN_URL="$URL" \
-      caffeinate -ims python3 $SET ) > "$OUT/runner.log" 2>&1 || RC=$?
+      V170Q_STOP_FILE="$OUT/STOP-NONCONFORMING.json" caffeinate -ims python3 $SET ) > "$OUT/runner.log" 2>&1 || RC=$?
   URL=""
   log "runner exit $RC"
 fi
 cleanup
 trap - EXIT
+kill "$MONITOR" 2> /dev/null || true
 snapshot "$OUT/host-after.txt"
 END=$(date +%s)
 SWAP=0
@@ -194,5 +208,6 @@ json.dump(record, open(f"{d}/swap-activity.json", "w"), indent=1)
 print(json.dumps(record))
 sys.exit(7 if end - start > max_s else 5 if nonconforming else 0)
 PY
+[ -f "$OUT/STOP-NONCONFORMING.json" ] && { echo "$NAME: stopped, definitively NONCONFORMING (A1)" >&2; exit 6; }
 [ "$RC" = 0 ] || { echo "$NAME: runner exit $RC" >&2; exit 2; }
 exit "$SWAP"

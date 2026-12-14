@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -72,6 +73,8 @@ class SideFeederMixin:
 
     fixed_secs: Optional[str] = None
     current_side: Optional[str] = None
+    #: Amendment A1: set when the window's stop file (``V170Q_STOP_FILE``) appeared.
+    stop_reason: Optional[str] = None
 
     def binaries(self) -> Dict[str, Path]:
         t = self.targets
@@ -93,8 +96,31 @@ class SideFeederMixin:
         return env
 
     def step(self, name: str, side: str, cells: Sequence[str]) -> List[str]:
+        """Amendment A1: once the memory sampler has written the stop file (a swap-out made the
+        window definitively NONCONFORMING), no further step runs; its cells stay unobserved."""
+        stop = os.environ.get("V170Q_STOP_FILE")
+        if self.stop_reason is None and stop and Path(stop).exists():
+            self.stop_reason = Path(stop).read_text().strip()
+        if self.stop_reason is not None:
+            self.append("steps.jsonl", {"step": name, "side": side, "cells": list(cells), "state": "NOT_RUN",
+                                        "reason": "A1 stop: the window is definitively NONCONFORMING"})
+            return list(cells)
         self.current_side = side
         return super().step(name, side, cells)
+
+    def run(self) -> int:
+        code = super().run()
+        if self.stop_reason is not None:
+            path = self.out / "run.json"
+            record = json.loads(path.read_text())
+            record.update({"status": "STOPPED_NONCONFORMING", "cap_reached": False,
+                           "cause": "A1: a swap-out made the window definitively NONCONFORMING; the steps after it "
+                                    "did not run and the collected data are kept",
+                           "stop": json.loads(self.stop_reason)})
+            path.write_text(json.dumps(record, indent=1) + "\n")
+            print(f"Q STOPPED_NONCONFORMING: {self.stop_reason}")
+            return 1
+        return code
 
 
 class FeederRunner(SideFeederMixin, q.QRunner):
