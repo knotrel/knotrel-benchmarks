@@ -2,6 +2,35 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.7.0-qualification",
+   "title": "v1.7.0 release qualification",
+   "kind": "release qualification",
+   "release": "1.7.0",
+   "status": "planned",
+   "scope": "Knotrel 1.7.0 candidate against v1.6.0 on one host, scoped from the diff against v1.6.0 at freeze. The feeder path changes (knotrel#378, and knotrel#379 if adopted): block F compares the v1.6.0 feeder, A and A+B on the same candidate server; Q3P repeats the paired Q3 window against v1.6.0; Q5 checks the query cost in steady state. Cells for the other stories of the release are set at freeze.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/191",
+   "summary": [
+    "Draft plan, not yet approved or frozen. No results published.",
+    "Block F: three feeders (v1.6.0, A, A+B) on the candidate server at 0, 16 and 64 query clients, 12 rounds: feeder throughput, catch-up time, query throughput and latency during the catch-up, total queries in a 20 s fixed interval, CPU and memory. Descriptive; decision input for adopting B.",
+    "Q3 and Q5 keep their rules and thresholds; Q3 is decided by the paired window against v1.6.0 on the final candidate."
+   ],
+   "plans": [
+    {
+     "label": "v1.7.0 qualification plan (draft)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f2618e3256fd825c72ef003fdf2eb456cde01dbe/results/v1.7.0-qualification/PLAN.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "Qualification",
+     "candidate": "to be set at freeze",
+     "status": "planned",
+     "outcome": "Not started: the plan awaits approval and freeze."
+    }
+   ],
+   "evidence": "No evidence yet. The raw campaign will be kept on the qualification host and archived in knotrel/knotrel-qualification-evidence."
+  },
+  {
    "id": "v1.6.0-qualification",
    "title": "v1.6.0 release qualification",
    "kind": "release qualification",
