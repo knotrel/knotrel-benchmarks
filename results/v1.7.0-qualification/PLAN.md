@@ -367,9 +367,13 @@ Host checks before each window, as in v1.6.0:
 - no cargo, rustc, docker build, benchmark, knotrel server or feeder process;
 - no running container;
 - 1-minute load average below 3 (waiting at most 20 minutes);
-- thermal level Great or OK (waiting at most 15 minutes).
+- thermal level Great or OK (waiting at most 15 minutes);
+- system-wide free memory of at least 50 % (`memory_pressure`, waiting at most 15 minutes).
+  Added at the maintainer's request of 2026-12-14, to avoid the swap-outs that made a v1.6.0
+  window nonconforming.
 
-`vm_stat`, `vm.swapusage`, `pmset` and `uptime` are recorded before and after. **A15** after
+`vm_stat`, `vm.swapusage`, `memory_pressure`, `pmset` and `uptime` are recorded before and
+after. **A15** after
 each window: a swap-out or growth of swap used makes it NONCONFORMING. No host restart.
 
 A preflight failure stops before any measurement. A window that is stopped, over its cap or
