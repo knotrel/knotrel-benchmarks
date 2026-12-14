@@ -8,7 +8,7 @@
    "release": "1.7.0",
    "status": "complete",
    "scope": "Knotrel 1.7.0 candidate 3b9ad2d against v1.6.0 (33ee0d6) on one host, scoped from the diff against v1.6.0: only the PostgreSQL feeder changed (optimization A, knotrel#380; optimization B, knotrel#381, evaluated separately). Block F compares the v1.6.0 feeder, A and A+B on the same candidate server; Q5 checks the query cost in steady state; Q3P repeats the paired Q3 window against v1.6.0 with each release's feeder. Registered criteria B1-B5 decide whether B is recommended. No server, core, storage, cluster or client cells: their code is unchanged (exclusions E1-E4). #163 and #164 add no cells.",
-   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/DECISION.md",
+   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/blob/086745cef56702ab87b3f994c148e3398f379941/results/v1.7.0-qualification/DECISION.md",
    "summary": [
     "Candidate 3b9ad2d against v1.6.0 on one Apple M3 host, 2026-12-14. Plan frozen at 6d9906b, amendments A1 and A2. Collection time 240 minutes, within the 4 h 15 min cap.",
     "Q3, feeder catch-up under query load, in the conforming paired window against v1.6.0 (12 ABBA pairs, each release with its own feeder): PASS. The feeder kept 82.4 % of its unloaded rate at 16 query clients (rule 50 %) and 67.6 % at 64 (rule 25 %); all 12 pairs meet both rules. This closes the Q3 exception carried since v1.5.0. Regression check at C=16: +52.9 % events/s [+21.2 %, +73.2 %].",
@@ -22,11 +22,11 @@
    "plans": [
     {
      "label": "Qualification plan as run: frozen at 6d9906b, amendments A1 (106b3a2) and A2 (a0090c6)",
-     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/PLAN.md"
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/086745cef56702ab87b3f994c148e3398f379941/results/v1.7.0-qualification/PLAN.md"
     },
     {
      "label": "Freeze record",
-     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/FREEZE.json"
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/086745cef56702ab87b3f994c148e3398f379941/results/v1.7.0-qualification/FREEZE.json"
     }
    ],
    "attempts": [
@@ -38,15 +38,15 @@
      "documents": [
       {
        "label": "Report",
-       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/REPORT.md"
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/086745cef56702ab87b3f994c148e3398f379941/results/v1.7.0-qualification/REPORT.md"
       },
       {
        "label": "Decision record",
-       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/DECISION.md"
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/086745cef56702ab87b3f994c148e3398f379941/results/v1.7.0-qualification/DECISION.md"
       },
       {
        "label": "Analyses",
-       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/0d2e4ce7e41f9e9d7fd456766b1308dc10a12ec4/results/v1.7.0-qualification/analysis"
+       "url": "https://github.com/knotrel/knotrel-benchmarks/tree/086745cef56702ab87b3f994c148e3398f379941/results/v1.7.0-qualification/analysis"
       }
      ]
     }
