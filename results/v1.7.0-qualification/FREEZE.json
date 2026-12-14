@@ -1,0 +1,164 @@
+{
+ "schema": "v170q-freeze-1",
+ "candidate": "3b9ad2dd0e42d74f25beec79df8d2f28b52a3009",
+ "b_head": "b40bf1e0a3482da7de3714792552d4457fd18210",
+ "b_pull_request": "knotrel#381 (draft until the decision on B)",
+ "reference": {
+  "commit": "33ee0d6838cd7e9eb263e81c3b705ebf4e0518b4",
+  "tag": "v1.6.0"
+ },
+ "tooling": "22b0ea967e937c97aa3c2dd04ba4dae2e646323a",
+ "frozen_on": "2026-12-14",
+ "plan": "results/v1.7.0-qualification/PLAN.md",
+ "arms": {
+  "v160": "targets/feeder-v160 (knotrel v1.6.0)",
+  "a": "targets/feeder-a (the candidate)",
+  "ab": "targets/feeder-ab (b_head)"
+ },
+ "block_f_order": [
+  [
+   "a",
+   "ab",
+   "v160"
+  ],
+  [
+   "ab",
+   "v160",
+   "a"
+  ],
+  [
+   "a",
+   "ab",
+   "v160"
+  ],
+  [
+   "a",
+   "v160",
+   "ab"
+  ],
+  [
+   "v160",
+   "ab",
+   "a"
+  ],
+  [
+   "v160",
+   "a",
+   "ab"
+  ],
+  [
+   "a",
+   "v160",
+   "ab"
+  ],
+  [
+   "v160",
+   "a",
+   "ab"
+  ],
+  [
+   "ab",
+   "a",
+   "v160"
+  ],
+  [
+   "ab",
+   "a",
+   "v160"
+  ],
+  [
+   "ab",
+   "v160",
+   "a"
+  ],
+  [
+   "v160",
+   "ab",
+   "a"
+  ]
+ ],
+ "block_q5_order": [
+  [
+   "v160",
+   "ab",
+   "a"
+  ],
+  [
+   "a",
+   "v160",
+   "ab"
+  ],
+  [
+   "a",
+   "ab",
+   "v160"
+  ],
+  [
+   "v160",
+   "a",
+   "ab"
+  ],
+  [
+   "ab",
+   "v160",
+   "a"
+  ],
+  [
+   "ab",
+   "a",
+   "v160"
+  ]
+ ],
+ "order_seed": {
+  "python_random_seed": 20261214,
+  "method": "random.Random(seed).shuffle of the 6 permutations x2 (F), then of the 6 permutations x1 (Q5)"
+ },
+ "fixed_interval_s": 20,
+ "cumulative_checkpoints_s": [
+  2,
+  5,
+  20
+ ],
+ "windows": {
+  "F-smoke": {
+   "max_s": 900,
+   "runner_cap_s": 800,
+   "excluded": true
+  },
+  "F": {
+   "max_s": 7200,
+   "runner_cap_s": 6900
+  },
+  "Q5": {
+   "max_s": 4500,
+   "runner_cap_s": 4200
+  },
+  "Q3P-smoke": {
+   "max_s": 900,
+   "runner_cap_s": 800,
+   "excluded": true
+  },
+  "Q3P": {
+   "max_s": 3600,
+   "runner_cap_s": 2700
+  }
+ },
+ "total_collection_cap": "4 h 15 min (maintainer, 2026-12-14), build time excluded",
+ "campaign": "evidence/v1.7.0-qualification-3b9ad2d",
+ "binaries_sha256": "see the campaign binaries-sha256.txt (recorded in analysis/ after preparation)",
+ "diff_checks": {
+  "base": "v1.6.0..3b9ad2d",
+  "integrations/postgres-feeder/src": "knotrel.rs, mapping.rs (A, knotrel#380)",
+  "integrations/postgres-feeder/examples": "load.rs (knotrel#382, measurement tool, not shipped)",
+  "crates/*/src": "empty",
+  "Cargo.lock": "empty",
+  "integrations/postgres-feeder/Cargo.lock": "empty",
+  "Cargo.toml files": "empty",
+  "rust-toolchain.toml": "empty",
+  ".cargo": "empty",
+  "b_head vs candidate": "integrations/postgres-feeder/src/{feeder,fault}.rs, integrations/postgres-feeder/tests/sync.rs, docs/integrations/postgresql-feeder.md"
+ },
+ "scope_163": "no code on main at the freeze: out of this campaign unless a revision is approved before measuring it",
+ "scope_164": "no cells in this release (feasibility study, PLAN section 3)",
+ "amendments": {}
+}
