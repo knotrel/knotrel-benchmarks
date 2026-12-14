@@ -36,6 +36,11 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cli_paths import confined  # noqa: E402
+
+#: Docker container names: letters, digits, '_', '.', '-' (validated before use as an argument).
+CONTAINER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 WATCHED = {"knotrel-server": "knotrel_server", "knotrel-pg-feeder": "feeder", "load": "load_tool",
            "com.apple.Virtualization.VirtualMachine": "docker_vm", "com.docker.backend": "docker_backend"}
 
@@ -99,13 +104,19 @@ def parse_meminfo(text: str) -> Dict[str, float]:
 
 
 def parse_top(text: str):
+    """Rows of ``top -stats pid,command,mem``: the first field is the PID, the last the footprint
+    (``123M``, ``1.5G``, optionally followed by ``+`` or ``-``); the command is in between."""
     rows = []
     for line in text.splitlines():
-        m = re.match(r"\s*(\d+)\s+(.+?)\s+([0-9.]+[KMG])\+?\s*$", line)
-        if m:
-            v, unit = float(m.group(3)[:-1]), m.group(3)[-1]
-            rows.append({"pid": int(m.group(1)), "command": m.group(2).strip(),
-                         "footprint_mib": v * {"K": 1 / 1024, "M": 1, "G": 1024}[unit]})
+        fields = line.split()
+        if len(fields) < 3 or not fields[0].isdigit():
+            continue
+        mem = fields[-1].rstrip("+-")
+        unit, number = mem[-1:], mem[:-1]
+        if unit not in ("K", "M", "G") or not number.replace(".", "", 1).isdigit():
+            continue
+        rows.append({"pid": int(fields[0]), "command": " ".join(fields[1:-1]),
+                     "footprint_mib": float(number) * {"K": 1 / 1024, "M": 1, "G": 1024}[unit]})
     return rows
 
 
@@ -122,6 +133,10 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--slow-interval", type=float, default=60.0)
     p.add_argument("--container", default="knotrel-pg-test-18")
     a = p.parse_args(argv)
+    if not CONTAINER.fullmatch(a.container):
+        p.error(f"invalid container name {a.container!r}")
+    a.out = confined(a.out, "OUT")
+    a.stop_file = confined(a.stop_file, "STOP_FILE")
     a.out.mkdir(parents=True, exist_ok=True)
     start = parse_vm_stat(run(["vm_stat"]))
     last_slow = 0.0

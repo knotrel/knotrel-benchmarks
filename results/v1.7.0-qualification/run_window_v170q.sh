@@ -119,7 +119,7 @@ while :; do
 done
 echo "{\"waited_s\": $(( $(date +%s) - MW0 )), \"memory_free_percent_at_start\": $MEMFREE}" > "$OUT/memory-wait.json"
 snapshot "$OUT/host-before.txt"
-python3 "$OUT/scripts/monitor_v170q_memory.py" "$OUT" --stop-file "$OUT/STOP-NONCONFORMING.json" > "$OUT/monitor.log" 2>&1 &
+LIFECYCLE_QUALIFICATION_ROOTS="$CAMP" python3 "$OUT/scripts/monitor_v170q_memory.py" "$OUT" --stop-file "$OUT/STOP-NONCONFORMING.json" > "$OUT/monitor.log" 2>&1 &
 MONITOR=$!
 START=$(date +%s)
 echo "{\"name\": \"$NAME\", \"candidate_feeder\": \"$CFEED\", \"start\": $START, \"max_s\": $MAX_S, \"runner_cap_s\": $CAP_S, \"host_restart\": false, \"rule\": \"A15; PLAN.md section 6\"}" > "$OUT/window.json"
