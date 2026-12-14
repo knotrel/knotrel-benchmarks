@@ -1,9 +1,11 @@
 # v1.7.0 release qualification: plan
 
-**Status: draft, not frozen.** The maintainer approved the design of the feeder blocks on
-2026-12-14 (block F, Q3P with each release's feeder, Q5 on 6 rounds, budget about 2 h 40 min)
-and asked for the precisions now in sections 4.1 and 4.4. The freeze commit adds only
-`FREEZE.json`. After the freeze, this document changes only through amendments (section 9).
+**Status: approved, not yet frozen.** The maintainer approved this plan on 2026-12-14
+(knotrel-benchmarks#107), including the criteria B1–B5, the uncertainty rules and the
+fallback to A. The approval covers the scripts, the preliminary checks, the freeze of the
+current scope and the collection, within a total cap of 4 h 15 min plus build time. The freeze
+commit adds only `FREEZE.json`. After the freeze, this document changes only through
+amendments (section 9).
 
 This is the single performance qualification of v1.7.0 against v1.6.0
 ([knotrel#191](https://github.com/knotrel/knotrel/issues/191)), under the per-release policy of
