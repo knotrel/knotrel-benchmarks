@@ -49,8 +49,12 @@ decision **accepted with exceptions**; exported by
 report (the v1.6.0 qualification against v1.5.0 on the final candidate
 `3968757`, complete with one continuing exception, Q3, whose verdict stays
 FAIL; entry decision **accepted with exceptions**; exported by
-`scripts/export_v160q_release_site.py`, which takes no arguments) and no
-fabricated values or verdicts. 1.6.0 is the latest published release. A release entry is merged right before its
+`scripts/export_v160q_release_site.py`, which takes no arguments), the 1.7.0
+report (the v1.7.0 qualification against v1.6.0 on the candidate `3b9ad2d`,
+complete with no exception, the Q3 exception closed; entry decision
+**accepted**; exported by `scripts/export_v170q_release_site.py`, which takes
+no arguments) and no
+fabricated values or verdicts. 1.7.0 is the latest published release. A release entry is merged right before its
 release tag, so the site never lists a release that does not exist. Planned
 entries contain no values or verdicts.
 

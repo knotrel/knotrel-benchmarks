@@ -53,24 +53,28 @@ checks, trace interchange and further limitations.
 
 ## Evidence by release and purpose
 
-### Qualified for the next release: v1.7.0
+### Latest published release: v1.7.0
 
-v1.7.0 is compared with v1.6.0 on its candidate `3b9ad2d`. Only the PostgreSQL
-feeder changed. Q3, the feeder catch-up under query load, is **PASS** in a
-conforming paired window against v1.6.0: the feeder keeps 82.4 % of its
-unloaded rate at 16 query clients (target 50 %) and 67.6 % at 64 (target 25 %).
-This closes the Q3 exception carried since v1.5.0. Q5, the query cost in steady
-state, is **PASS**. Against the v1.6.0 feeder, the 1.7.0 feeder applies the
-backlog 63 % faster at 16 query clients and 49 % faster at 64, and the catch-up
-is about a third shorter. The queries completed by 2, 5 and 20 s are unchanged.
-While the catch-up lasts, the queries are slower (request p95 +40 % to +50 %
-at 16 clients). A second feeder optimization (knotrel#381) did not meet its
-registered criterion at 16 clients and is not in 1.7.0
+v1.7.0 is compared with v1.6.0 on its candidate `3b9ad2d`; the release commit
+`cc2883c` differs from it only by version numbers and documentation. Only the
+PostgreSQL feeder changed. Q3, the feeder catch-up under query load, is
+**PASS** in a conforming paired window against v1.6.0: the feeder keeps 82.4 %
+of its unloaded rate at 16 query clients (target 50 %) and 67.6 % at 64
+(target 25 %). This closes the Q3 exception carried since v1.5.0. Q5, the query
+cost in steady state, is **PASS**. Against the v1.6.0 feeder, the 1.7.0 feeder
+applies the backlog 63 % faster at 16 query clients and 49 % faster at 64, and
+the catch-up is about a third shorter. The queries completed by 2, 5 and 20 s
+are unchanged. While the catch-up lasts, the queries are slower (request p95
++40 % to +50 % at 16 clients); the maintainer accepted this as the cost of the
+shorter catch-up. A second feeder optimization (knotrel#381) did not meet its
+registered criterion at 16 clients and is not in 1.7.0. The qualification is
+**complete, with no exception**
 ([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.7.0-qualification.html),
+[1.7.0 page](docs/releases/1.7.0.html),
 [report](results/v1.7.0-qualification/REPORT.md),
 [decision record](results/v1.7.0-qualification/DECISION.md)).
 
-### Latest published release: v1.6.0
+### Earlier evidence: v1.6.0 release qualification
 
 v1.6.0 is compared with v1.5.0 on its final candidate `3968757`, on the code
 paths that changed since v1.5.0. V2, the default request and feeder paths, is
@@ -212,7 +216,7 @@ repository. `ett` and `hdt` were not re-qualified.
 
 The hot-path and metrics-overhead campaigns above, and the v0.5.0–v0.7.0
 qualifications, are kept at their release tags; the current release's
-qualification is [`results/v1.6.0-qualification`](results/v1.6.0-qualification/DECISION.md).
+qualification is [`results/v1.7.0-qualification`](results/v1.7.0-qualification/DECISION.md).
 See [results/README.md](results/README.md#earlier-release-evidence-at-tags).
 
 ### Historical engine and competitor comparison
@@ -409,7 +413,15 @@ validated JSON by `scripts/build_site.py`, never written by hand.
   decision reads **accepted with exceptions**;
   [1.6.0 page](docs/releases/1.6.0.html),
   [decision record](results/v1.6.0-qualification/DECISION.md)), exported by
-  `scripts/export_v160q_release_site.py`. 1.6.0 is the
+  `scripts/export_v160q_release_site.py`. **1.7.0 compared with v1.6.0**
+  holds the v1.7.0 qualification of the candidate `3b9ad2d`: Q3 and Q3P,
+  which decide Q3 and close its exception, Q5, and block F, the 1.7.0 feeder
+  against the v1.6.0 feeder on the same server with the descriptive classes
+  BETTER, WORSE, WITHIN and INCONCLUSIVE; its qualification is complete with
+  no exception (the entry's decision reads **accepted**;
+  [1.7.0 page](docs/releases/1.7.0.html),
+  [decision record](results/v1.7.0-qualification/DECISION.md)), exported by
+  `scripts/export_v170q_release_site.py`. 1.7.0 is the
   latest published release.
 - **Engine comparisons.** Engines measured on one build, not one release
   against another. The first is the v1.1.0 CF5 qualification of

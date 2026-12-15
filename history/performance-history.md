@@ -38,7 +38,7 @@ things:
   against published v0.7.0; v1.0.0 against published v0.9.0; v1.1.0 against
   published v1.0.0; v1.2.0 against published v1.1.0; v1.3.0 against
   published v1.2.0; v1.4.0 against published v1.3.0; v1.5.0 against
-  published v1.4.0.
+  published v1.4.0; v1.6.0 against published v1.5.0.
 - **Binaries and days differ.** Host noise, toolchain and code layout change
   between campaigns. v0.4.0's `compact-workspace` regression is a measured
   example of layout sensitivity.
@@ -65,7 +65,123 @@ waiver, see below); v1.1.0 `02cba68` (CF5 regression checks, see below); v1.2.0
 results on `be53ba3` carried over unchanged paths, see below); v1.5.0
 `5a2d7fd` (window 3 of attempt 3 and the paired Q3 window, with the
 single-node results of attempt 1 on `f361762` carried under amendment A16,
-see below).
+see below); v1.6.0 `3968757` (Q3 and Q3P, with the V2 results of the first
+candidate `833d07a` transferred under amendment A2, see below).
+
+## v1.6.0 compared with v1.5.0
+
+v1.6.0 ships the final candidate `3968757`
+([`39687577`](https://github.com/knotrel/knotrel/commit/39687577c729abc4a7ab6f9a7f7872671145661c));
+the release commit
+[`33ee0d6`](https://github.com/knotrel/knotrel/commit/33ee0d6838cd7e9eb263e81c3b705ebf4e0518b4)
+(knotrel#375, #377) differs from it only by documentation. It was released on
+2026-12-12 (tags `v1.6.0` in both repositories). The results were measured
+against the published v1.5.0 (`0eba04d`), built from source with the same
+toolchain, on 2026-12-11 and 2026-12-12, on the code paths that changed since
+v1.5.0
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.6.0-qualification.html)):
+- **the final candidate `3968757`**: feeder catch-up under query load (Q3),
+  side by side with v1.5.0 in 12 pairs (Q3P), and the cluster-mode answer to
+  requests sent to a node that does not own the graph (C1b);
+- **the first candidate `833d07a`**: the request and feeder paths against
+  v1.5.0 (V2). `3968757` is `833d07a` plus knotrel#376, which changes only
+  the owner-hint cache of cluster mode
+  (`crates/knotrel-server/src/cluster/owners.rs`); the V2 servers run
+  single-node and never create that cache, so these results are transferred
+  to `3968757` (amendment A2).
+
+The first candidate was measured in full first. Its cluster-mode window found
+that a node answered concurrent requests for a graph it does not own (421) at
+about half the v1.5.0 rate (finding F1). It was fixed before the release, and
+Q3P and C1b were measured again on `3968757`. The other results of `833d07a`
+are kept in the report as historical evidence and decide nothing.
+
+No storage, core or feeder code changed, and `knotrel-core`,
+`knotrel-storage`, `knotrel-cluster` and the toolchain are unchanged, so those
+paths were not measured again; the v1.5.0 results and dispositions for them
+still apply.
+
+The qualification is **complete with one continuing exception** (maintainer,
+2026-12-12,
+[decision record](https://github.com/knotrel/knotrel-benchmarks/blob/0c2d6da9b1fc2b9f1a026efaa2e3ee8cf60f563f/results/v1.6.0-qualification/DECISION.md)):
+- the request and feeder paths pass against v1.5.0, 12 of 12 metrics, and no
+  correctness gate failed;
+- Q3, feeder catch-up under query load, is an official **FAIL**, measured in
+  a conforming window: the v1.5.0 Q3 exception continues for v1.6.0, and the
+  verdict stays FAIL;
+- the side-by-side comparison of the feeder with v1.5.0 under 16 query
+  clients is **INCONCLUSIVE**, and is disclosed.
+
+One Apple M3 host (8 cores, 16 GB, macOS), toolchain 1.100.0; server, load
+generators, PostgreSQL (Q3P) and etcd (C1b) on the same machine. The three
+windows that count had no swap-out and no growth of swap used (rule A15):
+V2 on `833d07a`, and Q3P and C1b on `3968757`. The v1.5.0 server was built
+again for the `3968757` windows from the same commit, toolchain and flags,
+and the two v1.5.0 builds have **different SHA-256**
+(`7ab963135da6…` and `44aaa4c82cff…`); the cause is not explained. The v1.5.0
+figures of Q3P and C1b come from the second build. The results hold for this
+host, these workloads and these builds only.
+
+### How to read these numbers
+
+V2 runs v1.5.0 and the candidate 12 times each in fresh processes, in
+balanced order; Q3P runs 12 pairs in ABBA order. The interval is the
+distribution-free interval of the median paired change (coverage 96.14 % for
+12 pairs; not a 95 % interval). For V2, PASS means the interval lies within
+the tolerance approved before the campaign: 10 % for throughput, 25 % for p99
+latency; it is a decision under a tolerance, not a significance test. Q3 is
+an absolute threshold on the candidate, computed on the medians of the 12
+pairs: at least 50 % of the unloaded feeder rate kept with 16 query clients,
+at least 25 % with 64. Q3P compares the candidate's events per second with
+v1.5.0 pair by pair; at 16 clients it is PASS if the interval stays within
+10 % of v1.5.0.
+
+### Results
+
+| Check | Measured on | Outcome |
+|---|---|---|
+| V2 request and feeder paths against v1.5.0 (6 cells) | `833d07a`, transferred | 12 of 12 metrics PASS; every median throughput and p99 change within 1.5 % of v1.5.0, except one p99 that improved by 2.9 % (source-managed reads with `events` background: −2.9 % [−10.0 %, +0.0 %]) |
+| Q3 feeder catch-up under query load (absolute threshold, default configuration) | `3968757` | **FAIL**, the v1.5.0 exception continues: 49.5 % of the unloaded rate kept at 16 clients (threshold 50 %), 44.0 % at 64 (threshold 25 %, met). 7 of the 12 pairs met the rule, against 10 of 12 for v1.5.0 in the same window. Only the default configuration was measured, with `KNOTREL_MAX_CONCURRENT_QUERIES` unset |
+| Q3P feeder under 16 query clients, against v1.5.0 in the same window | `3968757` | **INCONCLUSIVE**: −3.7 % events/s [−13.6 %, +2.3 %]. In the same window v1.5.0 kept 56.5 % of its unloaded rate at 16 clients (47.3 % in its own qualification) |
+| Q3P at 0 and 64 clients (descriptive) | `3968757` | 0 clients: PASS, +1.0 % [−4.2 %, +6.5 %]. 64 clients: **INCONCLUSIVE**, −2.9 % [−16.7 %, +9.3 %] |
+| C1b correctness gates | `3968757` | PASS, 48 of 48 |
+
+In the Q3P window the candidate kept 55 to 59 % of its unloaded rate at 16
+clients in pairs 1 to 4, and 44 to 52 % in pairs 8 to 12; v1.5.0 did not
+show that trend. The window does not say whether this is a difference between
+the versions or drift of the host. The query and feeder code did not change
+since v1.5.0, and is the same in `833d07a` and `3968757`.
+
+**Cluster mode (descriptive; `3968757`).** Three nodes and a one-member etcd
+on the same host, a durable graph of 100,000 nodes, 6 observations of 15 s
+per case, the two versions run alternately:
+
+| Requests sent to | Clients | Version | Answers/s | Median latency | etcd CPU per answer |
+|---|---|---|---|---|---|
+| a node that does not own the graph (421) | 1 | v1.5.0 | 1,063–1,094 | 866–888 µs | 382–418 µs |
+| a node that does not own the graph (421) | 1 | v1.6.0 | 2,047–2,070 | 465–471 µs | 172–186 µs |
+| a node that does not own the graph (421) | 16 | v1.5.0 | 5,327–5,480 | 2.43–2.48 ms | 343–362 µs |
+| a node that does not own the graph (421) | 16 | v1.6.0 | 21,168–21,721 | 653–659 µs | 22 µs |
+
+Every answer was a 421 with a valid hint naming the owner, and none was a
+503. Requests sent to the graph's owner (200) are unchanged within the spread
+between observations. Finding F1 of `833d07a` (2,678–2,740 answers per second
+at 16 clients) is resolved. These are single-host figures with no network
+latency, not deployment figures.
+
+The [1.6.0 page of the performance site](https://knotrel.github.io/knotrel-benchmarks/releases/1.6.0.html)
+shows every classified metric with its interval, verdict, disposition and the
+candidate it was measured on; the C1b figures and the results of `833d07a`
+are in the campaign report.
+
+### What this means for you
+
+| If you | Then |
+|---|---|
+| Upgrade from v1.5.0 and keep the default configuration | The request and feeder paths pass against v1.5.0; nothing else on the default single-node path changed |
+| Run a source-managed feeder under heavy query load | As in v1.5.0, with 16 concurrent query clients on a 100,000-node graph the feeder can fall below half of its own unloaded rate (Q3 FAIL, the continuing exception): 49.5 % was measured with `KNOTREL_MAX_CONCURRENT_QUERIES` unset. Other values of that setting were not measured on v1.6.0, so these results say nothing about them; if you set it to catch up a backlog, evaluate it on your deployment, since it can reduce query throughput |
+| Need durable writes, or use the core library | Storage and core are unchanged; the v1.5.0 results and dispositions still apply |
+| Try cluster mode (experimental) | A request sent to a node that does not own the graph costs etcd about half the CPU of v1.5.0 with one client and about one sixteenth with 16, and about four times as many such answers are served with 16 clients |
 
 ## v1.5.0 compared with v1.4.0
 
