@@ -160,6 +160,8 @@ MEDIANS = ('the change column is the ratio of the two medians; the class and the
            'of the {n} {per} changes, {median:+.1f} %, stated in the scenario')
 #: Classes the decision record names for the Q3P window (C=16 deciding, others descriptive).
 PAIR_EXPECTED = {16: 'PASS', 0: 'PASS', 64: 'PASS'}
+#: B against A at C=16, as the decision record names it.
+B_NAMED = {'b16': '+13.0', 'b16lo': '-8.9', 'b16hi': '+27.2'}
 Q5_METRICS = (('requests_per_s', 'query throughput (median of 6 rounds)', 'requests/s', 'higher'),
               ('p99_ms', 'client p99 (median of 6 rounds)', 'ms', 'lower'))
 
@@ -343,8 +345,9 @@ def b_figures(evaluation: Dict[str, Any]) -> Dict[str, str]:
     stats = evaluation['comparisons']['feeder_events_per_s|L2 G100k C=16|ab/a']
     ci = interval(stats, 0.9614, 'B against A at C=16')
     figures = {'b16': signed(stats['change_pct']), 'b16lo': signed(ci[0]), 'b16hi': signed(ci[1])}
-    if figures != {'b16': '+13.0', 'b16lo': '-8.9', 'b16hi': '+27.2'}:
-        raise ExportError(f'B: {figures}, not the figures the decision record names')
+    for key, value in B_NAMED.items():
+        if figures[key] != value:
+            raise ExportError(f'B: {key} is {figures[key]}, not the {value} the decision record names')
     return figures
 
 
