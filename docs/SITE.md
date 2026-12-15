@@ -115,10 +115,14 @@ Every row of a schema 2 entry carries three separate fields:
 1. `verdict`: the analyzer's class, **exactly as measured**. Closed set:
    `PASS`, `PASS (IMPROVED)`, `FAIL`, `REGRESSION`, `INCONCLUSIVE`,
    `INCONCLUSIVE_DISCLOSED`, `UNRESOLVED`, `TIMER_LIMITED`, `EXCEEDS_BUDGET`,
-   `INVALID`, `NOT_EQUIVALENT`, `NOT_RUN`, or JSON `null` (no verdict). No
-   verdict is converted into PASS or merged into another; an analyzer
-   qualifier such as `PASS (IMPROVED)` is kept as written. Any other value is
-   rejected.
+   `BETTER`, `WORSE`, `WITHIN`, `INVALID`, `NOT_EQUIVALENT`, `NOT_RUN`, or
+   JSON `null` (no verdict). No verdict is converted into PASS or merged into
+   another; an analyzer qualifier such as `PASS (IMPROVED)` is kept as
+   written. Any other value is rejected. `BETTER`, `WORSE` and `WITHIN` are
+   the descriptive classes of a two-sided comparison against a threshold
+   (1.7.0, plan section 4.1): the whole interval is beyond the threshold in
+   the better direction, beyond it in the worse direction, or inside it;
+   otherwise the class is `INCONCLUSIVE`.
 2. `category`: the row's role in the campaign's decision rule, independent of
    its verdict. Closed set:
    - `decisive`: enters the decision rule; a non-PASS verdict needs a

@@ -282,6 +282,72 @@
        "evidence_url": "https://example.org/test-only/evidence"
       },
       {
+       "scenario": "fixture-better",
+       "metric": "window_ns",
+       "unit": "ns",
+       "direction": "lower",
+       "candidate": 105,
+       "reference": 100,
+       "delta_pct": 5.0,
+       "runs": 12,
+       "verdict": "BETTER",
+       "category": "descriptive",
+       "status": "completed",
+       "ci_method": "test-only order-statistic interval, coverage 96.14 %",
+       "candidate_ci95": null,
+       "reference_ci95": null,
+       "delta_ci95": [
+        1.0,
+        9.0
+       ],
+       "ci_unavailable_reason": "test fixture: relative change only",
+       "evidence_url": "https://example.org/test-only/evidence"
+      },
+      {
+       "scenario": "fixture-worse",
+       "metric": "window_ns",
+       "unit": "ns",
+       "direction": "lower",
+       "candidate": 105,
+       "reference": 100,
+       "delta_pct": 5.0,
+       "runs": 12,
+       "verdict": "WORSE",
+       "category": "descriptive",
+       "status": "completed",
+       "ci_method": "test-only order-statistic interval, coverage 96.14 %",
+       "candidate_ci95": null,
+       "reference_ci95": null,
+       "delta_ci95": [
+        1.0,
+        9.0
+       ],
+       "ci_unavailable_reason": "test fixture: relative change only",
+       "evidence_url": "https://example.org/test-only/evidence"
+      },
+      {
+       "scenario": "fixture-within",
+       "metric": "window_ns",
+       "unit": "ns",
+       "direction": "lower",
+       "candidate": 105,
+       "reference": 100,
+       "delta_pct": 5.0,
+       "runs": 12,
+       "verdict": "WITHIN",
+       "category": "descriptive",
+       "status": "completed",
+       "ci_method": "test-only order-statistic interval, coverage 96.14 %",
+       "candidate_ci95": null,
+       "reference_ci95": null,
+       "delta_ci95": [
+        1.0,
+        9.0
+       ],
+       "ci_unavailable_reason": "test fixture: relative change only",
+       "evidence_url": "https://example.org/test-only/evidence"
+      },
+      {
        "scenario": "fixture-rule",
        "metric": "rule at every checkpoint",
        "verdict": "FAIL",
