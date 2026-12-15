@@ -49,8 +49,12 @@ decision **accepted with exceptions**; exported by
 report (the v1.6.0 qualification against v1.5.0 on the final candidate
 `3968757`, complete with one continuing exception, Q3, whose verdict stays
 FAIL; entry decision **accepted with exceptions**; exported by
-`scripts/export_v160q_release_site.py`, which takes no arguments) and no
-fabricated values or verdicts. 1.6.0 is the latest published release. A release entry is merged right before its
+`scripts/export_v160q_release_site.py`, which takes no arguments), the 1.7.0
+report (the v1.7.0 qualification against v1.6.0 on the candidate `3b9ad2d`,
+complete with no exception, the Q3 exception closed; entry decision
+**accepted**; exported by `scripts/export_v170q_release_site.py`, which takes
+no arguments) and no
+fabricated values or verdicts. 1.7.0 is the latest published release. A release entry is merged right before its
 release tag, so the site never lists a release that does not exist. Planned
 entries contain no values or verdicts.
 
@@ -115,10 +119,14 @@ Every row of a schema 2 entry carries three separate fields:
 1. `verdict`: the analyzer's class, **exactly as measured**. Closed set:
    `PASS`, `PASS (IMPROVED)`, `FAIL`, `REGRESSION`, `INCONCLUSIVE`,
    `INCONCLUSIVE_DISCLOSED`, `UNRESOLVED`, `TIMER_LIMITED`, `EXCEEDS_BUDGET`,
-   `INVALID`, `NOT_EQUIVALENT`, `NOT_RUN`, or JSON `null` (no verdict). No
-   verdict is converted into PASS or merged into another; an analyzer
-   qualifier such as `PASS (IMPROVED)` is kept as written. Any other value is
-   rejected.
+   `BETTER`, `WORSE`, `WITHIN`, `INVALID`, `NOT_EQUIVALENT`, `NOT_RUN`, or
+   JSON `null` (no verdict). No verdict is converted into PASS or merged into
+   another; an analyzer qualifier such as `PASS (IMPROVED)` is kept as
+   written. Any other value is rejected. `BETTER`, `WORSE` and `WITHIN` are
+   the descriptive classes of a two-sided comparison against a threshold
+   (1.7.0, plan section 4.1): the whole interval is beyond the threshold in
+   the better direction, beyond it in the worse direction, or inside it;
+   otherwise the class is `INCONCLUSIVE`.
 2. `category`: the row's role in the campaign's decision rule, independent of
    its verdict. Closed set:
    - `decisive`: enters the decision rule; a non-PASS verdict needs a

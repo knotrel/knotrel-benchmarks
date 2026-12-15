@@ -19,10 +19,13 @@ def esc(value):
 
 #: Schema 1 verdicts. Schema 1 rows keep exactly these rules.
 VERDICTS_V1 = ('PASS', 'FAIL', 'REGRESSION', 'INCONCLUSIVE', 'INVALID', 'NOT_EQUIVALENT')
+#: Descriptive classes of a two-sided comparison against a threshold (v1.7.0 plan section 4.1): the whole
+#: interval above the threshold, below it, or inside it. Kept verbatim, never converted into PASS or REGRESSION.
+DESCRIPTIVE_CLASSES = ('BETTER', 'WORSE', 'WITHIN')
 #: Every measured class an analyzer of the v1.0.0 plan can emit (plan section 7), kept verbatim:
 #: none is converted into PASS or merged into another.
 MEASURED_VERDICTS = VERDICTS_V1 + ('PASS (IMPROVED)', 'INCONCLUSIVE_DISCLOSED', 'UNRESOLVED',
-                                   'TIMER_LIMITED', 'EXCEEDS_BUDGET')
+                                   'TIMER_LIMITED', 'EXCEEDS_BUDGET') + DESCRIPTIVE_CLASSES
 NOT_RUN = 'NOT_RUN'
 #: Schema 2 verdict tokens. JSON null (no verdict) is valid only with status ``nonconforming``.
 VERDICTS = MEASURED_VERDICTS + (NOT_RUN,)
@@ -361,7 +364,8 @@ def interval(value):
 
 TONES = {'PASS': 'ok', 'PASS (IMPROVED)': 'ok', 'FAIL': 'bad', 'REGRESSION': 'bad', 'INVALID': 'bad',
          'NOT_EQUIVALENT': 'bad', 'INCONCLUSIVE': 'warn', 'INCONCLUSIVE_DISCLOSED': 'warn', 'UNRESOLVED': 'warn',
-         'TIMER_LIMITED': 'info', 'EXCEEDS_BUDGET': 'info', NOT_RUN: 'none', None: 'none'}
+         'TIMER_LIMITED': 'info', 'EXCEEDS_BUDGET': 'info', 'BETTER': 'ok', 'WORSE': 'bad', 'WITHIN': 'info',
+         NOT_RUN: 'none', None: 'none'}
 MEASURE_COLUMNS = ('Reference', 'Reference CI', 'Candidate', 'Candidate CI', 'Change', 'Change CI', 'Runs')
 COLUMNS = ('Scenario', 'Metric', 'Direction', 'Verdict', 'Category', 'Status') + MEASURE_COLUMNS + (
     'CI method', 'CI limitation', 'Disposition', 'Source')
