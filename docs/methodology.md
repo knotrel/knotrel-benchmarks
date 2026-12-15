@@ -366,6 +366,10 @@ whole measurement window. Per-process counters such as `ru_nswap` from
 attempt 1 recorded occupancy only; its report carries that limitation
 (`results/v1.1.0-cf5/REPORT.md`, D1).
 
+From the campaigns after v1.7.0, every window also runs the shared host preflight, samples
+memory during the window and stops at the first swap-out, under the rules of
+[Qualification host](qualification-host.md) ([#110](https://github.com/knotrel/knotrel-benchmarks/issues/110)).
+
 ## Per-release measurement policy
 
 Adopted 2026-11-25 for releases after v1.1.0 ([knotrel/knotrel#186](https://github.com/knotrel/knotrel/issues/186)).
