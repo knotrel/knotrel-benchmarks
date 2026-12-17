@@ -1,0 +1,248 @@
+{
+  "schema_version": 1,
+  "campaigns": [
+    {
+      "id": "ext-connectivity-v1.7.0",
+      "title": "Knotrel 1.7.0, Neo4j and PostgreSQL: dynamic connectivity",
+      "status": "protocol under review",
+      "scope": "Pairwise connectivity with edge insertions and deletions: Knotrel 1.7.0 (cluster-forest, compact-bfs as control) against PostgreSQL 18 and Neo4j Community 2026.11, on the same generated datasets and traces, compared only within equal durability and consistency contracts.",
+      "issue_url": "https://github.com/knotrel/knotrel-benchmarks/issues/15",
+      "approval": "Design submitted for the maintainer's approval; no measurement is authorized.",
+      "host": "qualification Mac, Apple M3, 8 cores, 16 GB, internal SSD; every system native on macOS, one stack at a time",
+      "summary": [
+        "Design only. The protocol, matrix, hardware requirements and time budget await the maintainer's approval; exploration, tuning and measurement start only after it.",
+        "Reference version: the published Knotrel 1.7.0 macOS arm64 release artifact, verified against its SHA256SUMS; not a local build.",
+        "Three equivalence groups: G1 durable and synchronous, G2 in memory, G3 derived index with measured freshness lag. Pairs from different groups are never put in one ratio.",
+        "Five topologies (sparse at mean degree 4 and 16, ring, hub, fragmented) at 10k, 100k and 1M nodes, from seeded generators; positive, negative and post-bridge-deletion queries; single and batched updates; read-only to update-heavy mixes.",
+        "An independent oracle checks every answer and the final state outside timed intervals. A stale answer is never counted as a faster answer.",
+        "The report must list every cell where Neo4j or PostgreSQL is better, and explain why.",
+        "Core matrix: 19 formal windows plus 2 smoke windows, about 24 h of host time in about 5 sessions; an optional extended matrix adds 5 windows."
+      ],
+      "protocol": [
+        {
+          "label": "Protocol (PLAN.md, revision r0, under review)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f0ee94e501c95bc85f64e872e1ff8561a44b5ef3/results/ext-connectivity-v1.7.0/PLAN.md"
+        },
+        {
+          "label": "Report template",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f0ee94e501c95bc85f64e872e1ff8561a44b5ef3/results/ext-connectivity-v1.7.0/REPORT_TEMPLATE.md"
+        }
+      ],
+      "systems": [
+        {
+          "name": "Knotrel server",
+          "version": "1.7.0 (commit cc2883c), release artifact aarch64-apple-darwin",
+          "role": "K arms; derived index of the feeder arm",
+          "deployment": "native macOS, HTTP/JSON on loopback"
+        },
+        {
+          "name": "Knotrel PostgreSQL feeder",
+          "version": "1.7.0, built from the v1.7.0 tag (no release binary)",
+          "role": "PostgreSQL to Knotrel synchronization",
+          "deployment": "native macOS"
+        },
+        {
+          "name": "PostgreSQL",
+          "version": "18, latest patch at freeze (18.7 today)",
+          "role": "recursive CTE arms; feeder source",
+          "deployment": "native macOS, loopback"
+        },
+        {
+          "name": "Neo4j Community",
+          "version": "2026.11, latest patch at freeze, Java 21",
+          "role": "Cypher reachability arm; GDS WCC derived-index arm",
+          "deployment": "native macOS (a development platform for Neo4j), Bolt on loopback"
+        }
+      ],
+      "arms": [
+        {
+          "id": "K-CF-D",
+          "name": "Knotrel, cluster-forest, durable mode",
+          "strategy": "maintained dynamic connectivity; WAL synced with F_FULLFSYNC",
+          "durability": "durable"
+        },
+        {
+          "id": "PG-CTE",
+          "name": "PostgreSQL, recursive CTE",
+          "strategy": "indexed recursive CTE with early exit; fsync, synchronous_commit on, fsync_writethrough",
+          "durability": "durable"
+        },
+        {
+          "id": "N4J-CY",
+          "name": "Neo4j Community, Cypher",
+          "strategy": "reviewed bidirectional shortest-path reachability, chosen in exploration",
+          "durability": "durable"
+        },
+        {
+          "id": "K-BFS-D",
+          "name": "Knotrel, compact-bfs, durable mode",
+          "strategy": "internal control: the default engine",
+          "durability": "durable"
+        },
+        {
+          "id": "K-CF-M",
+          "name": "Knotrel, cluster-forest, in memory",
+          "strategy": "standalone mode, lost on a crash",
+          "durability": "in-memory"
+        },
+        {
+          "id": "PG-CTE-U",
+          "name": "PostgreSQL, CTE on unlogged tables",
+          "strategy": "same CTE, UNLOGGED tables, synchronous_commit off (decision D5)",
+          "durability": "in-memory"
+        },
+        {
+          "id": "PGK-F",
+          "name": "PostgreSQL + feeder + Knotrel",
+          "strategy": "queries served by Knotrel cluster-forest from logical replication of the durable source",
+          "durability": "derived index"
+        },
+        {
+          "id": "N4J-GDS",
+          "name": "Neo4j + GDS WCC labels",
+          "strategy": "component labels refreshed back to back by full projection and WCC; queries compare labels",
+          "durability": "derived index"
+        }
+      ],
+      "groups": [
+        {
+          "id": "G1",
+          "name": "durable, synchronous",
+          "contract": "An acknowledged update is synced to stable storage and visible to every later query. Arms whose commit does not issue the same flush report write metrics separately (G1-w).",
+          "arms": [
+            "K-CF-D",
+            "PG-CTE",
+            "N4J-CY",
+            "K-BFS-D"
+          ]
+        },
+        {
+          "id": "G2",
+          "name": "in memory",
+          "contract": "An acknowledged update is visible to every later query and lost on a crash. Neo4j has no supported in-memory mode.",
+          "arms": [
+            "K-CF-M",
+            "PG-CTE-U"
+          ]
+        },
+        {
+          "id": "G3",
+          "name": "derived index",
+          "contract": "A durable authoritative store; connectivity answered from a derived structure with nonzero staleness, measured with marker edges and reported with every latency.",
+          "arms": [
+            "PGK-F",
+            "N4J-GDS"
+          ]
+        }
+      ],
+      "datasets": [
+        [
+          "Topology",
+          "Generator",
+          "Mean degree",
+          "Edges",
+          "Sizes in the core matrix"
+        ],
+        [
+          "sparse-d4",
+          "uniform random G(n, m)",
+          "4",
+          "2n",
+          "10k, 100k, 1M"
+        ],
+        [
+          "sparse-d16",
+          "G(n, m), density variant",
+          "16",
+          "8n",
+          "100k"
+        ],
+        [
+          "ring",
+          "cycle C_n",
+          "2",
+          "n",
+          "100k"
+        ],
+        [
+          "hub",
+          "Chung–Lu power law, exponent 2.2",
+          "8",
+          "about 4n",
+          "100k, 1M"
+        ],
+        [
+          "fragmented",
+          "n/100 components of 100 nodes, tree plus extra edges",
+          "3",
+          "1.5n",
+          "100k"
+        ]
+      ],
+      "workloads": [
+        [
+          "Stage",
+          "Load",
+          "Duration"
+        ],
+        [
+          "R1, R16: read-only",
+          "closed loop, 1 and 16 clients",
+          "15 s each"
+        ],
+        [
+          "U: updates",
+          "1 writer, batches of 1, 16 and 256; bridge cut and relink sequence",
+          "30 s plus the sequence"
+        ],
+        [
+          "M1: query-heavy, 95/5",
+          "open loop at R_low",
+          "20 s"
+        ],
+        [
+          "M2: balanced, 50/50",
+          "open loop at R_low",
+          "20 s"
+        ],
+        [
+          "M3: update-heavy, 10/90",
+          "open loop at R_low_u",
+          "20 s"
+        ],
+        [
+          "MH: query-heavy near saturation",
+          "open loop at R_high",
+          "20 s"
+        ],
+        [
+          "L: backlog recovery (G3)",
+          "100 000 queued changes, queries at R_low",
+          "until drained"
+        ]
+      ],
+      "metrics": [
+        "Latency p50, p95 and p99 per query class and stage, from the intended send time; maxima descriptive.",
+        "Successful throughput with offered load, errors, timeouts, requests not sent, wrong and stale answers.",
+        "Commit latency per batch size and update throughput.",
+        "CPU time per process and for the whole stack, CPU per successful operation; steady and peak memory per process and stack, heap apart from RSS.",
+        "Import, index or projection build, startup-to-ready and restart-to-ready times.",
+        "Update visibility lag and stale share for the derived-index arms; backlog drain time and rate."
+      ],
+      "limits": [
+        "Native macOS on one Apple M3 Mac: not Linux, not production server hardware, no network between client and server.",
+        "Neo4j Community only: no Enterprise runtimes; macOS is a development platform for Neo4j.",
+        "Graphs up to 1M nodes; no lifecycle (node activity) scenarios; single-node Knotrel.",
+        "Boolean pairwise connectivity only: PostgreSQL and Neo4j answer many queries Knotrel cannot.",
+        "No general ranking: each result holds for its dataset, stage, group and host."
+      ],
+      "budget": {
+        "windows": "19 formal windows (G1 8, K 2, G2 2, G3 4, import 3), 2 smoke windows, 2 spare windows; at most 75 minutes each",
+        "host_hours": "about 24 h for the core matrix with the smoke windows, about 6 h of non-formal exploration and tuning; formal cap 26 h; optional extended matrix about 6.5 h",
+        "fits_host": "datasets up to 1M nodes and 8M edges, one stack at a time within about 5 GB",
+        "needs_more": "10M nodes, a separate load machine with network, and a decisive durable comparison on Linux with equal flush semantics"
+      },
+      "no_results": "The protocol is under review. No exploration, tuning or measurement has run, and no value will be shown here before the frozen campaign's report."
+    }
+  ]
+}
