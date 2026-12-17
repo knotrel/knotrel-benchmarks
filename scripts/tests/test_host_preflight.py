@@ -70,7 +70,8 @@ class Clock:
 def preflight(tmp, run, extra=()):
     clock = Clock()
     pf = hp.Preflight(hp.parse_args([str(tmp), "--disk-path", str(tmp), *extra]), run=run, clock=clock,
-                      sleep=clock.sleep, disk_image_bytes=lambda: 2_300_000_000)
+                      sleep=clock.sleep, disk_image_bytes=lambda: 2_300_000_000,
+                      docker_settings=lambda: '{"AutoStart": false}')
     with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
         rc = hp.main([str(tmp), "--disk-path", str(tmp), *extra], preflight=pf)
     record = json.loads((tmp / "preflight.json").read_text())
@@ -139,8 +140,17 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(checks["disk_free_gb"]["value"], 50.0)
         self.assertEqual([r["command"] for r in record["heavy_applications"]], ["Browser Helper (R"])
         self.assertEqual(record["docker_disk_image_gb"], 2.3)
+        self.assertEqual(record["docker_memory"], "default")
+        self.assertIn("Docker Desktop virtual machine memory setting: default", out)
         self.assertIn("Browser Helper (R (pid 1220): 1351 MiB", out)
         self.assertFalse((self.tmp / "PREFLIGHT-FAILED.txt").exists())
+
+    def test_docker_memory_setting(self):
+        self.assertEqual(hp.docker_memory('{"MemoryMiB": 6144, "AutoStart": false}'), "6144 MiB")
+        self.assertEqual(hp.docker_memory('{"AutoStart": false}'), "default")
+        self.assertEqual(hp.docker_memory(None), "unknown")
+        self.assertEqual(hp.docker_memory("not json"), "unknown")
+        self.assertEqual(hp.docker_memory("[]"), "unknown")
 
     def test_immediate_failures_are_all_reported_and_nothing_waits(self):
         ps = PS_IDLE + ("  700     1       00:10 /Users/x/.cargo/bin/cargo build --release\n"
