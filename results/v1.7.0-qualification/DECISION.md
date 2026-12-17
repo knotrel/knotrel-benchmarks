@@ -44,3 +44,64 @@ results, every disposition below.
 | Collection time | 240.0 min, within the cap of 4 h 15 min | — | — |
 | v1.6.0 results outside the diff (E1–E4) | carried | Dispositions stand (PLAN section 7). | — |
 | #163 and #164 | no code on `main` (#163); no cells (#164) | Out of this campaign. The decision on the functional scope of 1.7.0 is separate. | — |
+
+## Update 2026-12-17: B closed
+
+The record above is kept as decided on 2026-12-14. On 2026-12-17 the maintainer took the later
+decision on B:
+
+- **A stays the default behaviour** of the feeder.
+- **B is closed**: [knotrel#381](https://github.com/knotrel/knotrel/pull/381) is closed without
+  merge and [knotrel#379](https://github.com/knotrel/knotrel/issues/379) is closed. The branch
+  `feature/feeder-pipelined-events` is kept.
+- **B is not in the scope of 1.8.0.** Its incremental benefit comes with a cost to the queries
+  served during the catch-up, which the maintainer prefers to keep out of the default behaviour.
+- **Backlog:** [knotrel#399](https://github.com/knotrel/knotrel/issues/399), no milestone, to
+  evaluate an opt-in fast catch-up mode for operators who prefer draining large backlogs over
+  query latency, with catch-ups of at least one million events.
+
+### Supporting analysis (window F3, block F, 12 rounds)
+
+Recomputed from the archived per-round `summary.json` of arms `a` and `ab`. Query requests/s are
+measured over the catch-up interval only.
+
+| Cell | Metric | A, median | A+B, median | Ratio of medians | Median of paired ratios |
+| --- | --- | --- | --- | --- | --- |
+| C=16 | feeder events/s | 163,879 | 173,240 | +5.7 % | +13.0 % [−8.9 %, +27.2 %] |
+| C=16 | query requests/s during the catch-up | 31,030 | 24,406 | −21.3 % | −17.2 % |
+| C=64 | feeder events/s | 122,925 | 157,430 | +28.1 % | +26.3 % [+9.2 %, +39.2 %] |
+| C=64 | query requests/s during the catch-up | 37,679 | 31,891 | −15.4 % | −16.8 % |
+
+**+6 % and +13 % at C=16.** Both come from the same 12 rounds. The +13.0 % is the registered
+statistic of B1: the median of the 12 per-round ratios A+B / A, each taken within one round, with
+its interval. The +5.7 % compares the median of the 12 A+B values with the median of the 12 A
+values, ignoring which values come from the same round. With round-to-round variation this
+large, the two need not agree, and the medians of the two arms come from different rounds. Only
+the paired figure and its interval decide; the +5.7 % is descriptive. Neither is
+precise: the paired interval spans −8.9 % to +27.2 %.
+
+**What was observed (correlations).**
+
+- Each catch-up was 94,600 events and lasted 0.46–0.76 s for A+B at C=16.
+- Within each arm, rounds with a faster feeder had fewer query requests/s during the catch-up. At
+  C=16 the correlation between the two over the 12 rounds is −0.82 for A+B, −0.51 for A and −0.76
+  for the v1.6.0 feeder; at C=64 it is −0.29, −0.40 and −0.33.
+- The two rounds where A+B was 26–27 % slower than A at C=16 (rounds 7 and 8) are the two A+B
+  rounds with the most query requests/s (30,800 and 32,400, against 20,700–26,900 in the other
+  ten). The v1.6.0 feeder ran at its usual rate in those rounds (109,400 and 103,500 events/s).
+- Across arms, A+B had a faster feeder and fewer query requests/s than A in both cells.
+
+**What is not demonstrated (causes).**
+
+- That the feeder and the queries competing for the CPU explain the correlation. It is
+  consistent with it, but no per-round CPU profile or scheduler trace was taken, and the
+  direction cannot be read from the data: a faster feeder may take CPU from the queries, more
+  query traffic may slow the feeder, or both may follow a third factor.
+- That rounds 7 and 8 reflect noise rather than a behaviour of B. The data do not point to a
+  defect of B (no 503 refusals, no correctness gate failed), but 12 rounds of sub-second
+  catch-ups cannot rule one out.
+- That B itself lowers the query rate. The lower query requests/s of A+B are measured, paired
+  within rounds; the mechanism is not.
+
+These limits are the reason [knotrel#399](https://github.com/knotrel/knotrel/issues/399) asks for
+catch-ups of at least one million events.
