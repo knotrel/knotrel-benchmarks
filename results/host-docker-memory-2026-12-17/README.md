@@ -36,7 +36,13 @@ memory".
 - **The bound barely binds within 18 minutes.** The VM's RSS reached 6.3 GB in both arms.
 - **The noise is large.** Step-to-step and block-to-block differences reach 20–28 % on C=16 and
   C=64. Effects below that cannot be detected.
-- **Side effect on the host.** The v1.7.0 `stop-test-postgres.sh` predates knotrel/knotrel#385
-  and leaves the container's anonymous data volume. The blocks left four of them, and Docker
-  Desktop's disk image grew from 2.3 to 8.1 GB. Removing them is Docker data, so it waits for
-  the maintainer's confirmation.
+- **Host side effect: none left.** Right after the blocks, Docker Desktop's disk image took
+  8.1 GB on the host disk, up from 2.3 GB. When Docker was next started, it had no volume and
+  no container from the blocks. Its disk image was back to 2.2 GB after Docker trimmed it.
+  Nothing had to be removed.
+
+## Revisions
+
+- 2026-12-17, after #119: the "Limits" section first said that the blocks left four anonymous
+  PostgreSQL volumes, waiting for removal. That was an inference from the v1.7.0
+  `stop-test-postgres.sh`, not a check. The check found none, so the text above replaces it.
