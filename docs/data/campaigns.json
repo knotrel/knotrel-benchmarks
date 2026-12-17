@@ -17,7 +17,8 @@
     "Cost during the catch-up: while the feeder catches up, queries are slower. At 16 clients, query requests per second -27.1 % and request p95 +49.7 % (median of paired ratios; +40.0 % between the medians, 1.116 to 1.563 ms). Because the catch-up is about a third shorter, the total queries completed are unchanged.",
     "Optimization B against A: +13.0 % [-8.9 %, +27.2 %] at 16 clients (criterion B1 unresolved) and +26.3 % [+9.2 %, +39.2 %] at 64; B2-B5 met, so the registered result is UNRESOLVED. The maintainer decided on 2026-12-14 to ship A alone; knotrel#381 stays in draft for a later evaluation.",
     "Windows F1 (NONCONFORMING, 85 636 swap-outs) and F2 (stopped by the A1 rule after 2 of 12 rounds) are kept as collected and decide nothing. Memory samples show the growth comes from the Docker Desktop virtual machine; Knotrel, the feeders and the load tool return to baseline after each observation (knotrel-benchmarks#110).",
-    "Maintainer decisions of 2026-12-14 (knotrel#191, decision record): A alone in 1.7.0; the Q3 exception closed, disclosed in the release notes with the measured shares; the query cost during the catch-up accepted as the cost of the shorter catch-up and disclosed in the release notes with the figures and the measured configuration."
+    "Maintainer decisions of 2026-12-14 (knotrel#191, decision record): A alone in 1.7.0; the Q3 exception closed, disclosed in the release notes with the measured shares; the query cost during the catch-up accepted as the cost of the shorter catch-up and disclosed in the release notes with the figures and the measured configuration.",
+    "Update of 2026-12-17 (decision record, dated update): the maintainer closed optimization B. A stays the feeder's default; knotrel#381 is closed without merge (its branch is kept) and B is not in the 1.8.0 scope, because its gain over A came with about 17 % fewer queries served during the catch-up. An opt-in fast catch-up mode for large backlogs is in the backlog as knotrel#399, to be evaluated on catch-ups of at least one million events."
    ],
    "plans": [
     {
@@ -43,6 +44,10 @@
       {
        "label": "Decision record",
        "url": "https://github.com/knotrel/knotrel-benchmarks/blob/086745cef56702ab87b3f994c148e3398f379941/results/v1.7.0-qualification/DECISION.md"
+      },
+      {
+       "label": "Decision record update of 2026-12-17: B closed",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6382e9e5fb80330a4454ceac06dd688fc3b1242f/results/v1.7.0-qualification/DECISION.md#update-2026-12-17-b-closed"
       },
       {
        "label": "Analyses",
