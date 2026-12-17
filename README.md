@@ -67,7 +67,9 @@ the catch-up is about a third shorter. The queries completed by 2, 5 and 20 s
 are unchanged. While the catch-up lasts, the queries are slower (request p95
 +40 % to +50 % at 16 clients); the maintainer accepted this as the cost of the
 shorter catch-up. A second feeder optimization (knotrel#381) did not meet its
-registered criterion at 16 clients and is not in 1.7.0. The qualification is
+registered criterion at 16 clients and is not in 1.7.0; on 2026-12-17 the
+maintainer closed it, keeping the first optimization as the default
+(knotrel#399 tracks an opt-in fast catch-up mode). The qualification is
 **complete, with no exception**
 ([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.7.0-qualification.html),
 [1.7.0 page](docs/releases/1.7.0.html),
