@@ -82,7 +82,9 @@ A second feeder optimization (knotrel#381) was measured as a third arm of
 block F. Against the first it gave +13.0 % events/s at 16 query clients
 [−8.9 %, +27.2 %], with 2 of 12 rounds 26–27 % slower, so its registered
 criterion is unresolved; the maintainer decided to ship the first
-optimization alone, and #381 stays open for a later evaluation.
+optimization alone. On 2026-12-17 the maintainer closed #381 without merge:
+the first optimization stays the default, and an opt-in fast catch-up mode
+is in the backlog as knotrel#399.
 
 One Apple M3 host (8 cores, 16 GB, macOS), toolchain 1.100.0; server, feeder,
 query clients and PostgreSQL 18 (Docker) on the same machine. The three
