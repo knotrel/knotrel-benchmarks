@@ -9,9 +9,9 @@ memory".
 - [`ANALYSIS.md`](ANALYSIS.md): the generated tables. Per step: Docker VM RSS and guest page
   cache. Per arm: the feeder metrics for steps 1–5 and 6–9, the spread within each block, and
   the memory and A15 swap activity of each block.
-- [`FILES.sha256`](FILES.sha256): SHA-256 of every raw file, taken on the host. The raw data
-  (1.4 MB) stays on the qualification host in `evidence/i110-docker-memory-ab-2026-12-17/`,
-  pending archival in `knotrel/knotrel-qualification-evidence`.
+- [`FILES.sha256`](FILES.sha256): SHA-256 of every raw file, taken on the host. The raw data is
+  archived in the private repository `knotrel/knotrel-qualification-evidence`, commit `4f5c15f`,
+  under `misc/i110-docker-memory-ab-2026-12-17/`.
 - `ANALYSIS.md` SHA-256:
   `451543250e1aa0c3711c397709eb295b1f5fe41af8de65714120d6fe2c010235`.
 
@@ -38,5 +38,7 @@ memory".
   C=64. Effects below that cannot be detected.
 - **Side effect on the host.** The v1.7.0 `stop-test-postgres.sh` predates knotrel/knotrel#385
   and leaves the container's anonymous data volume. The blocks left four of them, and Docker
-  Desktop's disk image grew from 2.3 to 8.1 GB. Removing them is Docker data, so it waits for
-  the maintainer's confirmation.
+  Desktop's disk image grew from 2.3 to 8.1 GB. With the maintainer's authorization, another
+  session removed the four volumes on 2026-12-17, by exact ID. The unrelated
+  `merchal-postgres-data` volume was left untouched. After the next Docker start, the disk image
+  took 2.2 GB.
