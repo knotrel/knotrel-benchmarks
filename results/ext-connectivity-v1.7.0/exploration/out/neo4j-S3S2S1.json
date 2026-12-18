@@ -1,0 +1,758 @@
+{
+  "topologies": {
+    "sparse-d4": {
+      "import_s": 3.32,
+      "start_to_bolt_s": 5.94,
+      "constraint_s": 0.17,
+      "S3": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 1120.0,
+          "p95_us": 1488.5,
+          "p99_us": 1672.5,
+          "max_us": 1767.2,
+          "mean_us": 1148.4,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 834.8,
+          "p95_us": 1119.5,
+          "p99_us": 1551.2,
+          "max_us": 1730.1,
+          "mean_us": 854.9,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 614.3,
+          "p95_us": 781.3,
+          "p99_us": 1566.5,
+          "max_us": 5322.0,
+          "mean_us": 660.1,
+          "wrong": 0
+        }
+      },
+      "plan_S3": [
+        "ProduceResults@neo4j",
+        "Projection@neo4j",
+        "Apply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Optional@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S2": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 590.7,
+          "p95_us": 814.5,
+          "p99_us": 921.9,
+          "max_us": 1020.5,
+          "mean_us": 614.3,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 586.1,
+          "p95_us": 713.7,
+          "p99_us": 841.4,
+          "max_us": 933.2,
+          "mean_us": 598.6,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 506.4,
+          "p95_us": 644.0,
+          "p99_us": 716.2,
+          "max_us": 865.4,
+          "mean_us": 520.0,
+          "wrong": 0
+        }
+      },
+      "plan_S2": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S1": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 459.8,
+          "p95_us": 564.5,
+          "p99_us": 720.8,
+          "max_us": 732.0,
+          "mean_us": 465.2,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 432.3,
+          "p95_us": 538.6,
+          "p99_us": 601.4,
+          "max_us": 669.7,
+          "mean_us": 443.3,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 366.1,
+          "p95_us": 564.0,
+          "p99_us": 6710.5,
+          "max_us": 12167.3,
+          "mean_us": 495.9,
+          "wrong": 0
+        }
+      },
+      "plan_S1": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "gds_refresh": [
+        {
+          "project_s": 0.187,
+          "wcc_write_s": 0.187,
+          "components": 202,
+          "drop_s": 0.025
+        },
+        {
+          "project_s": 0.02,
+          "wcc_write_s": 0.06,
+          "components": 202,
+          "drop_s": 0.005
+        },
+        {
+          "project_s": 0.017,
+          "wcc_write_s": 0.057,
+          "components": 202,
+          "drop_s": 0.005
+        }
+      ],
+      "gds_edition": [
+        {
+          "isLicensed": false,
+          "details": "No valid GDS license specified."
+        }
+      ],
+      "gds_label_query": {
+        "n": 200,
+        "p50_us": 358.6,
+        "p95_us": 472.7,
+        "p99_us": 564.8,
+        "max_us": 574.3,
+        "mean_us": 371.7,
+        "wrong": 0
+      }
+    },
+    "sparse-d16": {
+      "import_s": 3.22,
+      "start_to_bolt_s": 5.22,
+      "constraint_s": 0.87,
+      "S3": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 1150.5,
+          "p95_us": 1655.4,
+          "p99_us": 1772.8,
+          "max_us": 1781.1,
+          "mean_us": 1196.3,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 896.0,
+          "p95_us": 1171.7,
+          "p99_us": 1802.6,
+          "max_us": 1938.4,
+          "mean_us": 918.0,
+          "wrong": 0
+        }
+      },
+      "plan_S3": [
+        "ProduceResults@neo4j",
+        "Projection@neo4j",
+        "Apply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Optional@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S2": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 808.8,
+          "p95_us": 1813.8,
+          "p99_us": 2990.5,
+          "max_us": 4114.6,
+          "mean_us": 930.1,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 667.8,
+          "p95_us": 1051.3,
+          "p99_us": 1300.2,
+          "max_us": 1661.8,
+          "mean_us": 706.5,
+          "wrong": 0
+        }
+      },
+      "plan_S2": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S1": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 584.4,
+          "p95_us": 1160.5,
+          "p99_us": 2019.2,
+          "max_us": 2049.3,
+          "mean_us": 654.5,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 546.7,
+          "p95_us": 769.2,
+          "p99_us": 1586.9,
+          "max_us": 2054.0,
+          "mean_us": 577.6,
+          "wrong": 0
+        }
+      },
+      "plan_S1": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "gds_refresh": [
+        {
+          "project_s": 0.254,
+          "wcc_write_s": 0.221,
+          "components": 1,
+          "drop_s": 0.031
+        },
+        {
+          "project_s": 0.033,
+          "wcc_write_s": 0.062,
+          "components": 1,
+          "drop_s": 0.008
+        },
+        {
+          "project_s": 0.022,
+          "wcc_write_s": 0.05,
+          "components": 1,
+          "drop_s": 0.006
+        }
+      ],
+      "gds_edition": [
+        {
+          "isLicensed": false,
+          "details": "No valid GDS license specified."
+        }
+      ],
+      "gds_label_query": {
+        "n": 200,
+        "p50_us": 467.5,
+        "p95_us": 809.4,
+        "p99_us": 994.6,
+        "max_us": 1041.3,
+        "mean_us": 505.7,
+        "wrong": 0
+      }
+    },
+    "ring": {
+      "import_s": 3.74,
+      "start_to_bolt_s": 6.36,
+      "constraint_s": 1.2,
+      "S3": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 2529.3,
+          "p95_us": 4073.2,
+          "p99_us": 4401.4,
+          "max_us": 4551.0,
+          "mean_us": 2609.3,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 4335.9,
+          "p95_us": 6731.1,
+          "p99_us": 8044.0,
+          "max_us": 8094.3,
+          "mean_us": 4575.5,
+          "wrong": 0
+        }
+      },
+      "plan_S3": [
+        "ProduceResults@neo4j",
+        "Projection@neo4j",
+        "Apply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Optional@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S2": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 1653.5,
+          "p95_us": 3033.1,
+          "p99_us": 3340.5,
+          "max_us": 3844.8,
+          "mean_us": 1695.7,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 4007.0,
+          "p95_us": 7040.6,
+          "p99_us": 7781.8,
+          "max_us": 8239.2,
+          "mean_us": 4330.6,
+          "wrong": 0
+        }
+      },
+      "plan_S2": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S1": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 697.1,
+          "p95_us": 2018.2,
+          "p99_us": 2544.2,
+          "max_us": 2960.0,
+          "mean_us": 946.3,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 3382.7,
+          "p95_us": 6214.7,
+          "p99_us": 6693.0,
+          "max_us": 7242.7,
+          "mean_us": 3648.6,
+          "wrong": 0
+        }
+      },
+      "plan_S1": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "gds_refresh": [
+        {
+          "project_s": 0.287,
+          "wcc_write_s": 0.339,
+          "components": 1,
+          "drop_s": 0.045
+        },
+        {
+          "project_s": 0.034,
+          "wcc_write_s": 0.095,
+          "components": 1,
+          "drop_s": 0.013
+        },
+        {
+          "project_s": 0.035,
+          "wcc_write_s": 0.084,
+          "components": 1,
+          "drop_s": 0.013
+        }
+      ],
+      "gds_edition": [
+        {
+          "isLicensed": false,
+          "details": "No valid GDS license specified."
+        }
+      ],
+      "gds_label_query": {
+        "n": 200,
+        "p50_us": 816.5,
+        "p95_us": 2076.0,
+        "p99_us": 2455.4,
+        "max_us": 2601.0,
+        "mean_us": 971.5,
+        "wrong": 0
+      }
+    },
+    "hub": {
+      "import_s": 3.82,
+      "start_to_bolt_s": 6.22,
+      "constraint_s": 1.26,
+      "S3": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 2571.4,
+          "p95_us": 4595.3,
+          "p99_us": 5420.0,
+          "max_us": 5736.8,
+          "mean_us": 2664.9,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 1582.3,
+          "p95_us": 3245.7,
+          "p99_us": 4500.5,
+          "max_us": 4696.3,
+          "mean_us": 1776.6,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 1035.4,
+          "p95_us": 3183.5,
+          "p99_us": 3730.3,
+          "max_us": 3774.0,
+          "mean_us": 1371.5,
+          "wrong": 0
+        }
+      },
+      "plan_S3": [
+        "ProduceResults@neo4j",
+        "Projection@neo4j",
+        "Apply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Optional@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S2": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 801.2,
+          "p95_us": 2721.5,
+          "p99_us": 3888.0,
+          "max_us": 5730.6,
+          "mean_us": 1063.3,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 898.9,
+          "p95_us": 2899.8,
+          "p99_us": 5646.2,
+          "max_us": 5779.4,
+          "mean_us": 1298.3,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 479.6,
+          "p95_us": 703.3,
+          "p99_us": 1619.7,
+          "max_us": 1625.8,
+          "mean_us": 510.0,
+          "wrong": 0
+        }
+      },
+      "plan_S2": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S1": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 422.7,
+          "p95_us": 677.6,
+          "p99_us": 6662.7,
+          "max_us": 17045.6,
+          "mean_us": 581.2,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 408.0,
+          "p95_us": 1197.4,
+          "p99_us": 1883.9,
+          "max_us": 2132.8,
+          "mean_us": 499.2,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 320.6,
+          "p95_us": 465.2,
+          "p99_us": 889.4,
+          "max_us": 1229.4,
+          "mean_us": 350.6,
+          "wrong": 0
+        }
+      },
+      "plan_S1": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "gds_refresh": [
+        {
+          "project_s": 0.245,
+          "wcc_write_s": 0.245,
+          "components": 468,
+          "drop_s": 0.034
+        },
+        {
+          "project_s": 0.037,
+          "wcc_write_s": 0.574,
+          "components": 468,
+          "drop_s": 0.008
+        },
+        {
+          "project_s": 0.076,
+          "wcc_write_s": 0.435,
+          "components": 468,
+          "drop_s": 0.007
+        }
+      ],
+      "gds_edition": [
+        {
+          "isLicensed": false,
+          "details": "No valid GDS license specified."
+        }
+      ],
+      "gds_label_query": {
+        "n": 200,
+        "p50_us": 407.9,
+        "p95_us": 1259.4,
+        "p99_us": 1769.3,
+        "max_us": 1935.5,
+        "mean_us": 516.8,
+        "wrong": 0
+      }
+    },
+    "fragmented": {
+      "import_s": 4.92,
+      "start_to_bolt_s": 5.52,
+      "constraint_s": 0.94,
+      "S3": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 1164.9,
+          "p95_us": 1567.8,
+          "p99_us": 1753.8,
+          "max_us": 1822.2,
+          "mean_us": 1195.4,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 815.4,
+          "p95_us": 1161.1,
+          "p99_us": 1518.5,
+          "max_us": 1916.2,
+          "mean_us": 847.1,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 743.0,
+          "p95_us": 996.7,
+          "p99_us": 1309.2,
+          "max_us": 1874.2,
+          "mean_us": 764.5,
+          "wrong": 0
+        }
+      },
+      "plan_S3": [
+        "ProduceResults@neo4j",
+        "Projection@neo4j",
+        "Apply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Optional@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S2": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 599.2,
+          "p95_us": 797.5,
+          "p99_us": 906.7,
+          "max_us": 1054.5,
+          "mean_us": 622.9,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 550.9,
+          "p95_us": 676.4,
+          "p99_us": 842.8,
+          "max_us": 850.2,
+          "mean_us": 569.6,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 576.1,
+          "p95_us": 745.6,
+          "p99_us": 895.0,
+          "max_us": 897.3,
+          "mean_us": 599.1,
+          "wrong": 0
+        }
+      },
+      "plan_S2": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "S1": {
+        "Q+s": {
+          "n": 200,
+          "p50_us": 483.1,
+          "p95_us": 633.1,
+          "p99_us": 839.5,
+          "max_us": 942.7,
+          "mean_us": 499.9,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 408.0,
+          "p95_us": 572.8,
+          "p99_us": 660.7,
+          "max_us": 738.8,
+          "mean_us": 432.2,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 426.9,
+          "p95_us": 598.6,
+          "p99_us": 715.7,
+          "max_us": 720.0,
+          "mean_us": 454.8,
+          "wrong": 0
+        }
+      },
+      "plan_S1": [
+        "ProduceResults@neo4j",
+        "LetSemiApply@neo4j",
+        "CartesianProduct@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "NodeUniqueIndexSeek@neo4j",
+        "Projection@neo4j",
+        "ShortestPath@neo4j",
+        "Argument@neo4j"
+      ],
+      "gds_refresh": [
+        {
+          "project_s": 0.221,
+          "wcc_write_s": 0.22,
+          "components": 100,
+          "drop_s": 0.026
+        },
+        {
+          "project_s": 0.019,
+          "wcc_write_s": 0.066,
+          "components": 100,
+          "drop_s": 0.006
+        },
+        {
+          "project_s": 0.018,
+          "wcc_write_s": 0.063,
+          "components": 100,
+          "drop_s": 0.005
+        }
+      ],
+      "gds_edition": [
+        {
+          "isLicensed": false,
+          "details": "No valid GDS license specified."
+        }
+      ],
+      "gds_label_query": {
+        "n": 200,
+        "p50_us": 409.1,
+        "p95_us": 543.9,
+        "p99_us": 649.3,
+        "max_us": 727.8,
+        "mean_us": 413.0,
+        "wrong": 0
+      }
+    }
+  },
+  "version": [
+    {
+      "name": "Neo4j Kernel",
+      "versions": [
+        "2026.11.0"
+      ],
+      "edition": "community"
+    },
+    {
+      "name": "Cypher",
+      "versions": [
+        "5",
+        "25"
+      ],
+      "edition": ""
+    }
+  ],
+  "order": "S3,S2,S1"
+}

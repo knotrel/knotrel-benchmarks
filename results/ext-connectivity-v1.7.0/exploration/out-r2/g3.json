@@ -1,0 +1,79 @@
+{
+  "topology": "hub",
+  "server_version": "18.7 (Postgres.app)",
+  "wal_level": "logical",
+  "info": {
+    "engine": "cluster-forest",
+    "experimental": true,
+    "max_pending_jobs": 256,
+    "max_body_bytes": 1048576,
+    "max_batch_operations": 1024,
+    "max_nodes": null,
+    "max_edges": null,
+    "mode": "source_managed",
+    "instance_id": "srv-8451-18f247f18d8066b0-0001",
+    "topology_lifecycle": true,
+    "feeder_reserved_jobs": 4,
+    "persistence": "none"
+  },
+  "feeder_check": {
+    "exit": 0,
+    "tail": "\u001b[2m2026-12-18T07:18:24.463850Z\u001b[0m \u001b[32m INFO\u001b[0m preflight passed \u001b[3mpostgres\u001b[0m\u001b[2m=\u001b[0mpostgres://knotrel_feeder@127.0.0.1:55432/feed \u001b[3mserver_version_num\u001b[0m\u001b[2m=\u001b[0m180007 \u001b[3mpublication\u001b[0m\u001b[2m=\u001b[0mknotrel_graph \u001b[3mknotrel\u001b[0m\u001b[2m=\u001b[0mhttp://127.0.0.1:58080\npreflight passed\n"
+  },
+  "initial_sync_s": 0.19,
+  "stats_after_sync": {
+    "node_count": 10000,
+    "edge_count": 40000,
+    "active_node_count": 10000,
+    "enabled_edge_count": 40000,
+    "effective_edge_count": 40000,
+    "max_nodes": null,
+    "max_edges": null,
+    "remaining_nodes": null,
+    "remaining_edges": null,
+    "state_version": "0",
+    "instance_id": "srv-8451-18f247f18d8066b0-0001",
+    "generation": 1,
+    "source_position": "pg1;sys=7720540024262538299;tli=1;slot=knotrel_feeder_b05452df296e;lsn=0/2418F50;i=0;end",
+    "sync_status": "ready",
+    "source_id": "pg;sys=7720540024262538299;db=feed;pub=knotrel_graph",
+    "source_epoch": "pg1;sys=7720540024262538299;tli=1;slot=knotrel_feeder_b05452df296e",
+    "applied_delivery_sequence": 0,
+    "restored_snapshot": null
+  },
+  "queries": {
+    "Q+s": {
+      "n": 200,
+      "p50_us": 115.0,
+      "p95_us": 153.8,
+      "p99_us": 171.7,
+      "max_us": 176.8,
+      "mean_us": 118.9,
+      "wrong": 0
+    },
+    "Q+l": {
+      "n": 200,
+      "p50_us": 82.2,
+      "p95_us": 91.5,
+      "p99_us": 103.4,
+      "max_us": 104.0,
+      "mean_us": 82.7,
+      "wrong": 0
+    },
+    "Q-": {
+      "n": 200,
+      "p50_us": 80.4,
+      "p95_us": 85.4,
+      "p99_us": 91.8,
+      "max_us": 95.6,
+      "mean_us": 80.4,
+      "wrong": 0
+    }
+  },
+  "visibility_lag_ms": {
+    "n": 40,
+    "p50": 9.56,
+    "max": 12.76,
+    "min": 6.5
+  }
+}
