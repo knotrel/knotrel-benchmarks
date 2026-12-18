@@ -1,0 +1,162 @@
+"""Unit tests of the #15 window runner (``run_xcomp_window.py``): schedules, retention, the PG-BFS
+stage order, the host lock and resource accounting. No product is started."""
+import itertools
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_xcomp_window as rw  # noqa: E402
+
+
+class ScheduleTests(unittest.TestCase):
+    def test_g1_is_a_williams_design(self):
+        arms = ["K-CF-D", "PG-CTE", "N4J-CY"]
+        order = rw.g1_order(arms, 1518)
+        self.assertEqual(order, rw.g1_order(arms, 1518))
+        self.assertEqual(sorted(map(tuple, order)), sorted(itertools.permutations(arms)))
+        for arm in arms:
+            self.assertEqual(Counter(p.index(arm) for p in order), Counter({0: 2, 1: 2, 2: 2}))
+        adjacent = Counter((p[i], p[i + 1]) for p in order for i in range(2))
+        self.assertEqual(set(adjacent.values()), {2})
+        self.assertEqual(len(adjacent), 6)
+
+    def test_g1_schedule_rounds_and_positions(self):
+        s = rw.schedule("G1", ["A", "B", "C"], 6, 7)
+        self.assertEqual(len(s), 18)
+        self.assertEqual([o["position"] for o in s[:3]], [0, 1, 2])
+        for r in range(6):
+            self.assertEqual(sorted(o["arm"] for o in s if o["round"] == r), ["A", "B", "C"])
+        with self.assertRaises(ValueError):
+            rw.schedule("G1", ["A", "B"], 6, 7)
+
+    def test_two_arm_blocks_are_abba_then_baab(self):
+        seq = [x[0] for x in rw.abba_order(["A", "B"], 2, 3)]
+        a, b = seq[0], seq[1]
+        self.assertEqual(seq, [a, b, b, a, b, a, a, b])
+        s = rw.schedule("G2", ["A", "B"], 8, 3)
+        for r in range(4):
+            self.assertEqual(sorted(o["arm"] for o in s if o["round"] == r), ["A", "B"])
+        with self.assertRaises(ValueError):
+            rw.schedule("K", ["A", "B"], 6, 3)
+
+    def test_import_rotation(self):
+        systems = list("abcdefg")
+        self.assertEqual(rw.import_order(systems, 0), systems)
+        self.assertEqual(rw.import_order(systems, 2)[0], "c")
+        self.assertEqual(rw.import_order(systems, 9)[0], "c")
+
+    def test_retention_keeps_u_and_one_round_in_four(self):
+        self.assertTrue(rw.retained("U-B16", 3))
+        self.assertTrue(rw.retained("R16", 0))
+        self.assertTrue(rw.retained("M1", 4))
+        self.assertFalse(rw.retained("M1", 1))
+
+    def test_pg_bfs_stages_alternate_by_round(self):
+        plan = {"stages": [
+            {"name": "R1", "trace_stage": "R1", "mode": "closed"},
+            {"name": "R1-P2", "trace_stage": "R1", "mode": "closed", "query": "p2"},
+            {"name": "U-B1", "trace_stage": "U-B1", "mode": "cycle"},
+            {"name": "M1", "trace_stage": "M1", "mode": "open"},
+            {"name": "M1-P2", "trace_stage": "M1", "mode": "open", "query": "p2"}]}
+        names = lambda r: [s["name"] for s in rw.arm_plan(plan, "PG-CTE", r)["stages"]]  # noqa: E731
+        self.assertEqual(names(0), ["R1", "R1-P2", "U-B1", "M1", "M1-P2"])  # round 1: P1 first
+        self.assertEqual(names(1), ["R1-P2", "R1", "U-B1", "M1-P2", "M1"])  # round 2: P2 first
+        self.assertEqual([s["name"] for s in rw.arm_plan(plan, "K-CF-D", 1)["stages"]],
+                         [s["name"] for s in plan["stages"]])
+
+
+class HostLockTests(unittest.TestCase):
+    def test_lock_is_exclusive_and_released(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "lock"
+            with rw.HostLock("test", "w1", path):
+                self.assertTrue((path / "owner.json").exists())
+                with self.assertRaises(rw.Stop) as cm:
+                    with rw.HostLock("other", "w2", path):
+                        pass
+                self.assertEqual(cm.exception.status, "NOT_STARTED")
+            self.assertFalse(path.exists())
+
+    def test_stale_lock_is_reported_and_never_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "lock"
+            path.mkdir()
+            gone = subprocess.Popen([sys.executable, "-c", "pass"])
+            gone.wait()
+            (path / "owner.json").write_text(json.dumps({"pid": gone.pid, "campaign": "x"}))
+            with self.assertRaises(rw.Stop) as cm:
+                with rw.HostLock("test", "w", path):
+                    pass
+            self.assertIn("STALE", cm.exception.reason)
+            self.assertTrue((path / "owner.json").exists())
+
+    def test_foreign_lock_is_not_released_on_exit(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "lock"
+            lock = rw.HostLock("test", "w", path)
+            lock.__enter__()
+            (path / "owner.json").write_text(json.dumps({"pid": os.getppid()}))
+            lock.__exit__(None, None, None)
+            self.assertTrue(path.exists())
+
+
+def sample(t, load_cpu, stack_cpu, fp, rss, written=0, fb=0, shared=0, extra=None):
+    procs = {"1": {"role": "postgres", "cpu_ns": stack_cpu, "footprint": fp, "rss": rss, "written": written},
+             "9": {"role": "load", "cpu_ns": load_cpu, "footprint": 1, "rss": 50, "written": 0}}
+    procs.update(extra or {})
+    return {"t": t, "procs": procs, "file_backed": fb, "pg_shared": shared}
+
+
+class ResourceTests(unittest.TestCase):
+    def test_stage_figures_and_client_limit(self):
+        samples = [sample(100 + i * 0.2, int(i * 0.2 * 2e9), int(i * 0.2 * 1e9), 1000 + i, 2000, written=i * 10,
+                          fb=i * 100, shared=500) for i in range(101)]
+        res = rw.resources(samples, {"M1": (100.0, 120.0)}, pg=True, lateness_p99_us={"M1": 10.0},
+                           open_stages=["M1"])
+        st = res["stages"]["M1"]
+        self.assertAlmostEqual(st["stack_cores_mean"], 1.0, places=6)
+        self.assertAlmostEqual(st["load_cores_mean"], 2.0, places=6)
+        self.assertTrue(st["client_limited"])
+        self.assertEqual(st["stack_disk_written_bytes"], 1000)
+        self.assertEqual(st["file_cache_delta_bytes"], 10000)
+        # steady = median over the last 10 s (samples 50..100): footprint 1075, plus shared once.
+        self.assertEqual(st["stack_total_steady_bytes"], 1075 + 500)
+        self.assertEqual(st["stack_rss_steady_bytes"], 2000)
+        self.assertEqual(res["observation"]["stack_total_peak_bytes"], 1100 + 500)
+        self.assertFalse(res["observation"]["exceeds_budget"])
+
+    def test_lateness_limit_and_budget(self):
+        samples = [sample(i * 0.2, 0, int(i * 1e8), 7 * 10**9, 1) for i in range(20)]
+        res = rw.resources(samples, {"M2": (0.0, 4.0), "R1": (0.0, 4.0)}, pg=False,
+                           lateness_p99_us={"M2": 5000, "R1": 5000}, open_stages=["M2"])
+        self.assertTrue(res["stages"]["M2"]["client_limited"])
+        self.assertFalse(res["stages"]["R1"]["client_limited"])  # closed loop: lateness not applicable
+        self.assertTrue(res["observation"]["exceeds_budget"])
+
+    def test_exited_backend_does_not_make_cpu_negative(self):
+        a = sample(0.0, 0, 0, 1, 1, extra={"5": {"role": "postgres", "cpu_ns": 9 * 10**9, "footprint": 1, "rss": 1,
+                                                  "written": 0}})
+        b = sample(1.0, 0, 10**9, 1, 1)
+        res = rw.resources([a, b], {"R1": (0.0, 1.0)}, pg=False, lateness_p99_us={}, open_stages=[])
+        self.assertAlmostEqual(res["stages"]["R1"]["stack_cpu_s"], 1.0)
+
+    def test_short_stage_is_flagged(self):
+        res = rw.resources([sample(0.0, 0, 0, 1, 1)], {"R1": (0.0, 1.0)}, pg=False, lateness_p99_us={},
+                           open_stages=[])
+        self.assertTrue(res["stages"]["R1"]["insufficient_samples"])
+
+    @unittest.skipUnless(sys.platform == "darwin", "proc_pid_rusage is macOS only")
+    def test_rusage_reads_this_process(self):
+        r = rw.Rusage().read(os.getpid())
+        self.assertGreater(r["cpu_ns"], 0)
+        self.assertGreater(r["rss"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

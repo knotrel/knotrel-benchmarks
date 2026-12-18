@@ -1,0 +1,1088 @@
+#!/usr/bin/env python3
+"""Window runner of the external connectivity comparison (#15, ``results/ext-connectivity-v1.7.0``).
+
+    run_xcomp_window.py prepare  --camp DIR --dataset ID [--arms A,B]          pristine data per arm
+    run_xcomp_window.py window   --camp DIR --spec window.json                 one window (PLAN 8, 11, 15)
+    run_xcomp_window.py observe  --camp DIR --arm ARM --dataset ID --plan P    one non-formal observation
+    run_xcomp_window.py schedule --block G1 --arms A,B,C --seed S              print a balanced order
+
+Every system under test runs natively, as a direct child of this process, on 127.0.0.1 (PLAN 3).
+Exactly one stack runs at a time. The runner never deletes evidence: pristine data directories are
+cloned (APFS ``clonefile``, ``cp -c``) into the observation's work directory, and the work directory
+of the previous observation is replaced only after its checks finished. Work directories are
+regenerable scratch, not evidence.
+
+**Campaign layout** (``--camp``, on the host under ``evidence/``):
+
+```
+datasets/<id>/            xcomp gen output; traces/<id>.jsonl, plans/*.json
+pristine/<kind>/<id>/     prepared data: pg-g1, pg-g2, pg-g3, neo4j, knotrel-durable
+work/                     the running observation's copy (scratch)
+windows/<window>/         evidence (TOOLING.md, "Window directory")
+```
+
+**Window** (``window`` subcommand). Spec: ``{"window", "block", "dataset", "arms", "rounds",
+"seed", "plans": {arm: plan file}, "formal": bool, "max_minutes": 75, "retention": "all"|"plan",
+"stale_bound_ms": null}``. ``stale_bound_ms`` null applies PLAN 10.4 literally (the stage's largest
+marker lag); a number is a fixed bound and must be a recorded protocol decision.
+1. Take the host lock (an atomic ``mkdir``; a lock held by someone else, or stale, is reported and
+   never removed).
+2. Run the shared preflight with the campaign's thresholds and extended process pattern; stop if it
+   fails. Take ``host-before.txt``. Start the memory sampler (stop rule A15) and the interference
+   monitor.
+3. For each observation of the balanced order: wait until the host is ready (gate), restore, start
+   the stack, run ``xcomp load`` while sampling every stack process every 200 ms, stop the stack,
+   assess the interval with the gate, then run every oracle check (untimed, after the stack stops).
+   Before each step: the stop file (A15) and the 20 GB disk floor.
+4. Repeat each INVALID observation once at the end of the window (PLAN 9.4).
+5. ``host-after.txt``, ``window_conformity.py evaluate``, release the lock.
+
+**Retention** (PLAN 9.1): ``all`` keeps every raw record. ``plan`` keeps the records of stage U
+and of one round in four, and removes the other ``.rec`` files after their checks passed. ``plan``
+removes raw evidence, so it is used only when the maintainer has confirmed it for the window.
+
+**Resource accounting** (PLAN 9.2): ``proc_pid_rusage`` (``RUSAGE_INFO_V2``) per process every
+200 ms: user + system CPU, ``phys_footprint``, RSS, bytes written. Per stage, from the stage
+windows the load tool records: mean cores, CPU seconds, steady memory (median of the last 10 s),
+bytes written, and the change of file-backed memory (``vm_stat``). PostgreSQL's total counts
+``shared_memory_size`` once plus each process's footprint (method to validate at the smoke run,
+TOOLING.md). A stage is CLIENT_LIMITED above 1.5 load-tool cores or 1 ms send-lateness p99 (open
+loop). An observation EXCEEDS_BUDGET above 6 GB of stack memory.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import ctypes.util
+import hashlib
+import itertools
+import json
+import os
+import random
+import re
+import shutil
+import signal
+import socket
+import statistics
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+SCRIPTS = Path(__file__).resolve().parent
+REPO = SCRIPTS.parent
+CONFIG = REPO / "results/ext-connectivity-v1.7.0/config"
+EVIDENCE = Path("/Users/rt/workspace/knotrel/evidence")
+LOCK = EVIDENCE / ".qualification-host.lock"
+CAMPAIGN = "ext-connectivity-v1.7.0"
+
+PG_PORT, NEO4J_BOLT, KNOTREL_PORT = 55432, 57687, 58080
+#: Arm -> (stack kind, pristine kind, PostgreSQL group conf or None).
+ARMS: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {
+    "K-CF-D": ("knotrel", "knotrel-durable", None),
+    "K-BFS-D": ("knotrel", "knotrel-durable-bfs", None),
+    "K-CF-M": ("knotrel", None, None),
+    "PG-CTE": ("pg", "pg-g1", "g1"),
+    "PG-CTE-U": ("pg", "pg-g2", "g2"),
+    "PGK-F": ("pgk", "pg-g3", "g3"),
+    "N4J-CY": ("neo4j", "neo4j", None),
+    "N4J-GDS": ("neo4j", "neo4j-gds", None),
+}
+KNOTREL_ENV = {"K-CF-D": "k-cf-d.env", "K-BFS-D": "k-bfs-d.env", "K-CF-M": "k-cf-m.env", "PGK-F": "pgk-f.env"}
+#: Reference arm per block (PLAN 12.1).
+REFERENCE = {"G1": "K-CF-D", "K": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
+
+#: Preflight values of PLAN 15: 35 GB start threshold and the extended process pattern.
+MIN_DISK_GB, FLOOR_DISK_GB = 35.0, 20.0
+EXTRA_PATTERN = (r"(^|/)postgres( |$)|java .*neo4j|(^|/)xcomp( |$)|(^|/)(xcodebuild|swift-frontend)( |$)|"
+                 r"Runner\.(Listener|Worker)|knotrel-server|knotrel-pg-feeder|softwareupdated.*install")
+#: Gate rules of PLAN 15 item 3: a unit with more than 0.5 core of external CPU is INVALID.
+GATE_RULES = {"invalid_cpu": 0.5, "ready_cpu": 0.3}
+SAMPLE_S = 0.2
+CLIENT_CORES_LIMIT, CLIENT_LATENESS_US = 1.5, 1000
+BUDGET_BYTES = 6 * 10**9
+RETAIN_EVERY = 4
+
+
+class Stop(Exception):
+    """A rule stops the window; ``status`` is the window's status."""
+
+    def __init__(self, status: str, reason: str):
+        super().__init__(f"{status}: {reason}")
+        self.status, self.reason = status, reason
+
+
+# ---------------------------------------------------------------- tools on the host
+
+@dataclass
+class Tools:
+    """Paths of the products and the load tool."""
+
+    root: Path
+    xcomp: Path
+
+    @property
+    def pgbin(self) -> Path:
+        return self.root / "postgres-app-2.9.7-18/x/Postgres.app/Contents/Versions/18/bin"
+
+    @property
+    def neo4j_dist(self) -> Path:
+        return self.root / "neo4j-community-2026.11.0/x/neo4j-community-2026.11.0"
+
+    @property
+    def java_home(self) -> Path:
+        return next((self.root / "temurin-21.0.13.1/x").glob("*/Contents/Home"))
+
+    @property
+    def knotrel(self) -> Path:
+        return next((self.root / "knotrel-1.7.0/x").glob("*/knotrel-server"))
+
+    @property
+    def feeder(self) -> Path:
+        return self.root / "feeder-1.7.0/src/integrations/postgres-feeder/target/release/knotrel-pg-feeder"
+
+    @property
+    def feeder_sql(self) -> Path:
+        return self.root / "feeder-1.7.0/src/integrations/postgres-feeder/sql"
+
+
+def default_tools() -> Tools:
+    root = Path(os.environ.get("XCOMP_TOOLS", EVIDENCE / CAMPAIGN / "tools"))
+    xcomp = Path(os.environ.get("XCOMP_BIN", REPO / "target/release/xcomp"))
+    return Tools(root, xcomp)
+
+
+def env_file(path: Path) -> Dict[str, str]:
+    return dict(ln.split("=", 1) for ln in path.read_text().splitlines() if ln and not ln.startswith("#"))
+
+
+def clean_env() -> Dict[str, str]:
+    """The caller's environment without ``KNOTREL_*``: only the arm's files configure Knotrel."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("KNOTREL_")}
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def clone_tree(src: Path, dst: Path) -> None:
+    """Copy ``src`` to ``dst`` with APFS clones (no extra space until written)."""
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["cp", "-c", "-R", str(src), str(dst)], capture_output=True, text=True)
+    if r.returncode:
+        shutil.copytree(src, dst, symlinks=True)
+
+
+def wait_until(check: Callable[[], bool], limit_s: float, what: str, proc: Optional[subprocess.Popen] = None) -> float:
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < limit_s:
+        if proc is not None and proc.poll() is not None:
+            raise RuntimeError(f"{what}: process exited with {proc.returncode}")
+        try:
+            if check():
+                return time.monotonic() - t0
+        except Exception:  # noqa: BLE001 - not ready yet
+            pass
+        time.sleep(0.05)
+    raise RuntimeError(f"{what}: not ready after {limit_s} s")
+
+
+def port_open(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(0.2)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def http_json(path: str, body: Optional[dict] = None, port: int = KNOTREL_PORT) -> Any:
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data,
+                                 headers={"Content-Type": "application/json"} if data else {})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read() or b"null")
+
+
+# ---------------------------------------------------------------- stacks
+
+@dataclass
+class Stack:
+    """One running stack under test: its processes (direct children) and how to stop them."""
+
+    arm: str
+    logs: Path
+    procs: List[Tuple[str, subprocess.Popen]] = field(default_factory=list)
+    info: Dict[str, Any] = field(default_factory=dict)
+    pg_shared_bytes: int = 0
+
+    def spawn(self, role: str, argv: Sequence[Any], env: Dict[str, str], cwd: Optional[Path] = None) -> subprocess.Popen:
+        self.logs.mkdir(parents=True, exist_ok=True)
+        log = open(self.logs / f"{role}.log", "ab")
+        p = subprocess.Popen([str(a) for a in argv], env=env, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+        self.procs.append((role, p))
+        return p
+
+    def pids(self) -> Dict[int, str]:
+        """Every live process of the stack: the children and their descendants (PostgreSQL backends)."""
+        roots = {p.pid: role for role, p in self.procs if p.poll() is None}
+        if not roots:
+            return {}
+        table = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout.split()
+        parent = {int(table[i]): int(table[i + 1]) for i in range(0, len(table) - 1, 2)}
+        out = dict(roots)
+        for pid in parent:
+            q, seen = pid, 0
+            while q in parent and q not in roots and seen < 16:
+                q, seen = parent[q], seen + 1
+            if q in roots and pid not in out:
+                out[pid] = roots[q]
+        return out
+
+    def stop(self, wait_s: float = 60) -> Dict[str, Optional[int]]:
+        """Stop in reverse start order: SIGINT for PostgreSQL (fast shutdown), SIGTERM otherwise."""
+        codes: Dict[str, Optional[int]] = {}
+        for role, p in reversed(self.procs):
+            if p.poll() is None:
+                p.send_signal(signal.SIGINT if role == "postgres" else signal.SIGTERM)
+                try:
+                    p.wait(wait_s)
+                except subprocess.TimeoutExpired:
+                    os.killpg(p.pid, signal.SIGKILL)
+                    p.wait()
+            codes[role] = p.returncode
+        return codes
+
+
+class Products:
+    """Start, import and stop the products (procedures of ``exploration/explore.py``, PLAN 5)."""
+
+    def __init__(self, tools: Tools, camp: Path, config: Path = CONFIG):
+        self.t, self.camp, self.cfg = tools, camp, config
+
+    # -- PostgreSQL ------------------------------------------------------------
+    def psql(self, db: str, sql: str = "", stdin: Optional[Path] = None, user: str = "postgres") -> str:
+        argv = [self.t.pgbin / "psql", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", str(PG_PORT),
+                "-U", user, "-d", db]
+        argv += ["-c", sql] if sql else []
+        r = subprocess.run([str(a) for a in argv], input=stdin.read_bytes() if stdin else None, capture_output=True)
+        if r.returncode:
+            raise RuntimeError(f"psql: {r.stderr.decode()[-800:]}")
+        return r.stdout.decode()
+
+    def pg_init(self, data: Path, group: str) -> None:
+        subprocess.run([str(self.t.pgbin / "initdb"), "-D", str(data), "-U", "postgres", "--auth=trust", "-E", "UTF8",
+                        "--no-locale"], check=True, capture_output=True)
+        shutil.copy(self.cfg / "postgresql/postgresql-common.conf", data / "common.conf")
+        shutil.copy(self.cfg / f"postgresql/postgresql-{group}.conf", data / "group.conf")
+        with open(data / "postgresql.conf", "a") as f:
+            f.write("\ninclude 'common.conf'\ninclude 'group.conf'\n")
+        if group == "g3":
+            with open(data / "pg_hba.conf", "a") as f:
+                f.write("host replication all 127.0.0.1/32 trust\n")
+
+    def pg_start(self, st: Stack, data: Path) -> float:
+        p = st.spawn("postgres", [self.t.pgbin / "postgres", "-D", data], clean_env())
+        ready = wait_until(lambda: subprocess.run([str(self.t.pgbin / "pg_isready"), "-q", "-h", "127.0.0.1", "-p",
+                                                   str(PG_PORT), "-U", "postgres"]).returncode == 0, 120, "postgres", p)
+        st.pg_shared_bytes = int(self.psql("postgres", "SELECT setting::bigint * 1048576 FROM pg_settings "
+                                                       "WHERE name = 'shared_memory_size'").strip() or 0)
+        return ready
+
+    def pg_load_g12(self, data_dir: Path, group: str) -> Dict[str, Any]:
+        """G1/G2: bare tables, COPY, constraints, VACUUM (ANALYZE), P2 function (PLAN 5.3)."""
+        self.psql("postgres", "CREATE DATABASE xcomp")
+        t0 = time.monotonic()
+        self.psql("xcomp", (self.cfg / f"postgresql/schema-{group}.sql").read_text())
+        self.psql("xcomp", "COPY nodes (id) FROM STDIN", stdin=data_dir / "nodes.csv")
+        self.psql("xcomp", "COPY edges (source, target) FROM STDIN (FORMAT csv)", stdin=data_dir / "edges.csv")
+        self.psql("xcomp", (self.cfg / "postgresql/constraints.sql").read_text())
+        self.psql("xcomp", "VACUUM (ANALYZE) nodes, edges")
+        load_s = time.monotonic() - t0
+        self.psql("xcomp", (self.cfg / "postgresql/function-p2.sql").read_text())
+        return {"load_s": load_s}
+
+    def pg_load_g3(self, data_dir: Path, markers: Sequence[int]) -> Dict[str, Any]:
+        """G3: the feeder's schema and publication, unchanged; nodes active, edges enabled."""
+        self.psql("postgres", "CREATE DATABASE xcomp")
+        self.psql("xcomp", (self.t.feeder_sql / "schema.sql").read_text())
+        self.psql("xcomp", (self.t.feeder_sql / "publication.sql").read_text())
+        self.psql("xcomp", "CREATE ROLE knotrel_feeder LOGIN REPLICATION; GRANT USAGE ON SCHEMA knotrel_graph TO "
+                           "knotrel_feeder; GRANT SELECT ON knotrel_graph.nodes, knotrel_graph.edges TO knotrel_feeder")
+        scratch = self.camp / "work/g3-load"
+        scratch.mkdir(parents=True, exist_ok=True)
+        ids = (data_dir / "nodes.csv").read_text().split() + [str(m) for m in markers]
+        (scratch / "nodes.tsv").write_text("".join(f"{v}\ttrue\n" for v in ids))
+        (scratch / "edges.tsv").write_text("".join(f"{ln.replace(',', chr(9))}\ttrue\n"
+                                                   for ln in (data_dir / "edges.csv").read_text().split()))
+        t0 = time.monotonic()
+        self.psql("xcomp", "COPY knotrel_graph.nodes (id, active) FROM STDIN", stdin=scratch / "nodes.tsv")
+        self.psql("xcomp", "COPY knotrel_graph.edges (source, target, enabled) FROM STDIN", stdin=scratch / "edges.tsv")
+        self.psql("xcomp", "VACUUM (ANALYZE) knotrel_graph.nodes, knotrel_graph.edges")
+        shutil.rmtree(scratch)
+        return {"load_s": time.monotonic() - t0}
+
+    # -- Neo4j -----------------------------------------------------------------
+    def neo4j_env(self, home: Path) -> Dict[str, str]:
+        return {**clean_env(), "JAVA_HOME": str(self.t.java_home), "NEO4J_HOME": str(home)}
+
+    def neo4j_home(self, home: Path, gds: bool) -> None:
+        """A copy of the distribution with the reviewed overrides, plus the GDS jar for N4J-GDS."""
+        clone_tree(self.t.neo4j_dist, home)
+        if gds:
+            jar = next((home / "products").glob("neo4j-graph-data-science-*.jar"))
+            shutil.copy(jar, home / "plugins/")
+        with open(home / "conf/neo4j.conf", "a") as f:
+            f.write("\n" + (self.cfg / "neo4j/neo4j-overrides.conf").read_text())
+
+    def neo4j_start(self, st: Stack, home: Path) -> float:
+        p = st.spawn("neo4j", [home / "bin/neo4j", "console"], self.neo4j_env(home), cwd=home)
+        return wait_until(lambda: port_open(NEO4J_BOLT) and self.cypher(home, "RETURN 1") is not None, 300, "neo4j", p)
+
+    def cypher(self, home: Path, query: str) -> str:
+        r = subprocess.run([str(home / "bin/cypher-shell"), "-a", f"neo4j://127.0.0.1:{NEO4J_BOLT}", "--format", "plain",
+                            query], env=self.neo4j_env(home), capture_output=True, text=True, timeout=600)
+        if r.returncode:
+            raise RuntimeError(f"cypher-shell: {r.stderr[-800:]}")
+        return r.stdout
+
+    def neo4j_import(self, home: Path, data_dir: Path, markers: Sequence[int]) -> Dict[str, Any]:
+        scratch = self.camp / "work/neo4j-import"
+        scratch.mkdir(parents=True, exist_ok=True)
+        ids = (data_dir / "nodes.csv").read_text().split() + [str(m) for m in markers]
+        (scratch / "nodes.csv").write_text("nodeid:ID(V),id:long\n" + "".join(f"{v},{v}\n" for v in ids))
+        (scratch / "rels.csv").write_text(":START_ID(V),:END_ID(V)\n" + (data_dir / "edges.csv").read_text())
+        t0 = time.monotonic()
+        r = subprocess.run([str(home / "bin/neo4j-admin"), "database", "import", "full", "neo4j",
+                            "--overwrite-destination", f"--nodes=V={scratch / 'nodes.csv'}",
+                            f"--relationships=E={scratch / 'rels.csv'}"], env=self.neo4j_env(home), capture_output=True,
+                           text=True)
+        if r.returncode:
+            raise RuntimeError(r.stdout[-1500:] + r.stderr[-1500:])
+        shutil.rmtree(scratch)
+        return {"import_s": time.monotonic() - t0}
+
+    def neo4j_constraint(self, home: Path) -> float:
+        t0 = time.monotonic()
+        text = "\n".join(ln for ln in (self.cfg / "neo4j/schema.cypher").read_text().splitlines()
+                         if ln.strip() and not ln.startswith("//"))
+        self.cypher(home, text)
+        self.cypher(home, "CALL db.awaitIndexes(600)")
+        return time.monotonic() - t0
+
+    # -- Knotrel ---------------------------------------------------------------
+    def knotrel_env(self, arm: str, data: Optional[Path]) -> Dict[str, str]:
+        env = {**clean_env(), **env_file(self.cfg / "knotrel/common.env"), **env_file(self.cfg / "knotrel" / KNOTREL_ENV[arm])}
+        if data is not None:
+            env["KNOTREL_DATA_DIR"] = str(data)
+        return env
+
+    def knotrel_start(self, st: Stack, arm: str, data: Optional[Path]) -> float:
+        p = st.spawn("knotrel", [self.t.knotrel], self.knotrel_env(arm, data))
+        ready = wait_until(lambda: http_json("/v1/info") is not None, 120, "knotrel", p)
+        st.info["knotrel_info"] = http_json("/v1/info")
+        return ready
+
+    def knotrel_import(self, data_dir: Path, markers: Optional[Sequence[int]] = None) -> Dict[str, Any]:
+        argv = [str(self.t.xcomp), "import", "--dataset", str(data_dir), "--knotrel", f"127.0.0.1:{KNOTREL_PORT}"]
+        if markers:
+            argv += ["--markers", ",".join(map(str, markers))]
+        r = subprocess.run(argv, capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(f"xcomp import: {r.stderr[-800:]}")
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    def feeder_env(self) -> Dict[str, str]:
+        return {**clean_env(), "KNOTREL_PG_HOST": "127.0.0.1", "KNOTREL_PG_PORT": str(PG_PORT),
+                "KNOTREL_PG_USER": "knotrel_feeder", "KNOTREL_PG_DATABASE": "xcomp",
+                "KNOTREL_URL": f"http://127.0.0.1:{KNOTREL_PORT}", "RUST_LOG": "info"}
+
+    # -- per arm ---------------------------------------------------------------
+    def prepare(self, arm: str, dataset: Path, markers: Sequence[int]) -> Dict[str, Any]:
+        """Build the pristine data directory of ``arm`` on ``dataset`` (idempotent: kept if present)."""
+        kind, pristine, group = ARMS[arm]
+        if pristine is None:
+            return {"arm": arm, "pristine": None}
+        dst = self.camp / "pristine" / pristine / dataset.name
+        if (dst / "PREPARED.json").exists():
+            return json.loads((dst / "PREPARED.json").read_text())
+        tmp = dst.with_name(dst.name + ".partial")
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        tmp.mkdir(parents=True)
+        st = Stack(arm, self.camp / "work/prepare-logs" / f"{arm}-{dataset.name}")
+        rec: Dict[str, Any] = {"arm": arm, "dataset": dataset.name, "dataset_json": json.loads((dataset / "dataset.json").read_text())}
+        try:
+            if kind in ("pg", "pgk"):
+                self.pg_init(tmp / "pg", group)
+                self.pg_start(st, tmp / "pg")
+                rec.update(self.pg_load_g3(dataset, markers) if kind == "pgk" else self.pg_load_g12(dataset, group))
+            elif kind == "neo4j":
+                home = tmp / "home"
+                self.neo4j_home(home, arm == "N4J-GDS")
+                rec.update(self.neo4j_import(home, dataset, markers if arm == "N4J-GDS" else ()))
+                self.neo4j_start(st, home)
+                rec["constraint_s"] = self.neo4j_constraint(home)
+            else:
+                self.knotrel_start(st, arm, tmp / "knotrel")
+                rec.update(self.knotrel_import(dataset))
+        finally:
+            rec["stop"] = st.stop()
+        rec["prepared_unix"] = time.time()
+        (tmp / "PREPARED.json").write_text(json.dumps(rec, indent=2) + "\n")
+        tmp.rename(dst)
+        return rec
+
+    def start(self, arm: str, dataset: Path, work: Path, logs: Path, markers: Sequence[int]) -> Stack:
+        """Restore the pristine copy into ``work`` and start the arm's stack; ``info`` gets ready times."""
+        kind, pristine, _ = ARMS[arm]
+        st = Stack(arm, logs)
+        t0 = time.monotonic()
+        if pristine is not None:
+            clone_tree(self.camp / "pristine" / pristine / dataset.name, work)
+        else:
+            work.mkdir(parents=True, exist_ok=True)
+        st.info["restore_s"] = time.monotonic() - t0
+        t0 = time.monotonic()
+        try:
+            if kind == "pg":
+                self.pg_start(st, work / "pg")
+            elif kind == "neo4j":
+                self.neo4j_start(st, work / "home")
+            elif kind == "knotrel":
+                self.knotrel_start(st, arm, work / "knotrel" if pristine else None)
+                if pristine is None:
+                    st.info["import"] = self.knotrel_import(dataset)
+            else:  # PGK-F: PostgreSQL, then Knotrel source_managed, then the feeder's snapshot import
+                self.pg_start(st, work / "pg")
+                self.knotrel_start(st, arm, None)
+                chk = subprocess.run([str(self.t.feeder), "check"], env=self.feeder_env(), capture_output=True, text=True)
+                st.info["feeder_check"] = {"exit": chk.returncode, "tail": (chk.stdout + chk.stderr)[-600:]}
+                if chk.returncode:
+                    raise RuntimeError(f"feeder check failed: {chk.stderr[-400:]}")
+                p = st.spawn("feeder", [self.t.feeder], self.feeder_env())
+                edges = sum(1 for _ in open(dataset / "edges.csv"))
+                st.info["initial_sync_s"] = wait_until(
+                    lambda: (lambda s: s.get("edge_count") == edges and bool(s.get("source_position")))(http_json("/v1/stats")),
+                    600, "feeder initial sync", p)
+        except BaseException:
+            st.stop()
+            raise
+        st.info["start_to_ready_s"] = time.monotonic() - t0
+        return st
+
+    def endpoints(self, arm: str) -> List[str]:
+        return ["--knotrel", f"127.0.0.1:{KNOTREL_PORT}", "--pg",
+                f"host=127.0.0.1 port={PG_PORT} user=postgres dbname=xcomp", "--neo4j", f"127.0.0.1:{NEO4J_BOLT}"]
+
+
+# ---------------------------------------------------------------- resource sampling
+
+class RusageInfoV2(ctypes.Structure):
+    """``struct rusage_info_v2`` of ``<sys/resource.h>``."""
+
+    _fields_ = [("uuid", ctypes.c_uint8 * 16)] + [(n, ctypes.c_uint64) for n in (
+        "user_time", "system_time", "pkg_idle_wkups", "interrupt_wkups", "pageins", "wired_size", "resident_size",
+        "phys_footprint", "proc_start_abstime", "proc_exit_abstime", "child_user_time", "child_system_time",
+        "child_pkg_idle_wkups", "child_interrupt_wkups", "child_pageins", "child_elapsed_abstime",
+        "diskio_bytesread", "diskio_byteswritten")]
+
+
+class MachTimebase(ctypes.Structure):
+    _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+
+
+class Rusage:
+    """``proc_pid_rusage`` through ctypes; CPU times converted from Mach units to ns."""
+
+    def __init__(self) -> None:
+        self.lib = ctypes.CDLL(ctypes.util.find_library("proc") or "/usr/lib/libSystem.B.dylib", use_errno=True)
+        tb = MachTimebase()
+        ctypes.CDLL("/usr/lib/libSystem.B.dylib").mach_timebase_info(ctypes.byref(tb))
+        self.ns_per_tick = tb.numer / tb.denom
+
+    def read(self, pid: int) -> Optional[Dict[str, int]]:
+        info = RusageInfoV2()
+        if self.lib.proc_pid_rusage(ctypes.c_int(pid), ctypes.c_int(2), ctypes.byref(info)) != 0:
+            return None
+        return {"cpu_ns": int((info.user_time + info.system_time) * self.ns_per_tick),
+                "footprint": info.phys_footprint, "rss": info.resident_size, "written": info.diskio_byteswritten}
+
+
+def file_backed_bytes() -> Optional[int]:
+    """File-backed pages of ``vm_stat`` in bytes (the OS file cache, PLAN 9.2)."""
+    out = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
+    page = int(re.search(r"page size of (\d+)", out).group(1)) if "page size of" in out else 16384
+    m = re.search(r"File-backed pages:\s+(\d+)", out)
+    return int(m.group(1)) * page if m else None
+
+
+class Sampler(threading.Thread):
+    """Samples the stack and the load tool every 200 ms into ``samples.jsonl``."""
+
+    def __init__(self, stack: Stack, load_pid: Callable[[], Optional[int]], out: Path, interval: float = SAMPLE_S):
+        super().__init__(daemon=True)
+        self.stack, self.load_pid, self.out, self.interval = stack, load_pid, out, interval
+        self.halt = threading.Event()
+        self.ru = Rusage()
+
+    def sample(self) -> Dict[str, Any]:
+        procs = {}
+        pids = self.stack.pids()
+        lp = self.load_pid()
+        if lp:
+            pids[lp] = "load"
+        for pid, role in pids.items():
+            r = self.ru.read(pid)
+            if r:
+                procs[str(pid)] = {"role": role, **r}
+        return {"t": time.time(), "procs": procs, "file_backed": file_backed_bytes(), "pg_shared": self.stack.pg_shared_bytes}
+
+    def run(self) -> None:
+        with open(self.out, "a") as f:
+            nxt = time.monotonic()
+            while not self.halt.is_set():
+                f.write(json.dumps(self.sample()) + "\n")
+                f.flush()
+                nxt += self.interval
+                self.halt.wait(max(0.0, nxt - time.monotonic()))
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(10)
+
+
+def stack_total(sample: Dict[str, Any], pg: bool) -> Tuple[int, int, int]:
+    """(total, sum of footprints, sum of RSS) of the stack in one sample. PostgreSQL's total counts its
+    shared memory segment once plus each process's footprint (PLAN 9.2)."""
+    fp = sum(p["footprint"] for p in sample["procs"].values() if p["role"] != "load")
+    rss = sum(p["rss"] for p in sample["procs"].values() if p["role"] != "load")
+    total = fp + (sample.get("pg_shared") or 0) if pg else fp
+    return total, fp, rss
+
+
+def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, float]], pg: bool,
+              lateness_p99_us: Dict[str, Optional[float]], open_stages: Sequence[str]) -> Dict[str, Any]:
+    """Per-stage resource figures from samples and stage intervals (unix seconds)."""
+
+    def cpu(s: Dict[str, Any], load: bool) -> int:
+        return sum(p["cpu_ns"] for p in s["procs"].values() if (p["role"] == "load") == load)
+
+    def written(s: Dict[str, Any]) -> int:
+        return sum(p["written"] for p in s["procs"].values() if p["role"] != "load")
+
+    def delta(a: Dict[str, Any], b: Dict[str, Any], f: Callable[[Dict[str, Any]], int]) -> int:
+        # Processes that exist in both samples only: a backend that exits loses its counters.
+        common = set(a["procs"]) & set(b["procs"])
+        return f({"procs": {k: b["procs"][k] for k in common}}) - f({"procs": {k: a["procs"][k] for k in common}})
+
+    out: Dict[str, Any] = {"stages": {}, "memory_method": (
+        "PostgreSQL: shared_memory_size once + sum of phys_footprint; others: sum of phys_footprint. "
+        "To be validated at the smoke run against the sum of RSS.") }
+    for name, (t0, t1) in stages.items():
+        inside = [s for s in samples if t0 <= s["t"] <= t1]
+        if len(inside) < 2:
+            out["stages"][name] = {"seconds": t1 - t0, "samples": len(inside), "insufficient_samples": True}
+            continue
+        a, b = inside[0], inside[-1]
+        dt = b["t"] - a["t"]
+        st_cpu = delta(a, b, lambda s: cpu(s, False)) / 1e9
+        ld_cpu = delta(a, b, lambda s: cpu(s, True)) / 1e9
+        tail = [s for s in inside if s["t"] >= t1 - 10]
+        totals = [stack_total(s, pg) for s in tail]
+        reasons = []
+        if dt > 0 and ld_cpu / dt > CLIENT_CORES_LIMIT:
+            reasons.append(f"load tool {ld_cpu / dt:.2f} cores > {CLIENT_CORES_LIMIT}")
+        lat = lateness_p99_us.get(name)
+        if name in open_stages and lat is not None and lat > CLIENT_LATENESS_US:
+            reasons.append(f"send lateness p99 {lat} us > {CLIENT_LATENESS_US}")
+        fb = [s["file_backed"] for s in (a, b)]
+        out["stages"][name] = {
+            "seconds": t1 - t0, "samples": len(inside),
+            "stack_cpu_s": st_cpu, "stack_cores_mean": st_cpu / dt if dt else None,
+            "load_cpu_s": ld_cpu, "load_cores_mean": ld_cpu / dt if dt else None,
+            "stack_total_steady_bytes": int(statistics.median(t[0] for t in totals)),
+            "stack_footprint_steady_bytes": int(statistics.median(t[1] for t in totals)),
+            "stack_rss_steady_bytes": int(statistics.median(t[2] for t in totals)),
+            "stack_disk_written_bytes": delta(a, b, written),
+            "file_cache_delta_bytes": fb[1] - fb[0] if None not in fb else None,
+            "client_limited": bool(reasons), "client_limited_reasons": reasons}
+    peaks = [stack_total(s, pg) for s in samples] or [(0, 0, 0)]
+    load_rss = [p["rss"] for s in samples for p in s["procs"].values() if p["role"] == "load"] or [0]
+    peak = max(t[0] for t in peaks)
+    out["observation"] = {"stack_total_peak_bytes": peak, "stack_rss_peak_bytes": max(t[2] for t in peaks),
+                          "load_rss_peak_bytes": max(load_rss), "exceeds_budget": peak > BUDGET_BYTES,
+                          "jvm_heap_used_peak_bytes": None, "samples": len(samples)}
+    return out
+
+
+# ---------------------------------------------------------------- schedules (PLAN 11.2)
+
+def g1_order(arms: Sequence[str], seed: int) -> List[List[str]]:
+    """The six permutations of three arms, each once, in an order drawn from ``seed``. Each arm is
+    first, second and third twice; each ordered pair of arms is adjacent within a round twice."""
+    perms = [list(p) for p in itertools.permutations(arms)]
+    random.Random(seed).shuffle(perms)
+    return perms
+
+
+def abba_order(arms: Sequence[str], quartets: int, seed: int) -> List[List[str]]:
+    """Two-arm blocks: quartet 1 ABBA, quartet 2 BAAB; which arm is A is drawn from ``seed``.
+    Each element is one round (a single observation)."""
+    a, b = list(arms)
+    if random.Random(seed).random() < 0.5:
+        a, b = b, a
+    seq = []
+    for q in range(quartets):
+        seq += [a, b, b, a] if q % 2 == 0 else [b, a, a, b]
+    return [[x] for x in seq]
+
+
+def import_order(systems: Sequence[str], repetition: int) -> List[str]:
+    """Block I: repetition r starts at system r mod len(systems) of the frozen list."""
+    k = repetition % len(systems)
+    return list(systems[k:]) + list(systems[:k])
+
+
+def schedule(block: str, arms: Sequence[str], rounds: int, seed: int) -> List[Dict[str, Any]]:
+    """Observations of a window in run order: ``{arm, round, position}``."""
+    if block == "G1":
+        if len(arms) != 3 or rounds != 6:
+            raise ValueError("G1 has three arms and six rounds")
+        order = g1_order(arms, seed)
+        return [{"arm": arm, "round": r, "position": i} for r, perm in enumerate(order) for i, arm in enumerate(perm)]
+    if block in ("K", "G2", "G3"):
+        if len(arms) != 2 or rounds % 4:
+            raise ValueError(f"{block} has two arms and whole quartets")
+        seq = abba_order(arms, rounds // 4, seed)
+        # A "round" pairs one observation of each arm inside a quartet: AB|BA -> rounds 2q, 2q+1.
+        out, seen = [], {}
+        for i, (arm,) in enumerate(seq):
+            q = i // 4
+            k = seen.get((q, arm), 0)
+            seen[(q, arm)] = k + 1
+            out.append({"arm": arm, "round": 2 * q + k, "position": i})
+        return out
+    if block == "SMOKE":
+        return [{"arm": arm, "round": 0, "position": i} for i, arm in enumerate(arms)]
+    raise ValueError(f"unknown block {block}")
+
+
+def retained(stage: str, rnd: int) -> bool:
+    """PLAN 9.1: raw records of stage U, and of every stage in one round in four."""
+    return stage.startswith("U-") or rnd % RETAIN_EVERY == 0
+
+
+def pg_bfs_first(rnd: int) -> bool:
+    """PLAN 5.3: P1's stages come first in odd rounds (1-based), P2's in even rounds."""
+    return (rnd + 1) % 2 == 0
+
+
+def arm_plan(plan: Dict[str, Any], arm: str, rnd: int) -> Dict[str, Any]:
+    """The plan of one observation. For PG-CTE, the P2 stages (``query: p2``) are ordered after or
+    before their P1 counterparts by round (PLAN 5.3)."""
+    stages = list(plan["stages"])
+    if arm != "PG-CTE" or not any(s.get("query") == "p2" for s in stages):
+        return {"stages": stages}
+    p2 = {s["trace_stage"]: s for s in stages if s.get("query") == "p2"}
+    out = []
+    for s in stages:
+        if s.get("query") == "p2":
+            continue
+        pair = p2.get(s["trace_stage"])
+        if pair and s["mode"] in ("closed", "open"):
+            out += [pair, s] if pg_bfs_first(rnd) else [s, pair]
+        else:
+            out.append(s)
+    return {"stages": out}
+
+
+# ---------------------------------------------------------------- host lock (PLAN 15 item 1)
+
+class HostLock:
+    """``evidence/.qualification-host.lock/``, created atomically. Never removed if held by another
+    process, live or not: a stale lock is reported and left to the maintainer."""
+
+    def __init__(self, what: str, window: str, path: Path = LOCK):
+        self.what, self.window, self.path = what, window, path
+
+    def holder(self) -> Dict[str, Any]:
+        try:
+            owner = json.loads((self.path / "owner.json").read_text())
+        except (OSError, ValueError):
+            return {"owner": None}
+        pid = int(owner.get("pid", 0))
+        alive = True
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            alive = False
+        except PermissionError:
+            pass
+        return {"owner": owner, "stale": not alive}
+
+    def __enter__(self) -> "HostLock":
+        try:
+            self.path.mkdir()
+        except FileExistsError:
+            h = self.holder()
+            raise Stop("NOT_STARTED", f"host lock held{' (STALE: holder gone; the maintainer removes it)' if h.get('stale') else ''}: "
+                                      f"{self.path} {json.dumps(h.get('owner'))}")
+        (self.path / "owner.json").write_text(json.dumps({
+            "campaign": CAMPAIGN, "what": self.what, "window": self.window, "pid": os.getpid(),
+            "start": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "session": os.environ.get("XCOMP_SESSION", "")}) + "\n")
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        owner = self.holder().get("owner") or {}
+        if owner.get("pid") == os.getpid():
+            (self.path / "owner.json").unlink(missing_ok=True)
+            self.path.rmdir()
+
+
+def free_gb(path: Path) -> float:
+    return shutil.disk_usage(path).free / 1e9
+
+
+# ---------------------------------------------------------------- one observation
+
+@dataclass
+class Observation:
+    """Paths and identity of one observation."""
+
+    camp: Path
+    dir: Path
+    arm: str
+    dataset: str
+    round: int
+    plan: Dict[str, Any]
+
+    @property
+    def trace(self) -> Path:
+        return self.camp / "traces" / f"{self.dataset}.jsonl"
+
+    @property
+    def data(self) -> Path:
+        return self.camp / "datasets" / self.dataset
+
+
+def trace_header(path: Path) -> Dict[str, Any]:
+    with open(path) as f:
+        return json.loads(f.readline())
+
+
+def run_xcomp(tools: Tools, argv: Sequence[str], out: Optional[Path] = None) -> subprocess.CompletedProcess:
+    r = subprocess.run([str(tools.xcomp), *argv], capture_output=True, text=True)
+    if out is not None:
+        out.write_text(r.stdout + r.stderr)
+    return r
+
+
+def stage_intervals(load_dir: Path, epoch_unix_ns: int, names: Sequence[str]) -> Dict[str, Tuple[float, float]]:
+    out = {}
+    for n in names:
+        p = load_dir / f"{n}.summary.json"
+        if p.exists():
+            w = json.loads(p.read_text())["window"]
+            out[n] = ((epoch_unix_ns + w["start_ns"]) / 1e9, (epoch_unix_ns + w["end_ns"]) / 1e9)
+    return out
+
+
+def checks(tools: Tools, obs: Observation, retain: bool, stale_bound_ms: Optional[float] = None) -> Dict[str, Any]:
+    """Every oracle check of one observation (untimed, after the stack stopped)."""
+    load, chk = obs.dir / "load", obs.dir / "checks"
+    chk.mkdir(exist_ok=True)
+    result: Dict[str, Any] = {"stages": {}, "not_equivalent": False, "errors": []}
+    stages = obs.plan["stages"]
+    for s in stages:
+        rec = load / f"{s['name']}.rec"
+        if not rec.exists():
+            result["errors"].append(f"{s['name']}: no records")
+            continue
+        argv = ["oracle", "check", "--trace", str(obs.trace), "--stage", s["trace_stage"], "--records", str(rec),
+                "--out", str(chk / f"{s['name']}.json")]
+        fresh = load / f"{s['name']}.freshness.json"
+        if fresh.exists():
+            # PLAN 10.4: stale = equal to an older state "within the measured lag". Default: the
+            # stage's largest marker lag. A fixed bound (ms) is a protocol decision (stale_bound_ms).
+            lags = json.loads(fresh.read_text()).get("lags_ms") or [0.0]
+            bound = stale_bound_ms if stale_bound_ms is not None else max(lags)
+            argv += ["--lag-ms", str(bound)]
+            result.setdefault("stale_bound_ms", {})[s["name"]] = bound
+        if s["mode"] == "backlog":
+            argv += ["--history", str(load / "L-backlog.rec"), "--history-stage", "L-backlog"]
+        r = run_xcomp(tools, argv)
+        if r.returncode:
+            result["errors"].append(f"{s['name']}: {r.stderr.strip()[-300:]}")
+            continue
+        c = json.loads((chk / f"{s['name']}.json").read_text())
+        result["stages"][s["name"]] = {"not_equivalent": c.get("not_equivalent", False)}
+        result["not_equivalent"] |= bool(c.get("not_equivalent"))
+    last = stages[-1]
+    base = ["oracle", "final", "--trace", str(obs.trace), "--stage", last["trace_stage"], "--records",
+            str(load / f"{last['name']}.rec")]
+    if obs.arm in ("PGK-F", "N4J-GDS"):
+        base.append("--ignore-markers")
+    finals = []
+    if (load / "final-edges.csv").exists():  # the store (PostgreSQL, Neo4j)
+        finals.append(("final", ["--edges", str(load / "final-edges.csv")]))
+    if (load / "final-sample-answers.jsonl").exists():  # the query path (Knotrel, GDS)
+        extra = ["--sample", str(load / "final-sample-answers.jsonl")]
+        stats = load / "final-stats.json"
+        ec = json.loads(stats.read_text()).get("edge_count") if stats.exists() else None
+        if ec is not None:
+            extra += ["--edge-count", str(ec)]
+        finals.append(("final-sample" if finals else "final", extra))
+    if not finals:
+        result["errors"].append("final state: nothing exported")
+    for label, extra in finals:
+        r = run_xcomp(tools, [*base, *extra, "--out", str(chk / f"{label}.json")])
+        if r.returncode:
+            result["errors"].append(f"{label}: {r.stderr.strip()[-300:]}")
+            continue
+        f = json.loads((chk / f"{label}.json").read_text())
+        result[f"{label}_not_equivalent"] = bool(f.get("not_equivalent"))
+        result["not_equivalent"] |= bool(f.get("not_equivalent"))
+    if not retain and not result["errors"]:
+        for s in stages:
+            if not retained(s["name"], obs.round):
+                (load / f"{s['name']}.rec").unlink(missing_ok=True)
+        result["raw_records_removed_by_retention"] = True
+    return result
+
+
+def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None, retain: bool = True,
+            stale_bound_ms: Optional[float] = None) -> Dict[str, Any]:
+    """Restore, start, load, stop, assess and check one observation. Returns ``observation.json``."""
+    obs.dir.mkdir(parents=True, exist_ok=False)
+    (obs.dir / "plan.json").write_text(json.dumps(obs.plan, indent=2) + "\n")
+    header = trace_header(obs.trace)
+    markers = header["markers"]
+    rec: Dict[str, Any] = {"arm": obs.arm, "dataset": obs.dataset, "round": obs.round, "status": "OK",
+                           "invalid_reasons": [], "failed_reason": None, "stages": [s["name"] for s in obs.plan["stages"]]}
+    work = obs.camp / "work" / "obs"
+    waited = gate.ready(obs.dir.name) if gate else 0.0
+    rec["gate_waited_s"] = waited
+    stack: Optional[Stack] = None
+    sampler: Optional[Sampler] = None
+    load_proc: Dict[str, Optional[subprocess.Popen]] = {"p": None}
+    rec["start_unix"] = time.time()
+    try:
+        stack = products.start(obs.arm, obs.data, work, obs.dir / "logs", markers)
+        rec["stack"] = stack.info
+        sampler = Sampler(stack, lambda: load_proc["p"].pid if load_proc["p"] else None, obs.dir / "samples.jsonl")
+        sampler.start()
+        argv = [str(tools.xcomp), "load", "--arm", obs.arm, "--trace", str(obs.trace), "--plan", str(obs.dir / "plan.json"),
+                "--config", str(products.cfg), "--out", str(obs.dir / "load"), *products.endpoints(obs.arm)]
+        sample = obs.camp / "traces" / f"{obs.dataset}.final-sample.jsonl"
+        if sample.exists():
+            argv += ["--final-sample", str(sample)]
+        with open(obs.dir / "logs" / "load.log", "wb") as log:
+            load_proc["p"] = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT)
+            code = load_proc["p"].wait()
+        rec["load_exit"] = code
+        if code:
+            rec["status"], rec["failed_reason"] = "FAILED", f"xcomp load exited {code} (logs/load.log)"
+    except Exception as e:  # noqa: BLE001 - a product crash or hang fails the observation (PLAN 15)
+        rec["status"], rec["failed_reason"] = "FAILED", f"{type(e).__name__}: {e}"
+    finally:
+        rec["end_unix"] = time.time()
+        if sampler:
+            sampler.stop()
+        if stack:
+            rec["stop_codes"] = stack.stop()
+    if gate and rec["status"] == "OK":
+        reasons = gate.assess(rec["start_unix"], rec["end_unix"])
+        if reasons:
+            rec["status"], rec["invalid_reasons"] = "INVALID", reasons
+    run = obs.dir / "load" / "run.json"
+    if run.exists():
+        rj = json.loads(run.read_text())
+        epoch = rj.get("result", {}).get("epoch_unix_ns")
+        names = [s["name"] for s in obs.plan["stages"]]
+        ended_early = []
+        lateness: Dict[str, Optional[float]] = {}
+        for n in names:
+            p = obs.dir / "load" / f"{n}.summary.json"
+            if p.exists():
+                sj = json.loads(p.read_text())
+                if sj.get("window", {}).get("ended_early"):
+                    ended_early.append(n)
+                lat = sj.get("lateness_us") or {}
+                # Below 1 000 sends the p99 is TAIL_LIMITED; its descriptive value is used for the rule.
+                lateness[n] = lat.get("p99") if isinstance(lat.get("p99"), (int, float)) else lat.get("p99_descriptive")
+        if ended_early and rec["status"] == "OK":
+            rec["status"], rec["invalid_reasons"] = "INVALID", [f"stage ended early: {', '.join(ended_early)}"]
+        if epoch and (obs.dir / "samples.jsonl").exists():
+            samples = [json.loads(ln) for ln in open(obs.dir / "samples.jsonl") if ln.strip()]
+            open_stages = [s["name"] for s in obs.plan["stages"] if s["mode"] in ("open", "backlog")]
+            res = resources(samples, stage_intervals(obs.dir / "load", epoch, names), ARMS[obs.arm][0] in ("pg", "pgk"),
+                            lateness, open_stages)
+            (obs.dir / "resources.json").write_text(json.dumps(res, indent=2) + "\n")
+            rec["exceeds_budget"] = res["observation"]["exceeds_budget"]
+    if rec["status"] != "FAILED":
+        c = checks(tools, obs, retain, stale_bound_ms)
+        rec["stale_bound_ms"] = c.get("stale_bound_ms")
+        rec["not_equivalent"] = c["not_equivalent"]
+        rec["not_equivalent_stages"] = [k for k, v in c["stages"].items() if v["not_equivalent"]]
+        rec["check_errors"] = c["errors"]
+        if c["errors"]:
+            rec["status"], rec["failed_reason"] = "FAILED", "oracle checks incomplete: " + "; ".join(c["errors"])
+    (obs.dir / "observation.json").write_text(json.dumps(rec, indent=2) + "\n")
+    return rec
+
+
+# ---------------------------------------------------------------- window
+
+def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
+    """Run one window (module docstring). Returns the process exit code."""
+    sys.path.insert(0, str(SCRIPTS))
+    import host_memory as hm  # noqa: E402
+    import interference_gate as ig  # noqa: E402
+
+    name = spec["window"]
+    wdir = camp / "windows" / name
+    wdir.mkdir(parents=True, exist_ok=False)
+    status, reason, units = "INCOMPLETE", None, []
+    plans = {arm: json.loads((camp / p).read_text()) for arm, p in spec["plans"].items()}
+    order = schedule(spec["block"], spec["arms"], spec["rounds"], spec["seed"])
+    wj: Dict[str, Any] = {**spec, "order": order, "reference_arm": REFERENCE.get(spec["block"]),
+                          "runner_sha256": sha256(Path(__file__)), "xcomp_sha256": sha256(tools.xcomp)}
+    procs: List[subprocess.Popen] = []
+    start = time.time()
+    retain_all = spec.get("retention", "all") == "all"
+    try:
+        with HostLock(f"window {name} ({'formal' if spec.get('formal') else 'non-formal'})", name):
+            pf = subprocess.run([sys.executable, str(SCRIPTS / "host_preflight.py"), str(wdir / "preflight"),
+                                 "--disk-path", str(camp), "--min-disk-gb", str(MIN_DISK_GB), "--process-pattern",
+                                 PROCESS_PATTERN()], capture_output=True, text=True)
+            if pf.returncode:
+                raise Stop("NOT_STARTED", f"preflight failed (exit {pf.returncode}): {pf.stdout[-400:]}")
+            subprocess.run([sys.executable, str(SCRIPTS / "window_conformity.py"), "snapshot", str(wdir / "host-before.txt"),
+                            "--disk-path", str(camp)], check=True)
+            stop_file = wdir / "STOP-NONCONFORMING.json"
+            os.environ[hm.STOP_FILE_ENV] = str(stop_file)
+            procs.append(subprocess.Popen([sys.executable, str(SCRIPTS / "monitor_window_memory.py"), str(wdir),
+                                           "--stop-file", str(stop_file), "--watch", "postgres=pg", "--watch", "java=neo4j",
+                                           "--watch", "knotrel-server=knotrel", "--watch", "knotrel-pg-feeder=feeder",
+                                           "--watch", "xcomp=load"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            gate_dir = wdir / "gate"
+            gate_dir.mkdir()
+            (gate_dir / "limits.json").write_text(json.dumps({"deadline": start + 60 * spec.get("max_minutes", 75) * 2,
+                                                              "rules": {**ig.RULES, **GATE_RULES}}))
+            procs.append(subprocess.Popen(["/usr/bin/caffeinate", "-dimsu", "-w", str(os.getpid())]))
+            procs.append(subprocess.Popen([sys.executable, str(SCRIPTS / "interference_monitor.py"), "monitor", "--root",
+                                           str(os.getpid()), "--dir", str(gate_dir)], stdout=subprocess.DEVNULL,
+                                          stderr=open(wdir / "monitor.stderr", "w")))
+            gate = ig.Gate(gate_dir, rules={**ig.RULES, **GATE_RULES})
+            products = Products(tools, camp)
+            pending = [dict(o, attempt=0) for o in order]
+            retried: set = set()
+            while pending:
+                o = pending.pop(0)
+                stop = hm.stop_reason()
+                if stop:
+                    raise Stop("STOPPED_NONCONFORMING", json.dumps(stop))
+                if free_gb(camp) < FLOOR_DISK_GB:
+                    raise Stop("INCOMPLETE", f"free disk {free_gb(camp):.1f} GB below the {FLOOR_DISK_GB} GB floor")
+                odir = wdir / "obs" / f"{o['position']:02d}-{o['arm']}-r{o['round']}{'-a1' if o['attempt'] else ''}"
+                obs = Observation(camp, odir, o["arm"], spec["dataset"], o["round"], arm_plan(plans[o["arm"]], o["arm"], o["round"]))
+                rec = observe(tools, products, obs, gate, retain_all, spec.get("stale_bound_ms"))
+                rec.update(window=name, block=spec["block"], position=o["position"], attempt=o["attempt"],
+                           formal=bool(spec.get("formal")))
+                (odir / "observation.json").write_text(json.dumps(rec, indent=2) + "\n")
+                units.append({"dir": odir.name, "status": rec["status"], "not_equivalent": rec.get("not_equivalent")})
+                key = (o["arm"], o["round"])
+                if rec["status"] == "INVALID" and key not in retried:
+                    retried.add(key)
+                    pending.append(dict(o, attempt=1))
+            status = "COMPLETE"
+    except Stop as s:
+        status, reason = s.status, s.reason
+    except (ig.Blocked, ig.MonitorLost, ig.BudgetExhausted) as e:
+        status, reason = "INCOMPLETE", f"{type(e).__name__}: {e}"
+    finally:
+        end = time.time()
+        for p in reversed(procs):
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(15)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+        if (wdir / "host-before.txt").exists():
+            subprocess.run([sys.executable, str(SCRIPTS / "window_conformity.py"), "snapshot", str(wdir / "host-after.txt"),
+                            "--disk-path", str(camp)])
+            ev = subprocess.run([sys.executable, str(SCRIPTS / "window_conformity.py"), "evaluate", str(wdir), "--start",
+                                 str(start), "--end", str(end), "--max-s", str(60 * spec.get("max_minutes", 75)),
+                                 "--runner-exit", "0" if status == "COMPLETE" else "1"], capture_output=True, text=True)
+            wj["conformity_exit"] = ev.returncode
+            wj["conformity"] = {0: "CONFORMING", 5: "NONCONFORMING", 7: "OVER_MAXIMUM"}.get(ev.returncode, "UNKNOWN")
+        wj.update(status=status, reason=reason, start_unix=start, end_unix=end, observations=units)
+        (wdir / "window.json").write_text(json.dumps(wj, indent=2) + "\n")
+    print(json.dumps({"window": name, "status": status, "reason": reason, "observations": len(units)}))
+    return 0 if status == "COMPLETE" else 3
+
+
+def PROCESS_PATTERN() -> str:  # noqa: N802 - mirrors the preflight constant
+    sys.path.insert(0, str(SCRIPTS))
+    import host_preflight as hp  # noqa: E402
+    return f"{hp.PROCESS_PATTERN}|{EXTRA_PATTERN}"
+
+
+# ---------------------------------------------------------------- CLI
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    pr = sub.add_parser("prepare")
+    pr.add_argument("--camp", type=Path, required=True)
+    pr.add_argument("--dataset", required=True)
+    pr.add_argument("--arms", default=",".join(a for a, v in ARMS.items() if v[1]))
+    w = sub.add_parser("window")
+    w.add_argument("--camp", type=Path, required=True)
+    w.add_argument("--spec", type=Path, required=True)
+    o = sub.add_parser("observe", help="one non-formal observation (functional tests, calibration)")
+    o.add_argument("--camp", type=Path, required=True)
+    o.add_argument("--arm", required=True, choices=list(ARMS))
+    o.add_argument("--dataset", required=True)
+    o.add_argument("--plan", type=Path, required=True)
+    o.add_argument("--out", type=Path, required=True)
+    o.add_argument("--round", type=int, default=0)
+    o.add_argument("--stale-bound-ms", type=float, help="fixed G3 stale bound instead of the largest marker lag")
+    s = sub.add_parser("schedule")
+    s.add_argument("--block", required=True)
+    s.add_argument("--arms", required=True)
+    s.add_argument("--rounds", type=int, required=True)
+    s.add_argument("--seed", type=int, required=True)
+    a = p.parse_args(argv)
+    if a.cmd == "schedule":
+        print(json.dumps(schedule(a.block, a.arms.split(","), a.rounds, a.seed), indent=1))
+        return 0
+    tools = default_tools()
+    if a.cmd == "prepare":
+        products = Products(tools, a.camp)
+        markers = trace_header(a.camp / "traces" / f"{a.dataset}.jsonl")["markers"]
+        for arm in a.arms.split(","):
+            print(json.dumps(products.prepare(arm, a.camp / "datasets" / a.dataset, markers))[:400], flush=True)
+        return 0
+    if a.cmd == "window":
+        return window(tools, a.camp, json.loads(a.spec.read_text()))
+    obs = Observation(a.camp, a.out, a.arm, a.dataset, a.round, arm_plan(json.loads(a.plan.read_text()), a.arm, a.round))
+    with HostLock(f"non-formal observation {a.arm} {a.dataset}", "observe"):
+        rec = observe(tools, Products(tools, a.camp), obs, stale_bound_ms=a.stale_bound_ms)
+    print(json.dumps({k: rec.get(k) for k in ("status", "failed_reason", "not_equivalent", "not_equivalent_stages")}))
+    return 0 if rec["status"] == "OK" and not rec.get("not_equivalent") else 4
+
+
+if __name__ == "__main__":
+    sys.exit(main())

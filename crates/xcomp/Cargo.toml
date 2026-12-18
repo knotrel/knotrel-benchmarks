@@ -1,0 +1,25 @@
+[package]
+name = "xcomp"
+description = "Generators, oracle and load tool of the external connectivity comparison (knotrel-benchmarks#15)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Deliberately independent of knotrel-core: the oracle shares no code with any system under test
+# (results/ext-connectivity-v1.7.0/PLAN.md, section 10.1).
+[dependencies]
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "0.11"
+# Load tool: async runtime, the PostgreSQL wire-protocol client and HDR histograms. The HTTP and
+# Bolt clients are implemented in src/load (no community Neo4j driver; PLAN.md 17, decision D7).
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }
+tokio-postgres = "0.7"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hdrhistogram = { version = "7", default-features = false }
+
+[lints]
+workspace = true
