@@ -665,7 +665,7 @@ EXTERNAL_SCHEMA = 1
 #: page carries no measurement: the result schema is defined by the revision that publishes the first report.
 EXTERNAL_STATUSES = ('protocol under review', 'approved', 'frozen', 'collecting', 'reported')
 #: Durability classes of an equivalence group. Arms of different groups are never compared with each other.
-DURABILITY_CLASSES = ('durable', 'in-memory', 'derived index')
+DURABILITY_CLASSES = ('durable', 'non-durable', 'derived index')
 
 
 def validate_external(data):

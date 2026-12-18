@@ -4,24 +4,25 @@
     {
       "id": "ext-connectivity-v1.7.0",
       "title": "Knotrel 1.7.0, Neo4j and PostgreSQL: dynamic connectivity",
-      "status": "protocol under review",
+      "status": "approved",
       "scope": "Pairwise connectivity with edge insertions and deletions: Knotrel 1.7.0 (cluster-forest, compact-bfs as control) against PostgreSQL 18 and Neo4j Community 2026.11, on the same generated datasets and traces, compared only within equal durability and consistency contracts.",
       "issue_url": "https://github.com/knotrel/knotrel-benchmarks/issues/15",
-      "approval": "Design submitted for the maintainer's approval; no measurement is authorized.",
+      "approval": "Protocol approved by the maintainer on 2026-12-18 (D1–D10). Downloads, tooling, exploration and independent review are authorized; formal measurements await the maintainer's confirmation after the pre-freeze package.",
       "host": "qualification Mac, Apple M3, 8 cores, 16 GB, internal SSD; every system native on macOS, one stack at a time",
       "summary": [
-        "Design only. The protocol, matrix, hardware requirements and time budget await the maintainer's approval; exploration, tuning and measurement start only after it.",
+        "Approved on 2026-12-18: PostgreSQL 18, Neo4j Community, core matrix first, at most 26 h of formal windows in sessions agreed with the maintainer. Exploration, configurations, disk space and a calendar go to the maintainer before the freeze; formal measurements start only after the maintainer's confirmation.",
         "Reference version: the published Knotrel 1.7.0 macOS arm64 release artifact, verified against its SHA256SUMS; not a local build.",
-        "Three equivalence groups: G1 durable and synchronous, G2 in memory, G3 derived index with measured freshness lag. Pairs from different groups are never put in one ratio.",
+        "Three equivalence groups: G1 durable and synchronous, G2 non-durable (Knotrel in memory, PostgreSQL unlogged tables, which differ in disk handling), G3 derived index with measured freshness lag. Pairs from different groups are never put in one ratio.",
         "Five topologies (sparse at mean degree 4 and 16, ring, hub, fragmented) at 10k, 100k and 1M nodes, from seeded generators; positive, negative and post-bridge-deletion queries; single and batched updates; read-only to update-heavy mixes.",
         "An independent oracle checks every answer and the final state outside timed intervals. A stale answer is never counted as a faster answer.",
+        "An independent review of the SQL and Cypher queries, the configurations and the fairness of the comparison is required before the freeze. PL/pgSQL BFS joins only if it meets the preregistered criterion.",
         "The report must list every cell where Neo4j or PostgreSQL is better, and explain why.",
         "Core matrix: 19 formal windows plus 2 smoke windows, about 24 h of host time in about 5 sessions; an optional extended matrix adds 5 windows."
       ],
       "protocol": [
         {
-          "label": "Protocol (PLAN.md, revision r0, under review)",
-          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f0ee94e501c95bc85f64e872e1ff8561a44b5ef3/results/ext-connectivity-v1.7.0/PLAN.md"
+          "label": "Protocol (PLAN.md, revision r1, approved)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6a6d435550fe68162818bfa46319158e6b4f00c5/results/ext-connectivity-v1.7.0/PLAN.md"
         },
         {
           "label": "Report template",
@@ -82,14 +83,14 @@
         {
           "id": "K-CF-M",
           "name": "Knotrel, cluster-forest, in memory",
-          "strategy": "standalone mode, lost on a crash",
-          "durability": "in-memory"
+          "strategy": "standalone mode: graph only in process memory, nothing on disk, lost on any restart",
+          "durability": "non-durable"
         },
         {
           "id": "PG-CTE-U",
           "name": "PostgreSQL, CTE on unlogged tables",
-          "strategy": "same CTE, UNLOGGED tables, synchronous_commit off (decision D5)",
-          "durability": "in-memory"
+          "strategy": "same CTE, UNLOGGED tables, synchronous_commit off: no WAL for the tables, pages still written to disk in the background, emptied after a crash",
+          "durability": "non-durable"
         },
         {
           "id": "PGK-F",
@@ -118,8 +119,8 @@
         },
         {
           "id": "G2",
-          "name": "in memory",
-          "contract": "An acknowledged update is visible to every later query and lost on a crash. Neo4j has no supported in-memory mode.",
+          "name": "non-durable",
+          "contract": "An acknowledged update is visible to every later query and can be lost on a crash. Knotrel keeps nothing on disk; PostgreSQL unlogged tables live in data files written in the background and are emptied after a crash but kept after a clean restart. Neo4j has no supported non-durable mode.",
           "arms": [
             "K-CF-M",
             "PG-CTE-U"
@@ -238,11 +239,11 @@
       ],
       "budget": {
         "windows": "19 formal windows (G1 8, K 2, G2 2, G3 4, import 3), 2 smoke windows, 2 spare windows; at most 75 minutes each",
-        "host_hours": "about 24 h for the core matrix with the smoke windows, about 6 h of non-formal exploration and tuning; formal cap 26 h; optional extended matrix about 6.5 h",
+        "host_hours": "at most 26 h of formal windows (approved cap), in sessions agreed with the maintainer; about 24 h planned for the core matrix; smoke windows and about 6 h of non-formal exploration and tuning outside the cap",
         "fits_host": "datasets up to 1M nodes and 8M edges, one stack at a time within about 5 GB",
         "needs_more": "10M nodes, a separate load machine with network, and a decisive durable comparison on Linux with equal flush semantics"
       },
-      "no_results": "The protocol is under review. No exploration, tuning or measurement has run, and no value will be shown here before the frozen campaign's report."
+      "no_results": "The protocol is approved, not frozen. Formal measurements have not started and await the maintainer's confirmation; no value will be shown here before the frozen campaign's report."
     }
   ]
 }

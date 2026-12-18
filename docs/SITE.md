@@ -311,7 +311,7 @@ Schema 1 (`schema_version: 1`), checked by `validate_external`:
 - `summary`: nonempty lines; `protocol` and optional `related`: documents given
   as **commit permalinks**;
 - `systems` (name, version, role, deployment) and `arms` (id, name, strategy
-  and a `durability` class: `durable`, `in-memory` or `derived index`);
+  and a `durability` class: `durable`, `non-durable` or `derived index`);
 - `groups`: equivalence groups with their contract. Every arm belongs to a
   group, and a group never mixes durability classes, so the page never
   presents a comparison across contracts as like-for-like;
