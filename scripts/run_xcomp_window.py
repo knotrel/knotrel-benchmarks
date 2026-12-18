@@ -976,7 +976,9 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     max_s = 60 * float(spec.get("max_minutes", 75))
     sys.path.insert(0, str(SCRIPTS))
     import host_memory as hm  # noqa: E402
+    import host_preflight as hp  # noqa: E402
     import interference_gate as ig  # noqa: E402
+    import window_conformity as wc  # noqa: E402
 
     name = spec["window"]
     wdir = camp / "windows" / name
@@ -991,13 +993,14 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     retain_all = spec.get("retention", "all") == "all"
     try:
         with HostLock(f"window {name} ({'formal' if spec.get('formal') else 'non-formal'})", name):
-            pf = subprocess.run([sys.executable, str(SCRIPTS / "host_preflight.py"), str(wdir / "preflight"),
-                                 "--disk-path", str(camp), "--min-disk-gb", str(MIN_DISK_GB), "--process-pattern",
-                                 PROCESS_PATTERN()], capture_output=True, text=True)
-            if pf.returncode:
-                raise Stop("NOT_STARTED", f"preflight failed (exit {pf.returncode}): {pf.stdout[-400:]}")
-            subprocess.run([sys.executable, str(SCRIPTS / "window_conformity.py"), "snapshot", str(wdir / "host-before.txt"),
-                            "--disk-path", str(camp)], check=True)
+            # The shared host tools run in this process (their own code, their own rules).
+            code = hp.main([str(wdir / "preflight"), f"--disk-path={camp}", f"--min-disk-gb={MIN_DISK_GB}",
+                            f"--process-pattern={PROCESS_PATTERN()}"])
+            if code:
+                failed = wdir / "preflight" / "PREFLIGHT-FAILED.txt"
+                raise Stop("NOT_STARTED", f"preflight failed (exit {code}): "
+                                          f"{failed.read_text()[-400:] if failed.exists() else ''}")
+            (wdir / "host-before.txt").write_text(hm.snapshot_text(str(camp)))
             stop_file = wdir / "STOP-NONCONFORMING.json"
             os.environ[hm.STOP_FILE_ENV] = str(stop_file)
             procs.append(subprocess.Popen([sys.executable, str(SCRIPTS / "monitor_window_memory.py"), str(wdir),
@@ -1039,6 +1042,8 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
         status, reason = s.status, s.reason
     except (ig.Blocked, ig.MonitorLost, ig.BudgetExhausted) as e:
         status, reason = "INCOMPLETE", f"{type(e).__name__}: {e}"
+    except KeyboardInterrupt:
+        status, reason = "INTERRUPTED", "interrupted by the operator (SIGINT); the lock is released"
     finally:
         end = time.time()
         for p in reversed(procs):
@@ -1049,13 +1054,10 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
                 except subprocess.TimeoutExpired:
                     p.kill()
         if (wdir / "host-before.txt").exists():
-            subprocess.run([sys.executable, str(SCRIPTS / "window_conformity.py"), "snapshot", str(wdir / "host-after.txt"),
-                            "--disk-path", str(camp)])
-            ev = subprocess.run([sys.executable, str(SCRIPTS / "window_conformity.py"), "evaluate", str(wdir), "--start",
-                                 str(start), "--end", str(end), "--max-s", str(max_s),
-                                 "--runner-exit", "0" if status == "COMPLETE" else "1"], capture_output=True, text=True)
-            wj["conformity_exit"] = ev.returncode
-            wj["conformity"] = {0: "CONFORMING", 5: "NONCONFORMING", 7: "OVER_MAXIMUM"}.get(ev.returncode, "UNKNOWN")
+            (wdir / "host-after.txt").write_text(hm.snapshot_text(str(camp)))
+            code = wc.evaluate(wdir, int(start), int(end) + 1, int(max_s), 0 if status == "COMPLETE" else 1)
+            wj["conformity_exit"] = code
+            wj["conformity"] = {0: "CONFORMING", 5: "NONCONFORMING", 7: "OVER_MAXIMUM"}.get(code, "UNKNOWN")
         wj.update(status=status, reason=reason, start_unix=start, end_unix=end, observations=units)
         (wdir / "window.json").write_text(json.dumps(wj, indent=2) + "\n")
     print(json.dumps({"window": name, "status": status, "reason": reason, "observations": len(units)}))

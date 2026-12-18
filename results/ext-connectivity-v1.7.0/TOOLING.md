@@ -248,7 +248,7 @@ specification must be plain identifiers. In short:
 
 `window.json` holds the specification plus:
 - `order`: a list of `{arm, round, position}`, rounds from 0;
-- `status`: COMPLETE, INCOMPLETE, STOPPED_NONCONFORMING or NOT_STARTED;
+- `status`: COMPLETE, INCOMPLETE, STOPPED_NONCONFORMING, NOT_STARTED or INTERRUPTED (stop a window with SIGINT, so the lock is released);
 - `conformity`: CONFORMING, NONCONFORMING, OVER_MAXIMUM or UNKNOWN (`window_conformity.py`);
 - `observations`: a list of `{dir, status, not_equivalent}`;
 - `reference_arm`, and the hashes of the runner and the load tool.
