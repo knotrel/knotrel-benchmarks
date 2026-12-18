@@ -1,7 +1,8 @@
 # External comparison: Knotrel 1.7.0 against Neo4j and PostgreSQL for dynamic connectivity
 
-**Status: approved (revision r1, 2026-12-18), not frozen. Formal measurements are not
-authorized yet.** This document is the protocol of
+**Status: approved (revision r1, 2026-12-18); revision r2 proposed in the pre-freeze package
+([PREFREEZE.md](PREFREEZE.md)), pending the maintainer's confirmation; not frozen. Formal
+measurements are not authorized yet.** This document is the protocol of
 [knotrel-benchmarks#15](https://github.com/knotrel/knotrel-benchmarks/issues/15). The
 maintainer approved decisions D1–D10 on 2026-12-18, with the precisions recorded in section
 0. The approval authorizes the downloads, the tooling, the preliminary exploration and the
@@ -23,7 +24,7 @@ the original Italian and translated:
 | --- | --- | --- |
 | P1 | "PostgreSQL 18, Neo4j Community e matrice core iniziale" ("PostgreSQL 18, Neo4j Community and the core matrix first") | PostgreSQL 18 (D3) and Neo4j Community (D4). The core matrix runs first; the extended matrix is not authorized (D2). |
 | P2 | "includi PostgreSQL UNLOGGED, classificando G2 come non-durable e chiarendo le differenze nella gestione del disco" ("include PostgreSQL UNLOGGED, classify G2 as non-durable and explain the differences in disk handling") | PG-CTE-U is included (D5). G2 is the **non-durable** group. Section 5.1 explains how unlogged tables and Knotrel's in-memory mode differ on disk. |
-| P3 | "includi PL/pgSQL BFS se soddisfa il criterio preregistrato" ("include PL/pgSQL BFS if it meets the preregistered criterion") | PG-BFS joins G1 only if P2 meets the criterion of section 5.3, measured in the exploration. No other path admits it. |
+| P3 | "includi PL/pgSQL BFS se soddisfa il criterio preregistrato" ("include PL/pgSQL BFS if it meets the preregistered criterion") | PG-BFS joins G1 only if P2 meets the criterion of section 5.3, measured in the exploration. No other path admits it. **The exploration of 2026-12-18 found the criterion met** (`exploration/RESULTS.md`): PG-BFS is in G1, run as in section 5.3 (r2). |
 | P4 | "fai revisionare indipendentemente le query SQL e Cypher, le configurazioni e l'equità del confronto" ("have the SQL and Cypher queries, the configurations and the fairness of the comparison independently reviewed") | The independent review of section 5.7 is **required** before the freeze (D8), and its findings and their resolution are recorded in `REVIEW.md`. |
 | P5 | "autorizzo i download previsti, la preparazione degli strumenti e l'esplorazione preliminare" ("I authorize the planned downloads, the tool preparation and the preliminary exploration") | Section 16's downloads, the tooling of section 17 and the non-formal exploration may proceed (D9). |
 | P6 | "approvo un massimo di 26 ore di misurazioni formali, da pianificare in sessioni concordate" ("I approve at most 26 hours of formal measurements, to be scheduled in agreed sessions") | **At most 26 h of formal windows** (D10), counted as host time from each window's preflight to its last record. Each session is agreed with the maintainer beforehand. |
@@ -232,6 +233,9 @@ shows that difference, and the report states it next to every G2 result.
 | `KNOTREL_MAX_NODES`, `KNOTREL_MAX_EDGES` | `unlimited` | the defaults (100 000 nodes, 500 000 edges) are below the 1M datasets. `cluster-forest` caps at 2^28 vertices and edges. |
 | `KNOTREL_TOPOLOGY_LIFECYCLE` | off (G1, G2), on (G3, required by the feeder) | see section 4 |
 | Inspection mode | off | it adds memory per node |
+| `KNOTREL_MAX_PENDING_JOBS` | 256 (r2) | the default queue of 32 jobs would answer `busy` below the 256 requests in flight the load tool allows, a limit the other products do not have at that level. `busy` answers are still counted and reported apart from other errors (exploration E6, REVIEW.md 6). |
+| `KNOTREL_REQUEST_TIMEOUT_MS` | 2000 (r2) | the same 2 s budget as the other products' measured queries (9.1; REVIEW.md 5) |
+| `KNOTREL_HEADER_READ_TIMEOUT_MS` | 60000 (r2) | the default 5 s would close idle keep-alive connections of the load tool between arrivals at low rates (REVIEW.md 7) |
 | Initial load | G1, G2: `POST /v1/batch`, 1024 links per request, since durable and standalone graphs have no bulk import. G3: the feeder's snapshot import (`/v1/feeder/import`). | the only supported paths. Import time includes them. |
 
 ### 5.3 PostgreSQL
@@ -239,7 +243,9 @@ shows that difference, and the report states it next to every G2 result.
 **Schema (G1, G2):** `nodes(id bigint primary key)` and
 `edges(source bigint, target bigint, primary key (source, target), check (source < target))`,
 with a second index on `edges(target, source)`. Both indexes allow index-only scans in each
-direction. G2 creates both tables `UNLOGGED`. **G3** uses the feeder's own schema
+direction. G2 creates both tables `UNLOGGED`. Load order (r2, REVIEW.md 12): bare tables, `COPY`,
+then the keys, the second index and the foreign keys (`config/postgresql/constraints.sql`), then
+`VACUUM (ANALYZE)`; all of it counts as import time. **G3** uses the feeder's own schema
 (`knotrel_graph.nodes`, `knotrel_graph.edges`, publication `knotrel_graph`), unchanged.
 
 **Query, candidate P1** (the arm unless the exploration shows it is wrong or degenerate):
@@ -280,6 +286,26 @@ exploration data existed. If the criterion is not met, P2 stays out and the expl
 records its numbers. The issue asks for a recursive query, and P2 would give PostgreSQL its
 best reviewed strategy.
 
+**Outcome (exploration, 2026-12-18): met.** P2/P1 median Q+l latency was 0.133 on
+`sparse-d4`, 0.208 on `sparse-d16` and 0.042 on `hub` (3 of 5 topologies at most 0.5), with
+every answer correct. On `ring` it was 44.2 and on `fragmented` 2.23 (`exploration/RESULTS.md`).
+The independent review then found that this P2 subtracted the whole visited set at every level,
+which is quadratic on long paths (REVIEW.md 2). The corrected function subtracts only the
+current and previous frontiers and tests the meeting against the other side's frontier; the
+criterion was evaluated again with it (`exploration/RESULTS.md`, rerun r2): **met again**, with
+P2/P1 at 0.121 (`sparse-d4`), 0.174 (`sparse-d16`) and 0.035 (`hub`), 13.9 on `ring` and 2.19
+on `fragmented`, every answer correct. The criterion and its threshold are unchanged.
+
+**How PG-BFS runs (r2, proposed in the pre-freeze package).** P2 queries the same tables as
+P1, so PG-BFS needs no process start of its own:
+- It runs **inside each PG-CTE observation**, in the same PostgreSQL process, as three extra
+  stages after their P1 counterparts: R1-P2, R16-P2 and M1-P2.
+- In odd rounds, P1's stages come first; in even rounds, P2's do.
+- PG-BFS is paired with K-CF-D and N4J-CY by round, like PG-CTE.
+- It runs at PG-CTE's open-loop rates (section 8.1), and its timeouts are results.
+
+A separate fourth G1 arm would need 16 G1 windows, about 30 h in total, above the 26 h cap.
+
 **Rejected strategies, with reasons:**
 - The `CYCLE`/`SEARCH` clauses track paths, which this question does not need.
 - A component-label table maintained by triggers cannot handle deletions without recomputing.
@@ -291,16 +317,18 @@ with the reason recorded):
 
 | Setting | Value | Rationale |
 | --- | --- | --- |
-| `shared_buffers` | 1 GB | fits the 1M datasets' hot indexes inside the 5 GB stack budget, leaving the rest to the OS cache |
+| `shared_buffers` | 2 GB (r2) | holds the 1M datasets' tables and both indexes, so measured reads do not depend on the OS file cache, which no other product's budget counts. The OS file cache is reported apart (9.2; REVIEW.md 11). |
 | `effective_cache_size` | 4 GB | the planner's view of the cache |
-| `work_mem` | 64 MB | the `UNION` hash table of a large component |
+| `work_mem` | 64 MB | the `UNION` hash table of a large component. The recursive union's hash table does not spill to disk, so a component larger than this budget still completes, using more memory; peak memory shows it. |
 | `random_page_cost` | 1.1 | SSD |
 | `jit` | off | statements of microseconds to milliseconds; JIT compilation would cost more than it saves |
-| `max_connections` | 64 | at least the load tool's maximum in flight |
+| `max_connections` | 80 (r2) | the load tool's 64 connections plus the feeder, the monitor and the checks |
+| `statement_timeout` | 2 s, set by the load tool on its measured sessions only (r2) | the same budget as the other products. Not server-wide, so loads, `VACUUM` and checks are never cut (REVIEW.md 5). |
 | `fsync`, `synchronous_commit`, `full_page_writes` | on, on, on (G1, G3); `synchronous_commit=off` (G2) | the group's contract |
 | `wal_sync_method` | `fsync_writethrough` | issues `F_FULLFSYNC` on macOS, like Knotrel (5.6) |
 | `wal_level` | `replica` (G1, G2), `logical` (G3) | `logical` is required by the feeder. It costs extra WAL, and that cost is part of G3. |
 | `max_wal_size`, `checkpoint_timeout` | 4 GB, 15 min | no forced checkpoint inside a stage. Checkpoints that do occur are logged and reported. |
+| batches | set-based: one `INSERT … SELECT FROM unnest(…)` and one `DELETE … USING unnest(…)` per batch, in one transaction (r2, REVIEW.md 9) | the efficient form a user would write; affected-row counts are checked |
 | autovacuum | on, defaults | production default. Its activity is logged. Churn creates dead tuples, and that cost belongs to the arm. |
 | statements | prepared, extended protocol | no planning cost per request |
 
@@ -334,12 +362,17 @@ time counts as import time.
 operator, with no exhaustive fallback and no path enumeration. Among the candidates that
 qualify, the fastest at the median on positive and negative queries of the 10k datasets is
 chosen. Plans and timings are kept in `exploration/neo4j/`, labelled non-formal.
+**Tie rule (r2, REVIEW.md 13):** candidates within 10 % of the fastest are tied, and a tie
+goes to S1, the form the current Cypher manual recommends. This rule was added after the
+exploration data existed; it does not change the outcome (S1 was the fastest).
 
 Updates:
 - link: `MATCH (a:V {id:$s}), (b:V {id:$t}) CREATE (a)-[:E]->(b)`. A link always names an
   absent edge, so `MERGE` is not needed.
 - cut: `MATCH (:V {id:$s})-[r:E]->(:V {id:$t}) DELETE r`.
-- batch: the same statements under `UNWIND $ops`, in one transaction.
+- batch: `UNWIND $ops` with a conditional subquery `CALL (o) { WHEN o.op = 'link' THEN … ELSE … }`,
+  in one transaction (r2, REVIEW.md 8). A batch names each edge at most once, so the order inside a
+  batch cannot change the result. Update counters are checked for every statement.
 
 **Settings:**
 
@@ -347,20 +380,28 @@ Updates:
 | --- | --- | --- |
 | `server.memory.heap.initial_size` = `max_size` | 2 GB | a fixed heap with no resize. The size fits the stack budget. |
 | `server.memory.pagecache.size` | 2 GB | holds the 1M stores, which the import measures |
-| `db.transaction.timeout` | 2 s | equals the client timeout (9.1) |
-| `dbms.cypher.forbid_exhaustive_shortestpath` | true | an exhaustive fallback is an error, which is counted, never a silent slow path |
+| transaction timeout | 2 s per measured transaction, set by the driver (r2) | equals the client timeout (9.1). No server-wide `db.transaction.timeout`, which would also cut loads, refreshes and checks (REVIEW.md 4). |
+| `dbms.cypher.forbid_exhaustive_shortestpath` | not set (r2) | inert for S1, which has no exhaustive fallback; the `PROFILE` check of the selection rule covers the risk (REVIEW.md 16) |
 | Cypher runtime | Community default (slotted) | pipelined and parallel are Enterprise-only (section 18) |
 | Transaction log | product default: flush on commit | durable class (5.6) |
 | JVM | Temurin 21, Neo4j's default GC flags, GC log on | recorded; heap is reported separately from RSS |
 
-**GDS (N4J-GDS).** A refresher loop runs back to back for as long as the arm runs:
-1. `gds.graph.project('g', 'V', {E: {orientation: 'UNDIRECTED'}})`;
-2. `gds.wcc.write('g', {writeProperty: 'comp'})`;
-3. `gds.graph.drop('g')`.
+**GDS (N4J-GDS).** A refresher loop runs back to back for as long as the arm runs (r2,
+REVIEW.md 3):
+1. `gds.graph.project($g, 'V', {E: {orientation: 'UNDIRECTED'}})` under a fresh generation name;
+2. `gds.wcc.mutate($g, {mutateProperty: 'comp'})`: labels stay in the in-memory graph;
+3. the load tool switches its current generation to `$g` (one reference swap);
+4. `gds.graph.drop` of a retired generation once no query that started on it is in flight.
 
-Queries return `a.comp = b.comp`. Updates go to the store as in N4J-CY. A change becomes
-visible to queries only after a full refresh that started after its commit. Projection,
-computation, write-back and their CPU are all part of the arm's cost.
+Queries return `gds.util.nodeProperty($g, a, 'comp') = gds.util.nodeProperty($g, b, 'comp')` on
+the current generation. r1 wrote labels back with `gds.wcc.write`, which is not atomic across
+nodes: a query could compare one old and one new label. Updates go to the store as in N4J-CY. A
+change becomes visible to queries only after a full refresh that started after its commit. A
+projection reads the store while writers run, so one labelling is not a snapshot of a single
+committed state; this is disclosed, and freshness is bounded by the projection's start and end.
+Projection, computation and their CPU are all part of the arm's cost. Running the refresher back
+to back is the arm's **maximum-freshness operating point**: its CPU cost and its freshness are
+reported together, and a slower refresh schedule would trade one for the other.
 
 Two simpler options are rejected:
 - **GDS's incremental WCC (`seedProperty`).** It handles insertions only. With deletions, a
@@ -450,13 +491,18 @@ Pairs are drawn by the trace generator from the oracle's state at the point of u
 | Class | Definition | Mix weight (W0) |
 | --- | --- | --- |
 | **Q+s** | positive, hop distance ≤ 4 | 40 % |
-| **Q+l** | positive, distance in the top quartile of sampled distances in the largest component | 20 % |
-| **Q−** | negative: endpoints in different components. In `sparse-*` and `hub`: one endpoint in the giant component and one in a small one. In `fragmented`: two small components. In `ring`: only after cuts. | 30 % |
+| **Q+l** | positive, distance at least max(q75, 5), where q75 is the upper quartile of the distances sampled from uniformly drawn sources in the largest component (r2: the exploration's definition, REVIEW.md 16) | 20 % |
+| **Q−** | negative: endpoints in different components. In `sparse-*` and `hub`: one endpoint in the giant component and one in a small one, **in random order**, reported as two sub-classes, Q−(small→large) and Q−(large→small) (r2: one-directional traversal reads the whole first component). In `fragmented`: two small components. In `ring`: only after cuts. Endpoints are drawn uniformly over nodes, not over components, so isolated nodes appear only in proportion to their share of nodes (r2, REVIEW.md 1). | 30 % |
 | **Q-br** | across a bridge just cut. Expected false right after the cut and true after the relink (7.2) | 10 % in mixes; dedicated sequence in stage U |
 
 Every class gets its own percentiles. The mix gives an aggregate per stage with the declared
 weights only. In `ring` without outstanding cuts, Q− is impossible: its weight goes to Q+l,
 and this is recorded.
+
+In formal traces each positive pair draws its own uniformly chosen source (r2, REVIEW.md 16);
+the exploration drew 10 pairs from each of 20 sources, which clusters pairs and is acceptable
+only for comparing strategies within one product. Query classes are interleaved within each
+stage, never run in blocks, so no class always runs on a cache warmed by another (REVIEW.md 13).
 
 ### 7.2 Updates and bridges
 
@@ -507,7 +553,7 @@ under test. Its stages run in this fixed order:
 | Stage | Load | Duration | What it gives |
 | --- | --- | --- | --- |
 | restore and start (untimed) | copy of the dataset's pristine data directory, start, `ready` | — | identical start state every round; startup-to-ready is recorded (descriptive; block I measures it formally) |
-| warm-up (not reported) | closed loop, 16 clients, W0 mix | 15 s | JIT, plan cache, buffer cache, connection pools |
+| warm-up (not reported) | closed loop, 16 clients, W0 mix | 15 s | JIT, plan cache, buffer cache, connection pools. The same for every arm, with no product-specific pre-load such as `pg_prewarm` or a Neo4j page-cache warm-up procedure (r2, REVIEW.md 16). |
 | **R1**: W0 read-only, C=1 | closed loop, 1 client | 15 s | unloaded service latency per class |
 | **R16**: W0 read-only, C=16 | closed loop, 16 clients | 15 s | saturation throughput and latency at 16 clients |
 | **U**: updates | closed loop, 1 writer: B=1, B=16, B=256 for 10 s each, then the bridge sequence ×20 | 30 s + sequence | commit latency per batch, ops/s, sensitivity to batch size, read-your-writes after a split |
@@ -522,7 +568,8 @@ The planned length is about 3.5 minutes per observation. The smoke window measur
 (section 14).
 
 **Open-loop rates.** These are fixed per cell and group at the freeze, from the non-formal
-calibration of the tuning phase:
+calibration of the tuning phase. In G1, "the group's arms" are K-CF-D, PG-CTE and N4J-CY;
+PG-BFS runs at PG-CTE's rates (r2).
 - `R_low` = 50 % of the lowest saturation throughput among the group's arms for the mix. Every
   arm runs below saturation, so their latency is compared at equal offered load.
 - `R_high` = 80 % of the highest such saturation. A slower arm saturates, and its failures,
@@ -543,6 +590,12 @@ that cannot be sent because 256 are already in flight counts as failed (`not_sen
 intended time. A response after the 2 s timeout counts as `timeout`. Neither is dropped from
 throughput accounting: offered load, successful throughput and every failure class are
 reported together.
+
+**Retries (r2, REVIEW.md 10).** An update that fails with a transient error the product
+documents as retryable (a Neo4j `TransientError` such as a deadlock, a PostgreSQL
+serialization failure or deadlock, Knotrel `busy`) is retried once, immediately, by the load
+tool. The latency runs from the first intended send time. Retries are counted per stage and
+reported apart; a second failure counts as `error`. Queries are never retried.
 
 ## 9. Metrics
 
@@ -581,6 +634,9 @@ p99 as `TAIL_LIMITED` (descriptive only), never as an estimate with an interval.
     private footprint, because summing RSS would count `shared_buffers` many times. The method
     is validated in the smoke run.
   - The Neo4j JVM heap in use (GC log) is reported apart from its RSS.
+- **OS file cache.** The change of the host's file-backed memory over each stage (`vm_stat`), reported
+  apart from process memory: PostgreSQL and Neo4j read their files through it, Knotrel does not
+  (r2, REVIEW.md 11).
 - **Disk.** Bytes written per process (`ri_diskio_byteswritten`), data directory size after
   import and after the run.
 - **Host.** Free memory, swap and pressure (`monitor_window_memory.py`), and external CPU
@@ -606,10 +662,13 @@ p99 as `TAIL_LIMITED` (descriptive only), never as an estimate with an interval.
 
 ### 9.4 Validity of an observation
 
+A stage is **CLIENT_LIMITED** (r2, REVIEW.md 14) if the load tool's CPU exceeds 1.5 cores on
+average or its send-time lateness p99 exceeds 1 ms in an open-loop stage. Its successful
+throughput is reported as a lower bound of the arm's capacity; its latencies are reported but
+not used in ratios or classes.
+
 An observation is **INVALID**, kept with its reason and not used in estimates, if any of
 these holds:
-- the load tool's CPU exceeds 1.5 cores on average in a stage;
-- its send-time lateness p99 exceeds 1 ms in an open-loop stage;
 - the interference monitor flags the unit;
 - a stage ends early.
 
@@ -667,6 +726,9 @@ stale answer is never counted as a faster answer.**
 
 ### 10.5 Rules
 
+- Every update path (single link, single cut, batch) of every product is checked against the
+  oracle before the freeze: affected-row counts or update counters, the final edge set, and
+  answers on the touched endpoints (r2, REVIEW.md 8; first check in `exploration/RESULTS.md`).
 - A systematic mismatch found in the smoke run is fixed in the adapter before the freeze.
 - After the freeze, a code change is a new campaign revision, never a replacement of
   unfavorable samples.
@@ -679,7 +741,7 @@ stale answer is never counted as a faster answer.**
 
 | Block | Groups and arms | Datasets | Rounds per dataset | Stages | Windows |
 | --- | --- | --- | --- | --- | --- |
-| **G1** | K-CF-D, PG-CTE, N4J-CY | 10k `sparse-d4`; 100k `sparse-d4`, `sparse-d16`, `ring`, `hub`, `fragmented`; 1M `sparse-d4`, `hub` (8 datasets) | 6 (each permutation of the 3 arms once) | all of 8.1 except L | 8, one per dataset |
+| **G1** | K-CF-D, PG-CTE (with PG-BFS in the same observation, 5.3), N4J-CY | 10k `sparse-d4`; 100k `sparse-d4`, `sparse-d16`, `ring`, `hub`, `fragmented`; 1M `sparse-d4`, `hub` (8 datasets) | 6 (each permutation of the 3 arms once) | all of 8.1 except L; PG-BFS: R1, R16, M1 | 8, one per dataset |
 | **K** (internal control) | K-CF-D, K-BFS-D | 100k `sparse-d4`, `ring`, `hub` | 8 (two ABBA quartets) | R1, R16, U, M2 | 2 (no containers or databases) |
 | **G2** | K-CF-M, PG-CTE-U | 100k `sparse-d4`, `hub` | 8 (two ABBA quartets) | U, M1, M2, M3, MH (read-only stages equal G1's query path) | 2, one per dataset |
 | **G3** | PGK-F, N4J-GDS | 100k `sparse-d4`, `hub` | 8 (two ABBA quartets) | R16, M1, M2 with freshness markers, L | 4: one ABBA quartet per window |
@@ -816,13 +878,14 @@ window, more if a bounded wait runs.
 | Block | Windows | Measured minutes per window | Total measured | With overhead |
 | --- | --- | --- | --- | --- |
 | Smoke (non-formal) | 2 | ~45 | 1.5 h | 2 h |
-| G1 | 8 | 63 (18 observations × 3.5 min) | 8.4 h | 10.4 h |
+| G1 | 8 | ~69 (18 observations × 3.5 min, plus about 1 min of PG-BFS stages in each PG observation) | 9.2 h | 11.2 h |
 | K | 2 | ~48 | 1.6 h | 2.1 h |
 | G2 | 2 | ~40 | 1.3 h | 1.8 h |
 | G3 | 4 | ~40 (4 observations × ~5 min with stage L, two arms) | 2.7 h | 3.7 h |
 | I | 3 | ~60 | 3.0 h | 3.8 h |
-| **Core total** | **21** (19 formal + 2 smoke) | | **≈ 18.5 h** | **≈ 23.8 h** |
-| Spare (only to replace a STOPPED_NONCONFORMING window) | 2 | | | up to 2.3 h |
+| **Core total** | **21** (19 formal + 2 smoke) | | **≈ 19.3 h** | **≈ 24.6 h** |
+| **Formal windows only (the 26 h cap)** | **19** | | **≈ 17.8 h** | **≈ 22.6 h** |
+| Spare (only to replace a STOPPED_NONCONFORMING window) | 2 | | | up to 2.8 h (formal total with both spares: ≈ 25.4 h, under the cap) |
 | Extended matrix (optional) | 5 | ~63 | 5.3 h | 6.5 h |
 
 **Before the formal windows** (non-formal, no window rules, still alone on the host):
@@ -839,9 +902,9 @@ matrix. Windows are scheduled by the maintainer when no other campaign, heavy bu
 is planned on the host (section 15).
 
 **Window length.** Every window that runs a database is held to the 75-minute cap of
-`docs/qualification-host.md`. If the smoke window measures an observation above 4 minutes,
-G1 becomes 6 rounds with stages of 15 s instead of 20 s. This fallback is fixed before the
-freeze. A window is never split below one balanced unit.
+`docs/qualification-host.md`. If the smoke window projects a G1 window above 72 minutes, the
+open-loop stages of G1 last 15 s instead of 20 s. This fallback is fixed before the freeze. A
+window is never split below one balanced unit.
 
 **Cap (precision P6).** The formal windows may not exceed **26 h** in total, counted as host
 time from each window's preflight to its last record. That covers the core and spare windows;
@@ -923,24 +986,32 @@ campaign, a heavy build or a test. This is enforced by machinery, not by trust:
 
 ## 16. Disk, evidence and downloads
 
-**Footprint estimate (core matrix):**
-- canonical datasets and traces: under 1 GB;
-- per 1M dataset, pristine and working copies:
-  - PostgreSQL: about 3 GB (two copies of about 1.5 GB);
-  - Neo4j: about 1.5 GB;
-  - Knotrel durable: about 1 GB;
-- binaries and JDK: about 1 GB;
-- evidence per window (histograms per second, sampled raw records, resource samples, logs):
-  at most about 200 MB.
+**Footprint estimate (core matrix, r2, from the 10k exploration).** Measured per edge, data
+plus indexes: PostgreSQL about 120 B, Neo4j about 85 B with its transaction log, Knotrel
+durable about 30 B plus WAL. The core's 1M datasets have 2M (`sparse-d4`) and 4M (`hub`)
+edges.
 
-The campaign total is **at most about 15 GB**. No Docker image or volume is used.
+| Item | Peak |
+| --- | --- |
+| tools already on the host (archives, extracted products, Python venv) | 2.1 GB |
+| canonical datasets and traces | 1 GB |
+| pristine and working copies of the 1M datasets: PostgreSQL 1.5 GB, Neo4j 1.1 GB, Knotrel 0.5 GB | 3.1 GB |
+| PostgreSQL WAL during a window (`max_wal_size` 4 GB) | 5 GB |
+| Neo4j transaction logs during a window | 2 GB |
+| feeder build from the `v1.7.0` tag (`target/`, regenerable; measured on 2026-12-18) | 0.3 GB |
+| evidence, at most about 200 MB per window × 23 windows | 4.6 GB |
+| **Peak total** | **about 19 GB** |
+
+No Docker image or volume is used. The WAL and transaction logs are reused from window to
+window, not added up.
 
 **Thresholds.**
 - **Start threshold:** 35 GB free on the whole volume, after the preparation steps.
 - **Stop floor:** 20 GB.
 
 macOS updates can stage snapshots on the same volume, which is why the start threshold keeps
-a margin. Free space was 64 GB on 2026-12-17.
+a margin. Free space was 64 GB on 2026-12-17 and 61 GB on 2026-12-18 after the downloads. At
+the 19 GB peak, about 42 GB stay free, above the 35 GB start threshold.
 
 **Retention** (`AGENTS.md`):
 - Raw evidence stays on the host under `evidence/ext-connectivity-v1.7.0-<timestamp>/`.
@@ -996,6 +1067,8 @@ No Docker image is pulled. No external dataset is downloaded: every dataset is g
    Nothing below runs before the maintainer confirms.
 7. **Smoke windows** (non-formal, under the window rules):
    - observation length;
+   - warm-up adequacy per arm (r2, exploration finding E2): the R16 median of the first and
+     last 5 s within 10 %. Otherwise the warm-up stage is lengthened before the freeze;
    - memory accounting;
    - oracle checks;
    - balance of the run order.
@@ -1078,3 +1151,4 @@ All approved by the maintainer on 2026-12-18, with the precisions of section 0.
 | --- | --- | --- |
 | r0 | 2026-12-17 | first draft for review |
 | r1 | 2026-12-18 | maintainer approval of D1–D10 with precisions P1–P7 (section 0): G2 non-durable, with its disk handling explained (5.1); measurement of the PG-BFS criterion (5.3); independent review required (5.7); formal windows capped at 26 h in agreed sessions (14); a pre-freeze package before any smoke or formal window (17) |
+| r2 | 2026-12-18 | proposed in the pre-freeze package, pending the maintainer's confirmation: PG-BFS criterion met and PG-BFS run inside the PG-CTE observation (5.3, 11.1); Q− endpoint order randomized and reported in two sub-classes (7.1); open-loop rates from the G1 main arms (8.1); budget and window-length fallback (14); disk estimate from the exploration (16). Resolutions of the independent review (`REVIEW.md`): P2 fixed to linear work per level and its criterion evaluated again (5.3); GDS labels by `mutate` on generations switched atomically (5.4); per-transaction timeouts of 2 s for every product (5.2–5.4); Knotrel queue and keep-alive limits (5.2); PostgreSQL load order, set-based batches, `shared_buffers` 2 GB, `max_connections` 80 (5.3); Cypher batch with `WHEN` (5.4); Q− endpoints uniform over nodes and Q+l defined as in the code (7.1); retries (8.2); OS file cache reported (9.2); CLIENT_LIMITED stages (9.4); every update path checked against the oracle (10.5); tie rule for the Cypher selection, disclosed as added after the data (5.4). |

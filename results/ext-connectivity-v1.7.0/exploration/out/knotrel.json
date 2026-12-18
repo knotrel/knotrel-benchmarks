@@ -1,0 +1,752 @@
+{
+  "binary": "/Users/rt/workspace/knotrel/evidence/ext-connectivity-v1.7.0/tools/knotrel-1.7.0/x/knotrel-server-v1.7.0-aarch64-apple-darwin/knotrel-server",
+  "arms": {
+    "K-CF-D": {
+      "sparse-d4": {
+        "ready_s": 0.45,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.17,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 20000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "30000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 134.1,
+          "p95_us": 167.0,
+          "p99_us": 186.5,
+          "max_us": 187.5,
+          "mean_us": 134.2,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 84.8,
+          "p95_us": 95.0,
+          "p99_us": 101.2,
+          "max_us": 115.5,
+          "mean_us": 85.1,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 71.2,
+          "p95_us": 81.0,
+          "p99_us": 89.0,
+          "max_us": 89.4,
+          "mean_us": 71.6,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.06,
+          "wrong_after_restart": 0
+        }
+      },
+      "sparse-d16": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.47,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 80000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "90000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 132.6,
+          "p95_us": 148.4,
+          "p99_us": 164.4,
+          "max_us": 194.8,
+          "mean_us": 131.0,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 79.8,
+          "p95_us": 90.5,
+          "p99_us": 97.6,
+          "max_us": 103.5,
+          "mean_us": 80.3,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.06,
+          "wrong_after_restart": 0
+        }
+      },
+      "ring": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.09,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 10000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "20000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 112.2,
+          "p95_us": 124.3,
+          "p99_us": 133.5,
+          "max_us": 134.7,
+          "mean_us": 111.5,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 77.5,
+          "p95_us": 92.4,
+          "p99_us": 101.0,
+          "max_us": 101.6,
+          "mean_us": 78.9,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.05,
+          "wrong_after_restart": 0
+        }
+      },
+      "hub": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.26,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 40000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "50000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 128.3,
+          "p95_us": 151.9,
+          "p99_us": 157.4,
+          "max_us": 167.1,
+          "mean_us": 127.5,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 80.3,
+          "p95_us": 90.0,
+          "p99_us": 98.1,
+          "max_us": 101.8,
+          "mean_us": 80.5,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 70.3,
+          "p95_us": 80.0,
+          "p99_us": 85.6,
+          "max_us": 89.2,
+          "mean_us": 71.3,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.05,
+          "wrong_after_restart": 0
+        }
+      },
+      "fragmented": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.11,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 14900,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "24900"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 122.7,
+          "p95_us": 135.3,
+          "p99_us": 144.5,
+          "max_us": 144.5,
+          "mean_us": 120.6,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 77.7,
+          "p95_us": 88.2,
+          "p99_us": 91.2,
+          "max_us": 93.3,
+          "mean_us": 78.6,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 70.9,
+          "p95_us": 81.3,
+          "p99_us": 89.3,
+          "max_us": 98.2,
+          "mean_us": 72.5,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.06,
+          "wrong_after_restart": 0
+        }
+      }
+    },
+    "K-BFS-D": {
+      "sparse-d4": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "compact-bfs",
+          "experimental": false,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.13,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 20000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "30000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 128.0,
+          "p95_us": 149.7,
+          "p99_us": 158.1,
+          "max_us": 162.7,
+          "mean_us": 126.6,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 82.8,
+          "p95_us": 95.3,
+          "p99_us": 105.3,
+          "max_us": 106.0,
+          "mean_us": 84.2,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 69.7,
+          "p95_us": 79.4,
+          "p99_us": 84.9,
+          "max_us": 87.1,
+          "mean_us": 70.5,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.06,
+          "wrong_after_restart": 0
+        }
+      },
+      "sparse-d16": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "compact-bfs",
+          "experimental": false,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.45,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 80000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "90000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 134.7,
+          "p95_us": 169.7,
+          "p99_us": 177.5,
+          "max_us": 178.6,
+          "mean_us": 133.7,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 84.3,
+          "p95_us": 97.0,
+          "p99_us": 106.3,
+          "max_us": 110.1,
+          "mean_us": 84.9,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.06,
+          "wrong_after_restart": 0
+        }
+      },
+      "ring": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "compact-bfs",
+          "experimental": false,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.09,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 10000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "20000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 122.5,
+          "p95_us": 136.5,
+          "p99_us": 141.9,
+          "max_us": 149.7,
+          "mean_us": 120.6,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 159.5,
+          "p95_us": 181.3,
+          "p99_us": 201.9,
+          "max_us": 204.3,
+          "mean_us": 159.7,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.06,
+          "wrong_after_restart": 0
+        }
+      },
+      "hub": {
+        "ready_s": 0.05,
+        "info": {
+          "engine": "compact-bfs",
+          "experimental": false,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.26,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 40000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "50000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 134.1,
+          "p95_us": 157.0,
+          "p99_us": 167.0,
+          "max_us": 178.0,
+          "mean_us": 132.2,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 82.4,
+          "p95_us": 92.0,
+          "p99_us": 98.8,
+          "max_us": 100.8,
+          "mean_us": 82.5,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 69.6,
+          "p95_us": 78.6,
+          "p99_us": 84.6,
+          "max_us": 85.2,
+          "mean_us": 70.4,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.06,
+          "wrong_after_restart": 0
+        }
+      },
+      "fragmented": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "compact-bfs",
+          "experimental": false,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null,
+          "persistence": "wal",
+          "authority": "knotrel"
+        },
+        "load_s": 0.11,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 14900,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "24900"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 122.2,
+          "p95_us": 137.7,
+          "p99_us": 151.4,
+          "max_us": 157.0,
+          "mean_us": 122.0,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 79.3,
+          "p95_us": 89.6,
+          "p99_us": 92.5,
+          "max_us": 96.2,
+          "mean_us": 79.6,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 75.0,
+          "p95_us": 84.9,
+          "p99_us": 90.7,
+          "max_us": 92.7,
+          "mean_us": 76.2,
+          "wrong": 0
+        },
+        "restart": {
+          "ready_s": 0.06,
+          "wrong_after_restart": 0
+        }
+      }
+    },
+    "K-CF-M": {
+      "sparse-d4": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null
+        },
+        "load_s": 0.03,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 20000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "30000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 94.7,
+          "p95_us": 117.9,
+          "p99_us": 164.2,
+          "max_us": 168.6,
+          "mean_us": 99.2,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 75.2,
+          "p95_us": 83.8,
+          "p99_us": 92.5,
+          "max_us": 94.9,
+          "mean_us": 76.0,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 74.0,
+          "p95_us": 83.7,
+          "p99_us": 92.3,
+          "max_us": 105.5,
+          "mean_us": 74.9,
+          "wrong": 0
+        }
+      },
+      "sparse-d16": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null
+        },
+        "load_s": 0.08,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 80000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "90000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 97.5,
+          "p95_us": 110.5,
+          "p99_us": 127.0,
+          "max_us": 130.0,
+          "mean_us": 98.4,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 77.4,
+          "p95_us": 91.5,
+          "p99_us": 98.0,
+          "max_us": 8793.3,
+          "mean_us": 121.9,
+          "wrong": 0
+        }
+      },
+      "ring": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null
+        },
+        "load_s": 0.02,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 10000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "20000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 97.3,
+          "p95_us": 106.8,
+          "p99_us": 112.4,
+          "max_us": 114.5,
+          "mean_us": 93.0,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 75.8,
+          "p95_us": 83.0,
+          "p99_us": 97.2,
+          "max_us": 104.7,
+          "mean_us": 76.5,
+          "wrong": 0
+        }
+      },
+      "hub": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null
+        },
+        "load_s": 0.05,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 40000,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "50000"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 98.0,
+          "p95_us": 114.0,
+          "p99_us": 121.7,
+          "max_us": 122.1,
+          "mean_us": 99.0,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 78.2,
+          "p95_us": 89.9,
+          "p99_us": 98.1,
+          "max_us": 107.2,
+          "mean_us": 79.7,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 75.7,
+          "p95_us": 86.2,
+          "p99_us": 92.8,
+          "max_us": 97.8,
+          "mean_us": 76.3,
+          "wrong": 0
+        }
+      },
+      "fragmented": {
+        "ready_s": 0.06,
+        "info": {
+          "engine": "cluster-forest",
+          "experimental": true,
+          "max_pending_jobs": 32,
+          "max_body_bytes": 1048576,
+          "max_batch_operations": 1024,
+          "max_nodes": null,
+          "max_edges": null
+        },
+        "load_s": 0.02,
+        "stats_after_load": {
+          "node_count": 10000,
+          "edge_count": 14900,
+          "max_nodes": null,
+          "max_edges": null,
+          "remaining_nodes": null,
+          "remaining_edges": null,
+          "state_version": "24900"
+        },
+        "Q+s": {
+          "n": 200,
+          "p50_us": 89.8,
+          "p95_us": 101.8,
+          "p99_us": 114.6,
+          "max_us": 115.3,
+          "mean_us": 86.6,
+          "wrong": 0
+        },
+        "Q+l": {
+          "n": 200,
+          "p50_us": 74.3,
+          "p95_us": 84.3,
+          "p99_us": 94.8,
+          "max_us": 95.2,
+          "mean_us": 74.9,
+          "wrong": 0
+        },
+        "Q-": {
+          "n": 200,
+          "p50_us": 74.2,
+          "p95_us": 81.3,
+          "p99_us": 90.0,
+          "max_us": 94.4,
+          "mean_us": 74.6,
+          "wrong": 0
+        }
+      }
+    }
+  }
+}
