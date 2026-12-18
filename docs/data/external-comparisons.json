@@ -12,6 +12,7 @@
       "summary": [
         "Approved on 2026-12-18: PostgreSQL 18, Neo4j Community, core matrix first, at most 26 h of formal windows in sessions agreed with the maintainer. Exploration, configurations, disk space and a calendar go to the maintainer before the freeze; formal measurements start only after the maintainer's confirmation.",
         "Pre-freeze package ready on 2026-12-18: the independent review's 16 findings are all addressed (revision r2, proposed), and the non-formal exploration found every answer correct. Formal measurements still await the maintainer's confirmation.",
+        "Tools ready on 2026-12-18 (not yet frozen): dataset and trace generators, an independent oracle with a second Python implementation, the load tool for Knotrel, PostgreSQL and Neo4j, the window runner and the analyzer. Functional tests on a 2,000-node dataset found every answer, update and final state correct for every arm; they are not measurements. Open items for the tuning phase are listed in the tools page.",
         "Reference version: the published Knotrel 1.7.0 macOS arm64 release artifact, verified against its SHA256SUMS; not a local build.",
         "Three equivalence groups: G1 durable and synchronous, G2 non-durable (Knotrel in memory, PostgreSQL unlogged tables, which differ in disk handling), G3 derived index with measured freshness lag. Pairs from different groups are never put in one ratio.",
         "Five topologies (sparse at mean degree 4 and 16, ring, hub, fragmented) at 10k, 100k and 1M nodes, from seeded generators; positive, negative and post-bridge-deletion queries; single and batched updates; read-only to update-heavy mixes.",
@@ -44,6 +45,10 @@
         {
           "label": "Preliminary exploration (non-formal)",
           "url": "https://github.com/knotrel/knotrel-benchmarks/blob/dfc5e84b0d698567c0032b32dd73ec95f20e1a64/results/ext-connectivity-v1.7.0/exploration/RESULTS.md"
+        },
+        {
+          "label": "Tools and evidence formats (TOOLING.md, with deviations and open items)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b85ed84f1c24da4e0adb644534ea34f5dab201fd/results/ext-connectivity-v1.7.0/TOOLING.md"
         }
       ],
       "systems": [

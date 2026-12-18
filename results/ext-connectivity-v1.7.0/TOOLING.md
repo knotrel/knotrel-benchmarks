@@ -1,0 +1,351 @@
+# Tools of the external connectivity comparison (#15)
+
+This page describes the tools that generate, run, check and analyze the comparison of Knotrel
+1.7.0 with Neo4j and PostgreSQL ([PLAN.md](PLAN.md)). It also defines the formats of the evidence
+they write. The tools contain no measured result. They have only been run in small functional
+tests.
+
+| Tool | What it does | Plan sections |
+| --- | --- | --- |
+| `xcomp gen` (`crates/xcomp`) | deterministic datasets and their statistics | 6 |
+| `xcomp trace` | traces: query pools by class, update cycles, the bridge sequence, open-loop mixes, the G3 backlog | 7 |
+| `xcomp load` | runs the stages of one observation against one arm, with adapters for Knotrel HTTP, PostgreSQL and Neo4j Bolt | 4, 5, 8 |
+| `xcomp oracle` | checks answers, update counts and final states against an independent oracle | 10 |
+| `xcomp import` | the initial batch load of a Knotrel durable or standalone graph (`/v1/batch`, 1 024 operations per request) | 5.2 |
+| `scripts/run_xcomp_window.py` | prepares pristine data, starts and stops each stack, runs windows under the host rules, samples resources | 8.1, 9.2, 11.2, 15 |
+| `scripts/analyze_xcomp.py` | estimates, intervals, classes and tables of the report | 12 |
+| `scripts/xcomp_oracle_crosscheck.py` | a second, plain Python oracle that checks the Rust oracle on the 10k datasets | 10.1 |
+
+## Independence of the oracle
+
+`crates/xcomp` does not depend on `knotrel-core` or on any product's code. The oracle is a plain
+adjacency-list graph with breadth-first search and union–find. Concurrent stages need an answer
+for every query in two graph states. For that the oracle uses the classic offline algorithm for
+dynamic connectivity: a segment tree over time, with a union–find that can be rolled back. This
+algorithm differs from Knotrel's. A separate Python implementation cross-checks the datasets,
+the labelled traces and the stage checks on every 10k dataset.
+
+## How each observation keeps a known state
+
+Every stage of an observation starts from the pristine dataset. After a stage that changes the
+graph, `xcomp load` rewinds it outside the timed interval: it applies the inverse of the net change
+the system acknowledged. Edges whose last update timed out are set to their initial state with
+operations that succeed whatever the current state. This has three consequences:
+
+- query pools labelled on the pristine state stay correct in every stage;
+- every arm starts every stage from the same state;
+- the final-state check after the last stage also checks every rewind.
+
+The last stage is not rewound. Its final state is exported and compared with the oracle.
+
+In open-loop stages the query pairs come from the pristine pools, so a query's class is its class
+at the start of the stage. Updates change at most a few percent of the edges during one stage. The
+correctness of every answer is still checked against the states the query could have observed
+(below), whatever its class.
+
+## Datasets: `xcomp gen`
+
+```
+xcomp gen --topology sparse-d4 --n 100000 --seed 1518 --out DIR
+```
+
+This writes `DIR/<topology>-<n>/`:
+
+- `nodes.csv`: one node ID per line, sorted;
+- `edges.csv`: `source,target` with `source < target`, sorted;
+- `dataset.json`: the seed, the generator version (`xcomp-gen/1`), the SHA-256 of both files, and
+  the statistics of section 6: components and their size histogram, degree percentiles and log2
+  buckets, bridges, and a lower bound of the diameter.
+
+The random number generator is implemented in the crate (`xoshiro256**`), so a frozen hash never
+depends on a dependency's version.
+
+## Traces: `xcomp trace`
+
+```
+xcomp trace --dataset DIR/<id> --out FILE [--trace-seed S] [--open-ops N] ...
+```
+
+The trace generator rebuilds the dataset from its seed and checks both hashes. Then it writes one
+JSON-lines file (`xcomp-trace/1`). The first line is the header: the dataset, the parameters, the
+long-distance threshold max(q75, 5), two marker node IDs for G3, and the pool sizes. Each stage
+follows as a header line and then its operation lines.
+
+| Stage | Kind | Content |
+| --- | --- | --- |
+| `warmup`, `R1`, `R16` | `pool` | read-only queries of the W0 mix (40 % Q+s, 20 % Q+l, 30 % Q−) with their expected answers; clients wrap around |
+| `U-B1`, `U-B16`, `U-B256` | `cycle` | K batches under the churn rule, then their inverses in reverse order; valid when repeated, and a full cycle returns to the pristine state |
+| `U-bridge` | `sequence` | 20 times: cut a bridge, query its endpoints (expected false), relink, query (expected true). A ring has no bridge, so it gets setup cuts first. |
+| `M1`, `M2`, `M3`, `MH` | `open` | W1 (5 % updates), W2 (50 %), W3 (90 %), W1; offsets in units of 1/rate; updates carry a writer lane |
+| `L-backlog`, `L-queries` | `sequence`, `open` | 100 000 changes in batches of 256, and queries at R_low (stage L, G3) |
+
+Query classes: `Q+s`, `Q+l`, and the negative sub-classes `Q-l>s` (the first endpoint is in the
+largest component), `Q-s>l` (the second endpoint is) and `Q-ss` (neither is, for example in
+`fragmented`), plus `Q-br` (across a bridge just cut). A class that cannot exist moves its weight
+as section 7.1 states: for example, in `ring` without cuts, Q− goes to Q+l. The stage header
+counts these moves (`"Q-->Q+l"`).
+
+## Running an observation: `xcomp load`
+
+```
+xcomp load --arm PG-CTE --trace FILE --plan plan.json --config results/ext-connectivity-v1.7.0/config \
+  --out DIR [--knotrel HOST:PORT] [--pg DSN] [--neo4j HOST:PORT] [--final-sample FILE]
+```
+
+- Every query and update text is read from `config/`: the reviewed texts, unchanged. G3 updates
+  on the feeder's schema are in `config/postgresql/updates-g3.sql`.
+- Knotrel goes over HTTP/1.1 with keep-alive. PostgreSQL uses `tokio-postgres` with prepared
+  statements and `statement_timeout = '2s'` on every load-tool session.
+- Neo4j uses a small Bolt 5 client in the crate: each request is one pipelined `RUN` + `PULL`
+  exchange, with `tx_timeout` of 2 s. No official Rust driver exists. The round-trip comparison
+  with the official Java driver (decision D7) is still due before the freeze. The PostgreSQL batch
+  delete reads parameters `$3` and `$4` of the reviewed transaction; it is prepared with all four
+  parameters declared, so its text stays the reviewed one.
+- A batch is one PostgreSQL transaction, one Cypher `UNWIND` statement, or one Knotrel
+  `/v1/batch` call. A single update is one statement or one `/v1/operations` call.
+- Every update checks its affected-row count or update counter. A wrong count is a `mismatch`,
+  which makes the observation NOT_EQUIVALENT.
+- **Closed loop:** C connections take the next operation from a shared cursor.
+- **Open loop:** a dedicated thread sends each operation at its intended time to 60 query
+  connections or to one of 4 writer lanes. Latency runs from the intended time. An operation
+  that finds 256 requests outstanding is `not_sent`. The deadline is 2 s after the intended time.
+  The thread sleeps until `--dispatch-spin-us` (default 2 000) before each send, then yields
+  until the send time (see "Open items for S0").
+- **Retries:** an update that gets a retryable transient error is retried once. Queries never
+  are.
+- **G3:**
+  - A marker edge is toggled in the store every 200 ms. A probe on the query path polls it every
+    2 ms. Lags are written to `<stage>.freshness.json`.
+  - N4J-GDS runs its refresher back to back: project, mutate, switch the current graph name,
+    drop the retired graph when no query on it is in flight.
+  - Before each stage, the tool waits until the derived side has caught up.
+
+### Plan file
+
+```json
+{"stages": [
+  {"name": "warmup", "trace_stage": "warmup", "mode": "closed", "clients": 16, "duration_s": 15},
+  {"name": "R1",     "trace_stage": "R1", "mode": "closed", "clients": 1, "duration_s": 15},
+  {"name": "R1-P2",  "trace_stage": "R1", "mode": "closed", "clients": 1, "duration_s": 15, "query": "p2"},
+  {"name": "U-B16",  "trace_stage": "U-B16", "mode": "cycle", "duration_s": 10},
+  {"name": "U-bridge", "trace_stage": "U-bridge", "mode": "sequence"},
+  {"name": "M1", "trace_stage": "M1", "mode": "open", "rate": 800, "duration_s": 20, "markers": true},
+  {"name": "L", "trace_stage": "L-queries", "mode": "backlog", "rate": 800, "duration_s": 60}
+]}
+```
+
+### Output of one observation
+
+| File | Content |
+| --- | --- |
+| `<stage>.rec` | one 32-byte record per request: operation index, outcome, flags, client, intended, sent and done times in ns since the observation's epoch (`crates/xcomp/src/record.rs`) |
+| `<stage>.summary.json` | stage summary, below |
+| `<stage>.freshness.json` | G3: marker commits, probes, lags in ms, censored commits |
+| `final-edges.csv` | PostgreSQL and Neo4j: the exported edge set after the last stage |
+| `final-sample-answers.jsonl`, `final-stats.json` | Knotrel and GDS query paths: answers on 10 000 deterministic pairs, and Knotrel's stats |
+| `gds-refresh.json` | N4J-GDS: start and end of each generation |
+| `run.json` | arm, trace, plan, `result.epoch_unix_ns`, product information, failure if any |
+
+Outcomes: `ok`, `error` (nothing applied), `timeout` (unknown outcome), `not_sent`, `skipped` (a
+later update on an edge whose earlier update failed), `mismatch`.
+
+Stage summary (`<stage>.summary.json`):
+
+```json
+{"stage": "M1", "kind": "open",
+ "window": {"start_ns": 1, "end_ns": 2, "seconds": 20.0, "ended_early": false},
+ "requests": 0, "ok_requests": 0, "ok_update_ops": 0,
+ "throughput_ok_per_s": 0.0, "update_ops_per_s": 0.0, "offered": 0, "offered_per_s": 0.0,
+ "retried": 0,
+ "outcomes": {"Q+s": {"ok": 0, "timeout": 0}, "update": {"ok": 0}},
+ "classes": {"Q+s": {"latency_us": {"count": 0, "p50": 0, "p95": 0, "p99": 0, "p99_descriptive": 0,
+                                    "max": 0, "mean": 0.0},
+                     "per_second": [[0, [[value_us, count]]]]}},
+ "lateness_us": {"count": 0, "p50": 0, "p99": 0},
+ "freshness": {"commits": 0, "censored": 0, "max_lag_ms": 0.0},
+ "rewind": {"operations": 0, "tolerant": 0, "seconds": 0.0},
+ "plan": {"mode": "open", "rate": 800, "duration_s": 20}}
+```
+
+- Classes are the query classes, plus `update` (single updates) and `batch` (batches).
+- Latencies are in µs, from HDR histograms (1 µs to 60 s, 3 significant digits).
+- `p99` is the string `TAIL_LIMITED` below 1 000 successful requests. `p99_descriptive` always
+  holds the value.
+- `per_second` holds sparse histograms (`[value, count]` pairs), so seconds and rounds merge
+  exactly.
+
+## Checks: `xcomp oracle`
+
+```
+xcomp oracle check --trace FILE --stage NAME --records FILE [--lag-ms X] --out FILE
+xcomp oracle final --trace FILE --stage NAME --records FILE (--edges CSV | --sample JSONL [--edge-count N]) --out FILE
+xcomp oracle sample --trace FILE --out FILE
+xcomp oracle stats --trace FILE --edges CSV --out FILE
+```
+
+- **`pool` and `sequence` stages:** each answer is compared with the trace's expected answer. In
+  a sequence, answers that follow a failed update are `unchecked`.
+- **`open` stages:** for every query, the oracle computes the answer in two states:
+  - S_low, made of the updates acknowledged before the query was sent;
+  - S_high, made of the updates sent before its response arrived.
+
+  If both give the same answer, the query must match it, or it is `wrong`. Otherwise it is
+  `ambiguous`. A timed-out update is in S_high from its send time on, and never in S_low.
+- **G3** (with `--lag-ms`): an answer that differs from the current state but equals some
+  acknowledged state within that bound before the send is `stale` (section 10.4). The runner
+  passes the stage's largest marker lag, or the window's `stale_bound_ms` if one was decided.
+- **Stage L** (`--history L-backlog.rec --history-stage L-backlog`): the backlog's updates come
+  before the queries in both orders.
+- **Final state:** the expected edge set after the last stage, with the edges of timed-out updates
+  as wildcards, compared with the export; for Knotrel, with the sampled answers and the edge count.
+
+Check output (`checks/<stage>.json`):
+
+```json
+{"stage": "M1", "kind": "open",
+ "classes": {"Q+s": {"answered": 0, "correct": 0, "wrong": 0, "ambiguous": 0, "stale": 0, "unchecked": 0}},
+ "updates": {"outcomes": {"ok": 0}, "retried": 0}, "query_outcomes": {"ok": 0},
+ "invalid_history": null, "bad_records": 0, "not_equivalent": false,
+ "read_your_writes": {"after_cut_us": [], "after_link_us": []}}
+```
+
+`read_your_writes` appears only for `U-bridge`. Final check (`checks/final.json`):
+`expected_edges`, `exported_edges`, `wildcard_edges`, `missing`, `unexpected`, `sample_checked`,
+`sample_ambiguous`, `sample_wrong`, `bad_lines`, `not_equivalent`, `marker_lines_ignored`.
+
+- The store's export is checked in `checks/final.json`. The query path's sample (Knotrel, GDS) is
+  checked in `checks/final-sample.json` when both exist (G3).
+- In G3, `--ignore-markers` leaves out the marker edge. The edge count of the query path may then
+  exceed the expected one by that edge.
+
+## Windows: `scripts/run_xcomp_window.py`
+
+Its documentation is in the script. Paths on its command line must lie inside the repository,
+its parent or the sibling `evidence/` checkout (`scripts/cli_paths.py`); names in a window
+specification must be plain identifiers. In short:
+
+- `prepare` builds the pristine data directory of each arm and dataset, with the import of
+  section 5.
+- `window` runs one window. Before it starts, the runner:
+  - takes the host lock `evidence/.qualification-host.lock/`;
+  - runs the shared preflight with the campaign's thresholds and extended process pattern;
+  - takes the host snapshots;
+  - starts the memory sampler and the interference monitor.
+
+  Then it runs the observations in the frozen order. For each observation it:
+  - restores the pristine copy and starts the stack;
+  - samples every process of the stack and the load tool every 200 ms;
+  - runs `xcomp load`, stops the stack and runs every oracle check.
+
+  An observation that the interference monitor flags is repeated once at the end of the window.
+- `observe` runs one non-formal observation, with any plan. It serves the functional tests and
+  the tuning phase's rate calibration.
+- `schedule` prints the balanced order of a block.
+- Block I's procedure (import, index, ready, first verified query, restart) is not yet a
+  subcommand; `prepare` already times the load and the index build of each system.
+
+### Window directory
+
+`window.json` holds the specification plus:
+- `order`: a list of `{arm, round, position}`, rounds from 0;
+- `status`: COMPLETE, INCOMPLETE, STOPPED_NONCONFORMING, NOT_STARTED or INTERRUPTED (stop a window with SIGINT, so the lock is released);
+- `conformity`: CONFORMING, NONCONFORMING, OVER_MAXIMUM or UNKNOWN (`window_conformity.py`);
+- `observations`: a list of `{dir, status, not_equivalent}`;
+- `reference_arm`, and the hashes of the runner and the load tool.
+
+```
+windows/<window>/
+  window.json            specification, order, start and end, conformity, status, units
+  preflight/, memory.jsonl, host-before.txt, host-after.txt, swap-activity.json, gate/
+  obs/<nn>-<arm>-r<round>[-a<attempt>]/
+    observation.json     status (OK, INVALID, FAILED), reasons, not_equivalent, times
+    load/                output of xcomp load (raw .rec kept per the retention rule)
+    checks/<stage>.json, checks/final.json
+    resources.json       per stage: CPU, memory, disk, file cache, CLIENT_LIMITED
+    samples.jsonl        raw resource samples
+    logs/                product logs
+```
+
+`resources.json`:
+
+```json
+{"stages": {"R16": {"seconds": 15.0,
+   "stack_cpu_s": 0.0, "stack_cores_mean": 0.0, "load_cpu_s": 0.0, "load_cores_mean": 0.0,
+   "stack_footprint_steady_bytes": 0, "stack_rss_steady_bytes": 0, "stack_total_steady_bytes": 0,
+   "stack_disk_written_bytes": 0, "file_cache_delta_bytes": 0,
+   "client_limited": false, "client_limited_reasons": []}},
+ "observation": {"stack_total_peak_bytes": 0, "stack_rss_peak_bytes": 0, "load_rss_peak_bytes": 0,
+                 "exceeds_budget": false, "jvm_heap_used_peak_bytes": null},
+ "memory_method": "..."}
+```
+
+- `stack_total_*` uses the method of section 9.2. For PostgreSQL, it counts the shared memory
+  segment once plus each process's private footprint. For other stacks, it sums `phys_footprint`.
+  The smoke window validates the method.
+- A stage is CLIENT_LIMITED if the load tool used more than 1.5 cores on average, or if its send
+  lateness p99 exceeded 1 ms in an open-loop stage.
+- The observation EXCEEDS_BUDGET if the stack's peak total memory is above 6 GB.
+
+## Analysis: `scripts/analyze_xcomp.py`
+
+It reads the windows and computes the estimands of section 12:
+
+- per arm, the median over rounds and the order-statistic interval;
+- per pair of arms, the median of the per-round log ratio against the group's reference arm,
+  with the interval `[d(1), d(n)]`;
+- the classes against the margins (10 % for time, throughput and resources, 25 % for p99), with
+  TAIL_LIMITED, EXCEEDS_BUDGET, NOT_EQUIVALENT, INVALID and missing kept apart;
+- the closed set of statements per topology and group;
+- the descriptive import and cold-start block, and the trade-off tables across groups.
+
+## Verification without measurement
+
+- `cargo test -p xcomp`: unit tests of the generator, traces, oracle (against breadth-first search
+  on random histories, including history stages and stale answers), records, summaries, Bolt
+  encoding and the HTTP client.
+- `python3 -m unittest discover -s scripts/tests -p 'test_xcomp*.py'`: runner schedules, the host
+  lock, resource accounting, the analyzer's rules, and the plain-Python oracle.
+- `scripts/xcomp_oracle_crosscheck.py trace` on every 10k dataset, and `obs` on functional
+  observations: the plain-Python oracle must agree with every count of the Rust oracle.
+- **Functional runs** (`run_xcomp_window.py prepare` and `observe`) against the installed products
+  on a 2 000-node `sparse-d4` dataset, every stage for one to three seconds. These runs check
+  answers, update counts, rewinds and final states. They are not measurements, and their timings
+  are not results.
+
+## Deviations from the plan, for the maintainer's review
+
+1. **Crate.** The tools are a new workspace crate, `crates/xcomp`, with one binary and
+   subcommands. The plan names `crates/knotrel-benchmarks` with `xcomp-*` binaries. The new crate
+   does not depend on `knotrel-core`, so the oracle shares no code with any system.
+2. **Neo4j client.** The plan names a pinned community Bolt driver. The load tool uses its own
+   small Bolt 5.0–5.8 client instead, because it needs `tx_timeout` per statement and nothing
+   else. Decision D7 (comparison with the official Java driver) applies to it unchanged.
+3. **Pristine state between stages.** Stages that change the graph are rewound outside the timed
+   interval, so every stage starts from the pristine state and its query pools stay correct.
+4. **Ring batches** keep at most max(8, B) edges cut at once, because a batch cannot cut and
+   relink the same edge.
+5. **G3 updates.** The G3 update statements on the feeder's schema are a new reviewed file,
+   `config/postgresql/updates-g3.sql`. It mirrors the exploration's statements and needs review
+   before the freeze.
+6. **Stage L** writes its backlog while the derived side runs, so the derived side falls behind;
+   it does not pause it. The drain is measured with a marker written after the backlog.
+
+## Open items for S0 (tuning, before the freeze)
+
+- **Send lateness at low rates.** In the functional runs at 300 requests/s, the dispatcher's send
+  lateness p99 was several milliseconds. A thread sleep on macOS can wake late, and every such
+  stage would be CLIENT_LIMITED. S0 must check `--dispatch-spin-us`, or a dispatcher that yields
+  for the whole interval, against the load tool's CPU limit (1.5 cores).
+- **PostgreSQL memory total.** It counts `shared_memory_size` (about 2.2 GB with
+  `shared_buffers` 2 GB) once, plus each process's footprint. That is an upper bound when the
+  buffers are not all touched. The smoke window must choose the method by comparing it with the
+  postmaster's resident shared memory.
+- **G3 stale bound.** PLAN 10.4 counts as stale an answer equal to a state "within the measured
+  lag". With one marker every 200 ms, the largest marker lag can be below the derived side's lag
+  at another moment. In a functional run, a PGK-F query right after a cut saw a state 42 ms old,
+  while the largest marker lag was 29 ms. It counted as `wrong_answer`, which makes the cell
+  NOT_EQUIVALENT. A fixed bound (`stale_bound_ms`), or a denser marker schedule, is a protocol
+  decision for the maintainer.
+- **Neo4j heap.** The GC log is on. The heap peak in `resources.json` is still `null` until the
+  runner parses the log.
+- **Decision D7**, the Bolt round trip against the official Java driver.
