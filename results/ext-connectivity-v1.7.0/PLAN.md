@@ -1,15 +1,36 @@
 # External comparison: Knotrel 1.7.0 against Neo4j and PostgreSQL for dynamic connectivity
 
-**Status: protocol under review. No measurement is authorized.** This document is the design
-of [knotrel-benchmarks#15](https://github.com/knotrel/knotrel-benchmarks/issues/15). The
-maintainer reviews the method, the matrix, the hardware requirements and the time budget
-(section 20 lists the decisions). Until the maintainer approves the protocol, nothing listed
-here runs. That covers the exploration, the tuning, the smoke runs and the formal windows.
-After approval the protocol changes only through numbered revisions recorded on the campaign
-page. After the freeze it changes only through amendments.
+**Status: approved (revision r1, 2026-12-18), not frozen. Formal measurements are not
+authorized yet.** This document is the protocol of
+[knotrel-benchmarks#15](https://github.com/knotrel/knotrel-benchmarks/issues/15). The
+maintainer approved decisions D1–D10 on 2026-12-18, with the precisions recorded in section
+0. The approval authorizes the downloads, the tooling, the preliminary exploration and the
+independent review. **Before the freeze, the maintainer receives the exploration results, the
+final configurations, the disk space needed and the proposed session calendar. The formal
+measurements start only after the maintainer's confirmation.** The protocol changes only
+through numbered revisions recorded on the campaign page. After the freeze it changes only
+through amendments.
 
 This is an **external comparison**, kept apart from release qualification. It never changes a
 release verdict, and no release decision depends on it.
+
+## 0. Approval record
+
+On 2026-12-18 the maintainer approved D1–D10 (section 20) with these precisions, quoted in
+the original Italian and translated:
+
+| Precision | Original | Effect on this protocol |
+| --- | --- | --- |
+| P1 | "PostgreSQL 18, Neo4j Community e matrice core iniziale" ("PostgreSQL 18, Neo4j Community and the core matrix first") | PostgreSQL 18 (D3) and Neo4j Community (D4). The core matrix runs first; the extended matrix is not authorized (D2). |
+| P2 | "includi PostgreSQL UNLOGGED, classificando G2 come non-durable e chiarendo le differenze nella gestione del disco" ("include PostgreSQL UNLOGGED, classify G2 as non-durable and explain the differences in disk handling") | PG-CTE-U is included (D5). G2 is the **non-durable** group. Section 5.1 explains how unlogged tables and Knotrel's in-memory mode differ on disk. |
+| P3 | "includi PL/pgSQL BFS se soddisfa il criterio preregistrato" ("include PL/pgSQL BFS if it meets the preregistered criterion") | PG-BFS joins G1 only if P2 meets the criterion of section 5.3, measured in the exploration. No other path admits it. |
+| P4 | "fai revisionare indipendentemente le query SQL e Cypher, le configurazioni e l'equità del confronto" ("have the SQL and Cypher queries, the configurations and the fairness of the comparison independently reviewed") | The independent review of section 5.7 is **required** before the freeze (D8), and its findings and their resolution are recorded in `REVIEW.md`. |
+| P5 | "autorizzo i download previsti, la preparazione degli strumenti e l'esplorazione preliminare" ("I authorize the planned downloads, the tool preparation and the preliminary exploration") | Section 16's downloads, the tooling of section 17 and the non-formal exploration may proceed (D9). |
+| P6 | "approvo un massimo di 26 ore di misurazioni formali, da pianificare in sessioni concordate" ("I approve at most 26 hours of formal measurements, to be scheduled in agreed sessions") | **At most 26 h of formal windows** (D10), counted as host time from each window's preflight to its last record. Each session is agreed with the maintainer beforehand. |
+| P7 | "Prima del freeze presentami i risultati dell'esplorazione, le configurazioni definitive, lo spazio disco necessario e il calendario proposto. L'avvio delle misurazioni formali attende la mia conferma." ("Before the freeze, present the exploration results, the final configurations, the disk space needed and the proposed calendar. The start of the formal measurements awaits my confirmation.") | A pre-freeze package goes to the maintainer (section 17, step 6). No smoke or formal window runs before the maintainer confirms. |
+
+The authorization to run this campaign in parallel with Knotrel 1.8.0 development is recorded
+on #15.
 
 **In short:**
 
@@ -22,7 +43,7 @@ release verdict, and no release decision depends on it.
   selected explicitly, and `compact-bfs` as the internal control.
 - **Three equivalence groups by contract.** Arms are compared only inside their group:
   - **G1, durable and synchronous:** read-your-writes after an acknowledgement synced to disk;
-  - **G2, in memory:** acknowledged writes are lost on a crash;
+  - **G2, non-durable:** acknowledged writes can be lost on a crash;
   - **G3, derived index:** a durable source, and connectivity answered from a derived structure
     with measured freshness lag.
 
@@ -163,8 +184,8 @@ All arms derive the same effective graph from the same registered topology.
 | **PG-CTE** | PostgreSQL 18, indexed recursive CTE (5.3), `fsync=on`, `synchronous_commit=on`, `wal_sync_method=fsync_writethrough` | durable | G1 |
 | **N4J-CY** | Neo4j Community 2026.11, reviewed Cypher reachability (5.4), default transaction log flush | durable | G1 |
 | **K-BFS-D** | Knotrel 1.7.0, `compact-bfs` (the default engine), durable: internal control, block K only | durable | G1 (block K) |
-| **K-CF-M** | Knotrel 1.7.0, `cluster-forest`, `KNOTREL_MODE=standalone` (in memory) | in-memory | G2 |
-| **PG-CTE-U** | PostgreSQL 18, the same CTE on `UNLOGGED` tables, `synchronous_commit=off` | in-memory | G2 |
+| **K-CF-M** | Knotrel 1.7.0, `cluster-forest`, `KNOTREL_MODE=standalone` (in memory) | non-durable | G2 |
+| **PG-CTE-U** | PostgreSQL 18, the same CTE on `UNLOGGED` tables, `synchronous_commit=off` | non-durable | G2 |
 | **PGK-F** | PostgreSQL 18 (durable source) → Knotrel 1.7.0 PostgreSQL feeder → Knotrel `cluster-forest`, `source_managed`, lifecycle on | derived index | G3 |
 | **N4J-GDS** | Neo4j (durable store) + GDS WCC labels written to a node property by a refresher loop (5.4); queries compare labels | derived index | G3 |
 
@@ -172,14 +193,33 @@ All arms derive the same effective graph from the same registered topology.
 - **G1.** A success response means the change is synced to stable storage and visible to every
   later query. The flush primitive is checked per arm (5.6). An arm whose commit does not
   issue a flush of the same strength has its write metrics reported separately, as G1-w.
-- **G2.** A success response means the change is visible to every later query and is lost on
-  a crash. Neo4j has no supported in-memory mode, so it has no G2 arm. Disabling Neo4j
+- **G2, non-durable.** A success response means the change is visible to every later query
+  and can be lost on a crash. Neo4j has no supported non-durable mode, so it has no G2 arm. Disabling Neo4j
   durability to manufacture parity is excluded (`AGENTS.md`).
 - **G3.** The authoritative store is durable. Connectivity is answered from a structure
   derived from it, with bounded but nonzero staleness, which is measured.
 
-PG-CTE-U is decision D5. It gives PostgreSQL its in-memory counterpart, so that Knotrel's
-in-memory mode is not compared with a durable database.
+PG-CTE-U is included (D5, precision P2). It gives PostgreSQL a non-durable counterpart, so
+that Knotrel's in-memory mode is not compared with a durable database.
+
+**G2 is non-durable, and its two arms handle the disk differently.** Both arms can lose
+acknowledged writes in a crash, and that is the whole of what G2 holds equal. Everything else
+about the disk differs:
+
+| | Knotrel standalone mode (K-CF-M) | PostgreSQL `UNLOGGED` tables (PG-CTE-U) |
+| --- | --- | --- |
+| Where the graph lives | only in the server process's memory | in data files on disk, cached in `shared_buffers` and the OS page cache |
+| What a write does on disk | nothing | changes a page in memory; no WAL record is written for an unlogged table. The background writer and the checkpointer later write dirty pages to the data files, off the commit path. |
+| What a commit waits for | the in-memory update | the in-memory page change and the commit record; with `synchronous_commit=off` it does not wait for any flush |
+| After a clean stop and restart | the graph is gone | the data are kept |
+| After a crash (or an immediate shutdown) | the graph is gone | each unlogged table is reset to empty during recovery |
+| Graph larger than memory | not possible | possible: pages are read back from disk |
+| Disk I/O while running | none | background writes of dirty pages, and reads of evicted pages |
+
+So PG-CTE-U pays for background disk writes that K-CF-M never does. The writes are measured
+(per-process bytes written, section 9.2) and stay in its CPU and I/O costs. In turn, PG-CTE-U
+survives a clean restart, and Knotrel's standalone mode does not. Restart-to-ready (block I)
+shows that difference, and the report states it next to every G2 result.
 
 ### 5.2 Knotrel
 
@@ -227,11 +267,18 @@ SELECT EXISTS (SELECT 1 FROM reach WHERE n = $2::bigint);
 The exploration records `EXPLAIN (ANALYZE, BUFFERS)` on every topology to confirm three
 things: the early exit, index-only scans, and no sequential scan of `edges`.
 
-**Candidate P2 (optional, decision D6):** a reviewed PL/pgSQL bidirectional BFS that expands
-the smaller frontier first. If the exploration shows P2 at least 2× faster than P1 on
-long positive queries, the maintainer decides whether P2 joins G1 as a second PostgreSQL arm
-(PG-BFS). The issue asks for a recursive query, and P2 would give PostgreSQL its best reviewed
-strategy.
+**Candidate P2 (conditional, decision D6, precision P3):** a reviewed PL/pgSQL
+bidirectional BFS that expands the smaller frontier first. It joins G1 as a second PostgreSQL
+arm (PG-BFS) **only if it meets the preregistered criterion: at least 2× faster than P1 on
+long positive queries.** It is evaluated in the exploration, before the freeze:
+- **measured:** the median latency of Q+l queries at one client on the 10k datasets;
+- **met:** P2's median is at most half of P1's on at least 3 of the 5 topologies, and every
+  answer of both equals the oracle's.
+
+This states how "2× faster on long positive queries" is measured. It was written before any
+exploration data existed. If the criterion is not met, P2 stays out and the exploration
+records its numbers. The issue asks for a recursive query, and P2 would give PostgreSQL its
+best reviewed strategy.
 
 **Rejected strategies, with reasons:**
 - The `CYCLE`/`SEARCH` clauses track paths, which this question does not need.
@@ -356,7 +403,12 @@ and reviewed. The review covers:
 - that each configuration is one a competent operator of that product would choose for this
   workload.
 
-An external reviewer familiar with PostgreSQL or Neo4j is welcome (decision D8).
+**The independent review is required (D8, precision P4).** A reviewer who did not write
+the queries or configurations reviews them, together with the fairness of the comparison. The
+reviewer is given the code, the configurations and this protocol, not the author's
+conclusions. `REVIEW.md` in this directory records each finding and its resolution: changed,
+or kept with a reason. The review happens before the freeze, and the pre-freeze package
+includes it.
 
 ## 6. Datasets
 
@@ -791,9 +843,11 @@ is planned on the host (section 15).
 G1 becomes 6 rounds with stages of 15 s instead of 20 s. This fallback is fixed before the
 freeze. A window is never split below one balanced unit.
 
-**Cap.** The formal collection may not exceed **26 h** of host time, the core plus the spare
-windows. If a projection during the campaign exceeds it, collection stops after the window
-in progress, and the maintainer decides.
+**Cap (precision P6).** The formal windows may not exceed **26 h** in total, counted as host
+time from each window's preflight to its last record. That covers the core and spare windows;
+the smoke windows are outside the cap. Every session is agreed with the maintainer
+beforehand. If a projection during the campaign exceeds the cap, collection stops after the
+window in progress, and the maintainer decides.
 
 ## 15. Host conditions, non-interference and stop rules
 
@@ -864,7 +918,7 @@ campaign, a heavy build or a test. This is enforced by machinery, not by trust:
 | Interference flags a unit | the unit is INVALID and repeated once; a second flag leaves it missing |
 | Free disk below 20 GB | stop after the step; the window is incomplete and reported |
 | Oracle mismatch | the observation is NOT_EQUIVALENT, and collection continues. If it repeats in every round of a cell, the cell is NOT_EQUIVALENT. |
-| Projected formal time above 26 h | stop after the window; maintainer decision |
+| Projected formal windows above 26 h | stop after the window; maintainer decision |
 | Product crash or hang | the observation is FAILED with logs; the next observation starts from a fresh restore |
 
 ## 16. Disk, evidence and downloads
@@ -932,12 +986,21 @@ No Docker image is pulled. No external dataset is downloaded: every dataset is g
 4. **Tuning per arm** (non-formal): each product's settings, starting from section 5,
    changed only with a recorded reason. Then the calibration of `R_low`, `R_high` and
    `R_low_u` per group and cell.
-5. **Smoke windows** (non-formal, under the window rules):
+5. **Independent review** (5.7), recorded in `REVIEW.md`.
+6. **Pre-freeze package to the maintainer (precision P7):**
+   - the exploration results;
+   - the final configurations and query texts;
+   - the disk space needed;
+   - the proposed calendar of sessions.
+
+   Nothing below runs before the maintainer confirms.
+7. **Smoke windows** (non-formal, under the window rules):
    - observation length;
    - memory accounting;
    - oracle checks;
    - balance of the run order.
-6. **Review** (5.7), then the **freeze record** `FREEZE.json`:
+8. **Freeze record** `FREEZE.json`. A change caused by the smoke windows is reported to the
+   maintainer before the freeze. The record holds:
    - SHAs and artifact hashes;
    - configuration hashes, query texts and plans;
    - seeds and the SHA-256 of every dataset and trace;
@@ -977,15 +1040,17 @@ arm is `FASTER` or `SMALLER` than its group's Knotrel arm. Each cell is explaine
 evidence: plans, profiles, resource samples. A cell with no explanation is listed as
 "unexplained", never omitted. Unfavourable cells for any arm stay in the tables.
 
-## 20. Decisions requested from the maintainer
+## 20. Decisions
 
-| # | Decision | Recommendation |
+All approved by the maintainer on 2026-12-18, with the precisions of section 0.
+
+| # | Decision | Recommendation (r0) |
 | --- | --- | --- |
 | D1 | Approve the method: three groups, native layout, stages, oracle, analysis | approve |
 | D2 | Matrix: core (19 formal windows, ~24 h of host time) or core + extended (+5 windows, ~6.5 h) | core first; decide on extended after the core report |
 | D3 | PostgreSQL 18 (latest patch at freeze) or 19 | 18: continuity with the feeder campaigns |
 | D4 | Neo4j Community 2026.11 or Enterprise (licence permitting publication) | Community |
-| D5 | Include PG-CTE-U (G2) | include: it gives PostgreSQL its in-memory counterpart |
+| D5 | Include PG-CTE-U (G2) | include: it gives PostgreSQL its non-durable counterpart |
 | D6 | Add PG-BFS (P2) if the exploration shows ≥ 2× over P1 | add, as a second PostgreSQL arm in G1 |
 | D7 | Neo4j driver rule (20 % round-trip gate against the official driver) | approve |
 | D8 | External review of SQL and Cypher before the freeze | welcome, not blocking |
@@ -1012,3 +1077,4 @@ evidence: plans, profiles, resource samples. A cell with no explanation is liste
 | Revision | Date | Change |
 | --- | --- | --- |
 | r0 | 2026-12-17 | first draft for review |
+| r1 | 2026-12-18 | maintainer approval of D1–D10 with precisions P1–P7 (section 0): G2 non-durable, with its disk handling explained (5.1); measurement of the PG-BFS criterion (5.3); independent review required (5.7); formal windows capped at 26 h in agreed sessions (14); a pre-freeze package before any smoke or formal window (17) |
