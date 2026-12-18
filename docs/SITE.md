@@ -291,3 +291,38 @@ Schema 1 (`schema_version: 1`), checked by `validate_engines`:
 
 No class or statement is converted, merged or dropped.
 
+
+## External comparisons
+
+`docs/data/external-comparisons.json` holds comparisons of Knotrel with other
+systems (Neo4j, PostgreSQL), kept apart from release qualification as
+`AGENTS.md` requires. The generator renders them under **Competitors**:
+`competitors.html` lists the campaigns, and each campaign gets
+`external/<id>.html` (overview) and `external/<id>-protocol.html` (the protocol
+at a glance, rendered from the dataset). The linked plan is canonical.
+`campaigns.html` points to this section, so every external campaign is
+reachable from the site's navigation.
+
+Schema 1 (`schema_version: 1`), checked by `validate_external`:
+
+- identity: a slug `id`, `title`, `scope`, `issue_url`, `host`, `approval`,
+  and a `status` from the closed set `protocol under review`, `approved`,
+  `frozen`, `collecting`, `reported`;
+- `summary`: nonempty lines; `protocol` and optional `related`: documents given
+  as **commit permalinks**;
+- `systems` (name, version, role, deployment) and `arms` (id, name, strategy
+  and a `durability` class: `durable`, `non-durable` or `derived index`);
+- `groups`: equivalence groups with their contract. Every arm belongs to a
+  group, and a group never mixes durability classes, so the page never
+  presents a comparison across contracts as like-for-like;
+- `datasets` and `workloads` (a header row then rows), `metrics`, `limits`
+  and a `budget` (windows, host hours, what fits the host, what needs more);
+- until `status` is `reported`, the entry has **no `results` key** and states
+  why in `no_results`. The result schema is added by the revision that
+  publishes the first report.
+
+The first entry, `ext-connectivity-v1.7.0`, is the protocol of
+[#15](https://github.com/knotrel/knotrel-benchmarks/issues/15) under review.
+Its permalinks point to the protocol commit on its pull request branch; after
+the merge, a follow-up points them to the merge commit on `main`, as for the
+release campaigns.

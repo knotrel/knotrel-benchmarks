@@ -53,7 +53,8 @@ class SiteTests(unittest.TestCase):
     def test_links_and_generated_files(self):
         engines = json.loads((site.DOCS / 'data/engine-comparisons.json').read_text())
         campaigns = json.loads((site.DOCS / 'data/campaigns.json').read_text())
-        for name, output in site.generate(self.live, engines, campaigns).items():
+        external = json.loads((site.DOCS / 'data/external-comparisons.json').read_text())
+        for name, output in site.generate(self.live, engines, campaigns, external).items():
             self.assertEqual((site.DOCS / name).read_text(), output)
             parser = Links()
             parser.feed(output)
@@ -339,6 +340,55 @@ class SchemaTwoTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ExternalComparisonTests(unittest.TestCase):
+    """The External comparisons section: separate from releases, protocol links pinned, no result before a report."""
+
+    def setUp(self):
+        self.releases = copy.deepcopy(PLANNED)
+        self.external = json.loads((site.DOCS / 'data/external-comparisons.json').read_text())
+        self.c = self.external['campaigns'][0]
+
+    def pages(self, external=None):
+        return site.generate(self.releases, None, None, external or self.external)
+
+    def test_section_pages_and_no_results(self):
+        pages = self.pages()
+        index = pages['competitors.html']
+        self.assertIn(f'external/{self.c["id"]}.html', index)
+        self.assertIn('These pages do not compare Knotrel releases', index)
+        overview = pages[f'external/{self.c["id"]}.html']
+        self.assertIn('NOT A RELEASE COMPARISON', overview)
+        self.assertIn('No measurements published.', overview)
+        self.assertIn(self.c['protocol'][0]['url'], overview)
+        protocol = pages[f'external/{self.c["id"]}-protocol.html']
+        self.assertIn('Protocol at a glance', protocol)
+        self.assertIn('Neo4j or PostgreSQL is better', protocol)
+        self.assertNotIn('results', self.c)
+
+    def test_every_arm_is_in_one_durability_class_group(self):
+        durability = {a['id']: a['durability'] for a in self.c['arms']}
+        for g in self.c['groups']:
+            self.assertEqual(len({durability[a] for a in g['arms']}), 1, g['id'])
+
+    def test_refusals(self):
+        for mutate in (lambda c: c.update(results=[]),
+                       lambda c: c.pop('no_results'),
+                       lambda c: c['protocol'][0].update(url='https://github.com/knotrel/knotrel-benchmarks/blob/main/x.md'),
+                       lambda c: c.update(status='done'),
+                       lambda c: c['groups'][0]['arms'].append(next(a['id'] for a in c['arms']
+                                                                    if a['durability'] != 'durable')),
+                       lambda c: c['groups'].pop(),
+                       lambda c: c['arms'][0].update(durability='mostly durable')):
+            external = copy.deepcopy(self.external)
+            mutate(external['campaigns'][0])
+            with self.assertRaises((AssertionError, KeyError, StopIteration)):
+                self.pages(external)
+
+    def test_empty_section(self):
+        page = site.generate(self.releases)['competitors.html']
+        self.assertIn('No external comparison planned yet.', page)
 
 
 class EngineComparisonTests(unittest.TestCase):

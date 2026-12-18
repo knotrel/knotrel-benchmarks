@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the static performance site from validated release, campaign and engine-comparison summaries."""
+"""Generate the static performance site from validated release, campaign, engine and external-comparison summaries."""
 import argparse
 import html
 import json
@@ -274,7 +274,7 @@ def page(title, content, prefix='', active='Overview'):
 <link rel="icon" href="{prefix}assets/mark.svg"><link rel="stylesheet" href="{prefix}assets/performance.css">
 <script src="{prefix}assets/site.js" defer></script></head><body>
 <a class="skip" href="#main">Skip to content</a><header><a class="brand" href="{prefix}index.html"><img src="{prefix}assets/mark.svg" alt="" width="30" height="30">Knotrel <span>Performance</span></a><nav aria-label="Main">{nav}</nav><button id="theme" class="theme-button" type="button" aria-label="Switch to light mode" title="Switch to light mode">{icon("sun")}{icon("moon")}</button></header>
-<main id="main">{content}</main><footer><div><strong>Knotrel Performance</strong><p>Measurements with context. Evidence you can inspect.</p></div><div><a href="https://knotrel.github.io/knotrel/">Knotrel documentation ↗</a><a href="{REPO}">Benchmark repository ↗</a><a href="{prefix}data/releases.json">Release data · JSON</a><a href="{prefix}data/campaigns.json">Campaign data · JSON</a><a href="{prefix}data/engine-comparisons.json">Engine data · JSON</a></div></footer></body></html>'''
+<main id="main">{content}</main><footer><div><strong>Knotrel Performance</strong><p>Measurements with context. Evidence you can inspect.</p></div><div><a href="https://knotrel.github.io/knotrel/">Knotrel documentation ↗</a><a href="{REPO}">Benchmark repository ↗</a><a href="{prefix}data/releases.json">Release data · JSON</a><a href="{prefix}data/campaigns.json">Campaign data · JSON</a><a href="{prefix}data/engine-comparisons.json">Engine data · JSON</a><a href="{prefix}data/external-comparisons.json">External comparison data · JSON</a></div></footer></body></html>'''
 
 
 def badges(r):
@@ -355,7 +355,10 @@ def campaigns_index(campaigns, history=()):
             for c in campaigns) + '</div>'
     return page('Campaigns', '<p class="eyebrow">CAMPAIGNS</p><h1>Every campaign.<br>Its plan and its reports.</h1>'
                 '<p class="lead">Qualification and measurement campaigns, each with its plan, protocols, reports and '
-                f'canonical evidence.</p>{body}{history_section(history)}', active='Campaigns')
+                f'canonical evidence.</p>{body}{history_section(history)}'
+                '<h2>External comparison campaigns</h2><p>Campaigns that compare Knotrel with other systems (Neo4j, '
+                'PostgreSQL) are kept apart from release qualification. They are listed under '
+                '<a href="competitors.html">Competitors</a>.</p>', active='Campaigns')
 
 
 def interval(value):
@@ -657,13 +660,158 @@ def engines_index(comparisons):
                 f'reports are under <a href="releases.html">Releases</a>.</p>{body}', active='Engines')
 
 
-def generate(data, engines=None, campaigns=None):
+EXTERNAL_SCHEMA = 1
+#: Life cycle of an external comparison campaign (docs/SITE.md, "External comparisons"). Until a report exists the
+#: page carries no measurement: the result schema is defined by the revision that publishes the first report.
+EXTERNAL_STATUSES = ('protocol under review', 'approved', 'frozen', 'collecting', 'reported')
+#: Durability classes of an equivalence group. Arms of different groups are never compared with each other.
+DURABILITY_CLASSES = ('durable', 'non-durable', 'derived index')
+
+
+def validate_external(data):
+    """External comparisons (Knotrel against other systems): identity, protocol links, groups and no early results.
+
+    Every link to a protocol document is a commit permalink. A campaign that has not reached ``reported`` carries
+    no ``results`` key at all, so a page can never show a value before its report exists."""
+    if not __debug__:
+        raise RuntimeError('Validation requires Python without -O')
+    assert data['schema_version'] == EXTERNAL_SCHEMA, 'Unsupported external-comparison schema'
+    seen = set()
+    for c in data['campaigns']:
+        assert re.fullmatch(r'[a-z0-9][a-z0-9.-]*', c['id']) and c['id'] not in seen, 'Unique slug id required'
+        seen.add(c['id'])
+        for key in ('title', 'scope', 'issue_url', 'host', 'approval'):
+            assert nonempty(c.get(key)), f'External comparison requires {key}'
+        assert c['issue_url'].startswith('https://'), 'Issue link must be HTTPS'
+        assert c['status'] in EXTERNAL_STATUSES, 'Unknown external-comparison status'
+        assert c['summary'] and all(nonempty(x) for x in c['summary']), 'Summary required'
+        assert c['protocol'], 'Protocol documents required'
+        for doc in c['protocol'] + c.get('related', []):
+            assert nonempty(doc['label']) and PERMALINK.fullmatch(doc['url']), 'Protocol links must be commit permalinks'
+        assert c['systems'], 'Systems under test required'
+        for s in c['systems']:
+            for key in ('name', 'version', 'role', 'deployment'):
+                assert nonempty(s.get(key)), f'System {key} required'
+        arms = set()
+        for a in c['arms']:
+            assert re.fullmatch(r'[A-Z][A-Za-z0-9-]*', a['id']) and a['id'] not in arms, 'Unique arm id required'
+            arms.add(a['id'])
+            for key in ('name', 'strategy', 'durability'):
+                assert nonempty(a.get(key)), f'Arm {key} required'
+            assert a['durability'] in DURABILITY_CLASSES, 'Unknown durability class'
+        assert c['groups'], 'Equivalence groups required'
+        grouped = set()
+        for g in c['groups']:
+            assert nonempty(g['id']) and nonempty(g['name']) and nonempty(g['contract'])
+            assert g['arms'] and set(g['arms']) <= arms, 'A group names declared arms'
+            assert len({next(a['durability'] for a in c['arms'] if a['id'] == x) for x in g['arms']}) == 1, \
+                'A group never mixes durability classes'
+            grouped |= set(g['arms'])
+        assert grouped == arms, 'Every arm belongs to an equivalence group'
+        for key in ('datasets', 'workloads', 'metrics', 'limits'):
+            assert c[key] and all(nonempty(x) for row in c[key] for x in (row if isinstance(row, list) else [row])), \
+                f'{key} required'
+        budget = c['budget']
+        for key in ('windows', 'host_hours', 'fits_host', 'needs_more'):
+            assert nonempty(budget.get(key)), f'Budget {key} required'
+        if c['status'] != 'reported':
+            assert 'results' not in c, 'No result before the campaign is reported'
+            assert nonempty(c.get('no_results')), 'Say why no result is published'
+    return seen
+
+
+def external_table(caption, head, rows):
+    """A wrapping table: one header row, cells escaped."""
+    return ('<div class="table-wrap" role="region" aria-label="Scrollable table"><table class="wrap">'
+            f'<caption>{esc(caption)}</caption><thead><tr>' + ''.join(f'<th scope="col">{esc(h)}</th>' for h in head)
+            + '</tr></thead><tbody>' + ''.join('<tr><th scope="row">' + esc(r[0]) + '</th>'
+                                               + ''.join(f'<td>{esc(x)}</td>' for x in r[1:]) + '</tr>' for r in rows)
+            + '</tbody></table></div>')
+
+
+def external_page(c):
+    """Overview of one external comparison: status, systems, groups and links; no value before its report."""
+    systems = external_table('Systems under test, pinned at freeze.', ('System', 'Version', 'Role', 'Deployment'),
+                             [(s['name'], s['version'], s['role'], s['deployment']) for s in c['systems']])
+    groups = external_table('Arms are compared only inside their equivalence group.',
+                            ('Group', 'Contract', 'Arms'),
+                            [(f'{g["id"]} · {g["name"]}', g['contract'], ', '.join(g['arms'])) for g in c['groups']])
+    summary = ''.join(f'<li>{esc(x)}</li>' for x in c['summary'])
+    return page(c['title'],
+                f'<p class="eyebrow">EXTERNAL COMPARISON / {esc(c["status"]).upper()} / NOT A RELEASE COMPARISON</p>'
+                f'<h1>{esc(c["title"])}</h1><p class="lead">{esc(c["scope"])}</p>'
+                f'<p><span class="badge">{esc(c["status"])}</span> {esc(c["approval"])} · '
+                f'<a href="{esc(c["issue_url"])}">Tracking issue ↗</a></p>'
+                f'<p><a class="icon-link" href="{esc(c["id"])}-protocol.html">{icon("measure")}Protocol at a glance '
+                f'{icon("arrow")}</a></p>'
+                f'<h2>Summary</h2><ul>{summary}</ul><h2>Systems</h2>{systems}<h2>Equivalence groups</h2>{groups}'
+                f'<h2>Protocol documents</h2><p>{doc_links(c["protocol"])}</p>'
+                + (f'<p>{doc_links(c["related"])}</p>' if c.get('related') else '')
+                + (f'<div class="empty"><span class="badge">No results</span><h2>No measurements published.</h2>'
+                   f'<p>{esc(c["no_results"])}</p></div>' if c['status'] != 'reported' else '')
+                + f'<p class="note">Host: {esc(c["host"])}. This page summarizes; the linked protocol is canonical. '
+                'External comparisons are kept apart from release qualification and do not change any release '
+                'verdict.</p>', '../', 'Competitors')
+
+
+def external_protocol_page(c):
+    """The protocol at a glance, rendered from the dataset; the linked plan stays canonical."""
+    arms = external_table('Each arm, its query or engine strategy and its durability class.',
+                          ('Arm', 'Name', 'Strategy', 'Durability'),
+                          [(a['id'], a['name'], a['strategy'], a['durability']) for a in c['arms']])
+    datasets = external_table('Deterministic generators; edge counts and degree distributions are recorded at freeze.',
+                              c['datasets'][0], c['datasets'][1:])
+    workloads = external_table('Mixes, concurrency and offered load.', c['workloads'][0], c['workloads'][1:])
+    metrics = ''.join(f'<li>{esc(x)}</li>' for x in c['metrics'])
+    limits = ''.join(f'<li>{esc(x)}</li>' for x in c['limits'])
+    b = c['budget']
+    return page(f'{c["title"]}: protocol',
+                f'<p class="eyebrow">EXTERNAL COMPARISON / PROTOCOL / {esc(c["status"]).upper()}</p>'
+                f'<h1>Protocol at a glance</h1><p class="lead">{esc(c["title"])}. The canonical text is the plan: '
+                f'{doc_links(c["protocol"][:1])}</p>'
+                f'<p><a class="icon-link" href="{esc(c["id"])}.html">{icon("arrow")}Campaign overview</a></p>'
+                f'<h2>Arms</h2>{arms}<h2>Datasets</h2>{datasets}<h2>Workloads</h2>{workloads}'
+                f'<h2>Metrics</h2><ul>{metrics}</ul>'
+                f'<h2>Host and budget</h2><ul><li>Windows: {esc(b["windows"])}</li><li>Host time: {esc(b["host_hours"])}'
+                f'</li><li>Fits this host: {esc(b["fits_host"])}</li><li>Needs a larger host: {esc(b["needs_more"])}</li>'
+                f'</ul><h2>What this comparison does not show</h2><ul>{limits}</ul>'
+                '<p class="note">Arms of different equivalence groups are never compared. A stale answer is never '
+                'counted as a faster answer. Every cell where Neo4j or PostgreSQL is better is reported, with the '
+                'reason.</p>', '../', 'Competitors')
+
+
+def external_index(campaigns):
+    """The External comparisons section: Knotrel against other systems, separate from release reports."""
+    if not campaigns:
+        body = '<div class="empty"><h2>No external comparison planned yet.</h2></div>'
+    else:
+        body = '<div class="grid">' + ''.join(
+            f'<a class="card release" href="external/{c["id"]}.html"><span class="badge">{esc(c["status"])}</span>'
+            f'<h3>{esc(c["title"])} <span>{icon("arrow")}</span></h3><p>{esc(c["scope"])}</p>'
+            + ('<p class="note">No measurements published.</p>' if c['status'] != 'reported' else '') + '</a>'
+            for c in campaigns) + '</div>'
+    return page('External comparisons',
+                '<p class="eyebrow">EXTERNAL COMPARISONS</p><h1>Compare the service.<br>Account for the contract.</h1>'
+                '<p class="lead">Knotrel against other systems that answer the same connectivity question, on the same '
+                'datasets and traces. These pages do not compare Knotrel releases: release reports are under '
+                f'<a href="releases.html">Releases</a>.</p>{body}'
+                '<h2>Fair comparisons</h2><p>Use the same logical graph and trace, validate answers independently, '
+                'include required synchronization or recomputation, and report full-stack resources. Arms are compared '
+                'only with arms of the same durability and consistency contract; non-equivalent cases are reported '
+                'separately.</p><h2>Periodic, versioned campaigns</h2><p>Review the need for a refresh quarterly or '
+                'after a relevant minor release. Every campaign pins versions, configurations and hardware. Historical '
+                'reports remain unchanged.</p>', active='Competitors')
+
+
+def generate(data, engines=None, campaigns=None, external=None):
     """Build deterministic pages without running any benchmarks."""
     campaigns = campaigns or {'schema_version': CAMPAIGN_SCHEMA, 'campaigns': []}
     campaign_ids = validate_campaigns(campaigns)
     validate(data, campaign_ids)
     engines = engines or {'schema_version': ENGINE_SCHEMA, 'comparisons': []}
     validate_engines(engines)
+    external = external or {'schema_version': EXTERNAL_SCHEMA, 'campaigns': []}
+    validate_external(external)
     releases = data['releases']
     published = sum(r['status'] == 'published' for r in releases)
     outputs = {}
@@ -672,7 +820,7 @@ def generate(data, engines=None, campaigns=None):
 <section><div class="section-title"><div><p class="eyebrow">RELEASE TRACKER</p><h2>A baseline for every change.</h2></div><a href="releases.html" class="icon-link">All releases {icon("arrow")}</a></div><div class="grid">{cards(releases)}</div><p class="note">The public series starts at 1.0.0 against a frozen 0.9.x reference. Planned reports contain no measurements. Published reports link to their campaign evidence.</p></section>
 <section><p class="eyebrow">THREE VIEWS, ONE WORKLOAD</p><h2>Speed is only part of the story.</h2><div class="grid"><article class="card"><span class="number">01 / LATENCY</span><h3>How long do answers take?</h3><p>p50, p95 and p99 alongside throughput, failures and update visibility.</p></article><article class="card"><span class="number">02 / MEMORY</span><h3>What does the graph cost?</h3><p>Steady and peak memory. Heap and RSS, with process boundaries made explicit.</p></article><article class="card"><span class="number">03 / CPU</span><h3>How much work gets done?</h3><p>CPU time and utilization, interpreted against successful operations and offered load.</p></article></div></section>
 <section><div class="section-title"><div><p class="eyebrow">ENGINE COMPARISONS</p><h2>Same build. Different engines.</h2></div><a href="engines.html" class="icon-link">All engine comparisons {icon("arrow")}</a></div><p>Engines measured on one Knotrel build, separate from the release reports: for example cluster-forest against compact-bfs, ETT and HDT (CF5, candidate 02cba68).</p></section>
-<section class="callout"><p class="eyebrow">EXTERNAL COMPARISONS</p><h2>Same question. Different systems.</h2><p>Neo4j and PostgreSQL comparisons are planned after 1.1.0 and selected profiling work. Freshness, atomicity and full-stack costs are part of the comparison.</p><a href="competitors.html" class="icon-link">{icon("compare")}View the experiment scope {icon("arrow")}</a></section>''')
+<section class="callout"><p class="eyebrow">EXTERNAL COMPARISONS</p><h2>Same question. Different systems.</h2><p>Knotrel against Neo4j and PostgreSQL on the same datasets and traces, compared only within equal durability and consistency contracts. Freshness, atomicity and full-stack costs are part of the comparison. The first protocol is under review; no results are published.</p><a href="competitors.html" class="icon-link">{icon("compare")}View the external comparisons {icon("arrow")}</a></section>''')
     outputs['releases.html'] = page('Release explorer', f'<p class="eyebrow">RELEASE EXPLORER</p><h1>Every release.<br>Its own evidence.</h1><p class="lead">Exact references are selected at campaign freeze and remain attached to that report.</p><div class="grid">{cards(releases)}</div><h2>Reference selection</h2><ol><li>Previous patch in the same minor, if available.</li><li>Latest patch of the previous available minor.</li><li>Latest patch of the previous major.</li><li>1.0.0 on the stable longitudinal workload subset.</li></ol><p>Duplicate references are removed. For 1.0.0, use the latest released 0.9.x patch at freeze. Missing or incompatible comparisons are explained, never filled with historical ratios from another environment.</p>', active='Releases')
     for r in releases:
         if r['status'] == 'planned':
@@ -688,7 +836,10 @@ def generate(data, engines=None, campaigns=None):
         campaign_link = (f'<p><a class="icon-link" href="../campaigns/{esc(r["campaign_page"])}.html">{icon("flask")}Qualification campaign: plan, reports and evidence {icon("arrow")}</a></p>'
                          if r.get('campaign_page') else '')
         outputs[f'releases/{r["version"]}.html'] = page(f'v{release_label(r)}', f'<p class="eyebrow">RELEASE REPORT / {esc(r["status"])}{" / PRERELEASE" if is_prerelease(r) else ""}</p><h1>Knotrel {esc(release_label(r))}</h1><p class="lead">{esc(r["baseline_policy"])}</p>{decision_note(r)}{campaign_link}{detail}<h2>What this comparison covers</h2><div class="grid"><article class="card"><h3>Response & capacity</h3><p>Latency distributions, throughput, failures and concurrent updates.</p></article><article class="card"><h3>Resource footprint</h3><p>Steady/peak memory and CPU cost with explicit measurement boundaries.</p></article><article class="card"><h3>Confidence & provenance</h3><p>Independent runs, interval methods, exact revisions and linked evidence.</p></article></div><p class="note">Missing coverage is not PASS. An accepted exception does not change a failed verdict.</p>', '../', 'Releases')
-    outputs['competitors.html'] = page('External comparisons', '''<p class="eyebrow">EXTERNAL COMPARISONS / PLANNED</p><h1>Compare the service.<br>Account for the contract.</h1><p class="lead">The first Neo4j and PostgreSQL campaign follows Knotrel 1.1.0, Cluster Forest and any selected profiling optimizations.</p><div class="grid"><article class="card"><h2>PostgreSQL</h2><p>Direct connectivity queries against indexed authoritative graph tables.</p></article><article class="card"><h2>PostgreSQL + Knotrel</h2><p>Connectivity served by Knotrel, including feeder cost and source-to-query lag.</p></article><article class="card"><h2>Neo4j</h2><p>Reviewed reachability queries with explicit transaction and freshness guarantees.</p></article></div><h2>Periodic, versioned campaigns</h2><p>Review the need for a refresh quarterly or after a relevant minor release. Every campaign pins versions, configurations and hardware. Historical reports remain unchanged.</p><h2>Fair comparisons</h2><p>Use the same logical graph and trace, validate answers independently, include required synchronization or recomputation, and report full-stack resources. Non-equivalent cases are identified separately.</p><div class="empty"><h2>No competitor results published here yet.</h2><p>The experiment is tracked in <a href="https://github.com/knotrel/knotrel-benchmarks/issues/15">benchmark issue #15</a>.</p></div>''', active='Competitors')
+    outputs['competitors.html'] = external_index(external['campaigns'])
+    for c in external['campaigns']:
+        outputs[f'external/{c["id"]}.html'] = external_page(c)
+        outputs[f'external/{c["id"]}-protocol.html'] = external_protocol_page(c)
     outputs['methodology.html'] = page('Measurement methodology', '''<p class="eyebrow">METHODOLOGY</p><h1>Numbers need context.</h1><p class="lead">A reproducible comparison connects every estimate to its workload, environment and raw observations.</p><h2>01 / Freeze the experiment</h2><p>Pin candidate and reference revisions, binary hashes, backend, graph traces, seeds, resource budgets, warm-up, run order, sample counts, exclusions and analysis. Exploratory profiling does not enter the formal sample.</p><h2>02 / Compare equivalent work</h2><p>Match graph, lifecycle, visibility and atomicity semantics. Validate with an independent oracle. Measure all required work; classify incompatible arms as NOT_EQUIVALENT.</p><h2>03 / Quantify uncertainty</h2><p>Use independent repeated process runs and balanced or randomized ordering. Report 95% confidence intervals for absolute estimates and changes where supported, with the estimand, method and run count. Preserve paired designs and account for correlated observations.</p><p>A p99 describes a latency tail; its confidence interval describes uncertainty in that estimate. Millions of requests in one process are not millions of independent experiments. Deterministic byte counts need no artificial interval. Missing intervals require an explanation.</p><h2>04 / Interpret the whole system</h2><p>Show latency with successful throughput, errors and offered load; CPU with work completed; memory with process boundaries; feeder responses with freshness. Declare open-loop or closed-loop load and avoid coordinated omission.</p><h2>05 / Preserve unfavorable results</h2><p>Keep failed and invalid runs. Thresholds, multiple-comparison policy and rerun rules are declared in advance. Report practical effect sizes and uncertainty; statistical significance alone is not a regression budget.</p><div class="grid"><article class="card"><h3>PASS / FAIL / REGRESSION</h3><p>Campaign-defined verdicts, not recalculated by this website. A qualifier such as PASS (IMPROVED) is kept as written.</p></article><article class="card"><h3>INCONCLUSIVE / UNRESOLVED / INVALID</h3><p>Insufficient precision (including INCONCLUSIVE_DISCLOSED) or invalid evidence must remain visible.</p></article><article class="card"><h3>NOT_EQUIVALENT</h3><p>A contract mismatch cannot establish a comparative performance claim.</p></article><article class="card"><h3>TIMER_LIMITED / EXCEEDS_BUDGET</h3><p>A timer-limited cell or a disclosure category is listed with its numbers, never converted.</p></article><article class="card"><h3>NOT_RUN / no verdict</h3><p>Unmeasured or nonconforming results show their reason and no numbers.</p></article><article class="card"><h3>Category and status</h3><p>Each row also states its role (decisive, descriptive, disclosure) and whether it completed.</p></article></div><p class="note">An exception records a release decision. It never converts a failed measurement to PASS.</p><h2>Inspect the implementation</h2><p><a href="https://github.com/knotrel/knotrel-benchmarks/blob/main/docs/methodology.md">Harness methodology</a> · <a href="https://github.com/knotrel/knotrel-benchmarks/blob/main/AGENTS.md">Repository measurement rules</a></p>''', active='Methodology')
     outputs['campaigns.html'] = campaigns_index(campaigns['campaigns'], campaigns.get('history', []))
     release_pages = {r['version'] for r in releases}
@@ -708,7 +859,9 @@ def main():
     engines = json.loads(engine_data.read_text()) if engine_data.exists() else None
     campaign_data = DOCS / 'data/campaigns.json'
     campaigns = json.loads(campaign_data.read_text()) if campaign_data.exists() else None
-    outputs = generate(json.loads((DOCS / 'data/releases.json').read_text()), engines, campaigns)
+    external_data = DOCS / 'data/external-comparisons.json'
+    external = json.loads(external_data.read_text()) if external_data.exists() else None
+    outputs = generate(json.loads((DOCS / 'data/releases.json').read_text()), engines, campaigns, external)
     for name, content in outputs.items():
         target = DOCS / name
         if args.check:
