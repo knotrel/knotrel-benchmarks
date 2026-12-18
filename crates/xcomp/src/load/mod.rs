@@ -425,13 +425,16 @@ async fn observe(
     let mut up = Slot::open(&ctx.update_ep, &ctx.texts).await?;
     if !matches!(ctx.update_ep, Endpoint::Knotrel(_)) {
         let csv = up.get(&ctx.texts).await?.export_edges().await?;
-        fs::write(out.join("final-edges.csv"), csv).map_err(|e| e.to_string())?;
+        tokio::fs::write(out.join("final-edges.csv"), csv)
+            .await
+            .map_err(|e| e.to_string())?;
     }
     if matches!(ctx.query_ep, Endpoint::Knotrel(_)) || setup.gens.is_some() {
         if let Some(path) = sample {
             let mut q = Slot::open(&ctx.query_ep, &ctx.texts).await?;
             let mut lines = String::new();
-            for line in fs::read_to_string(path)
+            for line in tokio::fs::read_to_string(path)
+                .await
                 .map_err(|e| e.to_string())?
                 .lines()
                 .filter(|l| !l.is_empty())
@@ -452,7 +455,9 @@ async fn observe(
                 );
                 lines.push('\n');
             }
-            fs::write(out.join("final-sample-answers.jsonl"), lines).map_err(|e| e.to_string())?;
+            tokio::fs::write(out.join("final-sample-answers.jsonl"), lines)
+                .await
+                .map_err(|e| e.to_string())?;
         }
         if let Endpoint::Knotrel(_) = ctx.query_ep {
             let mut q = Slot::open(&ctx.query_ep, &ctx.texts).await?;

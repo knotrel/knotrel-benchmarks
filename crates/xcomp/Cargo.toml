@@ -16,7 +16,7 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = "0.11"
 # Load tool: async runtime, the PostgreSQL wire-protocol client and HDR histograms. The HTTP and
 # Bolt clients are implemented in src/load (no community Neo4j driver; PLAN.md 17, decision D7).
-tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util", "fs"] }
 tokio-postgres = "0.7"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hdrhistogram = { version = "7", default-features = false }

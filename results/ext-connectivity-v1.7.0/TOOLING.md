@@ -220,7 +220,9 @@ Check output (`checks/<stage>.json`):
 
 ## Windows: `scripts/run_xcomp_window.py`
 
-Its documentation is in the script. In short:
+Its documentation is in the script. Paths on its command line must lie inside the repository,
+its parent or the sibling `evidence/` checkout (`scripts/cli_paths.py`); names in a window
+specification must be plain identifiers. In short:
 
 - `prepare` builds the pristine data directory of each arm and dataset, with the import of
   section 5.

@@ -13,7 +13,11 @@ not, so it is meant for the 10k datasets and short functional observations.
 - the long-distance threshold, as max(q75 of BFS distances from the trace's threshold sources, 5).
   This only checks bounds: the sources are not repeated here;
 - every pool query: ``Q+s``/``Q+l`` connected, below or at least the threshold, and negative
-  classes disconnected with the right sides of the largest component;
+  classes disconnected with the right sides of the largest component (``Q-ss`` only, when no
+  component is uniquely largest);
+- every open-stage query: its class holds on the pristine graph (pool queries) or on the state
+  reached by the stage's earlier updates in trace order (dynamic queries); a ``Q-br`` pair is an
+  edge cut earlier in the stage; and the updates are valid in sequence;
 - the expected answer of every ``pool`` and ``sequence`` operation, replayed;
 - that every ``cycle`` stage returns the graph to the pristine state, and that every update is
   valid in sequence (no link of a present edge, no cut of an absent one).
@@ -35,6 +39,9 @@ import sys
 from collections import Counter, deque
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cli_paths import confined, confined_directory  # noqa: E402
 
 Edge = Tuple[int, int]
 REC = struct.Struct("<IBBHQQQ")
@@ -169,7 +176,8 @@ def check_trace(dataset: Path, trace: Path) -> Dict[str, Any]:
         problems.append(f"components {len(comps)}/{len(comps[0])} vs {st['components']}/{st['largest_component']}")
     if g.bridges() != st["bridges"]:
         problems.append(f"bridges {g.bridges()} vs {st['bridges']}")
-    giant = comps[0]
+    # A unique largest component, or none (e.g. `fragmented`: equal blocks; every negative is Q-ss).
+    giant = comps[0] if len(comps) == 1 or len(comps[0]) > len(comps[1]) else set()
     th = header["long_threshold"]
     if th < 5:
         problems.append(f"long_threshold {th} below 5")
@@ -202,11 +210,25 @@ def check_trace(dataset: Path, trace: Path) -> Dict[str, Any]:
                 if {canon(a, b) for a in h.adj for b in h.adj[a]} != edges:
                     problems.append(f"{name}: a full cycle does not return to the pristine graph")
         elif sh["kind"] == "open":
-            for o in ops:
-                if o.get("q") and o.get("c") in ("Q+s", "Q+l", "Q-l>s", "Q-s>l", "Q-ss"):
-                    d = g.dist(*o["q"])
-                    if (d is not None) != o["c"].startswith("Q+"):
-                        problems.append(f"{name}: pool query {o['q']} labelled {o['c']} on the pristine graph")
+            # Pool queries are labelled on the pristine graph; dynamic ones (ring negatives, Q-br)
+            # on the state reached by the stage's earlier updates in trace order. Either must hold.
+            # Q-br has no fixed answer (a later relink can reconnect the pair): its pair must be an
+            # edge cut earlier in the stage, and its answers are checked through S_low/S_high.
+            h = Adj(nodes, edges)
+            cut: Set[Edge] = set()
+            for i, o in enumerate(ops):
+                for k, s_, t_ in o.get("u") or []:
+                    if not h.apply(k, s_, t_):
+                        problems.append(f"{name}[{i}]: invalid update {k} {s_} {t_}")
+                    if k == "c":
+                        cut.add(canon(s_, t_))
+                c = o.get("c")
+                if o.get("q") and c == "Q-br" and canon(*o["q"]) not in cut:
+                    problems.append(f"{name}[{i}]: Q-br {o['q']} is not an edge cut earlier in the stage")
+                elif o.get("q") and c in ("Q+s", "Q+l", "Q-l>s", "Q-s>l", "Q-ss"):
+                    pos = c.startswith("Q+")
+                    if (g.dist(*o["q"]) is not None) != pos and (h.dist(*o["q"]) is not None) != pos:
+                        problems.append(f"{name}[{i}]: {c} {o['q']} matches neither the pristine nor the trace-order state")
     return {"dataset": meta["id"], "trace": str(trace), "pool_queries": dict(counts), "problems": problems[:50],
             "problem_count": len(problems)}
 
@@ -316,6 +338,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--obs", type=Path)
     p.add_argument("--out", type=Path)
     a = p.parse_args(argv)
+    a.dataset = confined_directory(a.dataset, "--dataset")
+    a.trace = confined(a.trace, "--trace")
+    a.obs = confined_directory(a.obs, "--obs") if a.obs else None
+    a.out = confined(a.out, "--out") if a.out else None
     if a.mode == "trace":
         res = check_trace(a.dataset, a.trace)
         bad = res["problem_count"]

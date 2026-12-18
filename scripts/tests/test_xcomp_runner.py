@@ -71,6 +71,25 @@ class ScheduleTests(unittest.TestCase):
                          [s["name"] for s in plan["stages"]])
 
 
+class SpecTests(unittest.TestCase):
+    def spec(self, **kw):
+        base = {"window": "g1-sparse-d4-100k-w1", "block": "G1", "dataset": "sparse-d4-100000",
+                "arms": ["K-CF-D", "PG-CTE", "N4J-CY"], "rounds": 6, "seed": 1518,
+                "plans": {"K-CF-D": "p.json", "PG-CTE": "p.json", "N4J-CY": "p.json"}}
+        base.update(kw)
+        return base
+
+    def test_valid_spec_passes(self):
+        self.assertEqual(rw.validate_spec(self.spec())["block"], "G1")
+
+    def test_names_arms_and_numbers_are_validated(self):
+        for bad in ({"window": "../x"}, {"dataset": "-rf"}, {"block": "G9"}, {"arms": ["K-CF-D", "X"]},
+                    {"rounds": "6"}, {"retention": "none"}, {"stale_bound_ms": "1s"},
+                    {"plans": {"K-CF-D": "p.json"}}):
+            with self.assertRaises(SystemExit, msg=str(bad)):
+                rw.validate_spec(self.spec(**bad))
+
+
 class HostLockTests(unittest.TestCase):
     def test_lock_is_exclusive_and_released(self):
         with tempfile.TemporaryDirectory() as d:

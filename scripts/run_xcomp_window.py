@@ -75,6 +75,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+from cli_paths import confined, confined_directory  # noqa: E402
 REPO = SCRIPTS.parent
 CONFIG = REPO / "results/ext-connectivity-v1.7.0/config"
 EVIDENCE = Path("/Users/rt/workspace/knotrel/evidence")
@@ -943,8 +945,35 @@ def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None
 
 # ---------------------------------------------------------------- window
 
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
+
+
+def validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Refuse a window specification whose names could leave the campaign directory or reach a
+    command line as an option: names are plain identifiers, arms are known, numbers are numbers."""
+    for key in ("window", "dataset"):
+        if not isinstance(spec.get(key), str) or not NAME.match(spec[key]):
+            raise SystemExit(f"spec: invalid {key} {spec.get(key)!r}")
+    if spec.get("block") not in ("G1", "K", "G2", "G3", "SMOKE"):
+        raise SystemExit(f"spec: invalid block {spec.get('block')!r}")
+    if not spec.get("arms") or any(a not in ARMS for a in spec["arms"]) or set(spec.get("plans", {})) != set(spec["arms"]):
+        raise SystemExit("spec: arms must be known arms, each with a plan")
+    for key in ("rounds", "seed"):
+        if not isinstance(spec.get(key), int) or isinstance(spec.get(key), bool):
+            raise SystemExit(f"spec: {key} must be an integer")
+    if not isinstance(spec.get("max_minutes", 75), (int, float)):
+        raise SystemExit("spec: max_minutes must be a number")
+    if spec.get("retention", "all") not in ("all", "plan"):
+        raise SystemExit("spec: retention is all or plan")
+    if spec.get("stale_bound_ms") is not None and not isinstance(spec["stale_bound_ms"], (int, float)):
+        raise SystemExit("spec: stale_bound_ms must be a number or null")
+    return spec
+
+
 def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     """Run one window (module docstring). Returns the process exit code."""
+    spec = validate_spec(spec)
+    max_s = 60 * float(spec.get("max_minutes", 75))
     sys.path.insert(0, str(SCRIPTS))
     import host_memory as hm  # noqa: E402
     import interference_gate as ig  # noqa: E402
@@ -953,7 +982,7 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     wdir = camp / "windows" / name
     wdir.mkdir(parents=True, exist_ok=False)
     status, reason, units = "INCOMPLETE", None, []
-    plans = {arm: json.loads((camp / p).read_text()) for arm, p in spec["plans"].items()}
+    plans = {arm: json.loads(confined(camp / p, f"plan of {arm}").read_text()) for arm, p in spec["plans"].items()}
     order = schedule(spec["block"], spec["arms"], spec["rounds"], spec["seed"])
     wj: Dict[str, Any] = {**spec, "order": order, "reference_arm": REFERENCE.get(spec["block"]),
                           "runner_sha256": sha256(Path(__file__)), "xcomp_sha256": sha256(tools.xcomp)}
@@ -977,7 +1006,7 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
                                            "--watch", "xcomp=load"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
             gate_dir = wdir / "gate"
             gate_dir.mkdir()
-            (gate_dir / "limits.json").write_text(json.dumps({"deadline": start + 60 * spec.get("max_minutes", 75) * 2,
+            (gate_dir / "limits.json").write_text(json.dumps({"deadline": start + 2 * max_s,
                                                               "rules": {**ig.RULES, **GATE_RULES}}))
             procs.append(subprocess.Popen(["/usr/bin/caffeinate", "-dimsu", "-w", str(os.getpid())]))
             procs.append(subprocess.Popen([sys.executable, str(SCRIPTS / "interference_monitor.py"), "monitor", "--root",
@@ -1023,7 +1052,7 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
             subprocess.run([sys.executable, str(SCRIPTS / "window_conformity.py"), "snapshot", str(wdir / "host-after.txt"),
                             "--disk-path", str(camp)])
             ev = subprocess.run([sys.executable, str(SCRIPTS / "window_conformity.py"), "evaluate", str(wdir), "--start",
-                                 str(start), "--end", str(end), "--max-s", str(60 * spec.get("max_minutes", 75)),
+                                 str(start), "--end", str(end), "--max-s", str(max_s),
                                  "--runner-exit", "0" if status == "COMPLETE" else "1"], capture_output=True, text=True)
             wj["conformity_exit"] = ev.returncode
             wj["conformity"] = {0: "CONFORMING", 5: "NONCONFORMING", 7: "OVER_MAXIMUM"}.get(ev.returncode, "UNKNOWN")
@@ -1065,6 +1094,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     s.add_argument("--rounds", type=int, required=True)
     s.add_argument("--seed", type=int, required=True)
     a = p.parse_args(argv)
+    for key in ("camp", "spec", "plan", "out"):
+        if getattr(a, key, None) is not None:
+            setattr(a, key, (confined_directory if key == "camp" else confined)(getattr(a, key), f"--{key}"))
+    for key in ("dataset",):
+        if getattr(a, key, None) is not None and not NAME.match(getattr(a, key)):
+            raise SystemExit(f"--{key}: invalid name")
+    if getattr(a, "arms", None) and a.cmd == "prepare" and any(x not in ARMS for x in a.arms.split(",")):
+        raise SystemExit("--arms: unknown arm")
     if a.cmd == "schedule":
         print(json.dumps(schedule(a.block, a.arms.split(","), a.rounds, a.seed), indent=1))
         return 0
