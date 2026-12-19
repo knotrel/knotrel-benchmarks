@@ -502,6 +502,23 @@ A representative application topology: the Topology Zoo importer
 (`scripts/import_topology_zoo.py`) yields graphs under 1 000 nodes, too small for the
 performance matrix. They join the correctness smoke only.
 
+### Real-world graphs (r4, proposed, pending approval)
+
+Proposed in [`REVISION-r4.md`](REVISION-r4.md); nothing is downloaded before the maintainer
+approves each file. Three SNAP graphs, imported by a verified rule into the same canonical
+`source,target` CSV (undirected, deduplicated, self-loops removed, relabelled through the seeded
+identifier permutation of `xcomp gen`):
+
+| Id | Source | Nodes | Character |
+| --- | --- | --- | --- |
+| `snap-roadpa-1m` | `roadNet-PA`, induced 1 000 000-node subgraph by a documented BFS rule (or the whole 1 088 092-node graph, decision R4-1) | 1 000 000 | road network: long distances, dead ends, many bridges |
+| `snap-webgoogle` | `web-Google`, arcs taken as undirected edges | 875 713 | web graph: heavy-tailed degrees, clustering |
+| `snap-amazon` | `com-Amazon`, largest connected component | 334 863 | co-purchasing communities; one component, Q− only after cuts |
+
+The SHA-256 of each download, of both canonical CSVs and of the id map is frozen. Churn on these
+graphs follows the restore rule of `REVISION-r4.md` section 4 (cut uniformly, link only edges
+cut earlier, at most 4 096 outstanding), our own choice, since a real graph has no generator.
+
 ## 7. Traces
 
 ### 7.1 Query classes
@@ -812,6 +829,7 @@ stale answer is never counted as a faster answer.**
 | **G3** | PGK-F, N4J-GDS | 100k `sparse-d4`, `hub` | 8 (two ABBA quartets) | R16, M1, M2 with freshness markers, L | 4: one ABBA quartet per window |
 | **I** (import and cold start) | every system: PostgreSQL logged and unlogged load, Neo4j admin import with constraint, Knotrel durable and standalone batch load, the feeder's snapshot import, the GDS projection | the 8 G1 datasets | 3 independent repetitions, systems in rotated order | load → index → `ready` → first verified query; restart-to-ready | 3 |
 | **Smoke** (non-formal) | every arm | 10k `sparse-d4`, 100k `hub` | 1 | all | 2 |
+| **G1-R** (r4, proposed) | the G1 arms, PG-BFS as in G1 | `snap-roadpa-1m`, `snap-webgoogle`, `snap-amazon` (6, real-world graphs) | 6 | as G1 | 3, one per graph; analysed as its own block, never pooled with generated datasets |
 
 **Extended matrix (optional, decision D2):** G1 on 1M `ring`, 1M `fragmented` and 1M
 `sparse-d16`, and on 10k `ring`, `hub` and `fragmented`. That is 5 more windows: the three
@@ -962,6 +980,7 @@ window, more if a bounded wait runs.
 | **Formal windows only (the 26 h cap)** | **19** | | **≈ 17.8 h** | **≈ 22.6 h** |
 | Spare (only to replace a STOPPED_NONCONFORMING window) | 2 | | | up to 2.8 h (formal total with both spares: ≈ 25.4 h, under the cap) |
 | Extended matrix (optional) | 5 | ~63 | 5.3 h | 6.5 h |
+| G1-R real-world graphs (r4, proposed) | 3 | ~69 | 3.5 h | 4.2 h (formal total with G1-R: ≈ 26.8 h, over the 26 h cap; options in `REVISION-r4.md` section 6, decision R4-3) |
 
 **Before the formal windows** (non-formal, no window rules, still alone on the host):
 - the Neo4j exploration on tiny datasets: about 1.5 h;
@@ -1124,6 +1143,20 @@ approximate and are confirmed from the vendor pages before download:
 
 No Docker image is pulled. No external dataset is downloaded: every dataset is generated.
 
+**Proposed in r4 (pending approval; it replaces the previous sentence once approved):** the three
+SNAP edge lists of [`REVISION-r4.md`](REVISION-r4.md) section 2 are downloaded after the
+maintainer approves each file, verified against the recorded `Content-Length`, and their SHA-256
+is frozen at download (SNAP publishes no checksums). Every other dataset stays generated.
+
+| Item | Size (HTTP `Content-Length`, 2026-12-19) | Source |
+| --- | --- | --- |
+| `roadNet-PA.txt.gz` | 9 945 340 bytes | https://snap.stanford.edu/data/roadNet-PA.txt.gz |
+| `web-Google.txt.gz` | 21 168 784 bytes | https://snap.stanford.edu/data/web-Google.txt.gz |
+| `com-amazon.ungraph.txt.gz` | 4 501 435 bytes | https://snap.stanford.edu/data/bigdata/communities/com-amazon.ungraph.txt.gz |
+
+G1-R adds about 7.5 GB on the host (pristine copies about 4.1 GB, evidence about 2.3 GB
+uncompressed, traces and CSVs about 1 GB); the thresholds above are unchanged.
+
 ## 17. Phases before the freeze
 
 1. **Tooling (development, no windows).**
@@ -1195,7 +1228,10 @@ No Docker image is pulled. No external dataset is downloaded: every dataset is g
   replication;
 - Neo4j Enterprise, whose runtimes and features differ from Community, or any GDS edition
   other than the free one;
-- graphs above 1M nodes, or lifecycle (node activity) scenarios;
+- graphs above 1M nodes, or lifecycle (node activity) scenarios. With r4 (proposed), the road
+  network is an induced 1M-node subgraph of `roadNet-PA`, not the whole state network;
+- the behaviour of other graphs of the same family: a G1-R result holds for that graph (r4,
+  proposed), not for road, web or co-purchasing graphs in general;
 - any workload other than Boolean pairwise connectivity: paths, distances, properties and
   analytics, where PostgreSQL and Neo4j can do what Knotrel cannot;
 - operational costs: backup, monitoring, upgrades, staffing;
@@ -1248,4 +1284,5 @@ All approved by the maintainer on 2026-12-18, with the precisions of section 0.
 | r0 | 2026-12-17 | first draft for review |
 | r1 | 2026-12-18 | maintainer approval of D1–D10 with precisions P1–P7 (section 0): G2 non-durable, with its disk handling explained (5.1); measurement of the PG-BFS criterion (5.3); independent review required (5.7); formal windows capped at 26 h in agreed sessions (14); a pre-freeze package before any smoke or formal window (17) |
 | r3 | 2026-12-19 | maintainer approval of the S0 recommendations with conditions A1–A10 (section 0): G3 stale bound 1 s with 250 ms and literal sensitivity, all published, chosen after S0 (10.4, 12.3); dispatcher full yield for every system (8.2); CLIENT_LIMITED a stage flag, lower bounds, excluded from ratios and conclusions (3, 9.4); PostgreSQL memory counted with the shared segment once, unvalidated totals give no class and no claim, budget unresolved (9.2, 12.2); rate rule for an arm with no holding rate and p95 with a minimum sample (8.1, 9.1); Knotrel `RUST_LOG=warn` (5.2); every raw record kept, compressed with zstd (9.1); partial batches in G3 stage L checked in S1 (10.4); S1 protocol (17, `s1/PLAN.md`). |
+| r4 | 2026-12-19 | **proposed, pending the maintainer's approval** ([`REVISION-r4.md`](REVISION-r4.md)): block G1-R of three SNAP graphs (`roadNet-PA` as an induced 1M-node subgraph, `web-Google`, `com-Amazon`) with the G1 arms, workloads and oracle (6, 11.1); verified downloads with frozen checksums instead of "no external dataset" (16); restore churn rule for real graphs; budget +4.2 h formal and the cap options (14); scope (18); report sections (REPORT_TEMPLATE). |
 | r2 | 2026-12-18 | proposed in the pre-freeze package, pending the maintainer's confirmation: PG-BFS criterion met and PG-BFS run inside the PG-CTE observation (5.3, 11.1); Q− endpoint order randomized and reported in two sub-classes (7.1); open-loop rates from the G1 main arms (8.1); budget and window-length fallback (14); disk estimate from the exploration (16). Resolutions of the independent review (`REVIEW.md`): P2 fixed to linear work per level and its criterion evaluated again (5.3); GDS labels by `mutate` on generations switched atomically (5.4); per-transaction timeouts of 2 s for every product (5.2–5.4); Knotrel queue and keep-alive limits (5.2); PostgreSQL load order, set-based batches, `shared_buffers` 2 GB, `max_connections` 80 (5.3); Cypher batch with `WHEN` (5.4); Q− endpoints uniform over nodes and Q+l defined as in the code (7.1); retries (8.2); OS file cache reported (9.2); CLIENT_LIMITED stages (9.4); every update path checked against the oracle (10.5); tie rule for the Cypher selection, disclosed as added after the data (5.4). |
