@@ -13,6 +13,7 @@
         "Approved on 2026-12-18: PostgreSQL 18, Neo4j Community, core matrix first, at most 26 h of formal windows in sessions agreed with the maintainer. Exploration, configurations, disk space and a calendar go to the maintainer before the freeze; formal measurements start only after the maintainer's confirmation.",
         "Pre-freeze package ready on 2026-12-18: the independent review's 16 findings are all addressed (revision r2, proposed), and the non-formal exploration found every answer correct. Formal measurements still await the maintainer's confirmation.",
         "Tools ready on 2026-12-18 (not yet frozen): dataset and trace generators, an independent oracle with a second Python implementation, the load tool for Knotrel, PostgreSQL and Neo4j, the window runner and the analyzer. Functional tests on a 2,000-node dataset found every answer, update and final state correct for every arm; they are not measurements. Open items for the tuning phase are listed in the tools page.",
+        "Tuning phase S0, first tranche, on 2026-12-19 (non-formal, not results): pristine data for every block, the driver round-trip check (the load tool's own Neo4j client stays), the dispatcher study and the open-loop rate calibration. It fixed a rewind defect of the load tool and leaves decisions for the maintainer before the freeze: the G3 stale bound, the dispatcher default, the PostgreSQL memory method, the rate rule where PostgreSQL never holds a rate (1M cells), and Knotrel's request logging. The flush check still needs the maintainer.",
         "Reference version: the published Knotrel 1.7.0 macOS arm64 release artifact, verified against its SHA256SUMS; not a local build.",
         "Three equivalence groups: G1 durable and synchronous, G2 non-durable (Knotrel in memory, PostgreSQL unlogged tables, which differ in disk handling), G3 derived index with measured freshness lag. Pairs from different groups are never put in one ratio.",
         "Five topologies (sparse at mean degree 4 and 16, ring, hub, fragmented) at 10k, 100k and 1M nodes, from seeded generators; positive, negative and post-bridge-deletion queries; single and batched updates; read-only to update-heavy mixes.",
@@ -49,6 +50,10 @@
         {
           "label": "Tools and evidence formats (TOOLING.md, with deviations and open items)",
           "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b85ed84f1c24da4e0adb644534ea34f5dab201fd/results/ext-connectivity-v1.7.0/TOOLING.md"
+        },
+        {
+          "label": "S0 first tranche: calibration report (non-formal)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/e337d862f9015bef9780ba4353fae23e3656932e/results/ext-connectivity-v1.7.0/s0/REPORT.md"
         }
       ],
       "systems": [
