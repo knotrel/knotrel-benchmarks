@@ -4,6 +4,12 @@ Campaign: external connectivity comparison of Knotrel 1.7.0 with Neo4j and Postg
 ([#15](https://github.com/knotrel/knotrel-benchmarks/issues/15), [PLAN.md](../PLAN.md),
 [TOOLING.md](../TOOLING.md)).
 
+**Revision 2 (2026-12-19).** The runner lost the CPU of processes that start or exit during a stage,
+which undercounted PostgreSQL's CPU. Finding 2's explanation of PostgreSQL's late sends relied on
+it and is corrected; the figures are recomputed from the samples already collected (finding 9).
+The rates, the hold decisions and every other finding are unchanged. Revision 1 is kept in the
+history of this file (commit 95ae89b).
+
 **This is not a measurement.** S0 is the tuning phase of PLAN.md section 13 (steps 2–4). Its numbers
 are used to choose the open-loop rates and to settle the tools' open items before the freeze. They
 were taken without window rules, at 10 s per step, and must not be quoted as results of the
@@ -82,11 +88,17 @@ Send lateness (intended to actual dispatch) on K-CF-M, 100k sparse-d4, W1
   under test shares. The ramps used this setting.
 - **Proposal for the freeze:** make full yield the default of `xcomp load`. Report the load tool's
   core use per stage, as the runner already does.
-- **Remaining limit:** with PG-CTE near saturation on 10k, steps failed on lateness alone (p99
-  about 3 ms): PostgreSQL's backends take all cores and the dispatcher thread waits for one. Past
-  saturation (MH at `R_high`), PostgreSQL stages will be flagged CLIENT_LIMITED for this reason.
-  That flag is honest (the client could not send on time), but the protocol should say how such
-  stages are reported. Decision for the maintainer.
+- **Remaining limit:** with full yield, steps still failed on send lateness, almost only with
+  PostgreSQL: 27 of 135 open PG-CTE steps and 10 of 36 PG-CTE-U steps, against 5 of 155 for
+  N4J-CY and 2 of 175 for K-CF-D. Example: PG-CTE on 10k at 412/s, p99 2.9 ms.
+  - *Corrected in revision 2:* revision 1 said that PostgreSQL's backends took every core. With
+    the corrected CPU accounting, PostgreSQL's late steps ran at 1.8–6.4 stack cores of 8, and its
+    steps without lateness reached 3.9. Neo4j's late steps ran at 0.4–3.0 cores.
+  - So core saturation does not explain the lateness, and S0 does not show the cause. One
+    hypothesis, not tested: PostgreSQL's many backend processes waking together compete with the
+    dispatcher thread for the 4 performance cores.
+  - PostgreSQL stages near or past saturation (MH at `R_high`) will be flagged CLIENT_LIMITED. The
+    protocol should say how such stages are reported. Decision for the maintainer.
 
 ### 3. Candidate open-loop rates
 
@@ -215,6 +227,31 @@ some acknowledged state within 250 ms. The decision stays open; this table is it
 
   Free space went from 60 GB to 41 GB, so the 20 GB floor was never near. With the Knotrel log
   level unchanged and full retention, the formal windows would need more disk than planned.
+
+### 9. CPU accounting (revision 2)
+
+The runner computed a stage's CPU as the difference between the first and last samples, over
+the processes present in both. A process that starts or exits inside the stage lost its CPU.
+
+- **Affected:** PostgreSQL backends, which are replaced during a stage. In 37 of 701 steps (PG-CTE
+  29, PG-CTE-U 8) the stack cores differ by more than 5 % once recomputed. Examples:
+  - PG-CTE closed stages at 1M: published 0.003–0.004 cores, recomputed 6.9–7.4;
+  - PG-CTE, hub 100k, W1 at 28/s: 0.10 → 2.6 cores.
+- **The load tool:** its published 0.000 cores in 8 PostgreSQL steps, where its process was
+  missing from a stage's first sample, are about 0.97 recomputed.
+- **Not affected:** Knotrel and Neo4j, whose stacks are one process: differences of at most 0.002
+  cores.
+- **Unchanged:** the rates and the hold decisions. The hold rule uses the load tool's cores, and no
+  recomputed value reaches its 1.5-core limit. The dispatcher study is unchanged.
+- **Fix:** the runner now sums each process's increase interval by interval, so a process that
+  exits keeps what it accrued up to its last sample. Only its CPU after that sample (at most
+  200 ms of activity) is missed. Regression test in `scripts/tests/test_xcomp_runner.py`.
+- **Recomputed figures,** published and corrected per step:
+  [`data/cpu-revision.json`](data/cpu-revision.json), produced by
+  `scripts/xcomp_s0_cpu_revision.py` from the samples and stage windows that S0 recorded. No
+  figure needed to be withdrawn: every step could be recomputed.
+- **The raw `resources.json` and `steps.jsonl` in the evidence keep the published (wrong) values.**
+  This file and `data/cpu-revision.json` are the correction.
 
 ## Open decisions (none was taken here)
 
