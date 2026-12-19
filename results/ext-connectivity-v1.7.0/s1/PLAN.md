@@ -90,6 +90,14 @@ stack process, as a diagnostic; it runs last, and the stack is then stopped.
 5 h of that preparation, so S1 sits within the remaining budget plus the smoke budget, about 3 h.
 Neither session counts toward the 26 h cap of the formal windows.
 
+## R4 additions (real-world graphs, approved 2026-12-19)
+
+R4-S1 (import) and R4-S2 (traces) ran without any product on 2026-12-19 and pass
+([`R4-IMPORT.md`](R4-IMPORT.md)). R4-S3 (rates on the three graphs) and R4-S4 (one SMOKE round on
+`snap-webgoogle`) start products. They wait until the maintainer has answered the macOS privacy
+prompt once, and then run unattended, about 2.6 h with the pristine copies, in the session that
+holds S1-4 and the session B windows or in one of their own (`R4-IMPORT.md`, last section).
+
 ## Disk
 
 | Item | Peak |
