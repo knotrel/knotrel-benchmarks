@@ -55,10 +55,11 @@ PROCESS_PATTERN = (r"(^|/)(cargo|rustc|cargo-clippy|clippy-driver)( |$)|docker( 
 #: Processes of a running Docker Desktop and its virtual machine.
 DOCKER_PATTERN = (r"com\.docker\.backend|com\.docker\.virtualization|com\.docker\.krun|(^|/)vfkit( |$)|"
                   r"(^|/)krunkit( |$)|Docker Desktop\.app/Contents/MacOS/Docker Desktop")
-#: Where Docker Desktop keeps its disk image on macOS.
-DOCKER_RAW = Path.home() / "Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"
-#: Docker Desktop's settings on macOS (Docker Desktop 4.x); ``MemoryMiB`` bounds its virtual machine.
-DOCKER_SETTINGS = Path.home() / "Library/Group Containers/group.com.docker/settings-store.json"
+#: What the record says for a Docker figure that is not read. Docker Desktop keeps its settings and
+#: disk image inside its macOS app containers; reading them makes macOS ask the user for access to
+#: another app's data, which blocks an unattended preflight. The preflight never reads them: the
+#: memory comes from ``docker info`` while Docker runs, and the disk image size is not reported.
+NOT_READ = "not read (macOS privacy protection)"
 #: Footprints of these processes are the system's own and are not offered for closing.
 SYSTEM_PROCESSES = ("kernel_task", "WindowServer", "launchd", "mds_stores", "mds", "top")
 
@@ -80,8 +81,6 @@ class Preflight:
     run: Callable[[Sequence[str]], str] = hm.run
     clock: Callable[[], float] = time.time
     sleep: Callable[[float], None] = time.sleep
-    disk_image_bytes: Callable[[], Optional[int]] = field(default=lambda: allocated_bytes(DOCKER_RAW))
-    docker_settings: Callable[[], Optional[str]] = field(default=lambda: read_text(DOCKER_SETTINGS))
     checks: List[Check] = field(default_factory=list)
     ps_text: str = ""
 
@@ -133,45 +132,20 @@ class Preflight:
     def reported(self) -> Dict[str, Any]:
         top = hm.parse_top(self.run(["top", "-l", "1", "-o", "mem", "-n", "25", "-stats", "pid,command,mem"]))
         heavy = [r for r in top if r["footprint_mib"] >= self.args.heavy_mib and r["command"] not in SYSTEM_PROCESSES]
-        image = self.disk_image_bytes()
-        return {"heavy_applications": heavy,
-                "docker_disk_image_gb": round(image / 1e9, 1) if image is not None else None,
-                "docker_memory": docker_memory(self.docker_settings())}
+        running = bool(matching(self.ps_text, DOCKER_PATTERN, exclude=os.getpid()))
+        memory = (docker_memory(self.run(["docker", "info", "--format", "{{.MemTotal}}"])) if running
+                  else NOT_READ + "; Docker Desktop is not running")
+        return {"heavy_applications": heavy, "docker_disk_image_gb": NOT_READ, "docker_memory": memory}
 
     def failed(self) -> List[Check]:
         return [c for c in self.checks if not c.ok]
 
 
-def allocated_bytes(path: Path) -> Optional[int]:
-    """Bytes a (sparse) file takes on disk, or ``None`` if it does not exist."""
-    try:
-        return path.stat().st_blocks * 512
-    except OSError:
-        return None
-
-
-def read_text(path: Path) -> Optional[str]:
-    """The file's text, or ``None`` if it cannot be read."""
-    try:
-        return path.read_text()
-    except OSError:
-        return None
-
-
-def docker_memory(settings_text: Optional[str]) -> str:
-    """The memory configured for Docker Desktop's virtual machine, from its settings file:
-    ``"<n> MiB"`` when ``MemoryMiB`` is set, ``"default"`` when it is absent, ``"unknown"`` when
-    the file is missing or unreadable."""
-    if settings_text is None:
-        return "unknown"
-    try:
-        settings = json.loads(settings_text)
-    except ValueError:
-        return "unknown"
-    if not isinstance(settings, dict):
-        return "unknown"
-    value = settings.get("MemoryMiB")
-    return "default" if value is None else f"{value} MiB"
+def docker_memory(info_text: str) -> str:
+    """The memory of Docker Desktop's virtual machine from ``docker info --format {{.MemTotal}}``
+    (bytes), as ``"<n> MiB"``; ``"unknown"`` when the output is not a number."""
+    text = info_text.strip()
+    return f"{int(text) // (1024 * 1024)} MiB" if text.isdigit() else "unknown"
 
 
 def free_disk_gb(df_text: str) -> Optional[float]:
@@ -214,8 +188,7 @@ def report_lines(checks: List[Check], reported: Dict[str, Any]) -> List[str]:
     lines.append("Applications to close before the window (footprint):" if heavy else
                  "No application above the footprint threshold.")
     lines.extend(f"  - {r['command']} (pid {r['pid']}): {r['footprint_mib']:.0f} MiB" for r in heavy)
-    if reported["docker_disk_image_gb"] is not None:
-        lines.append(f"Docker Desktop disk image on the host disk: {reported['docker_disk_image_gb']} GB")
+    lines.append(f"Docker Desktop disk image on the host disk: {reported['docker_disk_image_gb']}")
     lines.append(f"Docker Desktop virtual machine memory setting: {reported['docker_memory']}")
     return lines
 

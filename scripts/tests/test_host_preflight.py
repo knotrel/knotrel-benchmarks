@@ -70,8 +70,7 @@ class Clock:
 def preflight(tmp, run, extra=()):
     clock = Clock()
     pf = hp.Preflight(hp.parse_args([str(tmp), "--disk-path", str(tmp), *extra]), run=run, clock=clock,
-                      sleep=clock.sleep, disk_image_bytes=lambda: 2_300_000_000,
-                      docker_settings=lambda: '{"AutoStart": false}')
+                      sleep=clock.sleep)
     with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
         rc = hp.main([str(tmp), "--disk-path", str(tmp), *extra], preflight=pf)
     record = json.loads((tmp / "preflight.json").read_text())
@@ -139,18 +138,28 @@ class PreflightTest(unittest.TestCase):
         self.assertTrue(all(c["ok"] for c in checks.values()))
         self.assertEqual(checks["disk_free_gb"]["value"], 50.0)
         self.assertEqual([r["command"] for r in record["heavy_applications"]], ["Browser Helper (R"])
-        self.assertEqual(record["docker_disk_image_gb"], 2.3)
-        self.assertEqual(record["docker_memory"], "default")
-        self.assertIn("Docker Desktop virtual machine memory setting: default", out)
+        self.assertEqual(record["docker_disk_image_gb"], hp.NOT_READ)
+        self.assertEqual(record["docker_memory"], hp.NOT_READ + "; Docker Desktop is not running")
+        self.assertIn("Docker Desktop virtual machine memory setting: not read", out)
         self.assertIn("Browser Helper (R (pid 1220): 1351 MiB", out)
         self.assertFalse((self.tmp / "PREFLIGHT-FAILED.txt").exists())
 
     def test_docker_memory_setting(self):
-        self.assertEqual(hp.docker_memory('{"MemoryMiB": 6144, "AutoStart": false}'), "6144 MiB")
-        self.assertEqual(hp.docker_memory('{"AutoStart": false}'), "default")
-        self.assertEqual(hp.docker_memory(None), "unknown")
-        self.assertEqual(hp.docker_memory("not json"), "unknown")
-        self.assertEqual(hp.docker_memory("[]"), "unknown")
+        self.assertEqual(hp.docker_memory("8217473024\n"), "7836 MiB")
+        self.assertEqual(hp.docker_memory(""), "unknown")
+        self.assertEqual(hp.docker_memory("Cannot connect"), "unknown")
+
+    def test_never_reads_other_apps_containers(self):
+        # Reading Docker Desktop's app containers raises a macOS privacy prompt; the preflight
+        # must not name them, and must take the memory from `docker info` when Docker runs.
+        src = Path(hp.__file__).read_text()
+        self.assertNotIn("Library/Containers", src)
+        self.assertNotIn("Group Containers", src)
+        ps = PS_IDLE + "  900     1       10:00 /Applications/Docker.app/Contents/MacOS/com.docker.backend\n"
+        rc, record, _, _ = preflight(self.tmp, host(**{"ps -axo": ps, "docker info": "4294967296\n"}),
+                                     extra=("--allow-docker",))
+        self.assertEqual(record["docker_memory"], "4096 MiB")
+        self.assertEqual(record["docker_disk_image_gb"], hp.NOT_READ)
 
     def test_immediate_failures_are_all_reported_and_nothing_waits(self):
         ps = PS_IDLE + ("  700     1       00:10 /Users/x/.cargo/bin/cargo build --release\n"
@@ -207,7 +216,6 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(hp.matching(ps, "knotrel-server", exclude=11), [])
         self.assertIsNone(hp.free_disk_gb("only a header\n"))
         self.assertIsNone(hp.free_disk_gb("h\n/dev/x 1 2 nope\n"))
-        self.assertIsNone(hp.allocated_bytes(self.tmp / "missing"))
 
 
 class MonitorTest(unittest.TestCase):
