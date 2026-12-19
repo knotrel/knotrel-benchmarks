@@ -14,11 +14,16 @@ measurement until the frozen collection has produced it. This template contains 
 - For each group, one statement per topology from the closed set of the plan (section 12.3),
   with a link to its cells.
 - The section-6 cells, in one line: where Neo4j or PostgreSQL is better.
+- If block G1-R ran (r4): its statements per real-world graph, kept apart from the generated
+  datasets.
 
 ## 2. Identities and deviations
 
 - Frozen SHAs and artifact hashes, configuration hashes, seeds, dataset and trace hashes.
 - Every deviation from the plan, with its amendment.
+- For real-world graphs (r4): the source URL, the download's size and SHA-256, the citation, the
+  conversion counts (self-loops, duplicates, arc direction dropped), the subgraph rule where one
+  applies, and the published statistics beside those of the canonical dataset.
 
 ## 3. Correctness
 
@@ -28,7 +33,7 @@ measurement until the frozen collection has produced it. This template contains 
 
 ## 4. Results by group
 
-One subsection each for G1, K, G2 and G3. For each dataset, stage, class and metric:
+One subsection each for G1, K, G2 and G3, and G1-R if it ran (r4). For each dataset, stage, class and metric:
 
 | Column | Content |
 | --- | --- |
@@ -79,7 +84,9 @@ general rules.
 
 ## 9. Limitations
 
-At least the items of plan section 18, plus anything found during collection.
+At least the items of plan section 18, plus anything found during collection. For G1-R (r4):
+a result holds for that graph, not for its family; the road network is an induced subgraph with
+an artificial boundary; the churn rule is our own choice (restore).
 
 ## 10. Reproduction and evidence
 
