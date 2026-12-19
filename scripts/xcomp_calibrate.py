@@ -6,9 +6,13 @@ open-loop rates and the load tool's dispatcher, and the S1 diagnostics (``result
     xcomp_calibrate.py dispatch --camp DIR --arm ARM --dataset ID --rates 300,1000 --spins 0,2000 --out DIR
     xcomp_calibrate.py rtt      --camp DIR --out DIR            (decision D7: Bolt, SQL and HTTP round trips)
     xcomp_calibrate.py pg-memory --camp DIR --arm PG-CTE --dataset ID --out DIR   (memory maps under load)
-    xcomp_calibrate.py lateness --camp DIR --arm ARM --dataset ID --mix M1 --rates 412 --reps 3 --out DIR
-                                [--renice]      (S1-2: cause of the late sends; renice is diagnostic only)
+    xcomp_calibrate.py lateness --camp DIR --arm ARM --dataset ID --mix M1 --rates 12,28 --reps 3 --out DIR
+                                [--phases default,thread-qos,load-qos,reniced]   (S1-2 and its re-check)
     xcomp_calibrate.py pg-memory-validate --camp DIR --arm PG-CTE --dataset ID --out DIR   (S1-3)
+    xcomp_calibrate.py host-memory-validate --camp DIR --arms K-CF-D,N4J-CY,PG-CTE --dataset ID
+                                [--repeats 3] [--idle-s 120] --out DIR   (host-anonymous method)
+    xcomp_calibrate.py flush-check --camp DIR --arm K-CF-D --dataset ID [--wait-s 120] --out DIR
+                                (PLAN 5.6; prints the sudo fs_usage command for the maintainer)
 
 Nothing here is a formal measurement. It uses the window runner's restore, start, stop and sampler
 (``run_xcomp_window.py``) and takes the host lock for each stack it starts.
@@ -116,10 +120,10 @@ def assess(summary: Dict[str, Any], res: Optional[Dict[str, Any]]) -> Dict[str, 
 class Session:
     """One running stack and its step runs."""
 
-    def __init__(self, camp: Path, arm: str, dataset: str, out: Path):
+    def __init__(self, camp: Path, arm: str, dataset: str, out: Path, dispatch_qos: str = "default"):
         self.camp, self.arm, self.dataset, self.out = camp, arm, dataset, out
         self.tools = rw.default_tools()
-        self.products = rw.Products(self.tools, camp)
+        self.products = rw.Products(self.tools, camp, dispatch_qos=dispatch_qos)
         self.trace = camp / "traces" / f"{dataset}.jsonl"
         self.markers = rw.trace_header(self.trace)["markers"]
         self.stack: Optional[rw.Stack] = None
@@ -173,7 +177,7 @@ class Session:
         (d / "plan.json").write_text(json.dumps({"stages": [stage]}, indent=1) + "\n")
         argv = [*prefix, str(self.tools.xcomp), "load", "--arm", self.arm, "--trace", str(self.trace), "--plan",
                 str(d / "plan.json"), "--config", str(self.products.cfg), "--out", str(d / "load"), "--skip-final",
-                *self.products.endpoints(self.arm)]
+                *self.products.endpoints(self.arm), *self.products.load_options()]
         if spin_us is not None:
             argv += ["--dispatch-spin-us", str(spin_us)]
         with open(d / "load.log", "wb") as log:
@@ -264,44 +268,58 @@ def dispatch(camp: Path, arm: str, dataset: str, rates: Sequence[float], spins: 
     (out / "summary.json").write_text(json.dumps(rows, indent=2) + "\n")
 
 
-def lateness(camp: Path, arm: str, dataset: str, mix: str, rates: Sequence[float], reps: int, renice: bool,
-             out: Path) -> None:
-    """S1-2 (PLAN r3, A3): send lateness of open-loop steps, ``reps`` times per rate, in three phases:
+#: Phases of ``lateness``: the load tool's setting for each step (``reniced`` lowers the stack instead).
+LATENESS_PHASES = ("default", "load-qos", "thread-qos", "reniced")
 
-    1. ``default``: the load tool as in every window;
-    2. ``load-qos``: the load tool under ``taskpolicy -t 0 -l 0`` (highest throughput and latency
-       tiers, a macOS QoS setting that needs no privilege and no unsafe code);
-    3. with ``renice``, ``reniced``: every stack process at nice +10, inherited by the backends
-       PostgreSQL forks later.
 
-    If the lateness disappears in phase 2 or 3, the dispatcher thread was losing the CPU to the
-    stack's processes, and a QoS setting for the load tool is a candidate fix for the maintainer.
-    Both are diagnostics, never used in a formal window. A renice cannot be undone without
-    privileges, so its steps run last and the stack is then stopped. Each step records the stack's
-    cores, the host load average and the process count."""
+def lateness(camp: Path, arm: str, dataset: str, mix: str, rates: Sequence[float], reps: int,
+             phases: Sequence[str], out: Path) -> None:
+    """S1-2 and its re-check (PLAN r3, A3): send lateness of open-loop steps, ``reps`` times per
+    rate and phase. Phases:
+
+    - ``default``: the load tool as in every window;
+    - ``load-qos``: the load tool under ``taskpolicy -t 0 -l 0`` (process throughput and latency
+      tiers; no privilege, no unsafe code);
+    - ``thread-qos``: ``xcomp load --dispatch-qos user-initiated``, the dispatcher thread's QoS class
+      through the ``qos-threads`` crate (maintainer decision of 2026-12-19);
+    - ``reniced``: every stack process at nice +10, inherited by the backends PostgreSQL forks later.
+
+    Within each repetition the phases other than ``reniced`` alternate (A B, A B, ...), so drift
+    during the session does not favour one. A renice cannot be undone without privileges, so its
+    steps run after all the others and the stack is then stopped. Each step records the stack's
+    cores, the host load average and the process count. Diagnostics only, never a formal window."""
     import os
-    rows = []
+    unknown = [x for x in phases if x not in LATENESS_PHASES]
+    if unknown or not phases:
+        raise SystemExit(f"--phases: from {LATENESS_PHASES}")
+    rows: List[Dict[str, Any]] = []
     with rw.HostLock(f"S1 lateness {arm} {dataset}", "s1-lateness"), Session(camp, arm, dataset, out) as s:
         s.step({"name": "warmup", "trace_stage": "warmup", "mode": "closed", "clients": 16, "duration_s": 15})
-        phases = [("default", False, ()), ("load-qos", False, LOAD_QOS)] + \
-            ([("reniced", True, ())] if renice else [])
-        for label, nice, prefix in phases:
-            if nice:
-                for pid in s.stack.pids():
-                    try:
-                        os.setpriority(os.PRIO_PROCESS, pid, 10)
-                    except OSError as e:
-                        rows.append({"renice_error": f"{pid}: {e}"})
+
+        def run(label: str, rep_: int) -> None:
+            s.products.dispatch_qos = "user-initiated" if label == "thread-qos" else "default"
+            prefix = LOAD_QOS if label == "load-qos" else ()
+            for r in rates:
+                rec = s.step({"name": f"{mix}-r{int(r)}-{label}-{rep_}", "trace_stage": mix, "mode": "open",
+                              "rate": r, "duration_s": STEP_S}, prefix=prefix)
+                rows.append({"phase": label, "rep": rep_, "rate": r, "dispatch_qos": s.products.dispatch_qos,
+                             "lateness_us": rec.get("lateness_us"), "stack_cores_mean": rec.get("stack_cores_mean"),
+                             "load_cores_mean": rec.get("load_cores_mean"), "holds": rec.get("holds"),
+                             "reasons": rec.get("reasons"), "host_loadavg": rec.get("host_loadavg"),
+                             "stack_processes": len(s.stack.pids())})
+                print(json.dumps(rows[-1], default=str), flush=True)
+
+        for rep_ in range(reps):
+            for label in (x for x in phases if x != "reniced"):
+                run(label, rep_)
+        if "reniced" in phases:
+            for pid in s.stack.pids():
+                try:
+                    os.setpriority(os.PRIO_PROCESS, pid, 10)
+                except OSError as e:
+                    rows.append({"renice_error": f"{pid}: {e}"})
             for rep_ in range(reps):
-                for r in rates:
-                    rec = s.step({"name": f"{mix}-r{int(r)}-{label}-{rep_}", "trace_stage": mix, "mode": "open",
-                                  "rate": r, "duration_s": STEP_S}, prefix=prefix)
-                    rows.append({"phase": label, "rep": rep_, "rate": r, "lateness_us": rec.get("lateness_us"),
-                                 "stack_cores_mean": rec.get("stack_cores_mean"),
-                                 "load_cores_mean": rec.get("load_cores_mean"), "holds": rec.get("holds"),
-                                 "reasons": rec.get("reasons"), "host_loadavg": rec.get("host_loadavg"),
-                                 "stack_processes": len(s.stack.pids())})
-                    print(json.dumps(rows[-1], default=str), flush=True)
+                run("reniced", rep_)
     (out / "summary.json").write_text(json.dumps(rows, indent=2, default=str) + "\n")
 
 
@@ -379,6 +397,146 @@ def pg_memory_validate(camp: Path, arm: str, dataset: str, out: Path) -> None:
                                                  indent=2) + "\n")
 
 
+#: Predeclared criteria of the host-anonymous method (S1; maintainer decision of 2026-12-19:
+#: repeatability, background noise and comparability with Knotrel and Neo4j before adoption).
+HOST_CV_MAX = 0.10          # repeatability: stdev / mean of an arm's increases across repeats
+HOST_NOISE_SHARE_MAX = 0.10  # idle noise (range) and every run's drift, as a share of the smallest arm mean
+HOST_COMPARE_MAX = 0.10      # |increase - sum of footprints| / sum of footprints, arms without shared memory
+#: Arms whose processes share no memory, so the sum of their footprints is an independent reference.
+HOST_REFERENCE_ARMS = ("K-CF-D", "K-BFS-D", "K-CF-M", "N4J-CY", "N4J-GDS")
+
+
+def judge_host_memory(runs: Sequence[Dict[str, Any]], idle: Dict[str, Any]) -> Dict[str, Any]:
+    """Verdict on the host-anonymous memory method from validation runs.
+
+    ``runs``: one dict per stack start with ``arm``, ``increase`` (median host increase during the
+    loaded step, bytes), ``sum_footprints`` (median sum of the stack's ``phys_footprint``) and
+    ``drift`` (idle median after the stop minus before the start). ``idle``: ``idle_baseline`` of
+    the host with no stack. Three predeclared criteria, all required:
+
+    - repeatability: for each arm, stdev/mean of its increases is at most ``HOST_CV_MAX``;
+    - background noise: the idle range and every run's |drift| are at most ``HOST_NOISE_SHARE_MAX``
+      of the smallest arm mean;
+    - comparability: for every run of an arm in ``HOST_REFERENCE_ARMS``, the increase is within
+      ``HOST_COMPARE_MAX`` of the sum of footprints (those stacks share no memory, so that sum is
+      exact up to the method's noise). PostgreSQL runs are reported, not judged: they are what the
+      method is for.
+
+    O(runs)."""
+    reasons: List[str] = []
+    by_arm: Dict[str, List[Dict[str, Any]]] = {}
+    for r in runs:
+        by_arm.setdefault(r["arm"], []).append(r)
+    arms: Dict[str, Any] = {}
+    for arm, rs in sorted(by_arm.items()):
+        inc = [r["increase"] for r in rs if r.get("increase") is not None]
+        mean = statistics.mean(inc) if inc else None
+        cv = statistics.stdev(inc) / mean if len(inc) >= 2 and mean else None
+        rel = [abs(r["increase"] - r["sum_footprints"]) / r["sum_footprints"] for r in rs
+               if r.get("increase") is not None and r.get("sum_footprints")]
+        arms[arm] = {"repeats": len(rs), "increase_mean": mean, "increase_cv": cv,
+                     "sum_footprints_mean": statistics.mean([r["sum_footprints"] for r in rs if r.get("sum_footprints")])
+                     if any(r.get("sum_footprints") for r in rs) else None,
+                     "relative_to_footprints_max": max(rel) if rel else None,
+                     "reference": arm in HOST_REFERENCE_ARMS}
+        if len(inc) < 2:
+            reasons.append(f"{arm}: fewer than 2 repeats with a measured increase")
+        elif cv is None or cv > HOST_CV_MAX:
+            reasons.append(f"{arm}: repeatability CV {cv} > {HOST_CV_MAX}")
+        if arm in HOST_REFERENCE_ARMS and (not rel or max(rel) > HOST_COMPARE_MAX):
+            reasons.append(f"{arm}: comparability {max(rel) if rel else None} > {HOST_COMPARE_MAX}")
+    means = [a["increase_mean"] for a in arms.values() if a["increase_mean"]]
+    floor = HOST_NOISE_SHARE_MAX * min(means) if means else None
+    noise = (idle["max"] - idle["min"]) if idle.get("max") is not None else None
+    drifts = [abs(r["drift"]) for r in runs if r.get("drift") is not None]
+    if floor is None or noise is None or noise > floor:
+        reasons.append(f"idle noise {noise} bytes > {floor}")
+    if floor is None or len(drifts) < len(runs) or (drifts and max(drifts) > floor):
+        reasons.append(f"drift {max(drifts) if drifts else None} bytes > {floor} (or missing)")
+    if not any(a["reference"] for a in arms.values()):
+        reasons.append("no reference arm (Knotrel or Neo4j)")
+    return {"verdict": "PASS" if not reasons else "FAIL", "reasons": reasons, "arms": arms,
+            "idle_noise_bytes": noise, "noise_floor_bytes": floor, "drift_max_bytes": max(drifts) if drifts else None,
+            "criteria": {"cv_max": HOST_CV_MAX, "noise_share_max": HOST_NOISE_SHARE_MAX,
+                         "compare_max": HOST_COMPARE_MAX}}
+
+
+def host_memory_validate(camp: Path, arms: Sequence[str], dataset: str, repeats: int, idle_s: float,
+                         out: Path) -> Dict[str, Any]:
+    """S1 validation of the host-anonymous memory method. First ``idle_s`` seconds of the host with
+    no stack (background noise); then ``repeats`` rounds, each starting every arm once in a rotated
+    order: idle baseline, start, warm-up (closed, 16 clients, 15 s), R16 (closed, 16 clients, 30 s),
+    stop, idle baseline. Per run: the median host increase and the median sum of footprints over
+    the last 20 s of R16. ``judge_host_memory`` gives the verdict."""
+    out.mkdir(parents=True, exist_ok=False)
+    with rw.HostLock(f"S1 host-memory validation {dataset}", "s1-host-memory"):
+        idle = rw.idle_baseline(seconds=idle_s)
+    runs: List[Dict[str, Any]] = []
+    for k in range(repeats):
+        order = list(arms[k % len(arms):]) + list(arms[:k % len(arms)])
+        for arm in order:
+            before = rw.idle_baseline()
+            sub = out / f"r{k}-{arm}"
+            with rw.HostLock(f"S1 host-memory validation {arm} {dataset}", "s1-host-memory"), \
+                    Session(camp, arm, dataset, sub) as s:
+                s.step({"name": "warmup", "trace_stage": "warmup", "mode": "closed", "clients": 16, "duration_s": 15})
+                t0 = time.time()
+                s.step({"name": "R16", "trace_stage": "R16", "mode": "closed", "clients": 16, "duration_s": 30})
+                t1 = time.time()
+            after = rw.idle_baseline()
+            smp = [json.loads(ln) for ln in open(sub / "samples.jsonl") if ln.strip()]
+            tail = [x for x in smp if t1 - 20 <= x["t"] <= t1]
+            fps = [rw.stack_total(x, pg=False)[1] for x in tail]
+            run = {"round": k, "arm": arm, "increase": rw.host_increase(tail, before["median"]),
+                   "sum_footprints": int(statistics.median(fps)) if fps else None,
+                   "upper_bound": int(statistics.median(rw.stack_total_upper(x, rw.ARMS[arm][0] in ("pg", "pgk"))
+                                                        for x in tail)) if tail else None,
+                   "drift": after["median"] - before["median"]
+                   if None not in (after["median"], before["median"]) else None,
+                   "baseline_before": before, "baseline_after": after, "r16": [t0, t1], "samples": len(tail)}
+            runs.append(run)
+            print(json.dumps({k2: v for k2, v in run.items() if not k2.startswith("baseline")}), flush=True)
+    result = {"idle": idle, "runs": runs, "judgement": judge_host_memory(runs, idle)}
+    (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+#: Arms of the flush check (PLAN 5.6): the durable arms of G1.
+FLUSH_ARMS = ("K-CF-D", "K-BFS-D", "PG-CTE", "N4J-CY")
+
+
+def fs_usage_command(pids: Sequence[int], seconds: int, out: Path) -> str:
+    """The command the maintainer runs with ``sudo`` (PLAN 5.6): file-system calls of the stack's
+    processes for ``seconds``, wide output, into ``out``. ``sudo -v`` asks for the password first,
+    so ``out`` is created only when ``fs_usage`` starts (the tool waits for that file)."""
+    return (f"sudo -v && sudo fs_usage -w -f filesys -t {int(seconds)} " + " ".join(str(p) for p in sorted(pids))
+            + f" > {out} 2>&1")
+
+
+def flush_check(camp: Path, arm: str, dataset: str, wait_s: float, out: Path) -> None:
+    """PLAN 5.6 with the maintainer: starts ``arm``, writes ``fs_usage-command.txt`` (the ``sudo``
+    command with the stack's PIDs, 40 s), waits ``wait_s`` seconds or until ``fs_usage.txt``
+    appears in ``out``, then runs U-B1 (single-update commits, cycle mode, one client) for 30 s
+    while ``fs_usage`` records. The commit latencies are in the step's load directory; the
+    maintainer's ``fs_usage.txt`` lists the stack's ``fsync`` and ``fcntl`` calls, from which the
+    report counts flushes per commit and the kind of flush. This tool never runs ``sudo`` itself.
+    Without ``fs_usage.txt`` after ``wait_s`` the step still runs and the record says so."""
+    if arm not in FLUSH_ARMS:
+        raise SystemExit(f"--arm: one of {FLUSH_ARMS}")
+    with rw.HostLock(f"S1 flush check {arm} {dataset}", "s1-flush"), Session(camp, arm, dataset, out) as s:
+        cmd = fs_usage_command(s.stack.pids(), 40, out / "fs_usage.txt")
+        (out / "fs_usage-command.txt").write_text(cmd + "\n")
+        print(f"MAINTAINER: run now, in a terminal:\n  {cmd}", flush=True)
+        t_end = time.time() + wait_s
+        while time.time() < t_end and not (out / "fs_usage.txt").exists():
+            time.sleep(1)
+        recorded = (out / "fs_usage.txt").exists()
+        (out / "fs_usage-status.json").write_text(json.dumps({"fs_usage_started": recorded,
+                                                              "waited_s": round(wait_s - (t_end - time.time()), 1)}) + "\n")
+        time.sleep(2)
+        s.step({"name": "U-B1", "trace_stage": "U-B1", "mode": "cycle", "duration_s": 30})
+
+
 def pg_memory(camp: Path, arm: str, dataset: str, out: Path) -> None:
     """PostgreSQL memory method (TOOLING.md, S0): during a closed-loop R16 step, ``vmmap -summary`` of
     the postmaster and of the two backends with the largest RSS, to see whether a backend's
@@ -441,21 +599,29 @@ def rtt(camp: Path, out: Path) -> None:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("ramp", "dispatch", "rtt", "pg-memory", "lateness", "pg-memory-validate"):
+    for name in ("ramp", "dispatch", "rtt", "pg-memory", "lateness", "pg-memory-validate", "host-memory-validate",
+                 "flush-check"):
         s = sub.add_parser(name)
         s.add_argument("--camp", type=Path, required=True)
         s.add_argument("--out", type=Path, required=True)
-        if name != "rtt":
+        if name == "host-memory-validate":
+            s.add_argument("--arms", default="K-CF-D,N4J-CY,PG-CTE")
+            s.add_argument("--dataset", required=True)
+            s.add_argument("--repeats", type=int, default=3)
+            s.add_argument("--idle-s", type=float, default=120.0)
+        elif name != "rtt":
             s.add_argument("--arm", required=True, choices=sorted(rw.ARMS))
             s.add_argument("--dataset", required=True)
     sub.choices["ramp"].add_argument("--mixes", default="M1,M2,M3")
     sub.choices["ramp"].add_argument("--markers", action="store_true")
     sub.choices["dispatch"].add_argument("--rates", default="300,1000,3000")
     sub.choices["dispatch"].add_argument("--spins", default="0,2000,10000")
+    sub.choices["flush-check"].add_argument("--wait-s", type=float, default=120.0)
     sub.choices["lateness"].add_argument("--mix", default="M1", choices=("M1", "M2", "M3", "MH"))
     sub.choices["lateness"].add_argument("--rates", required=True)
     sub.choices["lateness"].add_argument("--reps", type=int, default=3)
-    sub.choices["lateness"].add_argument("--renice", action="store_true")
+    sub.choices["lateness"].add_argument("--phases", default="default,load-qos",
+                                         help=f"comma-separated, from {','.join(LATENESS_PHASES)}")
     a = p.parse_args(argv)
     # SIGTERM (and SIGINT, ignored in background jobs) stop the stack and release the lock cleanly.
     rw.signal.signal(rw.signal.SIGTERM, rw.signal.default_int_handler)
@@ -464,6 +630,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     out = confined(a.out, "OUT")
     if a.cmd == "rtt":
         rtt(camp, out)
+        return 0
+    if a.cmd == "host-memory-validate":
+        arms = a.arms.split(",")
+        if any(x not in rw.ARMS for x in arms) or not rw.NAME.fullmatch(a.dataset) or a.repeats < 2:
+            raise SystemExit("--arms: known arms; --dataset: a plain name; --repeats: at least 2")
+        print(json.dumps(host_memory_validate(camp, arms, a.dataset, a.repeats, a.idle_s, out)["judgement"]))
         return 0
     if not rw.NAME.fullmatch(a.dataset):
         raise SystemExit("--dataset: not a plain name")
@@ -475,8 +647,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raise SystemExit("--arm: a PostgreSQL arm")
         pg_memory_validate(camp, a.arm, a.dataset, out)
         return 0
+    if a.cmd == "flush-check":
+        flush_check(camp, a.arm, a.dataset, a.wait_s, out)
+        return 0
     if a.cmd == "lateness":
-        lateness(camp, a.arm, a.dataset, a.mix, [float(x) for x in a.rates.split(",")], a.reps, a.renice, out)
+        lateness(camp, a.arm, a.dataset, a.mix, [float(x) for x in a.rates.split(",")], a.reps,
+                 a.phases.split(","), out)
         return 0
     if a.cmd == "ramp":
         mixes = a.mixes.split(",")

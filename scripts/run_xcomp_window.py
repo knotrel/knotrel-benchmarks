@@ -125,6 +125,9 @@ STALE_SENSITIVITY: Tuple[Tuple[str, Optional[float]], ...] = (("250ms", 250.0), 
 #: Set to True only after the S1 validation of the PostgreSQL memory method is recorded (PLAN 9.2).
 PG_MEMORY_METHOD_VALIDATED = False
 RETENTIONS = ("all", "all-uncompressed")
+#: Thread QoS classes of the load tool's dispatcher (``xcomp load --dispatch-qos``). A window passes
+#: one value to every arm; the frozen value is decided after the S1 re-check (maintainer, 2026-12-19).
+DISPATCH_QOS = ("default", "user-initiated")
 
 
 class Stop(Exception):
@@ -285,9 +288,17 @@ class Stack:
 class Products:
     """Start, import and stop the products (procedures of ``exploration/explore.py``, PLAN 5)."""
 
-    def __init__(self, tools: Tools, camp: Path, config: Path = CONFIG, knotrel_log: Optional[str] = None):
+    def __init__(self, tools: Tools, camp: Path, config: Path = CONFIG, knotrel_log: Optional[str] = None,
+                 dispatch_qos: str = "default"):
+        if dispatch_qos not in DISPATCH_QOS:
+            raise ValueError(f"dispatch_qos: one of {DISPATCH_QOS}")
         self.t, self.camp, self.cfg = tools, camp, config
         self.knotrel_log = knotrel_log
+        self.dispatch_qos = dispatch_qos
+
+    def load_options(self) -> List[str]:
+        """``xcomp load`` options that every arm gets alike (the dispatcher's thread class)."""
+        return ["--dispatch-qos", self.dispatch_qos]
 
     # -- PostgreSQL ------------------------------------------------------------
     def psql(self, db: str, sql: str = "", stdin: Optional[Path] = None, user: str = "postgres") -> str:
@@ -601,12 +612,48 @@ class Regions:
         return best[0] if best else None
 
 
+def vm_stat_bytes(text: Optional[str] = None) -> Dict[str, Optional[int]]:
+    """Host memory from one ``vm_stat`` call, in bytes: ``file_backed`` (the OS file cache, PLAN 9.2)
+    and ``anonymous``, the anonymous pages plus the pages the compressor holds (process memory of
+    every process on the host, file cache excluded). ``text`` replaces the call (tests)."""
+    out = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout if text is None else text
+    page = int(re.search(r"page size of (\d+)", out).group(1)) if "page size of" in out else 16384
+
+    def pages(key: str) -> Optional[int]:
+        m = re.search(re.escape(key) + r":\s+(\d+)", out)
+        return int(m.group(1)) if m else None
+
+    anon, comp, fb = pages("Anonymous pages"), pages("Pages occupied by compressor"), pages("File-backed pages")
+    return {"file_backed": fb * page if fb is not None else None,
+            "anonymous": (anon + comp) * page if None not in (anon, comp) else None}
+
+
 def file_backed_bytes() -> Optional[int]:
     """File-backed pages of ``vm_stat`` in bytes (the OS file cache, PLAN 9.2)."""
-    out = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
-    page = int(re.search(r"page size of (\d+)", out).group(1)) if "page size of" in out else 16384
-    m = re.search(r"File-backed pages:\s+(\d+)", out)
-    return int(m.group(1)) * page if m else None
+    return vm_stat_bytes()["file_backed"]
+
+
+#: Idle baseline of the host-anonymous method: samples before the stack starts and after it stops.
+HOST_BASELINE_S = 6.0
+HOST_BASELINE_INTERVAL_S = 0.5
+
+
+def idle_baseline(seconds: float = HOST_BASELINE_S, interval: float = HOST_BASELINE_INTERVAL_S,
+                  read: Callable[[], Optional[int]] = lambda: vm_stat_bytes()["anonymous"],
+                  sleep: Callable[[float], None] = time.sleep) -> Dict[str, Any]:
+    """The host's anonymous memory while no stack runs: median, range and every sample, over
+    ``seconds`` (S1 experiment approved on 2026-12-19). The median is the zero of the
+    host-anonymous method; the range is the background noise of that zero. O(seconds/interval)."""
+    xs = []
+    for i in range(max(1, int(round(seconds / interval)))):
+        if i:
+            sleep(interval)
+        v = read()
+        if v is not None:
+            xs.append(v)
+    if not xs:
+        return {"median": None, "min": None, "max": None, "samples": []}
+    return {"median": int(statistics.median(xs)), "min": min(xs), "max": max(xs), "samples": xs}
 
 
 class Sampler(threading.Thread):
@@ -631,7 +678,9 @@ class Sampler(threading.Thread):
                 procs[str(pid)] = {"role": role, **r}
                 if self.regions is not None and role != "load":
                     procs[str(pid)]["shared_resident"] = self.regions.resident_in(pid, self.stack.pg_segment_address)
-        return {"t": time.time(), "procs": procs, "file_backed": file_backed_bytes(), "pg_shared": self.stack.pg_shared_bytes}
+        host = vm_stat_bytes()
+        return {"t": time.time(), "procs": procs, "file_backed": host["file_backed"], "host_anon": host["anonymous"],
+                "pg_shared": self.stack.pg_shared_bytes}
 
     def run(self) -> None:
         with open(self.out, "a") as f:
@@ -706,9 +755,26 @@ def counter_increase(samples: Sequence[Dict[str, Any]], i0: int, i1: int,
     return total
 
 
+def host_increase(samples: Sequence[Dict[str, Any]], baseline: Optional[int]) -> Optional[int]:
+    """Host-anonymous method, in bytes: the median over ``samples`` of the host's anonymous memory
+    minus the load tool's ``phys_footprint`` (the load tool runs on the same host but is not part of
+    the stack), minus the idle ``baseline`` taken before the stack and the load tool started.
+    None without a baseline or a host reading. Every product is measured the same way."""
+    xs = [s["host_anon"] - sum(p["footprint"] for p in s["procs"].values() if p["role"] == "load")
+          for s in samples if s.get("host_anon") is not None]
+    return int(statistics.median(xs)) - baseline if xs and baseline is not None else None
+
+
 def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, float]], pg: bool,
-              lateness_p99_us: Dict[str, Optional[float]], open_stages: Sequence[str]) -> Dict[str, Any]:
-    """Per-stage resource figures from samples and stage intervals (unix seconds)."""
+              lateness_p99_us: Dict[str, Optional[float]], open_stages: Sequence[str],
+              host_before: Optional[Dict[str, Any]] = None, host_after: Optional[Dict[str, Any]] = None
+              ) -> Dict[str, Any]:
+    """Per-stage resource figures from samples and stage intervals (unix seconds).
+
+    ``host_before`` and ``host_after`` are the idle baselines of the host-anonymous method
+    (``idle_baseline``): its figures are the increase of the host's anonymous memory over
+    ``host_before``, the same measurement for every product (experimental until S1 validates it)."""
+    base = (host_before or {}).get("median")
 
     def is_load(p: Dict[str, Any]) -> bool:
         return p["role"] == "load"
@@ -747,6 +813,7 @@ def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, floa
             "stack_footprint_steady_bytes": int(statistics.median(t[1] for t in totals)),
             "stack_rss_steady_bytes": int(statistics.median(t[2] for t in totals)),
             "stack_total_upper_steady_bytes": int(statistics.median(stack_total_upper(s, pg) for s in tail)),
+            "host_anon_increase_steady_bytes": host_increase(tail, base),
             "stack_disk_written_bytes": counter_increase(samples, idx[0], idx[-1], "written", is_stack),
             "file_cache_delta_bytes": fb[1] - fb[0] if None not in fb else None,
             "client_limited": bool(reasons), "client_limited_reasons": reasons}
@@ -760,6 +827,14 @@ def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, floa
                           "load_rss_peak_bytes": max(load_rss), "budget_status": status,
                           "exceeds_budget": {"EXCEEDS": True, "WITHIN": False}.get(status),
                           "jvm_heap_used_peak_bytes": None, "samples": len(samples)}
+    peak_inc = max((v for v in (host_increase([s], base) for s in samples) if v is not None), default=None)
+    after = (host_after or {}).get("median")
+    out["host_anonymous"] = {
+        "method": "increase of the host's anonymous + compressed memory (vm_stat), less the load tool's "
+                  "footprint, over the idle median before the stack started; experimental (S1)",
+        "baseline_before": host_before, "baseline_after": host_after,
+        "drift_bytes": after - base if None not in (after, base) else None}
+    out["observation"]["host_anon_increase_peak_bytes"] = peak_inc
     return out
 
 
@@ -1087,13 +1162,15 @@ def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None
     sampler: Optional[Sampler] = None
     load_proc: Dict[str, Optional[subprocess.Popen]] = {"p": None}
     rec["start_unix"] = time.time()
+    rec["host_anon_before"] = idle_baseline()
     try:
         stack = products.start(obs.arm, obs.data, work, obs.dir / "logs", markers)
         rec["stack"] = stack.info
         sampler = Sampler(stack, lambda: load_proc["p"].pid if load_proc["p"] else None, obs.dir / "samples.jsonl")
         sampler.start()
         argv = [str(tools.xcomp), "load", "--arm", obs.arm, "--trace", str(obs.trace), "--plan", str(obs.dir / "plan.json"),
-                "--config", str(products.cfg), "--out", str(obs.dir / "load"), *products.endpoints(obs.arm)]
+                "--config", str(products.cfg), "--out", str(obs.dir / "load"), *products.endpoints(obs.arm),
+                *products.load_options()]
         sample = obs.camp / "traces" / f"{obs.dataset}.final-sample.jsonl"
         if sample.exists():
             argv += ["--final-sample", str(sample)]
@@ -1111,6 +1188,7 @@ def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None
             sampler.stop()
         if stack:
             rec["stop_codes"] = stack.stop()
+            rec["host_anon_after"] = idle_baseline()
     if gate and rec["status"] == "OK":
         reasons = gate.assess(rec["start_unix"], rec["end_unix"])
         if reasons:
@@ -1137,7 +1215,7 @@ def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None
             samples = [json.loads(ln) for ln in open(obs.dir / "samples.jsonl") if ln.strip()]
             open_stages = [s["name"] for s in obs.plan["stages"] if s["mode"] in ("open", "backlog")]
             res = resources(samples, stage_intervals(obs.dir / "load", epoch, names), ARMS[obs.arm][0] in ("pg", "pgk"),
-                            lateness, open_stages)
+                            lateness, open_stages, rec.get("host_anon_before"), rec.get("host_anon_after"))
             if ARMS[obs.arm][0] == "neo4j":
                 heap = jvm_heap(work / "home" / "logs")
                 res["observation"]["jvm_heap"] = heap
@@ -1186,6 +1264,8 @@ def validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
         raise SystemExit("spec: stale_bound_ms is fixed by the protocol (1 s, with 250 ms and literal sensitivity)")
     if spec.get("knotrel_log") is not None and spec.get("formal"):
         raise SystemExit("spec: knotrel_log is for the non-formal logging A/B only")
+    if spec.get("dispatch_qos", "default") not in DISPATCH_QOS:
+        raise SystemExit(f"spec: dispatch_qos is one of {DISPATCH_QOS} (one value for every arm)")
     return spec
 
 
@@ -1235,7 +1315,8 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
                                            str(os.getpid()), "--dir", str(gate_dir)], stdout=subprocess.DEVNULL,
                                           stderr=open(wdir / "monitor.stderr", "w")))
             gate = ig.Gate(gate_dir, rules={**ig.RULES, **GATE_RULES})
-            products = Products(tools, camp, knotrel_log=spec.get("knotrel_log"))
+            products = Products(tools, camp, knotrel_log=spec.get("knotrel_log"),
+                                dispatch_qos=spec.get("dispatch_qos", "default"))
             pending = [dict(o, attempt=0) for o in order]
             retried: set = set()
             while pending:
@@ -1310,6 +1391,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     o.add_argument("--round", type=int, default=0)
     o.add_argument("--retention", choices=RETENTIONS, default="all")
     o.add_argument("--knotrel-log", help="Knotrel RUST_LOG override for the non-formal logging A/B (S1)")
+    o.add_argument("--dispatch-qos", choices=DISPATCH_QOS, default="default")
     s = sub.add_parser("schedule")
     s.add_argument("--block", required=True)
     s.add_argument("--arms", required=True)
@@ -1338,7 +1420,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return window(tools, a.camp, json.loads(a.spec.read_text()))
     obs = Observation(a.camp, a.out, a.arm, a.dataset, a.round, arm_plan(json.loads(a.plan.read_text()), a.arm, a.round))
     with HostLock(f"non-formal observation {a.arm} {a.dataset}", "observe"):
-        rec = observe(tools, Products(tools, a.camp, knotrel_log=a.knotrel_log), obs, retention=a.retention)
+        rec = observe(tools, Products(tools, a.camp, knotrel_log=a.knotrel_log, dispatch_qos=a.dispatch_qos), obs,
+                      retention=a.retention)
     print(json.dumps({k: rec.get(k) for k in ("status", "failed_reason", "not_equivalent", "not_equivalent_stages")}))
     return 0 if rec["status"] == "OK" and not rec.get("not_equivalent") else 4
 
