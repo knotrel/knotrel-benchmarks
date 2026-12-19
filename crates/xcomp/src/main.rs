@@ -16,9 +16,13 @@ use xcomp::trace::{self, Trace, TraceParams};
 const USAGE: &str = "\
 xcomp gen    --topology T --n N --seed S --out DIR
              writes DIR/<topology>-<n>/{nodes.csv,edges.csv,dataset.json}
+xcomp real-import --download FILE.gz --url URL --id ID --seed S --published-nodes N
+             --published-edges M --published-kind undirected|arcs [--induced-nodes T] --out DIR
+             writes DIR/<id>/{nodes.csv,edges.csv,idmap.csv,dataset.json} (r4 real-world graphs)
 xcomp trace  --dataset DIR/<id> --out FILE [--trace-seed S] [--pool-short N] [--pool-long N]
              [--pool-negative N] [--closed-ops N] [--cycle-b1 K] [--cycle-b16 K] [--cycle-b256 K]
              [--bridge-sequences N] [--open-ops N] [--backlog N] [--threads N]
+             oracle subcommands take --dataset DIR/<id> as well for a trace of a real-world graph
 xcomp oracle check --trace FILE --stage NAME --records FILE [--lag-ms X] [--history FILE --history-stage NAME] --out FILE
 xcomp oracle final --trace FILE --stage NAME --records FILE (--edges CSV | --sample JSONL
              [--edge-count N]) [--ignore-markers] --out FILE
@@ -42,6 +46,7 @@ fn main() -> ExitCode {
     let result = Args::parse(argv).and_then(|a| {
         let r = match (cmd.as_str(), sub.as_deref()) {
             ("gen", None) => gen_cmd(&a),
+            ("real-import", None) => real_import_cmd(&a),
             ("trace", None) => trace_cmd(&a),
             ("oracle", Some("check")) => oracle_check(&a),
             ("oracle", Some("final")) => oracle_final(&a),
@@ -74,8 +79,9 @@ fn write_json(path: &Path, v: &impl serde::Serialize) -> Result<(), String> {
 
 fn gen_cmd(a: &Args) -> Result<(), String> {
     let topo_name: String = a.req("topology")?;
-    let topology =
-        Topology::parse(&topo_name).ok_or_else(|| format!("unknown topology {topo_name}"))?;
+    let topology = Topology::parse(&topo_name)
+        .filter(|t| *t != Topology::Real)
+        .ok_or_else(|| format!("unknown topology {topo_name}"))?;
     let n: u32 = a.req("n")?;
     let seed: u64 = a.req("seed")?;
     let out = a.path("out")?;
@@ -104,11 +110,100 @@ fn gen_cmd(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Regenerates the dataset described by `dataset.json` in `dir` and checks both CSV hashes.
+/// Imports a real-world graph (r4): hashes the download, decompresses it with the system `gzip`
+/// (no code from the download runs), and writes the canonical files and `dataset.json`.
+fn real_import_cmd(a: &Args) -> Result<(), String> {
+    let download = a.path("download")?;
+    let raw = io(fs::read(&download), &download)?;
+    let out = std::process::Command::new("/usr/bin/gzip")
+        .arg("-dc")
+        .arg(&download)
+        .output()
+        .map_err(|e| format!("gzip: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "gzip -dc {}: {}",
+            download.display(),
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    let text = String::from_utf8(out.stdout).map_err(|_| "download is not UTF-8 text")?;
+    let spec = xcomp::real::ImportSpec {
+        id: a.req("id")?,
+        seed: a.req("seed")?,
+        url: a.req("url")?,
+        file: download
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        bytes: raw.len() as u64,
+        sha256: sha256_hex(&raw),
+        published_nodes: a.req("published-nodes")?,
+        published_edges: a.req("published-edges")?,
+        published_kind: a.req("published-kind")?,
+        induced_nodes: match a.get("induced-nodes") {
+            Some(v) => Some(v.parse().map_err(|_| "invalid --induced-nodes")?),
+            None => None,
+        },
+    };
+    let (files, rec) = xcomp::real::import(&text, &spec)?;
+    let dir = a.path("out")?.join(&spec.id);
+    io(fs::create_dir_all(&dir), &dir)?;
+    io(fs::write(dir.join("nodes.csv"), &files.nodes_csv), &dir)?;
+    io(fs::write(dir.join("edges.csv"), &files.edges_csv), &dir)?;
+    io(fs::write(dir.join("idmap.csv"), &files.idmap_csv), &dir)?;
+    write_json(&dir.join("dataset.json"), &rec)?;
+    println!(
+        "{}",
+        json!({"id": rec.id, "published": rec.published, "parse": rec.parse,
+               "subgraph": rec.subgraph, "nodes": rec.stats.nodes, "edges": rec.stats.edges,
+               "edges_csv_sha256": rec.edges_csv_sha256})
+    );
+    Ok(())
+}
+
+/// Reads an imported dataset (topology `real`) from its canonical files, checking both hashes.
+fn load_real(dir: &Path, rec: &serde_json::Value) -> Result<(Dataset, String), String> {
+    if rec["importer_version"].as_str() != Some(xcomp::real::IMPORTER_VERSION) {
+        return Err(format!(
+            "dataset.json: importer is not {}",
+            xcomp::real::IMPORTER_VERSION
+        ));
+    }
+    let mut text = Vec::new();
+    for (file, want) in [
+        ("nodes.csv", &rec["nodes_csv_sha256"]),
+        ("edges.csv", &rec["edges_csv_sha256"]),
+    ] {
+        let p = dir.join(file);
+        let bytes = io(fs::read(&p), &p)?;
+        if Some(sha256_hex(&bytes).as_str()) != want.as_str() {
+            return Err(format!(
+                "{}: SHA-256 differs from dataset.json",
+                p.display()
+            ));
+        }
+        text.push(String::from_utf8(bytes).map_err(|_| format!("{}: not UTF-8", p.display()))?);
+    }
+    let id = rec["id"].as_str().ok_or("dataset.json: id")?;
+    let seed = rec["seed"].as_u64().ok_or("dataset.json: seed")?;
+    let d = Dataset::from_canonical(id, seed, &text[0], &text[1])?;
+    let sha = rec["edges_csv_sha256"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    Ok((d, sha))
+}
+
+/// Regenerates the dataset described by `dataset.json` in `dir` and checks both CSV hashes; an
+/// imported dataset is read from its files instead.
 fn load_dataset(dir: &Path) -> Result<(Dataset, String), String> {
     let path = dir.join("dataset.json");
     let rec: serde_json::Value =
         serde_json::from_str(&io(fs::read_to_string(&path), &path)?).map_err(|e| e.to_string())?;
+    if rec["topology"].as_str() == Some(Topology::Real.name()) {
+        return load_real(dir, &rec);
+    }
     let topology = Topology::parse(rec["topology"].as_str().unwrap_or(""))
         .ok_or("dataset.json: unknown topology")?;
     let n = rec["stats"]["nodes"]
@@ -173,10 +268,22 @@ fn trace_cmd(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads a trace and regenerates its pristine dataset, checking the dataset hash.
-fn load_trace(path: &Path) -> Result<(Trace, Dataset), String> {
+/// Reads a trace and regenerates its pristine dataset, checking the dataset hash. A trace of a
+/// real-world graph needs `--dataset DIR/<id>`, whose files are checked against the trace.
+fn load_trace(a: &Args) -> Result<(Trace, Dataset), String> {
+    let path = &a.path("trace")?;
     let f = io(fs::File::open(path), path)?;
     let tr = Trace::read_from(BufReader::new(f))?;
+    if tr.header.dataset.topology == Topology::Real.name() {
+        let dir = a
+            .path("dataset")
+            .map_err(|_| "a trace of a real-world graph needs --dataset DIR/<id>")?;
+        let (d, sha) = load_dataset(&dir)?;
+        if sha != tr.header.dataset.edges_csv_sha256 || d.id != tr.header.dataset.id {
+            return Err("trace: --dataset is not the trace's dataset".into());
+        }
+        return Ok((tr, d));
+    }
     let topology = Topology::parse(&tr.header.dataset.topology).ok_or("trace: unknown topology")?;
     let d = Dataset::generate(topology, tr.header.dataset.n, tr.header.dataset.seed);
     if sha256_hex(d.edges_csv().as_bytes()) != tr.header.dataset.edges_csv_sha256 {
@@ -194,7 +301,7 @@ fn records(a: &Args) -> Result<Vec<xcomp::record::Record>, String> {
 }
 
 fn oracle_check(a: &Args) -> Result<(), String> {
-    let (tr, d) = load_trace(&a.path("trace")?)?;
+    let (tr, d) = load_trace(a)?;
     let name: String = a.req("stage")?;
     let stage = tr.stage(&name).ok_or_else(|| format!("no stage {name}"))?;
     let recs = records(a)?;
@@ -236,7 +343,7 @@ fn oracle_check(a: &Args) -> Result<(), String> {
 }
 
 fn oracle_final(a: &Args) -> Result<(), String> {
-    let (tr, d) = load_trace(&a.path("trace")?)?;
+    let (tr, d) = load_trace(a)?;
     let name: String = a.req("stage")?;
     let stage = tr.stage(&name).ok_or_else(|| format!("no stage {name}"))?;
     let recs = records(a)?;
@@ -303,7 +410,7 @@ fn oracle_final(a: &Args) -> Result<(), String> {
 }
 
 fn oracle_sample(a: &Args) -> Result<(), String> {
-    let (tr, d) = load_trace(&a.path("trace")?)?;
+    let (tr, d) = load_trace(a)?;
     let count: usize = a.opt("count", 10_000)?;
     let out = a.path("out")?;
     let pairs = check::final_sample(&d.graph, tr.header.params.seed, count);
@@ -315,7 +422,7 @@ fn oracle_sample(a: &Args) -> Result<(), String> {
 }
 
 fn oracle_stats(a: &Args) -> Result<(), String> {
-    let (_, d) = load_trace(&a.path("trace")?)?;
+    let (_, d) = load_trace(a)?;
     let p = a.path("edges")?;
     let mut g = xcomp::graph::Graph::new(d.graph.ids.clone());
     for line in io(fs::read_to_string(&p), &p)?

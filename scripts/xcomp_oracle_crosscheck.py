@@ -3,6 +3,8 @@
 
     xcomp_oracle_crosscheck.py trace --dataset DIR/<id> --trace FILE [--out FILE]
     xcomp_oracle_crosscheck.py obs   --dataset DIR/<id> --trace FILE --obs DIR [--out FILE]
+    xcomp_oracle_crosscheck.py import  --dataset DIR/<id> --download FILE.gz [--out FILE]
+    xcomp_oracle_crosscheck.py restore --dataset DIR/<id> --trace FILE [--out FILE]
 
 It shares no code with ``crates/xcomp``. It uses adjacency sets, breadth-first search and
 union–find only, and replays histories step by step. It is quadratic where the Rust oracle is
@@ -26,14 +28,27 @@ not, so it is meant for the 10k datasets and short functional observations.
 ``checks/<stage>.json``: correct, wrong and ambiguous, plus stale where a ``--lag-ms`` bound was
 used. It replays the acknowledged and sent orders with plain BFS, and compares the final export.
 It exits 1 on any disagreement.
+
+``import`` (real-world graphs, protocol revision r4) recomputes an imported dataset from its
+download alone, with Python's own gzip: the strict parse and its counts, the published-count
+verdicts, the subgraph rule of ``REVISION-r4.md`` 1.1, that ``idmap.csv`` is a bijection from the
+kept source ids, the three canonical files byte for byte (through their SHA-256), and every
+statistic of ``dataset.json``. The identifier draw itself is not repeated: any bijection preserves
+the graph, and the files are frozen by hash. Linear time; about 1 GB of memory for ``web-Google``.
+
+``restore`` streams a trace of a real-world graph and checks the restore rule on every stage: no
+update names an edge outside the real graph, a link only restores an edge cut earlier in the
+stage, and at most 4 096 cuts are outstanding.
 """
 
 from __future__ import annotations
 
 import argparse
 import bisect
+import gzip
 import hashlib
 import json
+import re
 import struct
 import sys
 from collections import Counter, deque
@@ -330,19 +345,285 @@ def check_obs(dataset: Path, trace: Path, obs: Path) -> Dict[str, Any]:
     return {"obs": str(obs), "stages": report, "disagreements": disagreements}
 
 
+# ------------------------------------------------------------------ real-world graphs (r4)
+
+DIGITS = re.compile(r"[0-9]+\Z")
+
+
+def _bfs_order(adj: List[List[int]], src: int, limit: Optional[int] = None) -> Tuple[List[int], List[int]]:
+    """BFS order and distances from ``src``, neighbours in list order (ascending)."""
+    dist = [-1] * len(adj)
+    dist[src] = 0
+    order = [src]
+    head = 0
+    while head < len(order) and (limit is None or len(order) < limit):
+        v = order[head]
+        head += 1
+        for w in adj[v]:
+            if dist[w] < 0:
+                dist[w] = dist[v] + 1
+                order.append(w)
+    return order, dist
+
+
+def _labels(adj: List[List[int]]) -> Tuple[List[int], Dict[int, int]]:
+    """Component label of each index (its smallest index) and the size of each label."""
+    label = [-1] * len(adj)
+    sizes: Dict[int, int] = {}
+    for s in range(len(adj)):
+        if label[s] >= 0:
+            continue
+        label[s] = s
+        st, size = [s], 0
+        while st:
+            v = st.pop()
+            size += 1
+            for w in adj[v]:
+                if label[w] < 0:
+                    label[w] = s
+                    st.append(w)
+        sizes[s] = size
+    return label, sizes
+
+
+def _bridge_count(adj: List[List[int]]) -> int:
+    n = len(adj)
+    disc = [-1] * n
+    low = [0] * n
+    t = count = 0
+    for root in range(n):
+        if disc[root] >= 0:
+            continue
+        disc[root] = low[root] = t
+        t += 1
+        stack = [(root, -1, 0)]
+        while stack:
+            v, parent, i = stack[-1]
+            if i < len(adj[v]):
+                stack[-1] = (v, parent, i + 1)
+                w = adj[v][i]
+                if w == parent:
+                    continue
+                if disc[w] >= 0:
+                    low[v] = min(low[v], disc[w])
+                else:
+                    disc[w] = low[w] = t
+                    t += 1
+                    stack.append((w, v, 0))
+            else:
+                stack.pop()
+                if parent >= 0:
+                    low[parent] = min(low[parent], low[v])
+                    if low[v] > disc[parent]:
+                        count += 1
+    return count
+
+
+def _stats(adj: List[List[int]], m: int) -> Dict[str, Any]:
+    """The statistics of ``Stats::of`` recomputed (same definitions, independent code)."""
+    n = len(adj)
+    label, sizes = _labels(adj)
+    comp = sorted(sizes.values(), reverse=True)
+    hist: List[List[int]] = []
+    for s in comp:
+        if hist and hist[-1][0] == s:
+            hist[-1][1] += 1
+        else:
+            hist.append([s, 1])
+    deg = sorted(len(a) for a in adj)
+    q = lambda p: deg[min(int(p * n), n - 1)]  # noqa: E731
+    buckets: List[List[int]] = []
+    for d in deg:
+        lo = 0 if d == 0 else 1 << (d.bit_length() - 1)
+        if buckets and buckets[-1][0] == lo:
+            buckets[-1][1] += 1
+        else:
+            buckets.append([lo, 1])
+    # Double sweep from the smallest index of the largest component (the last label among equal
+    # sizes, as the Rust oracle picks it), then from the last node of that BFS order.
+    best = max(sizes.values())
+    start = max(lbl for lbl, s in sizes.items() if s == best)
+    order, _ = _bfs_order(adj, start)
+    order2, dist2 = _bfs_order(adj, order[-1])
+    return {"nodes": n, "edges": m, "components": len(comp), "largest_component": comp[0],
+            "component_size_histogram": hist, "degree_min": deg[0], "degree_p50": q(0.5),
+            "degree_p99": q(0.99), "degree_max": deg[-1], "degree_log2_buckets": buckets,
+            "bridges": _bridge_count(adj), "diameter_lower_bound": dist2[order2[-1]]}
+
+
+def check_import(dataset: Path, download: Path) -> Dict[str, Any]:
+    """Recomputes an imported dataset (REVISION-r4.md section 3) from the download alone."""
+    meta = json.loads((dataset / "dataset.json").read_text())
+    problems: List[str] = []
+    raw = download.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != meta["source"]["sha256"] or len(raw) != meta["source"]["bytes"]:
+        problems.append("download: size or SHA-256 differs from dataset.json")
+    text = gzip.decompress(raw)
+    if hashlib.sha256(text).hexdigest() != meta["source"]["decompressed_sha256"]:
+        problems.append("decompressed SHA-256 differs")
+    comments = data = loops = 0
+    pairs: Set[int] = set()
+    named: Set[int] = set()
+    kept_lines = 0
+    for i, ln in enumerate(text.decode("ascii").splitlines()):
+        if ln.startswith("#"):
+            comments += 1
+            continue
+        tok = ln.split()
+        if len(tok) != 2 or not DIGITS.match(tok[0]) or not DIGITS.match(tok[1]):
+            raise SystemExit(f"{download}: line {i + 1} is not two non-negative integers")
+        u, v = int(tok[0]), int(tok[1])
+        data += 1
+        named.add(u)
+        named.add(v)
+        if u == v:
+            loops += 1
+            continue
+        kept_lines += 1
+        pairs.add((min(u, v) << 32) | max(u, v))
+    mine = {"comment_lines": comments, "data_lines": data, "self_loops": loops,
+            "duplicates": kept_lines - len(pairs), "nodes": len(named), "edges": len(pairs)}
+    if mine != meta["parse"]:
+        problems.append(f"parse counts {mine} vs {meta['parse']}")
+    pub = meta["published"]
+    nodes_ok = len(named) == pub["nodes"]
+    edges_ok = (len(pairs) if pub["edges_kind"] == "undirected" else data) == pub["edges"]
+    if (nodes_ok, edges_ok) != (pub["nodes_reproduced"], pub["edges_reproduced"]):
+        problems.append("published-count verdicts differ")
+    ids = sorted(named)
+    del named
+    index = {v: i for i, v in enumerate(ids)}
+    adj: List[List[int]] = [[] for _ in ids]
+    for k in pairs:
+        a, b = index[k >> 32], index[k & 0xFFFFFFFF]
+        adj[a].append(b)
+        adj[b].append(a)
+    del pairs, index
+    for lst in adj:
+        lst.sort()
+    sub = meta.get("subgraph")
+    if sub:
+        label, sizes = _labels(adj)
+        best = max(sizes.values())
+        roots = [lbl for lbl, s in sizes.items() if s == best]
+        root = roots[0]
+        outside = len(ids) - best
+        order, _ = _bfs_order(adj, root, limit=sub["target_nodes"] - outside)
+        keep = [label[v] != root for v in range(len(ids))]
+        for v in order[: sub["target_nodes"] - outside]:
+            keep[v] = True
+        if len(roots) != 1 or outside != sub["outside_largest"]:
+            problems.append(f"subgraph: {len(roots)} largest components, {outside} nodes outside")
+        new = {}
+        for v in range(len(ids)):
+            if keep[v]:
+                new[v] = len(new)
+        adj = [[new[w] for w in adj[v] if keep[w]] for v in range(len(ids)) if keep[v]]
+        ids = [ids[v] for v in range(len(keep)) if keep[v]]
+    # The id map must be a bijection from the kept source ids onto nodes.csv.
+    idmap = [tuple(map(int, ln.split(","))) for ln in (dataset / "idmap.csv").read_text().split()]
+    if [s for s, _ in idmap] != ids:
+        problems.append("idmap.csv: source ids differ from the recomputed node set")
+    ext = [e for _, e in idmap]
+    if len(set(ext)) != len(ext) or min(ext) < 1 or max(ext) >= 1 << 63:
+        problems.append("idmap.csv: external ids not distinct or out of range")
+    files = {"idmap.csv": "".join(f"{s},{e}\n" for s, e in idmap),
+             "nodes.csv": "".join(f"{e}\n" for e in sorted(ext))}
+    edges = sorted((min(ext[a], ext[b]), max(ext[a], ext[b])) for a in range(len(adj)) for b in adj[a] if a < b)
+    files["edges.csv"] = "".join(f"{x},{y}\n" for x, y in edges)
+    for name, body in files.items():
+        key = name.replace(".", "_") + "_sha256"
+        if hashlib.sha256(body.encode()).hexdigest() != meta[key]:
+            problems.append(f"{name}: recomputed SHA-256 differs from dataset.json")
+        if hashlib.sha256((dataset / name).read_bytes()).hexdigest() != meta[key]:
+            problems.append(f"{name}: file SHA-256 differs from dataset.json")
+    # Statistics on the canonical graph: index = position in nodes.csv.
+    order_ext = sorted(ext)
+    pos = {e: i for i, e in enumerate(order_ext)}
+    cadj: List[List[int]] = [[] for _ in order_ext]
+    for x, y in edges:
+        cadj[pos[x]].append(pos[y])
+        cadj[pos[y]].append(pos[x])
+    for lst in cadj:
+        lst.sort()
+    st = _stats(cadj, len(edges))
+    for k, v in st.items():
+        if meta["stats"].get(k) != v:
+            problems.append(f"stats.{k}: {v} vs {meta['stats'].get(k)}")
+    return {"dataset": meta["id"], "download": download.name, "parse": mine,
+            "published": {"nodes": nodes_ok, "edges": edges_ok}, "stats": st,
+            "problems": problems, "problem_count": len(problems)}
+
+
+def check_restore(dataset: Path, trace: Path, bound: int = 4096) -> Dict[str, Any]:
+    """The restore rule (REVISION-r4.md section 4) on every stage of a trace, streamed."""
+    meta = json.loads((dataset / "dataset.json").read_text())
+    pristine = set()
+    for ln in (dataset / "edges.csv").read_text().split():
+        a, b = ln.split(",")
+        pristine.add((int(a), int(b)))
+    problems: List[str] = []
+    per_stage: Dict[str, Dict[str, Any]] = {}
+    out: Set[Edge] = set()
+    stage = None
+    with trace.open() as f:
+        header = json.loads(f.readline())
+        if header["dataset"]["edges_csv_sha256"] != meta["edges_csv_sha256"]:
+            raise SystemExit("trace: not this dataset's trace")
+        for ln in f:
+            j = json.loads(ln)
+            if "stage" in j and "kind" in j:
+                stage, out = j["stage"], set()
+                per_stage[stage] = {"cuts": 0, "links": 0, "max_outstanding": 0, "counts": j.get("counts", {})}
+                continue
+            for k, s, t in j.get("u") or []:
+                e = (s, t)
+                rec = per_stage[stage]
+                if e not in pristine:
+                    problems.append(f"{stage}: edge {e} outside the real graph")
+                if k == "c":
+                    if e in out:
+                        problems.append(f"{stage}: cut of an absent edge {e}")
+                    out.add(e)
+                    rec["cuts"] += 1
+                else:
+                    if e not in out:
+                        problems.append(f"{stage}: link of an edge not cut before {e}")
+                    out.discard(e)
+                    rec["links"] += 1
+                rec["max_outstanding"] = max(rec["max_outstanding"], len(out))
+                if len(out) > bound:
+                    problems.append(f"{stage}: {len(out)} cuts outstanding")
+    return {"dataset": meta["id"], "trace": str(trace), "bound": bound, "stages": per_stage,
+            "problems": problems[:50], "problem_count": len(problems)}
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("mode", choices=["trace", "obs"])
+    p.add_argument("mode", choices=["trace", "obs", "import", "restore"])
     p.add_argument("--dataset", type=Path, required=True)
-    p.add_argument("--trace", type=Path, required=True)
+    p.add_argument("--trace", type=Path)
+    p.add_argument("--download", type=Path)
     p.add_argument("--obs", type=Path)
     p.add_argument("--out", type=Path)
     a = p.parse_args(argv)
     a.dataset = confined_directory(a.dataset, "--dataset")
-    a.trace = confined(a.trace, "--trace")
+    a.trace = confined(a.trace, "--trace") if a.trace else None
+    a.download = confined(a.download, "--download") if a.download else None
+    if a.mode == "import":
+        if a.download is None:
+            p.error("import needs --download")
+    elif a.trace is None:
+        p.error(f"{a.mode} needs --trace")
     a.obs = confined_directory(a.obs, "--obs") if a.obs else None
     a.out = confined(a.out, "--out") if a.out else None
-    if a.mode == "trace":
+    if a.mode == "import":
+        res = check_import(a.dataset, a.download)
+        bad = res["problem_count"]
+    elif a.mode == "restore":
+        res = check_restore(a.dataset, a.trace)
+        bad = res["problem_count"]
+    elif a.mode == "trace":
         res = check_trace(a.dataset, a.trace)
         bad = res["problem_count"]
     else:

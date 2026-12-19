@@ -11,6 +11,7 @@ pub mod dataset;
 pub mod graph;
 pub mod load;
 pub mod offline;
+pub mod real;
 pub mod record;
 pub mod rng;
 pub mod trace;

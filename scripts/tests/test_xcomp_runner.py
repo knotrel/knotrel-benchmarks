@@ -313,5 +313,21 @@ class ResourceTests(unittest.TestCase):
         self.assertGreater(r["rss"], 0)
 
 
+class RealDatasetOracleTests(unittest.TestCase):
+    """r4: the oracle reads a real-world graph from its files, so it gets ``--dataset``."""
+
+    def test_oracle_dataset_only_for_real_graphs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            camp = Path(tmp)
+            for name, topo in (("snap-x", "real"), ("hub-100000", "hub")):
+                d = camp / "datasets" / name
+                d.mkdir(parents=True)
+                (d / "dataset.json").write_text(json.dumps({"topology": topo}))
+            real = rw.Observation(camp, camp / "o", "K-CF-D", "snap-x", 1, {})
+            gen = rw.Observation(camp, camp / "o", "K-CF-D", "hub-100000", 1, {})
+            self.assertEqual(real.oracle_dataset, ["--dataset", str(camp / "datasets" / "snap-x")])
+            self.assertEqual(gen.oracle_dataset, [])
+
+
 if __name__ == "__main__":
     unittest.main()

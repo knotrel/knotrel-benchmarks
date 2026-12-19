@@ -35,7 +35,7 @@
 //! built in parallel with one random stream per pair, so the result does not depend on the number
 //! of threads.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io::{BufRead, Write};
 
 use serde::{Deserialize, Serialize};
@@ -46,6 +46,9 @@ use crate::rng::Rng;
 
 /// Format tag of the first line.
 pub const TRACE_FORMAT: &str = "xcomp-trace/1";
+
+/// Restore rule of real-world graphs (r4): the most cuts outstanding at any point of a stage.
+pub const RESTORE_BOUND: usize = 4_096;
 
 /// Number of writer lanes in open-loop stages (PLAN.md section 8.1).
 pub const LANES: u8 = 4;
@@ -437,6 +440,11 @@ struct Churn<'a> {
     /// Fragmented: cut bridges and the update count by which each must be relinked.
     pending: VecDeque<(Edge, u64)>,
     updates: u64,
+    /// Real (restore rule, r4): edges cut and not yet restored, with each edge's position.
+    outstanding: Vec<Edge>,
+    outstanding_at: HashMap<Edge, usize>,
+    /// Real: [`RESTORE_BOUND`] (lowered only by tests).
+    restore_bound: usize,
 }
 
 impl<'a> Churn<'a> {
@@ -448,7 +456,23 @@ impl<'a> Churn<'a> {
             max_ring_cuts: batch.max(8),
             pending: VecDeque::new(),
             updates: 0,
+            outstanding: Vec::new(),
+            outstanding_at: HashMap::new(),
+            restore_bound: RESTORE_BOUND,
         }
+    }
+
+    /// Real: removes `e` from the outstanding cuts in O(1). Returns whether it was there.
+    fn restore(&mut self, e: Edge) -> bool {
+        let Some(p) = self.outstanding_at.remove(&e) else {
+            return false;
+        };
+        let last = self.outstanding.pop().expect("outstanding out of sync");
+        if p < self.outstanding.len() {
+            self.outstanding[p] = last;
+            self.outstanding_at.insert(last, p);
+        }
+        true
     }
 
     /// The next update under the churn rule, applied to `g`. `avoid` holds edges that may not be
@@ -503,6 +527,24 @@ impl<'a> Churn<'a> {
                         (a != b && !g.has_edge(a, b)).then(|| (UpdKind::Link, g.key(a, b)))
                     }
                 }
+                // Restore rule (r4, our own choice): cut a uniform present edge, or restore a
+                // uniform outstanding cut; at most RESTORE_BOUND outstanding. Every state is a
+                // subgraph of the real graph.
+                Topology::Real => {
+                    let cut = match self.outstanding.len() {
+                        0 => true,
+                        k if k >= self.restore_bound => false,
+                        _ => rng.chance(0.5),
+                    };
+                    if cut {
+                        g.random_edge(rng).map(|e| (UpdKind::Cut, e))
+                    } else {
+                        Some((
+                            UpdKind::Link,
+                            self.outstanding[rng.index(self.outstanding.len())],
+                        ))
+                    }
+                }
             };
             let Some((kind, e)) = pick else { continue };
             if avoid.contains(&e) {
@@ -519,6 +561,9 @@ impl<'a> Churn<'a> {
         match kind {
             UpdKind::Link => {
                 assert!(g.link(e.0, e.1), "churn linked a present edge");
+                if self.topology == Topology::Real {
+                    assert!(self.restore(e), "restore rule: link of an edge never cut");
+                }
                 self.pending.retain(|(p, _)| *p != e);
                 if self.topology == Topology::Ring {
                     let n = g.n() as u32;
@@ -540,6 +585,10 @@ impl<'a> Churn<'a> {
                             let due = self.updates + 1 + u64::from(e.0 % 8);
                             self.pending.push_back((e, due));
                         }
+                    }
+                    Topology::Real => {
+                        self.outstanding_at.insert(e, self.outstanding.len());
+                        self.outstanding.push(e);
                     }
                     _ => {}
                 }
@@ -785,6 +834,10 @@ fn open_stage(
     let mut g = data.graph.clone();
     let mut churn = Churn::new(data, 1);
     let mut recent_bridges: VecDeque<Edge> = VecDeque::new();
+    // A real graph with no negative pair on the pristine state (`snap-amazon`) follows the ring
+    // rule: Q- is drawn from the current state when cuts have split it.
+    let mut labels =
+        (data.topology == Topology::Real && pools.negative.is_empty()).then(|| Labels::new(&g));
     let mut counts = BTreeMap::new();
     let mut t = 0.0f64;
     let none = HashSet::new();
@@ -796,12 +849,18 @@ fn open_stage(
             if kind == UpdKind::Cut {
                 // Q-br candidates: cuts that disconnect their endpoints (bounded search; a miss
                 // only affects which pairs are labelled Q-br, never the correctness check).
-                if g.connected_bounded(e.0, e.1, 4_096) == Some(false) {
+                let reach = g.connected_bounded(e.0, e.1, 4_096);
+                if reach == Some(false) {
                     recent_bridges.push_back(e);
                     if recent_bridges.len() > 64 {
                         recent_bridges.pop_front();
                     }
                 }
+                if let Some(l) = labels.as_mut() {
+                    l.after_cut(reach);
+                }
+            } else if let Some(l) = labels.as_mut() {
+                l.after_link(e);
             }
             let (s, tt) = g.edge_ids(e);
             bump(
@@ -851,6 +910,16 @@ fn open_stage(
                         None => pool_query(&g, pools, &mut rng, "Q-", &mut counts, false),
                     }
                 }
+                "Q-" if labels.is_some() => {
+                    let l = labels.as_mut().expect("checked");
+                    match l.negative_pair(&g, &mut rng) {
+                        Some((pair, class)) => {
+                            bump(&mut counts, class);
+                            query_line(&g, pair, class, None)
+                        }
+                        None => pool_query(&g, pools, &mut rng, "Q-", &mut counts, false),
+                    }
+                }
                 c => pool_query(&g, pools, &mut rng, c, &mut counts, false),
             }
         };
@@ -867,6 +936,68 @@ fn open_stage(
             counts,
         },
         ops,
+    }
+}
+
+/// Component labels of an open stage's current state, recomputed lazily (real graphs whose
+/// pristine state has no negative pair). A cut can split a component only if the bounded search
+/// did not find its endpoints connected; a link merges two components only if their labels differ.
+/// So the labels are exact whenever `dirty` is false, and a relabel costs O(n + m).
+struct Labels {
+    label: Vec<u32>,
+    /// Number of components.
+    components: usize,
+    /// Label of the largest component when it is unique.
+    giant: Option<u32>,
+    dirty: bool,
+}
+
+impl Labels {
+    /// Labels the components of `g`; O(n + m).
+    fn new(g: &Graph) -> Self {
+        let (label, sizes) = g.components();
+        let max = sizes.iter().copied().max().unwrap_or(0);
+        let mut at_max = sizes.iter().enumerate().filter(|(_, s)| **s == max);
+        let first = at_max.next().map(|(i, _)| i as u32);
+        Self {
+            label,
+            components: sizes.iter().filter(|s| **s > 0).count(),
+            giant: if at_max.next().is_none() { first } else { None },
+            dirty: false,
+        }
+    }
+
+    fn after_cut(&mut self, reach: Option<bool>) {
+        self.dirty |= reach != Some(true);
+    }
+
+    fn after_link(&mut self, e: Edge) {
+        self.dirty |= self.label[e.0 as usize] != self.label[e.1 as usize];
+    }
+
+    /// Up to 64 uniform pairs over nodes until one lies in two components; its sub-class follows
+    /// the largest component when it is unique (`Q-ss` otherwise). O(1) unless a relabel is due.
+    fn negative_pair(&mut self, g: &Graph, rng: &mut Rng) -> Option<([u32; 2], &'static str)> {
+        if self.dirty {
+            *self = Self::new(g);
+        }
+        if self.components < 2 {
+            return None;
+        }
+        for _ in 0..64 {
+            let u = rng.index(g.n()) as u32;
+            let v = rng.index(g.n()) as u32;
+            let (lu, lv) = (self.label[u as usize], self.label[v as usize]);
+            if lu != lv {
+                let class = match (Some(lu) == self.giant, Some(lv) == self.giant) {
+                    (true, false) => "Q-l>s",
+                    (false, true) => "Q-s>l",
+                    _ => "Q-ss",
+                };
+                return Some(([u, v], class));
+            }
+        }
+        None
     }
 }
 
@@ -944,7 +1075,7 @@ pub fn generate(data: &Dataset, edges_csv_sha256: &str, p: &TraceParams) -> Trac
         header: TraceHeader {
             format: TRACE_FORMAT.into(),
             dataset: DatasetRef {
-                id: crate::dataset::DatasetRecord::id_of(data.topology, g.n() as u32),
+                id: data.id.clone(),
                 topology: data.topology.name().into(),
                 n: g.n() as u32,
                 seed: data.seed,
@@ -1101,5 +1232,108 @@ mod tests {
         assert!(r1.header.counts.get("Q-->Q+l").copied().unwrap_or(0) > 0);
         let m3 = tr.stage("M3").unwrap();
         assert!(m3.header.counts.get("Q-ss").copied().unwrap_or(0) > 0);
+    }
+
+    /// A real-world dataset built from a generated one's canonical files.
+    fn real(t: Topology, n: u32) -> Dataset {
+        let g = Dataset::generate(t, n, 4);
+        Dataset::from_canonical("toy-real", 4, &g.nodes_csv(), &g.edges_csv()).unwrap()
+    }
+
+    /// Replays every stage in trace order: links only restore edges of the pristine graph that
+    /// are absent, and at most `bound` are outstanding.
+    fn assert_restore_rule(d: &Dataset, tr: &Trace, bound: usize) {
+        let pristine: HashSet<(u64, u64)> = d.graph.sorted_edge_ids().into_iter().collect();
+        for s in &tr.stages {
+            let mut g = d.graph.clone();
+            for op in &s.ops {
+                for Upd(k, a, b) in op.u.iter().flatten() {
+                    assert!(
+                        pristine.contains(&(*a, *b)),
+                        "{}: edge outside the real graph",
+                        s.header.stage
+                    );
+                    let e = g.key_of_ids(*a, *b).unwrap();
+                    assert!(match k {
+                        UpdKind::Link => g.link(e.0, e.1),
+                        UpdKind::Cut => g.cut(e.0, e.1),
+                    });
+                    assert!(
+                        pristine.len() - g.m() <= bound.max(8),
+                        "{}: too many outstanding",
+                        s.header.stage
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn real_graphs_follow_the_restore_rule() {
+        let d = real(Topology::SparseD4, 2_000);
+        let tr = generate(&d, "s", &small());
+        assert_eq!(tr.header.dataset.topology, "real");
+        assert_eq!(tr.header.dataset.id, "toy-real");
+        assert!(tr.header.pools["Q-l>s"] + tr.header.pools["Q-s>l"] > 0);
+        assert_restore_rule(&d, &tr, RESTORE_BOUND);
+        for s in ["U-B1", "U-B16", "U-B256", "M3", "L-backlog"] {
+            let st = tr.stage(s).unwrap();
+            assert!(
+                st.ops
+                    .iter()
+                    .any(|o| o.u.iter().flatten().any(|u| u.0 == UpdKind::Link)),
+                "{s}"
+            );
+        }
+    }
+
+    #[test]
+    fn restore_bound_forces_links() {
+        let d = real(Topology::SparseD4, 1_000);
+        let mut g = d.graph.clone();
+        let mut churn = Churn::new(&d, 1);
+        churn.restore_bound = 8;
+        let mut rng = Rng::derive(1, "bound");
+        let none = HashSet::new();
+        let mut most = 0;
+        for _ in 0..5_000 {
+            churn.next(&mut g, &mut rng, &none);
+            most = most.max(churn.outstanding.len());
+            assert_eq!(d.graph.m() - g.m(), churn.outstanding.len());
+        }
+        assert_eq!(most, 8);
+    }
+
+    #[test]
+    fn single_component_real_graph_draws_negatives_after_cuts() {
+        let d = real(Topology::Ring, 1_000);
+        let tr = generate(&d, "s", &small());
+        let r1 = tr.stage("R1").unwrap();
+        assert!(r1.ops.iter().all(|o| o.x == Some(true)));
+        assert!(r1.header.counts.get("Q-->Q+l").copied().unwrap_or(0) > 0);
+        let m3 = tr.stage("M3").unwrap();
+        let dynamic: usize = ["Q-l>s", "Q-s>l", "Q-ss"]
+            .iter()
+            .map(|c| m3.header.counts.get(*c).copied().unwrap_or(0))
+            .sum();
+        assert!(dynamic > 0, "{:?}", m3.header.counts);
+        // Each dynamic negative is disconnected in the trace-order state when drawn.
+        let mut g = d.graph.clone();
+        for op in &m3.ops {
+            for Upd(k, a, b) in op.u.iter().flatten() {
+                let e = g.key_of_ids(*a, *b).unwrap();
+                match k {
+                    UpdKind::Link => g.link(e.0, e.1),
+                    UpdKind::Cut => g.cut(e.0, e.1),
+                };
+            }
+            if let (Some([a, b]), Some(c)) = (op.q, op.c.as_deref())
+                && c.starts_with("Q-")
+                && c != "Q-br"
+            {
+                let e = (g.index[&a], g.index[&b]);
+                assert!(!g.connected(e.0, e.1), "{c} {a} {b}");
+            }
+        }
     }
 }

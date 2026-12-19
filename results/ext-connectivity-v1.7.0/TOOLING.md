@@ -60,6 +60,47 @@ This writes `DIR/<topology>-<n>/`:
 The random number generator is implemented in the crate (`xoshiro256**`), so a frozen hash never
 depends on a dependency's version.
 
+## Real-world graphs: `xcomp real-import` (r4)
+
+```
+xcomp real-import --download FILE.gz --url URL --id ID --seed 1518 --published-nodes N \
+  --published-edges M --published-kind undirected|arcs [--induced-nodes T] --out DIR
+```
+
+Protocol revision r4 (`REVISION-r4.md`, approved on 2026-12-19) adds three SNAP graphs. The
+importer hashes the download, decompresses it with the system `gzip` (nothing in the download is
+executed), and applies the steps of `REVISION-r4.md` section 3: a strict parse (a line that is not
+a comment or exactly two non-negative integers fails the import), undirected pairs, self-loops and
+duplicates dropped and counted, the induced BFS-prefix subgraph of rule 1.1 when
+`--induced-nodes` is given, and the relabelling through the same seeded identifier draw as
+`xcomp gen` (importer version `xcomp-real-import/1`). It writes `DIR/<id>/`:
+
+- `nodes.csv` and `edges.csv`, canonical as for generated datasets;
+- `idmap.csv`: `source_id,external_id`, sorted by source id (kept private with the downloads,
+  R4-2);
+- `dataset.json`: topology `real`, the download's URL, size and SHA-256, the decompressed size
+  and SHA-256, the comment lines, the parse counts, whether the published counts are reproduced,
+  the subgraph rule, the seed, the hashes of the three files and the statistics.
+
+A dataset of topology `real` is never regenerated: `xcomp trace` and the oracle read it from its
+files and check both hashes. Node index `i` is line `i` of `nodes.csv`, and edges enter in file
+order, so a trace is a function of the files' bytes and the trace parameters. The oracle
+subcommands take `--dataset DIR/<id>` for such a trace.
+
+**Restore rule (churn of real graphs, our own choice).** An update cuts a uniform present edge or
+restores a uniform outstanding cut, with probability 1/2 each; with no cut outstanding it cuts,
+and with 4 096 outstanding it restores. Every state is a subgraph of the real graph. A real graph
+with no negative pair on its pristine state (`snap-amazon`) follows the ring rule of section 7.1:
+in open stages Q− is drawn from the current state's components (recomputed only after a cut that
+may split a component or a link that joins two), and otherwise its weight goes to Q+l, counted in
+the stage header. Traces of generated datasets are unchanged byte for byte.
+
+**Independent check.** `scripts/xcomp_oracle_crosscheck.py import --dataset DIR/<id> --download
+FILE.gz` recomputes everything from the download with Python's own gzip: the counts, the
+published-count verdicts, the subgraph rule, the id map as a bijection, the three files through
+their SHA-256, and every statistic. `... restore --dataset DIR/<id> --trace FILE` streams a trace
+and checks the restore rule on every stage.
+
 ## Traces: `xcomp trace`
 
 ```
