@@ -459,6 +459,12 @@ class Products:
             if kind == "pg":
                 self.pg_start(st, work / "pg")
             elif kind == "neo4j":
+                # GC files copied from the pristine data describe the import: set them aside, so the
+                # heap figures (jvm_heap) describe this run only.
+                old = work / "home" / "logs" / "prepare-gc"
+                old.mkdir(parents=True, exist_ok=True)
+                for f in (work / "home" / "logs").glob("gc.log*"):
+                    f.rename(old / f.name)
                 self.neo4j_start(st, work / "home")
             elif kind == "knotrel":
                 self.knotrel_start(st, arm, work / "knotrel" if pristine else None)
@@ -625,6 +631,32 @@ def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, floa
                           "load_rss_peak_bytes": max(load_rss), "exceeds_budget": peak > BUDGET_BYTES,
                           "jvm_heap_used_peak_bytes": None, "samples": len(samples)}
     return out
+
+
+GC_PAUSE = re.compile(r"\]\[gc +\] GC\(\d+\) Pause .*? (\d+)([KMG])->(\d+)([KMG])\((\d+)([KMG])\) ([0-9.]+)ms")
+UNIT = {"K": 1 << 10, "M": 1 << 20, "G": 1 << 30}
+
+
+def jvm_heap(logs: Path) -> Optional[Dict[str, Any]]:
+    """Heap figures of one Neo4j run from its unified GC log (``logs/gc.log*``): the largest heap
+    in use before a pause (an upper estimate of the peak in use, at 1 MB region granularity), the
+    largest live set after a pause, the committed heap, and the pauses. None without a GC log."""
+    files = sorted(logs.glob("gc.log*"))
+    if not files:
+        return None
+    before, after, committed, pauses, pause_ms = 0, 0, 0, 0, 0.0
+    for f in files:
+        for ln in f.read_text(errors="replace").splitlines():
+            m = GC_PAUSE.search(ln)
+            if m:
+                before = max(before, int(m[1]) * UNIT[m[2]])
+                after = max(after, int(m[3]) * UNIT[m[4]])
+                committed = max(committed, int(m[5]) * UNIT[m[6]])
+                pauses += 1
+                pause_ms += float(m[7])
+    return {"heap_used_before_gc_peak_bytes": before, "heap_live_after_gc_peak_bytes": after,
+            "heap_committed_bytes": committed, "gc_pauses": pauses, "gc_pause_total_ms": round(pause_ms, 3),
+            "method": "unified GC log, pause lines: before->after(committed); observation-level"}
 
 
 # ---------------------------------------------------------------- schedules (PLAN 11.2)
@@ -929,6 +961,10 @@ def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None
             open_stages = [s["name"] for s in obs.plan["stages"] if s["mode"] in ("open", "backlog")]
             res = resources(samples, stage_intervals(obs.dir / "load", epoch, names), ARMS[obs.arm][0] in ("pg", "pgk"),
                             lateness, open_stages)
+            if ARMS[obs.arm][0] == "neo4j":
+                heap = jvm_heap(work / "home" / "logs")
+                res["observation"]["jvm_heap"] = heap
+                res["observation"]["jvm_heap_used_peak_bytes"] = heap and heap["heap_used_before_gc_peak_bytes"]
             (obs.dir / "resources.json").write_text(json.dumps(res, indent=2) + "\n")
             rec["exceeds_budget"] = res["observation"]["exceeds_budget"]
     if rec["status"] != "FAILED":

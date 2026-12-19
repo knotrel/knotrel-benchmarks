@@ -1,0 +1,19 @@
+start: 2026-12-19T09:50:09+0100
+ 9:50  up 4 days, 13:24, 3 users, load averages: 1.45 1.66 2.06
+vm.swapusage: total = 2048.00M  used = 703.12M  free = 1344.88M  (encrypted)
+/dev/disk3s5   228Gi   143Gi    60Gi    71%    1.7M  633M    0%   /System/Volumes/Data
+containers:
+knotrel-test-etcd-auth gcr.io/etcd-development/etcd:v3.6.5 Up 23 hours
+knotrel-test-etcd gcr.io/etcd-development/etcd:v3.6.5 Up 23 hours
+note: knotrel-test-etcd and knotrel-test-etcd-auth belong to other work, idle, left running
+benchmarks: 21c0cd4b69f0ceeb9d506a0e149acd599fb20fef dirty=5 files
+knotrel: d22a32af477ab7112afb14a8cb085c1eb2dbb083 dirty=0
+xcomp sha256: 506703593cead29987f8d2507eb29192b98a837574fa59d58acf841e445eeb03
+Now drawing from 'AC Power'
+10:19 xcomp rebuilt after the rewind/not_sent fix: sha256 f2bfa375e38a247b232788b5c9676325955d857efa2d55ec16f5c65c1f2f672c. Ramps start over from here; d7 and dispatch ran with 506703593c... (unaffected: no overload in d7; the dispatch study's one overloaded step is noted).
+containers at restart:
+knotrel-test-etcd-auth
+knotrel-test-etcd
+10:19  up 4 days, 13:53, 3 users, load averages: 4.57 4.93 4.45
+12:28 G3 reruns with xcomp sha256 0716b91132795db0c5afc1f9d3d55a99f415619f0925eaab00c48c01675016c3 (skip-final marker-reset fix); the first G3 ramps are kept as superseded-marker-bug-*
+end: 2026-12-19T12:44:26+0100; vm.swapusage: total = 2048.00M  used = 695.12M  free = 1352.88M  (encrypted); free 42Gi

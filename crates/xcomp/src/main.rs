@@ -24,6 +24,7 @@ xcomp oracle final --trace FILE --stage NAME --records FILE (--edges CSV | --sam
              [--edge-count N]) [--ignore-markers] --out FILE
 xcomp oracle sample --trace FILE [--count N] --out FILE   (pairs for a Knotrel final check)
 xcomp oracle stats --trace FILE --edges CSV --out FILE    (topology drift of a final state)
+xcomp rtt    --system neo4j|pg|knotrel --addr ADDR [--n N] [--warmup N]   (round trips, D7)
 ";
 
 fn main() -> ExitCode {
@@ -48,6 +49,7 @@ fn main() -> ExitCode {
             ("oracle", Some("stats")) => oracle_stats(&a),
             ("load", None) => xcomp::load::run(&a),
             ("import", None) => xcomp::load::import(&a),
+            ("rtt", None) => xcomp::load::rtt(&a),
             _ => Err(format!("unknown command\n{USAGE}")),
         };
         r.and_then(|()| a.finish())

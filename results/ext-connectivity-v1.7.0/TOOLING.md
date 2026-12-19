@@ -89,8 +89,13 @@ counts these moves (`"Q-->Q+l"`).
 
 ```
 xcomp load --arm PG-CTE --trace FILE --plan plan.json --config results/ext-connectivity-v1.7.0/config \
-  --out DIR [--knotrel HOST:PORT] [--pg DSN] [--neo4j HOST:PORT] [--final-sample FILE]
+  --out DIR [--knotrel HOST:PORT] [--pg DSN] [--neo4j HOST:PORT] [--final-sample FILE] \
+  [--dispatch-spin-us N] [--skip-final]
 ```
+
+`--skip-final` (calibration only) rewinds the last stage too, leaves the G3 marker edge absent and
+skips the final export, so that the next run against the same running stack starts from the
+pristine state. GDS graph names are unique per run, and the last generation is dropped at the end.
 
 - Every query and update text is read from `config/`: the reviewed texts, unchanged. G3 updates
   on the feeder's schema are in `config/postgresql/updates-g3.sql`.
@@ -98,7 +103,8 @@ xcomp load --arm PG-CTE --trace FILE --plan plan.json --config results/ext-conne
   statements and `statement_timeout = '2s'` on every load-tool session.
 - Neo4j uses a small Bolt 5 client in the crate: each request is one pipelined `RUN` + `PULL`
   exchange, with `tx_timeout` of 2 s. No official Rust driver exists. The round-trip comparison
-  with the official Java driver (decision D7) is still due before the freeze. The PostgreSQL batch
+  with the official Java driver (decision D7, `xcomp rtt` against `scripts/xcomp_d7/D7Rtt.java`)
+  ran in S0: ratio 0.60, so this client stays ([S0 report](s0/REPORT.md), finding 4). The PostgreSQL batch
   delete reads parameters `$3` and `$4` of the reviewed transaction; it is prepared with all four
   parameters declared, so its text stays the reviewed one.
 - A batch is one PostgreSQL transaction, one Cypher `UNWIND` statement, or one Knotrel
@@ -108,9 +114,12 @@ xcomp load --arm PG-CTE --trace FILE --plan plan.json --config results/ext-conne
 - **Closed loop:** C connections take the next operation from a shared cursor.
 - **Open loop:** a dedicated thread sends each operation at its intended time to 60 query
   connections or to one of 4 writer lanes. Latency runs from the intended time. An operation
-  that finds 256 requests outstanding is `not_sent`. The deadline is 2 s after the intended time.
+  that finds 256 requests outstanding is `not_sent`; the later updates of an edge with an unsent
+  update are `skipped`, as the writer lanes skip them after a failed one. The deadline is 2 s after
+  the intended time.
   The thread sleeps until `--dispatch-spin-us` (default 2 000) before each send, then yields
-  until the send time (see "Open items for S0").
+  until the send time. S0 found the default CLIENT_LIMITED at 500/s and below, and proposes full
+  yield (`--dispatch-spin-us 1000000`) as the frozen default ([S0 report](s0/REPORT.md), finding 2).
 - **Retries:** an update that gets a retryable transient error is retried once. Queries never
   are.
 - **G3:**
@@ -286,6 +295,14 @@ windows/<window>/
   lateness p99 exceeded 1 ms in an open-loop stage.
 - The observation EXCEEDS_BUDGET if the stack's peak total memory is above 6 GB.
 
+## Tuning phase: `scripts/xcomp_calibrate.py`, `scripts/xcomp_s0_summary.py`
+
+Non-formal (PLAN 13 steps 2–4). `xcomp_calibrate.py` runs, against one stack started by the runner:
+`ramp` (the open-loop rate ramps of one arm and dataset, rule in the script), `dispatch` (send
+lateness against `--dispatch-spin-us`), `rtt` (decision D7) and `pg-memory` (PostgreSQL memory
+maps under load). `xcomp_s0_summary.py` turns the ramps into the candidate rates of PLAN 8.1. The
+first tranche is reported in [`s0/REPORT.md`](s0/REPORT.md).
+
 ## Analysis: `scripts/analyze_xcomp.py`
 
 It reads the windows and computes the estimands of section 12:
@@ -332,20 +349,21 @@ It reads the windows and computes the estimands of section 12:
 
 ## Open items for S0 (tuning, before the freeze)
 
-- **Send lateness at low rates.** In the functional runs at 300 requests/s, the dispatcher's send
-  lateness p99 was several milliseconds. A thread sleep on macOS can wake late, and every such
-  stage would be CLIENT_LIMITED. S0 must check `--dispatch-spin-us`, or a dispatcher that yields
-  for the whole interval, against the load tool's CPU limit (1.5 cores).
-- **PostgreSQL memory total.** It counts `shared_memory_size` (about 2.2 GB with
-  `shared_buffers` 2 GB) once, plus each process's footprint. That is an upper bound when the
-  buffers are not all touched. The smoke window must choose the method by comparing it with the
-  postmaster's resident shared memory.
-- **G3 stale bound.** PLAN 10.4 counts as stale an answer equal to a state "within the measured
-  lag". With one marker every 200 ms, the largest marker lag can be below the derived side's lag
-  at another moment. In a functional run, a PGK-F query right after a cut saw a state 42 ms old,
-  while the largest marker lag was 29 ms. It counted as `wrong_answer`, which makes the cell
-  NOT_EQUIVALENT. A fixed bound (`stale_bound_ms`), or a denser marker schedule, is a protocol
-  decision for the maintainer.
-- **Neo4j heap.** The GC log is on. The heap peak in `resources.json` is still `null` until the
-  runner parses the log.
-- **Decision D7**, the Bolt round trip against the official Java driver.
+Status after the first S0 tranche (2026-12-19, [`s0/REPORT.md`](s0/REPORT.md)). Every item that
+needs a choice stays open for the maintainer.
+
+- **Send lateness at low rates.** Measured: the default `--dispatch-spin-us` 2 000 is
+  CLIENT_LIMITED at 500/s and below; full yield keeps the p99 at or below 25 µs for about 1 load-tool
+  core. Proposal: full yield as the default. Open: how stages past saturation that are
+  CLIENT_LIMITED because the stack takes every core are reported.
+- **PostgreSQL memory total.** Measured: a backend's `phys_footprint` includes the shared-buffer
+  pages it touched, so the current total over-counts and would mark PostgreSQL EXCEEDS_BUDGET.
+  Open: the method (two candidates in the report).
+- **G3 stale bound.** Measured on 21 holding G3 steps: the literal rule gives wrong answers in one
+  N4J-GDS step; a fixed bound of 250 ms gives none. Open.
+- **Neo4j heap.** Done: the runner reads the GC log (`jvm_heap` in `resources.json`).
+- **Decision D7.** Done: the own Bolt client stays (ratio 0.60, gate 1.20).
+- **New:** the rate rule for an arm with no holding rate (PG-CTE at 1M), the length of M stages at
+  very low rates (TAIL_LIMITED), and Knotrel's per-request INFO logging, which the other systems
+  do not do.
+- **Not run:** the flush check (PLAN 5.6) needs the maintainer for `sudo fs_usage`.
