@@ -14,6 +14,7 @@
         "Pre-freeze package ready on 2026-12-18: the independent review's 16 findings are all addressed (revision r2, proposed), and the non-formal exploration found every answer correct. Formal measurements still await the maintainer's confirmation.",
         "Tools ready on 2026-12-18 (not yet frozen): dataset and trace generators, an independent oracle with a second Python implementation, the load tool for Knotrel, PostgreSQL and Neo4j, the window runner and the analyzer. Functional tests on a 2,000-node dataset found every answer, update and final state correct for every arm; they are not measurements. Open items for the tuning phase are listed in the tools page.",
         "Tuning phase S0, first tranche, on 2026-12-19 (non-formal, not results): pristine data for every block, the driver round-trip check (the load tool's own Neo4j client stays), the dispatcher study and the open-loop rate calibration. It fixed a rewind defect of the load tool and leaves decisions for the maintainer before the freeze: the G3 stale bound, the dispatcher default, the PostgreSQL memory method, the rate rule where PostgreSQL never holds a rate (1M cells), and Knotrel's request logging. The flush check still needs the maintainer. Revision 2 of its report corrects the CPU accounting: the runner lost the CPU of PostgreSQL backends replaced during a stage. The PostgreSQL figures are recomputed from the recorded samples, and the explanation of PostgreSQL's late sends is withdrawn; the rates are unchanged.",
+        "On 2026-12-19 the maintainer approved the S0 recommendations with conditions (protocol revision r3): a G3 stale bound of 1 s, chosen after S0 and before formal measurement, with 250 ms and the literal rule always published as sensitivity analysis; one dispatcher setting for every system; client-limited results reported as lower bounds and kept out of ratios and conclusions; PostgreSQL memory counted with the shared segment once, with no compliance or superiority claim until the method is validated; Knotrel logging at warn; every raw record kept, compressed. An independent review accepted the G3 update SQL with changes. S0 figures that cannot be recovered are marked unreliable (report revision 3). The S1 checks before the freeze are planned, not run; formal measurements still await the maintainer's approval.",
         "Reference version: the published Knotrel 1.7.0 macOS arm64 release artifact, verified against its SHA256SUMS; not a local build.",
         "Three equivalence groups: G1 durable and synchronous, G2 non-durable (Knotrel in memory, PostgreSQL unlogged tables, which differ in disk handling), G3 derived index with measured freshness lag. Pairs from different groups are never put in one ratio.",
         "Five topologies (sparse at mean degree 4 and 16, ring, hub, fragmented) at 10k, 100k and 1M nodes, from seeded generators; positive, negative and post-bridge-deletion queries; single and batched updates; read-only to update-heavy mixes.",
@@ -58,6 +59,26 @@
         {
           "label": "S0 first tranche: calibration report, revision 2 (corrected CPU accounting)",
           "url": "https://github.com/knotrel/knotrel-benchmarks/blob/bea97028c5ef765dd98b9fd1ed8ab5fa672f7444/results/ext-connectivity-v1.7.0/s0/REPORT.md"
+        },
+        {
+          "label": "Protocol revision r3 (maintainer approval of the S0 recommendations, 2026-12-19)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b39ca580b20e4bd7f44a853e678b70f33f3f7b49/results/ext-connectivity-v1.7.0/PLAN.md"
+        },
+        {
+          "label": "Tools and evidence formats (TOOLING.md, approved rules after S0)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b39ca580b20e4bd7f44a853e678b70f33f3f7b49/results/ext-connectivity-v1.7.0/TOOLING.md"
+        },
+        {
+          "label": "Independent review of the G3 update SQL (deviation 5)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b39ca580b20e4bd7f44a853e678b70f33f3f7b49/results/ext-connectivity-v1.7.0/REVIEW-updates-g3.md"
+        },
+        {
+          "label": "S0 first tranche: calibration report, revision 3 (unrecoverable figures marked unreliable)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b39ca580b20e4bd7f44a853e678b70f33f3f7b49/results/ext-connectivity-v1.7.0/s0/REPORT.md"
+        },
+        {
+          "label": "S1 checks before the freeze (plan, not run)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b39ca580b20e4bd7f44a853e678b70f33f3f7b49/results/ext-connectivity-v1.7.0/s1/PLAN.md"
         }
       ],
       "systems": [
