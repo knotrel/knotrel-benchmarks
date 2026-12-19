@@ -1,0 +1,379 @@
+{
+  "rules": "(PLAN 8.1, applied to the ramps' saturation estimates, which are within a factor ~1.18 of the\ntrue value because of the ramp grid):\n\n- ``R_low`` (W1 and W2 stages) = 50 % of the lowest saturation among the group's arms, per mix;\n- ``R_high`` (MH) = 80 % of the highest W1 saturation among the group's arms;\n- ``R_low_u`` (W3) = 50 % of the lowest W3 saturation.\n\nA cell with a missing ramp, or an arm with no holding rate, gets no rate and is listed as such.",
+  "groups": {
+    "G1": {
+      "sparse-d4-10000": {
+        "saturation": {
+          "K-CF-D": {
+            "M1": 8283,
+            "M2": 1128,
+            "M3": 455,
+            "R16": 90190.0
+          },
+          "PG-CTE": {
+            "M1": 341,
+            "M2": 749,
+            "M3": 753,
+            "R16": 823.8
+          },
+          "N4J-CY": {
+            "M1": 14192,
+            "M2": 1714,
+            "M3": 636,
+            "R16": 24477.0
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 170,
+          "R_high": 11354,
+          "R_low_W2": 374,
+          "R_low_u": 228
+        }
+      },
+      "sparse-d4-100000": {
+        "saturation": {
+          "K-CF-D": {
+            "M1": 7000,
+            "M2": 650,
+            "M3": 455,
+            "R16": 87804.5
+          },
+          "PG-CTE": {
+            "M1": 30,
+            "M2": 57,
+            "M3": 324,
+            "R16": 73.3
+          },
+          "N4J-CY": {
+            "M1": 17778,
+            "M2": 2258,
+            "M3": 753,
+            "R16": 23035.0
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 15,
+          "R_high": 14222,
+          "R_low_W2": 28,
+          "R_low_u": 162
+        }
+      },
+      "sparse-d16-100000": {
+        "saturation": {
+          "K-CF-D": {
+            "M1": 7000,
+            "M2": 910,
+            "M3": 384,
+            "R16": 87887.8
+          },
+          "PG-CTE": {
+            "M1": 73,
+            "M2": 137,
+            "M3": 538,
+            "R16": 148.1
+          },
+          "N4J-CY": {
+            "M1": 12888,
+            "M2": 1288,
+            "M3": 636,
+            "R16": 18411.7
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 36,
+          "R_high": 10310,
+          "R_low_W2": 68,
+          "R_low_u": 192
+        }
+      },
+      "ring-100000": {
+        "saturation": {
+          "K-CF-D": {
+            "M1": 7000,
+            "M2": 648,
+            "M3": 455,
+            "R16": 87722.8
+          },
+          "PG-CTE": {
+            "M1": 29,
+            "M2": 91,
+            "M3": 384,
+            "R16": 48.5
+          },
+          "N4J-CY": {
+            "M1": 87,
+            "M2": 82,
+            "M3": 636,
+            "R16": 247.1
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 14,
+          "R_high": 5600,
+          "R_low_W2": 41,
+          "R_low_u": 192
+        }
+      },
+      "hub-100000": {
+        "saturation": {
+          "K-CF-D": {
+            "M1": 7000,
+            "M2": 1060,
+            "M3": 538,
+            "R16": 86596.4
+          },
+          "PG-CTE": {
+            "M1": 24,
+            "M2": 48,
+            "M3": 196,
+            "R16": 55.8
+          },
+          "N4J-CY": {
+            "M1": 14618,
+            "M2": 2131,
+            "M3": 891,
+            "R16": 18010.3
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 12,
+          "R_high": 11694,
+          "R_low_W2": 24,
+          "R_low_u": 98
+        }
+      },
+      "fragmented-100000": {
+        "saturation": {
+          "K-CF-D": {
+            "M1": 9800,
+            "M2": 762,
+            "M3": 636,
+            "R16": 87020.9
+          },
+          "PG-CTE": {
+            "M1": 16321,
+            "M2": 1379,
+            "M3": 753,
+            "R16": 33307.6
+          },
+          "N4J-CY": {
+            "M1": 12950,
+            "M2": 1322,
+            "M3": 636,
+            "R16": 22337.1
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 4900,
+          "R_high": 13057,
+          "R_low_W2": 381,
+          "R_low_u": 318
+        }
+      },
+      "sparse-d4-1000000": {
+        "saturation": {
+          "K-CF-D": {
+            "M1": 7000,
+            "M2": 638,
+            "M3": 384,
+            "R16": 86257.7
+          },
+          "PG-CTE": {
+            "M1": null,
+            "M2": null,
+            "M3": null,
+            "R16": 15.8
+          },
+          "N4J-CY": {
+            "M1": 9055,
+            "M2": 1267,
+            "M3": 636,
+            "R16": 15306.1
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": null,
+          "R_high": 7244,
+          "R_low_W2": null,
+          "R_low_u": null
+        }
+      },
+      "hub-1000000": {
+        "saturation": {
+          "K-CF-D": {
+            "M1": 7000,
+            "M2": 766,
+            "M3": 455,
+            "R16": 87518.4
+          },
+          "PG-CTE": {
+            "M1": null,
+            "M2": null,
+            "M3": null,
+            "R16": 9.8
+          },
+          "N4J-CY": {
+            "M1": 12760,
+            "M2": 1302,
+            "M3": 1054,
+            "R16": 26037.1
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": null,
+          "R_high": 10208,
+          "R_low_W2": null,
+          "R_low_u": null
+        }
+      }
+    },
+    "K": {
+      "sparse-d4-100000": {
+        "saturation": {
+          "K-CF-D": {
+            "M2": 650,
+            "R16": 87804.5
+          },
+          "K-BFS-D": {
+            "M2": 606,
+            "R16": 81852.4
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W2": 303
+        }
+      },
+      "ring-100000": {
+        "saturation": {
+          "K-CF-D": {
+            "M2": 648,
+            "R16": 87722.8
+          },
+          "K-BFS-D": {
+            "M2": 1578,
+            "R16": 7888.5
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W2": 324
+        }
+      },
+      "hub-100000": {
+        "saturation": {
+          "K-CF-D": {
+            "M2": 1060,
+            "R16": 86596.4
+          },
+          "K-BFS-D": {
+            "M2": 620,
+            "R16": 83748.2
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W2": 310
+        }
+      }
+    },
+    "G2": {
+      "sparse-d4-100000": {
+        "saturation": {
+          "K-CF-M": {
+            "M1": 20000.0,
+            "M2": 18502,
+            "M3": 20000.0,
+            "R16": 85578.2
+          },
+          "PG-CTE-U": {
+            "M1": 41,
+            "M2": 48,
+            "M3": 324,
+            "R16": 74.4
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 20,
+          "R_high": 16000,
+          "R_low_W2": 24,
+          "R_low_u": 162
+        }
+      },
+      "hub-100000": {
+        "saturation": {
+          "K-CF-M": {
+            "M1": 20000.0,
+            "M2": 13670,
+            "M3": 4791,
+            "R16": 84202.1
+          },
+          "PG-CTE-U": {
+            "M1": 24,
+            "M2": 57,
+            "M3": 196,
+            "R16": 56.1
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 12,
+          "R_high": 16000,
+          "R_low_W2": 28,
+          "R_low_u": 98
+        }
+      }
+    },
+    "G3": {
+      "sparse-d4-100000": {
+        "saturation": {
+          "PGK-F": {
+            "M1": 8283,
+            "M2": 1255,
+            "R16": 84895.4
+          },
+          "N4J-GDS": {
+            "M1": 15575,
+            "M2": 1557,
+            "R16": 37607.9
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 4142,
+          "R_high": null,
+          "R_low_W2": 628
+        }
+      },
+      "hub-100000": {
+        "saturation": {
+          "PGK-F": {
+            "M1": 8283,
+            "M2": 1258,
+            "R16": 85026.2
+          },
+          "N4J-GDS": {
+            "M1": 11826,
+            "M2": 1399,
+            "R16": 33787.0
+          }
+        },
+        "missing": [],
+        "rates": {
+          "R_low_W1": 4142,
+          "R_high": null,
+          "R_low_W2": 629
+        }
+      }
+    }
+  }
+}

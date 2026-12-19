@@ -410,6 +410,9 @@ pub async fn open(
             let mut lateness = Vec::new();
             let mut offered = 0usize;
             let mut exhausted = true;
+            // Edges with an update that was never sent: their later updates would no longer follow
+            // the trace, so they are skipped like the lanes skip updates after a failed one.
+            let mut dropped: HashSet<(u64, u64)> = HashSet::new();
             for (i, op) in stage.ops.iter().enumerate() {
                 let offset = op.t.unwrap_or(0.0) / rate;
                 let intended = start + Duration::from_secs_f64(offset);
@@ -420,7 +423,22 @@ pub async fn open(
                 offered += 1;
                 sleep_until(intended, ctx.spin);
                 let now = Instant::now();
+                let edges: Vec<(u64, u64)> = op.u.iter().flatten().map(|u| (u.1, u.2)).collect();
+                if !edges.is_empty() && edges.iter().any(|e| dropped.contains(e)) {
+                    dropped.extend(edges);
+                    not_sent.push(Record {
+                        op: i as u32,
+                        outcome: Outcome::Skipped,
+                        flags: 0,
+                        client: u16::MAX,
+                        intended_ns: ctx.ns(intended),
+                        sent_ns: ctx.ns(now),
+                        done_ns: ctx.ns(now),
+                    });
+                    continue;
+                }
                 if inflight.load(Ordering::SeqCst) >= MAX_IN_FLIGHT {
+                    dropped.extend(edges);
                     not_sent.push(Record {
                         op: i as u32,
                         outcome: Outcome::NotSent,
@@ -481,7 +499,18 @@ pub struct NetChange {
 
 /// Computes the rewind of a stage from its records (completion order defines the order of the
 /// acknowledged updates; each edge's updates are sequential, so this is its trace order).
+///
+/// The state of an edge at the stage start is the one its **first operation in trace order**
+/// implies (a cut needs the edge present, a link needs it absent): every stage starts from the
+/// pristine state, and the trace is valid on it. It is not taken from the first executed operation,
+/// which can follow one that was never sent. Time O(ops + records log records), space O(edges).
 pub fn net_change(stage: &Stage, records: &[Record]) -> NetChange {
+    let mut first: HashMap<(u64, u64), bool> = HashMap::new();
+    for op in &stage.ops {
+        for Upd(k, s, t) in op.u.iter().flatten() {
+            first.entry((*s, *t)).or_insert(*k == UpdKind::Cut);
+        }
+    }
     let mut recs: Vec<&Record> = records
         .iter()
         .filter(|r| stage.ops.get(r.op as usize).is_some_and(|o| o.u.is_some()))
@@ -495,7 +524,7 @@ pub fn net_change(stage: &Stage, records: &[Record]) -> NetChange {
         }
         for Upd(k, s, t) in stage.ops[r.op as usize].u.iter().flatten() {
             let entry = state.entry((*s, *t)).or_insert_with(|| {
-                let start = *k == UpdKind::Cut; // a valid cut implies the edge was present
+                let start = first[&(*s, *t)];
                 (start, start, false)
             });
             if r.outcome == Outcome::Ok {
@@ -743,6 +772,17 @@ mod tests {
         let n = net_change(&st, &recs);
         assert_eq!(n.inverse, vec![Upd(UpdKind::Link, 3, 4)]);
         assert_eq!(n.tolerant, vec![(5, 6, false)]);
+    }
+
+    #[test]
+    fn net_change_takes_the_start_state_from_the_trace_not_from_executed_ops() {
+        // The cut was never sent; the later link then found the edge present (mismatch). The edge
+        // was present at the stage start, so the rewind must restore it as present.
+        let st = stage(vec![u(UpdKind::Cut, 1, 2), u(UpdKind::Link, 1, 2)]);
+        let recs = vec![r(0, Outcome::NotSent, 1), r(1, Outcome::Mismatch, 2)];
+        let n = net_change(&st, &recs);
+        assert!(n.inverse.is_empty());
+        assert_eq!(n.tolerant, vec![(1, 2, true)]);
     }
 
     #[test]

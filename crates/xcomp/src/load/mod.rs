@@ -137,7 +137,7 @@ fn endpoints(arm: &str, a: &Args) -> Result<Setup, String> {
             g3: true,
         },
         "N4J-GDS" => {
-            let gens = Arc::new(Generations::new("xcomp_g0"));
+            let gens = Arc::new(Generations::new(&format!("{}0", gen_prefix())));
             Setup {
                 query: Endpoint::Neo4j(neo.clone(), db.clone(), Some(gens.clone())),
                 query_p2: None,
@@ -166,7 +166,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     if a.flag("help") {
         println!(
             "xcomp load --arm ARM --trace FILE --plan FILE --config DIR --out DIR [--knotrel HOST:PORT] \
-             [--pg DSN] [--neo4j HOST:PORT] [--neo4j-db NAME] [--threads N] [--final-sample FILE] [--dispatch-spin-us N (default 2000)]\n  arms: {ARMS:?}"
+             [--pg DSN] [--neo4j HOST:PORT] [--neo4j-db NAME] [--threads N] [--final-sample FILE] [--dispatch-spin-us N (default 2000)] [--skip-final]\n  arms: {ARMS:?}"
         );
         return Ok(());
     }
@@ -178,6 +178,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     let threads: usize = a.opt("threads", 2)?;
     let sample = a.get("final-sample").map(PathBuf::from);
     let spin = Duration::from_micros(a.opt("dispatch-spin-us", 2000u64)?);
+    let skip_final = a.flag("skip-final");
     let setup = endpoints(&arm, a)?;
     let texts = Texts::load(&config)?;
     let plan: Plan =
@@ -202,7 +203,7 @@ pub fn run(a: &Args) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let started = std::time::SystemTime::now();
     let result = rt.block_on(observe(
-        spin,
+        RunOpts { skip_final, spin },
         setup,
         texts,
         &plan,
@@ -228,8 +229,17 @@ pub fn run(a: &Args) -> Result<(), String> {
     result.map(|_| ())
 }
 
-async fn observe(
+/// Options of one run that do not come from the plan.
+#[derive(Clone, Copy)]
+struct RunOpts {
+    /// Rewind the last stage too and skip the final export (calibration steps).
+    skip_final: bool,
+    /// Dispatcher spin window (`--dispatch-spin-us`).
     spin: Duration,
+}
+
+async fn observe(
+    opts: RunOpts,
     setup: Setup,
     texts: Texts,
     plan: &Plan,
@@ -237,6 +247,7 @@ async fn observe(
     out: &Path,
     sample: Option<&Path>,
 ) -> Result<Value, String> {
+    let RunOpts { skip_final, spin } = opts;
     let epoch_unix_ns = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
@@ -256,7 +267,12 @@ async fn observe(
     let refresher = match &setup.gens {
         Some(gens) => {
             let mut c = Slot::open(&ctx.update_ep, &ctx.texts).await?;
-            gds_build(c.get(&ctx.texts).await?, &ctx.texts, "xcomp_g0").await?;
+            gds_build(
+                c.get(&ctx.texts).await?,
+                &ctx.texts,
+                &format!("{}0", gen_prefix()),
+            )
+            .await?;
             Some(tokio::spawn(gds_refresher(ctx.clone(), gens.clone())))
         }
         None => None,
@@ -398,7 +414,8 @@ async fn observe(
         write_stage_records(out, &ps.name, &records)?;
         // Rewind every changing stage except the last (whose final state is exported).
         let changes = stage.ops.iter().any(|o| o.u.is_some()) && ps.mode != "backlog";
-        if changes && idx != last {
+        // With --skip-final (calibration steps) the last stage is rewound too.
+        if changes && (idx != last || skip_final) {
             let ch = stages::net_change(&stage, &records);
             let t0 = Instant::now();
             let n = stages::rewind(&ctx, &ch).await?;
@@ -418,18 +435,33 @@ async fn observe(
     }
     // Final state, untimed. G3: the derived side first catches up with the store.
     if setup.g3 {
-        let (lag, _) =
+        let (lag, st) =
             stages::catch_up(&ctx, markers, marker_state, Duration::from_secs(120)).await?;
+        marker_state = st;
         info["final_catch_up_ms"] = json!(lag.as_secs_f64() * 1e3);
     }
+    // With --skip-final the marker edge is left absent, as the next run expects (after the
+    // final catch-up, which toggles it).
+    if setup.g3 && skip_final && marker_state {
+        let (m0, m1) = (markers[0].min(markers[1]), markers[0].max(markers[1]));
+        let mut w = Slot::open(&ctx.update_ep, &ctx.texts).await?;
+        w.get(&ctx.texts)
+            .await?
+            .update(
+                &ctx.texts,
+                &[crate::trace::Upd(crate::trace::UpdKind::Cut, m0, m1)],
+            )
+            .await
+            .map_err(|e| format!("marker reset: {e:?}"))?;
+    }
     let mut up = Slot::open(&ctx.update_ep, &ctx.texts).await?;
-    if !matches!(ctx.update_ep, Endpoint::Knotrel(_)) {
+    if !skip_final && !matches!(ctx.update_ep, Endpoint::Knotrel(_)) {
         let csv = up.get(&ctx.texts).await?.export_edges().await?;
         tokio::fs::write(out.join("final-edges.csv"), csv)
             .await
             .map_err(|e| e.to_string())?;
     }
-    if matches!(ctx.query_ep, Endpoint::Knotrel(_)) || setup.gens.is_some() {
+    if !skip_final && (matches!(ctx.query_ep, Endpoint::Knotrel(_)) || setup.gens.is_some()) {
         if let Some(path) = sample {
             let mut q = Slot::open(&ctx.query_ep, &ctx.texts).await?;
             let mut lines = String::new();
@@ -469,8 +501,30 @@ async fn observe(
         gens.stop.store(true, Ordering::SeqCst);
         let log = h.await.map_err(|e| e.to_string())??;
         write_json(&out.join("gds-refresh.json"), &json!(log))?;
+        // Drop the generation still current, so no graph outlives this run.
+        let last = gens.pin();
+        let p = [("old".to_string(), Bolt::String(last.name.clone()))]
+            .into_iter()
+            .collect();
+        up.get(&ctx.texts)
+            .await?
+            .cypher(&ctx.texts.gds[2], p)
+            .await?;
     }
     Ok(info)
+}
+
+/// Prefix of this run's GDS graph names: unique per process, so that successive runs against
+/// one Neo4j process (calibration steps) never reuse a graph name.
+fn gen_prefix() -> &'static str {
+    static PREFIX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PREFIX.get_or_init(|| {
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        format!("xcomp_{t}_g")
+    })
 }
 
 fn write_stage_records(
@@ -532,7 +586,7 @@ async fn gds_refresher(
             tokio::time::sleep(Duration::from_millis(10)).await;
             continue;
         }
-        let name = format!("xcomp_g{n}");
+        let name = format!("{}{n}", gen_prefix());
         let t0 = ctx.ns(Instant::now());
         gds_build(slot.get(&ctx.texts).await?, &ctx.texts, &name).await?;
         let old = gens.swap(&name);
@@ -616,6 +670,82 @@ pub fn import(a: &Args) -> Result<(), String> {
     println!(
         "{}",
         json!({"nodes": node_ops, "edges": ops.len() - node_ops, "seconds": t0.elapsed().as_secs_f64()})
+    );
+    Ok(())
+}
+
+/// `xcomp rtt`: round trips of the trivial request of one adapter (decision D7, PLAN 13 step 2).
+///
+/// `--system neo4j|pg|knotrel`, `--addr`, `--n` (default 20 000) after `--warmup` (default 2 000)
+/// calls, one connection, sequential. Neo4j runs `RETURN 1` as an auto-commit transaction
+/// (pipelined `RUN` + `PULL`), PostgreSQL `SELECT 1` (simple query), Knotrel `GET /v1/info`.
+/// Prints one JSON line: count, median, p90, p99 and mean in µs. Time: O(n) round trips.
+pub fn rtt(a: &Args) -> Result<(), String> {
+    let system: String = a.opt("system", String::new())?;
+    let n: usize = a.opt("n", 20_000)?;
+    let warmup: usize = a.opt("warmup", 2_000)?;
+    let addr: String = a.opt("addr", String::new())?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut us: Vec<f64> = rt.block_on(async {
+        let mut out = Vec::with_capacity(n);
+        match system.as_str() {
+            "neo4j" => {
+                let mut c = bolt::BoltConn::connect(&addr, "neo4j", "xcomp-rtt")
+                    .await
+                    .map_err(|e| e.to_string())?;
+                for i in 0..warmup + n {
+                    let t = Instant::now();
+                    c.run("RETURN 1", BTreeMap::new(), None)
+                        .await
+                        .map_err(|e| format!("{e:?}"))?;
+                    if i >= warmup {
+                        out.push(t.elapsed().as_secs_f64() * 1e6);
+                    }
+                }
+            }
+            "pg" => {
+                let (c, conn) = tokio_postgres::connect(&addr, tokio_postgres::NoTls)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                tokio::spawn(conn);
+                for i in 0..warmup + n {
+                    let t = Instant::now();
+                    c.simple_query("SELECT 1")
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if i >= warmup {
+                        out.push(t.elapsed().as_secs_f64() * 1e6);
+                    }
+                }
+            }
+            "knotrel" => {
+                let mut c = http::HttpConn::connect(&addr)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                for i in 0..warmup + n {
+                    let t = Instant::now();
+                    c.request("GET", "/v1/info", None)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if i >= warmup {
+                        out.push(t.elapsed().as_secs_f64() * 1e6);
+                    }
+                }
+            }
+            other => return Err(format!("--system: unknown system {other:?}")),
+        }
+        Ok::<_, String>(out)
+    })?;
+    us.sort_by(f64::total_cmp);
+    let q = |p: f64| us[((us.len() as f64 - 1.0) * p).round() as usize];
+    println!(
+        "{}",
+        json!({"system": system, "client": "xcomp", "count": us.len(),
+               "median_us": q(0.5), "p90_us": q(0.9), "p99_us": q(0.99),
+               "mean_us": us.iter().sum::<f64>() / us.len() as f64})
     );
     Ok(())
 }
