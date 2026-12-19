@@ -25,6 +25,24 @@ import run_xcomp_window as rw  # noqa: E402
 from cli_paths import confined, confined_directory  # noqa: E402
 
 FIELDS = ("stack_cores_mean", "load_cores_mean", "stack_disk_written_bytes")
+#: A step is unreliable when the CPU that cannot be recovered could change its stack cores by more
+#: than this share (or 0.05 cores, whichever is larger): see ``missed_cpu_bound``.
+UNRELIABLE_SHARE = 0.05
+
+
+def missed_cpu_bound(samples: List[Dict[str, Any]], t0: float, t1: float) -> Dict[str, Any]:
+    """Upper bound of the stack CPU the samples cannot recover in the window ``[t0, t1]``: a stack
+    process that is in one sample and absent from the next exited in between, and its CPU after its
+    last sample is lost. A PostgreSQL backend is single-threaded, so it used at most one core for at
+    most one sampling interval: the bound is exits × interval CPU seconds. Multi-threaded stack
+    processes (Knotrel, Neo4j, the feeder) do not exit inside a stage. O(samples × processes)."""
+    inside = [s for s in samples if t0 <= s["t"] <= t1]
+    exits, bound = 0, 0.0
+    for a, b in zip(inside, inside[1:]):
+        gone = [p for p, v in a["procs"].items() if v["role"] != "load" and p not in b["procs"]]
+        exits += len(gone)
+        bound += len(gone) * (b["t"] - a["t"])
+    return {"exits": exits, "missed_cpu_upper_s": bound}
 
 
 def ramp_rows(ramp: Path) -> List[Dict[str, Any]]:
@@ -57,6 +75,12 @@ def ramp_rows(ramp: Path) -> List[Dict[str, Any]]:
             continue
         for f in FIELDS:
             row[f] = {"published": old.get(f), "recomputed": new.get(f)}
+        (t0, t1), = windows.values()
+        miss = missed_cpu_bound(samples, t0, t1)
+        dt = max(t1 - t0, 1e-9)
+        cores = new.get("stack_cores_mean") or 0.0
+        row.update(miss)
+        row["unreliable"] = miss["missed_cpu_upper_s"] / dt > max(0.05, UNRELIABLE_SHARE * cores)
         rows.append(row)
     return rows
 
@@ -76,10 +100,17 @@ def main() -> None:
            "change_threshold": "stack cores differ by more than max(0.05, 5 %)",
            "steps": len(rows), "not_recomputable": sum("not_recomputable" in r for r in rows),
            "steps_changed": len(changed),
+           "unreliable_rule": "the CPU lost by processes that exit inside the stage (at most one core for "
+                              "one sampling interval each) could change the stack cores by more than "
+                              "max(0.05 cores, 5 %)",
+           "steps_unreliable": sum(bool(r.get("unreliable")) for r in rows),
+           "not_recomputed": "superseded-* calibration directories: superseded for other reasons and not "
+                             "used by the report; their CPU figures are unreliable and are not recomputed",
            "changed_by_arm": {a: sum(r["arm"] == a for r in changed) for a in sorted({r["arm"] for r in rows})},
            "rows": rows}
     out.write_text(json.dumps(doc, indent=1) + "\n")
-    print(json.dumps({k: doc[k] for k in ("steps", "not_recomputable", "steps_changed", "changed_by_arm")}))
+    print(json.dumps({k: doc[k] for k in ("steps", "not_recomputable", "steps_changed", "changed_by_arm",
+                                          "steps_unreliable")}))
 
 
 if __name__ == "__main__":

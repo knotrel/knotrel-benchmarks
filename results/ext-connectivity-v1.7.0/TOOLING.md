@@ -117,9 +117,9 @@ pristine state. GDS graph names are unique per run, and the last generation is d
   that finds 256 requests outstanding is `not_sent`; the later updates of an edge with an unsent
   update are `skipped`, as the writer lanes skip them after a failed one. The deadline is 2 s after
   the intended time.
-  The thread sleeps until `--dispatch-spin-us` (default 2 000) before each send, then yields
-  until the send time. S0 found the default CLIENT_LIMITED at 500/s and below, and proposes full
-  yield (`--dispatch-spin-us 1000000`) as the frozen default ([S0 report](s0/REPORT.md), finding 2).
+  Before each send the thread yields until the send time for the last `--dispatch-spin-us` of
+  the interval and sleeps before that. The default, 1 000 000 µs, yields for the whole interval
+  (approved after S0, [S0 report](s0/REPORT.md), finding 2); the same value applies to every arm.
 - **Retries:** an update that gets a retryable transient error is retried once. Queries never
   are.
 - **G3:**
@@ -202,7 +202,7 @@ xcomp oracle stats --trace FILE --edges CSV --out FILE
   `ambiguous`. A timed-out update is in S_high from its send time on, and never in S_low.
 - **G3** (with `--lag-ms`): an answer that differs from the current state but equals some
   acknowledged state within that bound before the send is `stale` (section 10.4). The runner
-  passes the stage's largest marker lag, or the window's `stale_bound_ms` if one was decided.
+  checks each G3 stage with 1 s (main), 250 ms and the stage's largest marker lag (PLAN 10.4, r3).
 - **Stage L** (`--history L-backlog.rec --history-stage L-backlog`): the backlog's updates come
   before the queries in both orders.
 - **Final state:** the expected edge set after the last stage, with the edges of timed-out updates
@@ -290,7 +290,7 @@ windows/<window>/
 
 - `stack_total_*` uses the method of section 9.2. For PostgreSQL, it counts the shared memory
   segment once plus each process's private footprint. For other stacks, it sums `phys_footprint`.
-  The smoke window validates the method.
+  S1 validates the method (check S1-3, `s1/PLAN.md`).
 - A stage is CLIENT_LIMITED if the load tool used more than 1.5 cores on average, or if its send
   lateness p99 exceeded 1 ms in an open-loop stage.
 - The observation EXCEEDS_BUDGET if the stack's peak total memory is above 6 GB.
@@ -329,44 +329,68 @@ It reads the windows and computes the estimands of section 12:
   answers, update counts, rewinds and final states. They are not measurements, and their timings
   are not results.
 
-## Deviations from the plan, for the maintainer's review
+## Deviations from the plan
+
+The maintainer approved the six deviations conditionally on 2026-12-19 (PLAN section 0, A8): the
+fifth needs the independent SQL review, and the sixth its validation in S1, before the freeze.
 
 1. **Crate.** The tools are a new workspace crate, `crates/xcomp`, with one binary and
    subcommands. The plan names `crates/knotrel-benchmarks` with `xcomp-*` binaries. The new crate
-   does not depend on `knotrel-core`, so the oracle shares no code with any system.
+   does not depend on `knotrel-core`, so the oracle shares no code with any system. *Approved.*
 2. **Neo4j client.** The plan names a pinned community Bolt driver. The load tool uses its own
    small Bolt 5.0–5.8 client instead, because it needs `tx_timeout` per statement and nothing
-   else. Decision D7 (comparison with the official Java driver) applies to it unchanged.
+   else. Decision D7: S0 measured a median round trip of 68 µs against 113 µs for Neo4j's Java
+   driver (ratio 0.60, gate 1.20), so it stays. *Approved.*
 3. **Pristine state between stages.** Stages that change the graph are rewound outside the timed
-   interval, so every stage starts from the pristine state and its query pools stay correct.
+   interval, so every stage starts from the pristine state and its query pools stay correct. S0
+   found and fixed a rewind defect after unsent updates. *Approved.*
 4. **Ring batches** keep at most max(8, B) edges cut at once, because a batch cannot cut and
-   relink the same edge.
-5. **G3 updates.** The G3 update statements on the feeder's schema are a new reviewed file,
-   `config/postgresql/updates-g3.sql`. It mirrors the exploration's statements and needs review
-   before the freeze.
+   relink the same edge. *Approved.*
+5. **G3 updates.** The G3 update statements on the feeder's schema are a new file,
+   `config/postgresql/updates-g3.sql`. *Conditionally approved:* the independent review
+   ([`REVIEW-updates-g3.md`](REVIEW-updates-g3.md)) accepted it with changes, which are made; its
+   oracle check of the batch path runs in S1 (check S1-7).
 6. **Stage L** writes its backlog while the derived side runs, so the derived side falls behind;
    it does not pause it. The drain is measured with a marker written after the backlog.
+   *Conditionally approved:* S0 did not run stage L; S1 validates it (check S1-5), including
+   batches seen partly applied by PGK-F (PLAN 10.4).
 
-## Open items for S0 (tuning, before the freeze)
+## Approved rules after S0 (r3)
 
-Status after the first S0 tranche (2026-12-19, [`s0/REPORT.md`](s0/REPORT.md)). Every item that
-needs a choice stays open for the maintainer.
+The open items of S0 were decided by the maintainer on 2026-12-19 (PLAN section 0, A1–A10). How
+the tools apply them:
 
-- **Send lateness at low rates.** Measured: the default `--dispatch-spin-us` 2 000 is
-  CLIENT_LIMITED at 500/s and below; full yield keeps the p99 at or below 25 µs for about 1 load-tool
-  core. Proposal: full yield as the default. Open: how PostgreSQL stages that are CLIENT_LIMITED
-  by send lateness are reported. The cause is not core saturation (S0 report, revision 2).
-- **PostgreSQL memory total.** Measured: a backend's `phys_footprint` includes the shared-buffer
-  pages it touched, so the current total over-counts and would mark PostgreSQL EXCEEDS_BUDGET.
-  Open: the method (two candidates in the report).
-- **G3 stale bound.** Measured on 21 holding G3 steps: the literal rule gives wrong answers in one
-  N4J-GDS step; a fixed bound of 250 ms gives none. Open.
-- **CPU of processes that start or exit during a stage.** Fixed: the runner sums per-process
-  increments interval by interval (`counter_increase`). S0's PostgreSQL figures are recomputed in
-  revision 2 of the report.
-- **Neo4j heap.** Done: the runner reads the GC log (`jvm_heap` in `resources.json`).
-- **Decision D7.** Done: the own Bolt client stays (ratio 0.60, gate 1.20).
-- **New:** the rate rule for an arm with no holding rate (PG-CTE at 1M), the length of M stages at
-  very low rates (TAIL_LIMITED), and Knotrel's per-request INFO logging, which the other systems
-  do not do.
-- **Not run:** the flush check (PLAN 5.6) needs the maintainer for `sudo fs_usage`.
+- **G3 stale bound (A1).** `run_xcomp_window.py` checks every G3 stage three times: with 1 s
+  (`<stage>.json`, which decides NOT_EQUIVALENT), 250 ms (`<stage>.stale-250ms.json`) and the
+  literal rule, the stage's largest marker lag (`<stage>.stale-literal.json`). `observation.json`
+  keeps `g3_freshness` with the wrong and stale counts of each rule and the largest lag. The
+  analyzer publishes the three rules per G3 arm, dataset and stage, with the declaration that the
+  bound was chosen after S0 and before formal measurement. A window spec can no longer set the
+  bound.
+- **Dispatcher (A2).** `xcomp load` defaults to `--dispatch-spin-us 1000000` (full yield) for every
+  arm; the runner passes no per-arm value.
+- **CLIENT_LIMITED (A3).** As before in the analyzer: latencies take no part in ratios or classes,
+  throughput is labelled a lower bound, and the cell counts as no evidence in statements.
+- **PostgreSQL memory (A4).** The sampler reads, for each PostgreSQL process, the resident pages
+  of the main shared segment (`proc_pidinfo(PROC_PIDREGIONINFO)` at the address found once in the
+  postmaster). `stack_total` counts the segment once; `stack_total_upper_*` keeps the former total.
+  Until `PG_MEMORY_METHOD_VALIDATED` is set after the S1 validation, `resources.json` records
+  `pg_memory_method_validated: false`, `budget_status` is `UNRESOLVED` for a PostgreSQL stack above
+  6 GB by its upper bound, and the analyzer gives PostgreSQL memory totals the class
+  `MEMORY_UNVALIDATED` (no change, no class, no evidence).
+- **Rates and sample sizes (A5).** The analyzer publishes `success_pct`, `throughput_correct_per_s`
+  and `failures_pct.timeout` for every stage. A p95 with fewer than 200 successful requests per
+  stage-class and round is TAIL_LIMITED. The rule for an arm with no holding rate is applied when
+  the rates are frozen.
+- **Logging (A6).** `config/knotrel/common.env` sets `RUST_LOG=warn` for every Knotrel arm. The
+  runner's `knotrel_log` (window spec) and `--knotrel-log` (`observe`) override it for the S1 A/B
+  only; a formal window refuses it. The feeder keeps `info`, which writes no line per change.
+- **Retention (A7).** Retention `all` (the default) compresses each `.rec` with zstd after its
+  checks, verifies the archive by decompressing it and comparing SHA-256, and only then removes
+  the plain file; `records.sha256` keeps the original hashes. `all-uncompressed` keeps the plain
+  files. The former `plan` option is refused.
+- **Load-tool update checks (SQL review, finding 3).** A PostgreSQL batch's row counts are checked
+  before COMMIT, and a wrong batch is rolled back; a unique violation on an update is a
+  `mismatch`.
+- **CPU accounting (A9).** Done in revision 2 of the S0 report.
+- **Not run yet:** the flush check (PLAN 5.6) needs the maintainer for `sudo fs_usage`.

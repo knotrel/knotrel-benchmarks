@@ -57,7 +57,8 @@ including ``update`` and ``batch``, the commit latency per single update or per 
 ==========================  ==========  =========  =======  ==============================
 metric                      kind        direction  margin   source
 ==========================  ==========  =========  =======  ==============================
-latency_p50_us, _p95_us     time        lower      10 %     summary class ``latency_us``
+latency_p50_us              time        lower      10 %     summary class ``latency_us``
+latency_p95_us              time        lower      10 %     idem; TAIL_LIMITED below 200
 latency_p99_us              tail        lower      25 %     ``p99_descriptive``; TAIL_LIMITED
 latency_max_us              descriptive                     summary
 throughput_ok_per_s         throughput  higher     10 %     summary (stage)
@@ -65,7 +66,11 @@ update_ops_per_s            throughput  higher     10 %     summary, ``U-*`` sta
 offered_per_s               context                         summary
 failures_pct.<outcome>      descriptive                     outcomes / offered (or requests)
 retried                     descriptive                     summary
-wrong_answers               descriptive                     checks
+wrong_answers, stale_answers descriptive                    checks (main G3 bound, 1 s)
+wrong_/stale_answers_250ms,
+wrong_/stale_answers_literal descriptive                    G3 sensitivity checks
+success_pct                 descriptive                     ok_requests / offered
+throughput_correct_per_s    descriptive                     throughput_ok x (ok - wrong) / ok
 ambiguous_share             descriptive                     checks: ambiguous / answered
 stale_share                 descriptive                     checks: stale / answered
 rw_after_cut_us, _link_us   time        lower      10 %     median of the U-bridge lists
@@ -81,6 +86,7 @@ lag_p99_ms                  tail        lower      25 %     idem; TAIL_LIMITED b
 lag_max_ms, lag_censored    descriptive                     idem
 stack_total_peak_bytes      resource    lower      10 %     observation (stage ``observation``)
 stack_rss_peak_bytes,
+stack_total_upper_*_bytes,
 load_rss_peak_bytes,
 jvm_heap_used_peak_bytes    descriptive                     observation
 ==========================  ==========  =========  =======  ==============================
@@ -123,16 +129,29 @@ SIMILAR. Then, in this order, a cell gets instead:
    classes; throughput is reported as a lower bound with no class. No paired change;
 4. ``TAIL_LIMITED`` for a tail metric if any round of X or Y has fewer than 1 000 successful
    observations: descriptive (the arm's p99 is a median of ``p99_descriptive`` with no
-   interval), no paired change, no class (PLAN 9.1);
+   interval), no paired change, no class (PLAN 9.1). The same for ``latency_p95_us`` below
+   200 successful observations per round (approved condition 5: p95 is the compared tail where
+   p99 is TAIL_LIMITED, only with a sufficient sample);
+4b. ``MEMORY_UNVALIDATED`` for the stack memory totals of an arm whose stack includes
+   PostgreSQL (PG-CTE, PG-BFS, PG-CTE-U, PGK-F) while ``resources.json`` does not record
+   ``pg_memory_method_validated`` true: no paired change, no class, no evidence in statements
+   (approved condition 4: no compliance or superiority claim from that measurement);
 5. ``INVALID`` if no paired round is usable and every missing unit of the cell is INVALID;
 6. ``INCOMPLETE`` if fewer paired rounds than planned (6 for G1, 8 for K, G2, G3).
    Conservative choice where the plan is silent: the interval is still published with its
    actual coverage, but no margin class is given.
 
 ``EXCEEDS_BUDGET`` is a flag, never a replacement of the class: it marks every cell of an arm
-having an observation whose ``resources.json`` records ``exceeds_budget`` (stack peak above
-6 GB, as the window runner decides it). No class is converted or merged; every unfavourable
-cell stays in the tables.
+having an observation whose ``resources.json`` records ``budget_status`` EXCEEDS (or, in older
+files, ``exceeds_budget`` true). ``BUDGET_UNRESOLVED`` marks a PostgreSQL stack above the budget
+by its upper bound while the memory method is not validated: neither a breach nor compliance. No
+class is converted or merged; every unfavourable cell stays in the tables.
+
+G3 stale bound (approved condition 1): the main bound (1 s) decides NOT_EQUIVALENT; the report
+always publishes, per G3 arm, dataset and stage, the wrong and stale answers under 1 s, 250 ms and
+the literal rule (the stage's largest marker lag), and the largest marker lag, with the
+declaration that the bound was chosen after S0 and before formal measurement
+(``g3_sensitivity``, ``g3_declaration``).
 
 Statements and aggregates (PLAN 12.3)
 -------------------------------------
@@ -202,6 +221,17 @@ OBS_STATUSES = {"OK", "INVALID", "FAILED"}
 MARGINS = {"time": 0.10, "tail": 0.25, "throughput": 0.10, "resource": 0.10}
 CLASSED_KINDS = set(MARGINS)
 TAIL_MIN = 1000  # PLAN 9.1
+#: Successful requests per round below which a stage-class p95 is TAIL_LIMITED too (approved
+#: condition 5: p95 is the compared tail where p99 is TAIL_LIMITED, if its sample is sufficient):
+#: 200 leaves at least 10 observations above the 95th percentile.
+P95_MIN = 200
+#: Arms whose stack includes PostgreSQL: their memory total uses the PostgreSQL method (PLAN 9.2).
+PG_ARMS = {"PG-CTE", "PG-BFS", "PG-CTE-U", "PGK-F"}
+#: G3 stale-bound sensitivity rules published next to the main 1 s bound (approved condition 1).
+G3_SENSITIVITY = ("250ms", "literal")
+G3_DECLARATION = ("The main G3 stale bound (1 s) was chosen after the S0 calibration and before any "
+                  "formal measurement; the 250 ms bound and the literal rule of PLAN 10.4 are published "
+                  "as sensitivity analysis, with the stale-answer counts and the largest marker lag.")
 P2_SUFFIX = "-P2"
 OBSERVATION_STAGE = "observation"
 NO_CLASS = "-"
@@ -213,7 +243,7 @@ FAVOURABLE = {"FASTER", "SMALLER"}
 UNFAVOURABLE = {"SLOWER", "LARGER"}
 #: Classes that carry no evidence in a statement (mapped onto CF5's INCOMPLETE token).
 NO_EVIDENCE = {"INCONCLUSIVE", "INCOMPLETE", "TAIL_LIMITED", "CLIENT_LIMITED",
-               "NOT_EQUIVALENT", "INVALID"}
+               "NOT_EQUIVALENT", "INVALID", "MEMORY_UNVALIDATED"}
 
 #: Metric table: name -> (kind, direction, unit). Kind ``descriptive`` and ``context`` have no
 #: paired change and no class.
@@ -227,6 +257,13 @@ METRICS: Dict[str, Tuple[str, Optional[str], str]] = {
     "offered_per_s": ("context", None, "requests/s"),
     "retried": ("descriptive", "lower", "count"),
     "wrong_answers": ("descriptive", "lower", "count"),
+    "stale_answers": ("descriptive", "lower", "count"),
+    "wrong_answers_250ms": ("descriptive", "lower", "count"),
+    "stale_answers_250ms": ("descriptive", "lower", "count"),
+    "wrong_answers_literal": ("descriptive", "lower", "count"),
+    "stale_answers_literal": ("descriptive", "lower", "count"),
+    "success_pct": ("descriptive", "higher", "%"),
+    "throughput_correct_per_s": ("descriptive", "higher", "requests/s"),
     "ambiguous_share": ("descriptive", None, "%"),
     "stale_share": ("descriptive", "lower", "%"),
     "rw_after_cut_us": ("time", "lower", "µs"),
@@ -235,6 +272,7 @@ METRICS: Dict[str, Tuple[str, Optional[str], str]] = {
     "stack_cpu_s_per_ok": ("resource", "lower", "CPU s/request"),
     "stack_total_steady_bytes": ("resource", "lower", "bytes"),
     "stack_rss_steady_bytes": ("descriptive", "lower", "bytes"),
+    "stack_total_upper_steady_bytes": ("descriptive", "lower", "bytes"),
     "stack_disk_written_bytes": ("descriptive", "lower", "bytes"),
     "file_cache_delta_bytes": ("descriptive", None, "bytes"),
     "load_cores_mean": ("descriptive", None, "cores"),
@@ -245,6 +283,7 @@ METRICS: Dict[str, Tuple[str, Optional[str], str]] = {
     "lag_censored": ("descriptive", "lower", "count"),
     "stack_total_peak_bytes": ("resource", "lower", "bytes"),
     "stack_rss_peak_bytes": ("descriptive", "lower", "bytes"),
+    "stack_total_upper_peak_bytes": ("descriptive", "lower", "bytes"),
     "load_rss_peak_bytes": ("descriptive", None, "bytes"),
     "jvm_heap_used_peak_bytes": ("descriptive", "lower", "bytes"),
 }
@@ -375,8 +414,9 @@ def put(values: Dict[Tuple[str, str, str], Dict[str, Any]], stage: str, cls: str
 
 
 def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any],
-                  values: Dict[Tuple[str, str, str], Dict[str, Any]]) -> None:
-    """Extract every metric of one stage of one OK observation into ``values``."""
+                  values: Dict[Tuple[str, str, str], Dict[str, Any]], pg: bool = False) -> None:
+    """Extract every metric of one stage of one OK observation into ``values``. ``pg``: the stack
+    includes PostgreSQL, so its memory total is MEMORY_UNVALIDATED until the method is validated."""
     where = f"{obs_dir}/{raw}"
     summary = read_json(obs_dir / "load" / f"{raw}.summary.json")
     checks = read_json(obs_dir / "checks" / f"{raw}.json")
@@ -406,7 +446,8 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
         if isinstance(p99, str) and p99 != "TAIL_LIMITED":
             raise MalformedInput(f"{where} {cls}: p99 is {p99!r}")
         put(values, stage, cls, "latency_p50_us", number(lat.get("p50"), where), **common)
-        put(values, stage, cls, "latency_p95_us", number(lat.get("p95"), where), **common)
+        put(values, stage, cls, "latency_p95_us", number(lat.get("p95"), where),
+            tail_n=count, tail_min=P95_MIN, **common)
         put(values, stage, cls, "latency_p99_us", number(lat.get("p99_descriptive"), where),
             tail_n=0 if isinstance(p99, str) else count, **common)
         put(values, stage, cls, "latency_max_us", number(lat.get("max"), where), **common)
@@ -437,6 +478,24 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
         ambiguous += number(counts.get("ambiguous", 0), where)
         stale += number(counts.get("stale", 0), where)
     put(values, stage, NO_CLASS, "wrong_answers", wrong)
+    put(values, stage, NO_CLASS, "stale_answers", stale)
+    ok_requests = number(need(summary, "ok_requests", (int, float), where), where)
+    if denominator:
+        put(values, stage, NO_CLASS, "success_pct", 100.0 * ok_requests / denominator)
+    thr = number(summary["throughput_ok_per_s"], where)
+    put(values, stage, NO_CLASS, "throughput_correct_per_s",
+        thr * (ok_requests - wrong) / ok_requests if ok_requests else 0.0)
+    for label in G3_SENSITIVITY if (obs_dir / "load" / f"{raw}.freshness.json").exists() else ():
+        path = obs_dir / "checks" / f"{raw}.stale-{label}.json"
+        if not path.exists():
+            for kind in ("wrong", "stale"):
+                put(values, stage, NO_CLASS, f"{kind}_answers_{label}", None,
+                    reason=f"no {label} sensitivity check")
+            continue
+        sens = need(read_json(path), "classes", dict, str(path))
+        for kind in ("wrong", "stale"):
+            put(values, stage, NO_CLASS, f"{kind}_answers_{label}",
+                sum(number(c.get(kind, 0), str(path)) for c in sens.values()))
     if answered:
         put(values, stage, NO_CLASS, "ambiguous_share", 100.0 * ambiguous / answered)
         put(values, stage, NO_CLASS, "stale_share", 100.0 * stale / answered)
@@ -455,8 +514,13 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
     cpu = number(need(res, "stack_cpu_s", (int, float), rwhere), rwhere)
     put(values, stage, NO_CLASS, "stack_cpu_s_per_ok", cpu / ok if ok else None,
         **({} if ok else {"reason": "no successful request"}))
+    unvalidated = pg and resources.get("pg_memory_method_validated") is not True
     put(values, stage, NO_CLASS, "stack_total_steady_bytes",
-        number(need(res, "stack_total_steady_bytes", (int, float), rwhere), rwhere))
+        number(need(res, "stack_total_steady_bytes", (int, float), rwhere), rwhere),
+        **({"memory_unvalidated": True} if unvalidated else {}))
+    if res.get("stack_total_upper_steady_bytes") is not None:
+        put(values, stage, NO_CLASS, "stack_total_upper_steady_bytes",
+            number(res["stack_total_upper_steady_bytes"], rwhere))
     for key in ("stack_rss_steady_bytes", "stack_disk_written_bytes", "file_cache_delta_bytes",
                 "load_cores_mean"):
         if res.get(key) is not None:
@@ -492,32 +556,42 @@ def observation_metrics(obs_dir: Path, obs: Dict[str, Any]
     out: Dict[str, Dict[Tuple[str, str, str], Dict[str, Any]]] = {arm: {}}
     for raw in stage_names(obs, where):
         target, stage = arm_stage(arm, raw)
-        stage_metrics(obs_dir, raw, stage, resources, out.setdefault(target, {}))
+        stage_metrics(obs_dir, raw, stage, resources, out.setdefault(target, {}), target in PG_ARMS)
     final = obs_dir / "checks" / "final.json"
     if final.exists() and read_json(final).get("not_equivalent") is True:
         raise MalformedInput(f"{final}: not_equivalent but the observation is not")
     whole = need(resources, "observation", dict, f"{obs_dir}/resources.json")
+    unvalidated = arm in PG_ARMS and resources.get("pg_memory_method_validated") is not True
     put(out[arm], OBSERVATION_STAGE, NO_CLASS, "stack_total_peak_bytes",
-        number(need(whole, "stack_total_peak_bytes", (int, float), where), where))
-    for key in ("stack_rss_peak_bytes", "load_rss_peak_bytes", "jvm_heap_used_peak_bytes"):
+        number(need(whole, "stack_total_peak_bytes", (int, float), where), where),
+        **({"memory_unvalidated": True} if unvalidated else {}))
+    for key in ("stack_rss_peak_bytes", "load_rss_peak_bytes", "jvm_heap_used_peak_bytes",
+                "stack_total_upper_peak_bytes"):
         if whole.get(key) is not None:
             put(out[arm], OBSERVATION_STAGE, NO_CLASS, key, number(whole[key], where))
     return out
 
 
-def exceeds_budget(obs_dir: Path) -> bool:
-    """The observation's ``exceeds_budget`` flag (``resources.json``), False if absent (an
-    observation that failed before writing it)."""
+def budget_flag(obs_dir: Path) -> Optional[str]:
+    """``EXCEEDS_BUDGET``, ``BUDGET_UNRESOLVED`` or None for one observation (``resources.json``).
+    The runner's ``budget_status`` decides; older files carry only the boolean ``exceeds_budget``.
+    UNRESOLVED (a PostgreSQL stack above the budget by its upper bound while the memory method is not
+    validated, approved condition 4) is neither a breach nor compliance. None if absent."""
     path = obs_dir / "resources.json"
     if not path.exists():
-        return False
+        return None
     whole = read_json(path).get("observation")
     if not isinstance(whole, dict):
         raise MalformedInput(f"{path}: no observation object")
+    status = whole.get("budget_status")
+    if status is not None:
+        if status not in ("WITHIN", "EXCEEDS", "UNRESOLVED"):
+            raise MalformedInput(f"{path}: budget_status is {status!r}")
+        return {"EXCEEDS": "EXCEEDS_BUDGET", "UNRESOLVED": "BUDGET_UNRESOLVED"}.get(status)
     flag = whole.get("exceeds_budget", False)
     if not isinstance(flag, bool):
         raise MalformedInput(f"{path}: exceeds_budget is not a boolean")
-    return flag
+    return "EXCEEDS_BUDGET" if flag else None
 
 
 def window_status(spec: Dict[str, Any], where: str) -> str:
@@ -679,11 +753,15 @@ def summarize_arm(rounds: List[Dict[str, Any]], kind: str) -> Dict[str, Any]:
     usable = [r["value"] for r in rounds if r.get("value") is not None]
     out: Dict[str, Any] = {"rounds": rounds, "n": len(usable),
                            "median": statistics.median(usable) if usable else None}
-    tail_limited = kind == "tail" and any(r.get("tail_n", TAIL_MIN) < TAIL_MIN for r in rounds)
+    tail_limited = any(
+        ("tail_min" in r and r.get("tail_n", 0) < r["tail_min"])
+        or (kind == "tail" and r.get("tail_n", TAIL_MIN) < TAIL_MIN) for r in rounds)
     limited = any(r.get("client_limited") for r in rounds)
     flags = []
     if tail_limited:
         flags.append("TAIL_LIMITED")
+    if any(r.get("memory_unvalidated") for r in rounds):
+        flags.append("MEMORY_UNVALIDATED")
     if limited and kind in ("time", "tail", "throughput"):
         flags.append("CLIENT_LIMITED")
         if kind == "throughput":
@@ -726,7 +804,8 @@ def pair_cell(kind: str, x: str, y: str, arms: Dict[str, Dict[str, Any]],
     flags_x, flags_y = arms[x]["flags"], arms[y]["flags"]
     client_limited = "CLIENT_LIMITED" in flags_x or "CLIENT_LIMITED" in flags_y
     tail_limited = "TAIL_LIMITED" in flags_x or "TAIL_LIMITED" in flags_y
-    publish = not client_limited and not tail_limited
+    memory_unvalidated = "MEMORY_UNVALIDATED" in flags_x or "MEMORY_UNVALIDATED" in flags_y
+    publish = not client_limited and not tail_limited and not memory_unvalidated
     if publish and ds:
         m = statistics.median(ds)
         out["median_log"] = m
@@ -747,6 +826,8 @@ def pair_cell(kind: str, x: str, y: str, arms: Dict[str, Dict[str, Any]],
         cls = "CLIENT_LIMITED"
     elif tail_limited:
         cls = "TAIL_LIMITED"
+    elif memory_unvalidated:
+        cls = "MEMORY_UNVALIDATED"
     elif not ds and missing and all(s == "INVALID" for s in missing):
         cls = "INVALID"
     elif len(ds) < planned or out.get("interval_log") is None:
@@ -763,6 +844,8 @@ def pair_cell(kind: str, x: str, y: str, arms: Dict[str, Dict[str, Any]],
         out["flags"].append("CLIENT_LIMITED")
     if tail_limited:
         out["flags"].append("TAIL_LIMITED")
+    if memory_unvalidated:
+        out["flags"].append("MEMORY_UNVALIDATED")
     if any(s == "NOT_EQUIVALENT" for a in (x, y) for s in states.get(a, [])):
         out["flags"].append("NOT_EQUIVALENT_ROUNDS_EXCLUDED")
     return out
@@ -780,7 +863,7 @@ def analyze_pool(windows: List[Dict[str, Any]], scope: str, label: Optional[str]
     #: arm -> set of declared stages
     declared: Dict[str, set] = {}
     #: arm -> exceeds budget
-    budget: Dict[str, bool] = {}
+    budget: Dict[str, str] = {}
     #: (stage, class, metric) -> arm -> rounds
     data: Dict[Tuple[str, str, str], Dict[str, List[Dict[str, Any]]]] = {}
     arms_seen: set = set()
@@ -790,10 +873,11 @@ def analyze_pool(windows: List[Dict[str, Any]], scope: str, label: Optional[str]
         arms_seen.update(window["arms"])
         for item in window["observations"]:
             obs = item["obs"]
-            if exceeds_budget(item["dir"]):
-                budget[obs["arm"]] = True
-                if obs["arm"] == "PG-CTE":
-                    budget["PG-BFS"] = True
+            flag = budget_flag(item["dir"])
+            if flag is not None:
+                for a in [obs["arm"]] + (["PG-BFS"] if obs["arm"] == "PG-CTE" else []):
+                    if budget.get(a) != "EXCEEDS_BUDGET":
+                        budget[a] = flag
             for raw in stage_names(obs, str(item["dir"])):
                 target, stage = arm_stage(obs["arm"], raw)
                 declared.setdefault(target, set()).add(stage)
@@ -824,7 +908,7 @@ def analyze_pool(windows: List[Dict[str, Any]], scope: str, label: Optional[str]
             summary = summarize_arm(data[key].get(arm, []), kind)
             summary["states"] = [s for _, _, s in unit_states.get(arm, [])]
             if budget.get(arm):
-                summary["flags"].append("EXCEEDS_BUDGET")
+                summary["flags"].append(budget[arm])
             arms[arm] = summary
         pairs = []
         if kind in CLASSED_KINDS:
@@ -835,8 +919,9 @@ def analyze_pool(windows: List[Dict[str, Any]], scope: str, label: Optional[str]
                 states = {a: arms[a]["states"] for a in (x, ref)}
                 pair = pair_cell(kind, x, ref, arms, states, planned, label)
                 for a in (x, ref):
-                    if "EXCEEDS_BUDGET" in arms[a]["flags"]:
-                        pair["flags"].append(f"EXCEEDS_BUDGET:{a}")
+                    for flag in ("EXCEEDS_BUDGET", "BUDGET_UNRESOLVED"):
+                        if flag in arms[a]["flags"]:
+                            pair["flags"].append(f"{flag}:{a}")
                 pairs.append(pair)
         cells.append({"scope": scope, "block": block, "dataset": dataset, "stage": stage,
                       "query_class": cls, "metric": metric, "kind": kind, "direction": direction,
@@ -1028,7 +1113,43 @@ def analyze(run: Path, include_nonformal: bool = False) -> Dict[str, Any]:
             "windows": listing, "skipped_windows": skipped, "exclusions": exclusions,
             "cells": cells, "comparisons": comparison_counts(cells),
             "statements": statements(cells), "tradeoff": tradeoff(cells),
+            "g3_sensitivity": g3_sensitivity(cells), "g3_declaration": G3_DECLARATION,
             "import": imports, "import_note": IMPORT_NOTE}
+
+
+G3_ROWS = (("1 s (main)", "wrong_answers", "stale_answers"),
+           ("250 ms", "wrong_answers_250ms", "stale_answers_250ms"),
+           ("literal (largest marker lag)", "wrong_answers_literal", "stale_answers_literal"))
+
+
+def g3_sensitivity(cells: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Per G3 arm, dataset and stage: wrong and stale answers under each stale bound (sum over
+    rounds) and the largest marker lag (maximum over rounds), always all three rules (approved
+    condition 1). A rule with wrong answers would make that stage NOT_EQUIVALENT under that rule;
+    only the main rule decides. Values are counts and a maximum: no interval."""
+    by: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    wanted = {m for _, w, st in G3_ROWS for m in (w, st)} | {"lag_max_ms"}
+    for cell in cells:
+        if cell["metric"] not in wanted:
+            continue
+        for arm, summary in cell["arms"].items():
+            if GROUP_OF_ARM.get(arm) != "G3":
+                continue
+            key = (arm, cell["dataset"], cell["stage"])
+            vals = [r["value"] for r in summary["rounds"] if r.get("value") is not None]
+            if cell["metric"] == "lag_max_ms":
+                by.setdefault(key, {})["lag_max_ms"] = max(vals) if vals else None
+            else:
+                by.setdefault(key, {})[cell["metric"]] = sum(vals) if vals else None
+    out = []
+    for (arm, dataset, stage), v in sorted(by.items()):
+        if "wrong_answers" not in v or "lag_max_ms" not in v:
+            continue
+        out.append({"arm": arm, "dataset": dataset, "stage": stage, "lag_max_ms": v.get("lag_max_ms"),
+                    "rules": [{"rule": label, "wrong": v.get(w), "stale": v.get(st),
+                               "would_be_not_equivalent": None if v.get(w) is None else v[w] > 0}
+                              for label, w, st in G3_ROWS]})
+    return out
 
 
 # --------------------------------------------------------------------------- markdown
@@ -1162,6 +1283,20 @@ def markdown(result: Dict[str, Any]) -> str:
             lines.append(f"| {row['stage']} | {row['query_class']} | {row['metric']} | "
                          f"{row['unit']} | {cells_text[0]} | {cells_text[1]} |")
         lines.append("")
+    lines += ["", "## G3 stale bound: main rule and sensitivity", "", result["g3_declaration"], ""]
+    if not result.get("g3_sensitivity"):
+        lines.append("No G3 stage was analyzed.")
+    else:
+        lines += ["| Arm | Dataset | Stage | Largest marker lag (ms) | Rule | Wrong answers | "
+                  "Stale answers | Not equivalent under this rule |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for row in result["g3_sensitivity"]:
+            for r in row["rules"]:
+                ne = "-" if r["would_be_not_equivalent"] is None else (
+                    "yes" if r["would_be_not_equivalent"] else "no")
+                lines.append(f"| {row['arm']} | {row['dataset']} | {row['stage']} | "
+                             f"{fmt(row['lag_max_ms'])} | {r['rule']} | {fmt(r['wrong'])} | "
+                             f"{fmt(r['stale'])} | {ne} |")
     lines += ["", "## Import and cold start (block I)", "", result["import_note"], ""]
     if result["import"]:
         lines += ["| System | Dataset | Repetitions | " + " | ".join(IMPORT_FIELDS) + " |",

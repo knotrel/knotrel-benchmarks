@@ -22,9 +22,11 @@ windows/<window>/         evidence (TOOLING.md, "Window directory")
 ```
 
 **Window** (``window`` subcommand). Spec: ``{"window", "block", "dataset", "arms", "rounds",
-"seed", "plans": {arm: plan file}, "formal": bool, "max_minutes": 75, "retention": "all"|"plan",
-"stale_bound_ms": null}``. ``stale_bound_ms`` null applies PLAN 10.4 literally (the stage's largest
-marker lag); a number is a fixed bound and must be a recorded protocol decision.
+"seed", "plans": {arm: plan file}, "formal": bool, "max_minutes": 75, "retention": "all",
+"knotrel_log": null}``. G3 answers are checked with the approved stale bound of 1 s and, as
+sensitivity, with 250 ms and with the literal rule of PLAN 10.4 (the stage's largest marker lag); all
+three results are kept. ``knotrel_log`` overrides Knotrel's ``RUST_LOG`` (``warn`` in
+``config/knotrel/common.env``) for the non-formal logging A/B of S1 only; a formal window refuses it.
 1. Take the host lock (an atomic ``mkdir``; a lock held by someone else, or stale, is reported and
    never removed).
 2. Run the shared preflight with the campaign's thresholds and extended process pattern; stop if it
@@ -37,17 +39,25 @@ marker lag); a number is a fixed bound and must be a recorded protocol decision.
 4. Repeat each INVALID observation once at the end of the window (PLAN 9.4).
 5. ``host-after.txt``, ``window_conformity.py evaluate``, release the lock.
 
-**Retention** (PLAN 9.1): ``all`` keeps every raw record. ``plan`` keeps the records of stage U
-and of one round in four, and removes the other ``.rec`` files after their checks passed. ``plan``
-removes raw evidence, so it is used only when the maintainer has confirmed it for the window.
+**Retention** (PLAN 9.1, approved 2026-12-19): every raw record is kept. ``all`` compresses each
+``.rec`` with zstd after its checks passed, verifies the archive by decompressing it and comparing its
+SHA-256 with the original's, and only then removes the uncompressed copy; ``records.sha256`` keeps
+the original hashes. ``all-uncompressed`` keeps the plain files. No sampling or discarding: the former
+``plan`` option (one round in four) is refused, since it needs a further authorization.
 
 **Resource accounting** (PLAN 9.2): ``proc_pid_rusage`` (``RUSAGE_INFO_V2``) per process every
 200 ms: user + system CPU, ``phys_footprint``, RSS, bytes written. Per stage, from the stage
 windows the load tool records: mean cores, CPU seconds, steady memory (median of the last 10 s),
 bytes written, and the change of file-backed memory (``vm_stat``). PostgreSQL's total counts
 ``shared_memory_size`` once plus each process's footprint (method to validate at the smoke run,
-TOOLING.md). A stage is CLIENT_LIMITED above 1.5 load-tool cores or 1 ms send-lateness p99 (open
-loop). An observation EXCEEDS_BUDGET above 6 GB of stack memory.
+TOOLING.md). PostgreSQL's total counts the shared memory segment once: each process's footprint less
+its resident pages of the segment, plus the largest such resident part (``proc_pidinfo``
+``PROC_PIDREGIONINFO`` at the segment's address, the same in every forked backend). The former total
+(``shared_memory_size`` + every footprint) is kept as an upper bound. Until the method is validated
+(S1, against ``vmmap``), a PostgreSQL stack above the budget by the upper bound has an unresolved
+budget status, never EXCEEDS_BUDGET or compliance. A stage is CLIENT_LIMITED above 1.5 load-tool
+cores or 1 ms send-lateness p99 (open loop). An observation EXCEEDS_BUDGET above 6 GB of stack
+memory.
 """
 
 from __future__ import annotations
@@ -108,7 +118,13 @@ GATE_RULES = {"invalid_cpu": 0.5, "ready_cpu": 0.3}
 SAMPLE_S = 0.2
 CLIENT_CORES_LIMIT, CLIENT_LATENESS_US = 1.5, 1000
 BUDGET_BYTES = 6 * 10**9
-RETAIN_EVERY = 4
+#: G3 stale bounds (PLAN 10.4, approved 2026-12-19, chosen after S0 and before formal measurement):
+#: the main bound decides NOT_EQUIVALENT; the others are the published sensitivity analysis.
+STALE_BOUND_MAIN_MS = 1000.0
+STALE_SENSITIVITY: Tuple[Tuple[str, Optional[float]], ...] = (("250ms", 250.0), ("literal", None))
+#: Set to True only after the S1 validation of the PostgreSQL memory method is recorded (PLAN 9.2).
+PG_MEMORY_METHOD_VALIDATED = False
+RETENTIONS = ("all", "all-uncompressed")
 
 
 class Stop(Exception):
@@ -225,6 +241,7 @@ class Stack:
     procs: List[Tuple[str, subprocess.Popen]] = field(default_factory=list)
     info: Dict[str, Any] = field(default_factory=dict)
     pg_shared_bytes: int = 0
+    pg_segment_address: Optional[int] = None
 
     def spawn(self, role: str, argv: Sequence[Any], env: Dict[str, str], cwd: Optional[Path] = None) -> subprocess.Popen:
         self.logs.mkdir(parents=True, exist_ok=True)
@@ -268,8 +285,9 @@ class Stack:
 class Products:
     """Start, import and stop the products (procedures of ``exploration/explore.py``, PLAN 5)."""
 
-    def __init__(self, tools: Tools, camp: Path, config: Path = CONFIG):
+    def __init__(self, tools: Tools, camp: Path, config: Path = CONFIG, knotrel_log: Optional[str] = None):
         self.t, self.camp, self.cfg = tools, camp, config
+        self.knotrel_log = knotrel_log
 
     # -- PostgreSQL ------------------------------------------------------------
     def psql(self, db: str, sql: str = "", stdin: Optional[Path] = None, user: str = "postgres") -> str:
@@ -298,6 +316,11 @@ class Products:
                                                    str(PG_PORT), "-U", "postgres"]).returncode == 0, 120, "postgres", p)
         st.pg_shared_bytes = int(self.psql("postgres", "SELECT setting::bigint * 1048576 FROM pg_settings "
                                                        "WHERE name = 'shared_memory_size'").strip() or 0)
+        try:
+            st.pg_segment_address = Regions().largest_near(p.pid, st.pg_shared_bytes)
+        except (OSError, AttributeError):  # not macOS: the upper bound only
+            st.pg_segment_address = None
+        st.info["pg_segment_address"] = st.pg_segment_address
         return ready
 
     def pg_load_g12(self, data_dir: Path, group: str) -> Dict[str, Any]:
@@ -386,6 +409,8 @@ class Products:
         env = {**clean_env(), **env_file(self.cfg / "knotrel/common.env"), **env_file(self.cfg / "knotrel" / KNOTREL_ENV[arm])}
         if data is not None:
             env["KNOTREL_DATA_DIR"] = str(data)
+        if self.knotrel_log is not None:  # S1 logging A/B only; formal windows refuse it
+            env["RUST_LOG"] = self.knotrel_log
         return env
 
     def knotrel_start(self, st: Stack, arm: str, data: Optional[Path]) -> float:
@@ -526,6 +551,56 @@ class Rusage:
                 "footprint": info.phys_footprint, "rss": info.resident_size, "written": info.diskio_byteswritten}
 
 
+class RegionInfo(ctypes.Structure):
+    """``struct proc_regioninfo`` of ``<sys/proc_info.h>`` (natural alignment, as in C)."""
+
+    _fields_ = [("protection", ctypes.c_uint32), ("max_protection", ctypes.c_uint32),
+                ("inheritance", ctypes.c_uint32), ("flags", ctypes.c_uint32), ("offset", ctypes.c_uint64)] + [
+        (n, ctypes.c_uint32) for n in (
+            "behavior", "user_wired_count", "user_tag", "pages_resident", "pages_shared_now_private",
+            "pages_swapped_out", "pages_dirtied", "ref_count", "shadow_depth", "share_mode",
+            "private_pages_resident", "shared_pages_resident", "obj_id", "depth")] + [
+        ("address", ctypes.c_uint64), ("size", ctypes.c_uint64)]
+
+
+PROC_PIDREGIONINFO = 7
+PAGE_BYTES = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 16384
+
+
+class Regions:
+    """Memory regions of a process through ``proc_pidinfo(PROC_PIDREGIONINFO)``. For a process of the
+    same user no privilege is needed. One call per region, O(1) each."""
+
+    def __init__(self) -> None:
+        self.lib = ctypes.CDLL(ctypes.util.find_library("proc") or "/usr/lib/libSystem.B.dylib", use_errno=True)
+
+    def at(self, pid: int, address: int) -> Optional[RegionInfo]:
+        """The region that contains ``address``, or the next one above it; None if there is none."""
+        info = RegionInfo()
+        n = self.lib.proc_pidinfo(ctypes.c_int(pid), ctypes.c_int(PROC_PIDREGIONINFO), ctypes.c_uint64(address),
+                                  ctypes.byref(info), ctypes.c_int(ctypes.sizeof(info)))
+        return info if n == ctypes.sizeof(info) else None
+
+    def resident_in(self, pid: int, address: int) -> int:
+        """Resident bytes of the region that starts at ``address`` in ``pid`` (0 if it has none there)."""
+        r = self.at(pid, address)
+        return r.pages_resident * PAGE_BYTES if r is not None and r.address == address else 0
+
+    def largest_near(self, pid: int, expected: int, limit: int = 100_000) -> Optional[int]:
+        """Start address of the region of ``pid`` whose size is closest to ``expected`` bytes, among
+        regions of at least half that size: PostgreSQL's main shared memory segment, found once per
+        start in the postmaster. O(regions)."""
+        best, addr = None, 0
+        for _ in range(limit):
+            r = self.at(pid, addr)
+            if r is None or r.size == 0:
+                break
+            if r.size >= expected // 2 and (best is None or abs(r.size - expected) < abs(best[1] - expected)):
+                best = (r.address, r.size)
+            addr = r.address + r.size
+        return best[0] if best else None
+
+
 def file_backed_bytes() -> Optional[int]:
     """File-backed pages of ``vm_stat`` in bytes (the OS file cache, PLAN 9.2)."""
     out = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
@@ -542,6 +617,7 @@ class Sampler(threading.Thread):
         self.stack, self.load_pid, self.out, self.interval = stack, load_pid, out, interval
         self.halt = threading.Event()
         self.ru = Rusage()
+        self.regions = Regions() if stack.pg_segment_address is not None else None
 
     def sample(self) -> Dict[str, Any]:
         procs = {}
@@ -553,6 +629,8 @@ class Sampler(threading.Thread):
             r = self.ru.read(pid)
             if r:
                 procs[str(pid)] = {"role": role, **r}
+                if self.regions is not None and role != "load":
+                    procs[str(pid)]["shared_resident"] = self.regions.resident_in(pid, self.stack.pg_segment_address)
         return {"t": time.time(), "procs": procs, "file_backed": file_backed_bytes(), "pg_shared": self.stack.pg_shared_bytes}
 
     def run(self) -> None:
@@ -570,12 +648,38 @@ class Sampler(threading.Thread):
 
 
 def stack_total(sample: Dict[str, Any], pg: bool) -> Tuple[int, int, int]:
-    """(total, sum of footprints, sum of RSS) of the stack in one sample. PostgreSQL's total counts its
-    shared memory segment once plus each process's footprint (PLAN 9.2)."""
+    """(total, sum of footprints, sum of RSS) of the stack in one sample (PLAN 9.2).
+
+    A process's ``phys_footprint`` includes the pages of PostgreSQL's shared segment that it has
+    touched, so summing footprints counts those pages once per backend (S0 report, finding 5).
+    PostgreSQL's total is Σ(footprint − resident part of the segment) + the largest resident part:
+    every touched shared page once, every private page once. Samples without per-process segment data
+    (not macOS, or recorded before this method) fall back to :func:`stack_total_upper`."""
+    stack = [p for p in sample["procs"].values() if p["role"] != "load"]
+    fp = sum(p["footprint"] for p in stack)
+    rss = sum(p["rss"] for p in stack)
+    if not pg:
+        return fp, fp, rss
+    if not stack or any("shared_resident" not in p for p in stack):
+        return stack_total_upper(sample, pg), fp, rss
+    shared = [min(p["shared_resident"], p["footprint"]) for p in stack]
+    return fp - sum(shared) + max(shared), fp, rss
+
+
+def stack_total_upper(sample: Dict[str, Any], pg: bool) -> int:
+    """The former total: ``shared_memory_size`` + every footprint for PostgreSQL. It counts the whole
+    segment, touched or not, plus its touched pages again in every process: an upper bound."""
     fp = sum(p["footprint"] for p in sample["procs"].values() if p["role"] != "load")
-    rss = sum(p["rss"] for p in sample["procs"].values() if p["role"] != "load")
-    total = fp + (sample.get("pg_shared") or 0) if pg else fp
-    return total, fp, rss
+    return fp + (sample.get("pg_shared") or 0) if pg else fp
+
+
+def budget_status(peak: int, upper_peak: int, pg: bool, validated: bool = PG_MEMORY_METHOD_VALIDATED) -> str:
+    """``WITHIN``, ``EXCEEDS`` or ``UNRESOLVED`` against the 6 GB budget (PLAN 9.2, approved condition 4).
+    A PostgreSQL stack whose method is not validated is decided by its upper bound only when that bound
+    is within the budget; otherwise its status is UNRESOLVED, never EXCEEDS or WITHIN."""
+    if pg and not validated:
+        return "WITHIN" if upper_peak <= BUDGET_BYTES else "UNRESOLVED"
+    return "EXCEEDS" if peak > BUDGET_BYTES else "WITHIN"
 
 
 def counter_increase(samples: Sequence[Dict[str, Any]], i0: int, i1: int,
@@ -613,8 +717,9 @@ def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, floa
         return p["role"] != "load"
 
     out: Dict[str, Any] = {"stages": {}, "memory_method": (
-        "PostgreSQL: shared_memory_size once + sum of phys_footprint; others: sum of phys_footprint. "
-        "To be validated at the smoke run against the sum of RSS.") }
+        "PostgreSQL: sum of (phys_footprint - resident part of the shared segment) + the largest resident part "
+        "(shared segment once); upper bound: shared_memory_size + sum of phys_footprint. Others: sum of "
+        "phys_footprint."), "pg_memory_method_validated": PG_MEMORY_METHOD_VALIDATED}
     for name, (t0, t1) in stages.items():
         idx = [i for i, s in enumerate(samples) if t0 <= s["t"] <= t1]
         inside = [samples[i] for i in idx]
@@ -641,14 +746,19 @@ def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, floa
             "stack_total_steady_bytes": int(statistics.median(t[0] for t in totals)),
             "stack_footprint_steady_bytes": int(statistics.median(t[1] for t in totals)),
             "stack_rss_steady_bytes": int(statistics.median(t[2] for t in totals)),
+            "stack_total_upper_steady_bytes": int(statistics.median(stack_total_upper(s, pg) for s in tail)),
             "stack_disk_written_bytes": counter_increase(samples, idx[0], idx[-1], "written", is_stack),
             "file_cache_delta_bytes": fb[1] - fb[0] if None not in fb else None,
             "client_limited": bool(reasons), "client_limited_reasons": reasons}
     peaks = [stack_total(s, pg) for s in samples] or [(0, 0, 0)]
     load_rss = [p["rss"] for s in samples for p in s["procs"].values() if p["role"] == "load"] or [0]
     peak = max(t[0] for t in peaks)
-    out["observation"] = {"stack_total_peak_bytes": peak, "stack_rss_peak_bytes": max(t[2] for t in peaks),
-                          "load_rss_peak_bytes": max(load_rss), "exceeds_budget": peak > BUDGET_BYTES,
+    upper = max((stack_total_upper(s, pg) for s in samples), default=0)
+    status = budget_status(peak, upper, pg)
+    out["observation"] = {"stack_total_peak_bytes": peak, "stack_total_upper_peak_bytes": upper,
+                          "stack_rss_peak_bytes": max(t[2] for t in peaks),
+                          "load_rss_peak_bytes": max(load_rss), "budget_status": status,
+                          "exceeds_budget": {"EXCEEDS": True, "WITHIN": False}.get(status),
                           "jvm_heap_used_peak_bytes": None, "samples": len(samples)}
     return out
 
@@ -731,9 +841,45 @@ def schedule(block: str, arms: Sequence[str], rounds: int, seed: int) -> List[Di
     raise ValueError(f"unknown block {block}")
 
 
-def retained(stage: str, rnd: int) -> bool:
-    """PLAN 9.1: raw records of stage U, and of every stage in one round in four."""
-    return stage.startswith("U-") or rnd % RETAIN_EVERY == 0
+def compress_records(load: Path, zstd: str = "zstd") -> Dict[str, Any]:
+    """Compress every ``*.rec`` of ``load`` with zstd, keeping all the data (PLAN 9.1, approved condition 7).
+
+    For each file: hash it, write ``<name>.zst``, decompress that archive to a stream and hash it, and
+    remove the original only if both hashes are equal. ``records.sha256`` lists the originals' hashes.
+    A file whose check fails keeps its original and is reported. O(total bytes) time."""
+    out: Dict[str, Any] = {"compressed": [], "kept_uncompressed": [], "bytes_before": 0, "bytes_after": 0}
+    lines = []
+    for rec in sorted(load.glob("*.rec")):
+        digest = sha256(rec)
+        zst = rec.with_name(rec.name + ".zst")
+        r = subprocess.run([zstd, "-q", "-f", "-T1", str(rec), "-o", str(zst)], capture_output=True, text=True)
+        ok = r.returncode == 0
+        if ok:
+            d = subprocess.Popen([zstd, "-q", "-dc", str(zst)], stdout=subprocess.PIPE)
+            h = hashlib.sha256()
+            for chunk in iter(lambda: d.stdout.read(1 << 20), b""):
+                h.update(chunk)
+            ok = d.wait() == 0 and h.hexdigest() == digest
+        lines.append(f"{digest}  {rec.name}")
+        size = rec.stat().st_size
+        out["bytes_before"] += size
+        if ok:
+            out["bytes_after"] += zst.stat().st_size
+            rec.unlink()
+            out["compressed"].append(rec.name)
+        else:
+            zst.unlink(missing_ok=True)
+            out["bytes_after"] += size
+            out["kept_uncompressed"].append(rec.name)
+    (load / "records.sha256").write_text("".join(ln + "\n" for ln in lines))
+    return out
+
+
+def g3_bounds(lags_ms: Sequence[float]) -> List[Tuple[str, float]]:
+    """The G3 stale bounds checked for one stage: the main bound first (it decides NOT_EQUIVALENT),
+    then the sensitivity bounds; ``literal`` is the stage's largest marker lag (PLAN 10.4)."""
+    largest = max(lags_ms) if lags_ms else 0.0
+    return [("main", STALE_BOUND_MAIN_MS)] + [(label, b if b is not None else largest) for label, b in STALE_SENSITIVITY]
 
 
 def pg_bfs_first(rnd: int) -> bool:
@@ -851,8 +997,9 @@ def stage_intervals(load_dir: Path, epoch_unix_ns: int, names: Sequence[str]) ->
     return out
 
 
-def checks(tools: Tools, obs: Observation, retain: bool, stale_bound_ms: Optional[float] = None) -> Dict[str, Any]:
-    """Every oracle check of one observation (untimed, after the stack stopped)."""
+def checks(tools: Tools, obs: Observation, retention: str = "all") -> Dict[str, Any]:
+    """Every oracle check of one observation (untimed, after the stack stopped). G3 stages are
+    checked with the main stale bound and with each sensitivity bound; all results are kept."""
     load, chk = obs.dir / "load", obs.dir / "checks"
     chk.mkdir(exist_ok=True)
     result: Dict[str, Any] = {"stages": {}, "not_equivalent": False, "errors": []}
@@ -862,18 +1009,31 @@ def checks(tools: Tools, obs: Observation, retain: bool, stale_bound_ms: Optiona
         if not rec.exists():
             result["errors"].append(f"{s['name']}: no records")
             continue
-        argv = ["oracle", "check", "--trace", str(obs.trace), "--stage", s["trace_stage"], "--records", str(rec),
-                "--out", str(chk / f"{s['name']}.json")]
+        base = ["oracle", "check", "--trace", str(obs.trace), "--stage", s["trace_stage"], "--records", str(rec)]
+        if s["mode"] == "backlog":
+            base += ["--history", str(load / "L-backlog.rec"), "--history-stage", "L-backlog"]
+        argv = [*base, "--out", str(chk / f"{s['name']}.json")]
         fresh = load / f"{s['name']}.freshness.json"
         if fresh.exists():
-            # PLAN 10.4: stale = equal to an older state "within the measured lag". Default: the
-            # stage's largest marker lag. A fixed bound (ms) is a protocol decision (stale_bound_ms).
-            lags = json.loads(fresh.read_text()).get("lags_ms") or [0.0]
-            bound = stale_bound_ms if stale_bound_ms is not None else max(lags)
-            argv += ["--lag-ms", str(bound)]
-            result.setdefault("stale_bound_ms", {})[s["name"]] = bound
-        if s["mode"] == "backlog":
-            argv += ["--history", str(load / "L-backlog.rec"), "--history-stage", "L-backlog"]
+            lags = json.loads(fresh.read_text()).get("lags_ms") or []
+            g3 = {"max_lag_ms": max(lags) if lags else None, "marker_lags": len(lags), "rules": {}}
+            for label, bound in g3_bounds(lags):
+                out = chk / (f"{s['name']}.json" if label == "main" else f"{s['name']}.stale-{label}.json")
+                r = run_xcomp(tools, [*base, "--out", str(out), "--lag-ms", str(bound)])
+                if r.returncode:
+                    result["errors"].append(f"{s['name']} ({label}): {r.stderr.strip()[-300:]}")
+                    continue
+                cl = json.loads(out.read_text()).get("classes", {}).values()
+                g3["rules"][label] = {"bound_ms": bound, "wrong": sum(c.get("wrong", 0) for c in cl),
+                                      "stale": sum(c.get("stale", 0) for c in cl),
+                                      "answered": sum(c.get("answered", 0) for c in cl)}
+            result.setdefault("g3", {})[s["name"]] = g3
+            if not (chk / f"{s['name']}.json").exists():
+                continue
+            c = json.loads((chk / f"{s['name']}.json").read_text())
+            result["stages"][s["name"]] = {"not_equivalent": c.get("not_equivalent", False)}
+            result["not_equivalent"] |= bool(c.get("not_equivalent"))
+            continue
         r = run_xcomp(tools, argv)
         if r.returncode:
             result["errors"].append(f"{s['name']}: {r.stderr.strip()[-300:]}")
@@ -906,16 +1066,13 @@ def checks(tools: Tools, obs: Observation, retain: bool, stale_bound_ms: Optiona
         f = json.loads((chk / f"{label}.json").read_text())
         result[f"{label}_not_equivalent"] = bool(f.get("not_equivalent"))
         result["not_equivalent"] |= bool(f.get("not_equivalent"))
-    if not retain and not result["errors"]:
-        for s in stages:
-            if not retained(s["name"], obs.round):
-                (load / f"{s['name']}.rec").unlink(missing_ok=True)
-        result["raw_records_removed_by_retention"] = True
+    if retention == "all" and not result["errors"]:
+        result["records"] = compress_records(load)
     return result
 
 
-def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None, retain: bool = True,
-            stale_bound_ms: Optional[float] = None) -> Dict[str, Any]:
+def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None,
+            retention: str = "all") -> Dict[str, Any]:
     """Restore, start, load, stop, assess and check one observation. Returns ``observation.json``."""
     obs.dir.mkdir(parents=True, exist_ok=False)
     (obs.dir / "plan.json").write_text(json.dumps(obs.plan, indent=2) + "\n")
@@ -988,8 +1145,11 @@ def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None
             (obs.dir / "resources.json").write_text(json.dumps(res, indent=2) + "\n")
             rec["exceeds_budget"] = res["observation"]["exceeds_budget"]
     if rec["status"] != "FAILED":
-        c = checks(tools, obs, retain, stale_bound_ms)
-        rec["stale_bound_ms"] = c.get("stale_bound_ms")
+        c = checks(tools, obs, retention)
+        if c.get("g3"):
+            rec["g3_freshness"] = c["g3"]
+        if c.get("records"):
+            rec["records"] = c["records"]
         rec["not_equivalent"] = c["not_equivalent"]
         rec["not_equivalent_stages"] = [k for k, v in c["stages"].items() if v["not_equivalent"]]
         rec["check_errors"] = c["errors"]
@@ -1019,10 +1179,13 @@ def validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
             raise SystemExit(f"spec: {key} must be an integer")
     if not isinstance(spec.get("max_minutes", 75), (int, float)):
         raise SystemExit("spec: max_minutes must be a number")
-    if spec.get("retention", "all") not in ("all", "plan"):
-        raise SystemExit("spec: retention is all or plan")
-    if spec.get("stale_bound_ms") is not None and not isinstance(spec["stale_bound_ms"], (int, float)):
-        raise SystemExit("spec: stale_bound_ms must be a number or null")
+    if spec.get("retention", "all") not in RETENTIONS:
+        raise SystemExit("spec: retention is all (zstd) or all-uncompressed; sampling or discarding raw records "
+                         "(the former 'plan') needs a further authorization of the maintainer")
+    if "stale_bound_ms" in spec:
+        raise SystemExit("spec: stale_bound_ms is fixed by the protocol (1 s, with 250 ms and literal sensitivity)")
+    if spec.get("knotrel_log") is not None and spec.get("formal"):
+        raise SystemExit("spec: knotrel_log is for the non-formal logging A/B only")
     return spec
 
 
@@ -1046,7 +1209,7 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
                           "runner_sha256": sha256(Path(__file__)), "xcomp_sha256": sha256(tools.xcomp)}
     procs: List[subprocess.Popen] = []
     start = time.time()
-    retain_all = spec.get("retention", "all") == "all"
+    retention = spec.get("retention", "all")
     try:
         with HostLock(f"window {name} ({'formal' if spec.get('formal') else 'non-formal'})", name):
             # The shared host tools run in this process (their own code, their own rules).
@@ -1072,7 +1235,7 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
                                            str(os.getpid()), "--dir", str(gate_dir)], stdout=subprocess.DEVNULL,
                                           stderr=open(wdir / "monitor.stderr", "w")))
             gate = ig.Gate(gate_dir, rules={**ig.RULES, **GATE_RULES})
-            products = Products(tools, camp)
+            products = Products(tools, camp, knotrel_log=spec.get("knotrel_log"))
             pending = [dict(o, attempt=0) for o in order]
             retried: set = set()
             while pending:
@@ -1084,7 +1247,7 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
                     raise Stop("INCOMPLETE", f"free disk {free_gb(camp):.1f} GB below the {FLOOR_DISK_GB} GB floor")
                 odir = wdir / "obs" / f"{o['position']:02d}-{o['arm']}-r{o['round']}{'-a1' if o['attempt'] else ''}"
                 obs = Observation(camp, odir, o["arm"], spec["dataset"], o["round"], arm_plan(plans[o["arm"]], o["arm"], o["round"]))
-                rec = observe(tools, products, obs, gate, retain_all, spec.get("stale_bound_ms"))
+                rec = observe(tools, products, obs, gate, retention)
                 rec.update(window=name, block=spec["block"], position=o["position"], attempt=o["attempt"],
                            formal=bool(spec.get("formal")))
                 (odir / "observation.json").write_text(json.dumps(rec, indent=2) + "\n")
@@ -1145,7 +1308,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     o.add_argument("--plan", type=Path, required=True)
     o.add_argument("--out", type=Path, required=True)
     o.add_argument("--round", type=int, default=0)
-    o.add_argument("--stale-bound-ms", type=float, help="fixed G3 stale bound instead of the largest marker lag")
+    o.add_argument("--retention", choices=RETENTIONS, default="all")
+    o.add_argument("--knotrel-log", help="Knotrel RUST_LOG override for the non-formal logging A/B (S1)")
     s = sub.add_parser("schedule")
     s.add_argument("--block", required=True)
     s.add_argument("--arms", required=True)
@@ -1174,7 +1338,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return window(tools, a.camp, json.loads(a.spec.read_text()))
     obs = Observation(a.camp, a.out, a.arm, a.dataset, a.round, arm_plan(json.loads(a.plan.read_text()), a.arm, a.round))
     with HostLock(f"non-formal observation {a.arm} {a.dataset}", "observe"):
-        rec = observe(tools, Products(tools, a.camp), obs, stale_bound_ms=a.stale_bound_ms)
+        rec = observe(tools, Products(tools, a.camp, knotrel_log=a.knotrel_log), obs, retention=a.retention)
     print(json.dumps({k: rec.get(k) for k in ("status", "failed_reason", "not_equivalent", "not_equivalent_stages")}))
     return 0 if rec["status"] == "OK" and not rec.get("not_equivalent") else 4
 

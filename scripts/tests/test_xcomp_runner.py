@@ -1,8 +1,10 @@
 """Unit tests of the #15 window runner (``run_xcomp_window.py``): schedules, retention, the PG-BFS
 stage order, the host lock and resource accounting. No product is started."""
+import hashlib
 import itertools
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,11 +53,15 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(rw.import_order(systems, 2)[0], "c")
         self.assertEqual(rw.import_order(systems, 9)[0], "c")
 
-    def test_retention_keeps_u_and_one_round_in_four(self):
-        self.assertTrue(rw.retained("U-B16", 3))
-        self.assertTrue(rw.retained("R16", 0))
-        self.assertTrue(rw.retained("M1", 4))
-        self.assertFalse(rw.retained("M1", 1))
+    def test_retention_has_no_sampling_option(self):
+        """Approved condition 7: raw records are all kept; 'plan' (one round in four) is refused."""
+        self.assertEqual(rw.RETENTIONS, ("all", "all-uncompressed"))
+        self.assertFalse(hasattr(rw, "retained"))
+
+    def test_g3_bounds_main_then_sensitivity(self):
+        """Approved condition 1: 1 s decides; 250 ms and the literal rule are always computed."""
+        self.assertEqual(rw.g3_bounds([12.0, 191.5, 40.0]), [("main", 1000.0), ("250ms", 250.0), ("literal", 191.5)])
+        self.assertEqual(rw.g3_bounds([]), [("main", 1000.0), ("250ms", 250.0), ("literal", 0.0)])
 
     def test_pg_bfs_stages_alternate_by_round(self):
         plan = {"stages": [
@@ -187,10 +193,76 @@ class ResourceTests(unittest.TestCase):
         samples = [sample(float(i), 0, i * 10**9, 1, 1) for i in range(5)]
         self.assertEqual(rw.counter_increase(samples, 1, 3, "cpu_ns", lambda p: p["role"] != "load"), 2 * 10**9)
 
+    def test_pg_total_counts_the_shared_segment_once(self):
+        """S0 finding 5: each backend's footprint includes the shared pages it touched."""
+        def be(fp, sh):
+            return {"role": "postgres", "cpu_ns": 0, "footprint": fp, "rss": fp, "written": 0, "shared_resident": sh}
+        smp = {"t": 0.0, "pg_shared": 2000, "file_backed": 0,
+               "procs": {"1": be(300, 100), "2": be(500, 400), "3": be(50, 0),
+                         "9": {"role": "load", "cpu_ns": 0, "footprint": 7, "rss": 7, "written": 0}}}
+        total, fp, _ = rw.stack_total(smp, pg=True)
+        self.assertEqual(fp, 850)
+        self.assertEqual(total, (300 - 100) + (500 - 400) + 50 + 400)  # private parts + segment once
+        self.assertEqual(rw.stack_total_upper(smp, pg=True), 850 + 2000)
+        del smp["procs"]["3"]["shared_resident"]  # incomplete segment data: fall back to the upper bound
+        self.assertEqual(rw.stack_total(smp, pg=True)[0], 850 + 2000)
+
+    def test_budget_status_unresolved_until_the_pg_method_is_validated(self):
+        """Approved condition 4: no EXCEEDS and no compliance from an unvalidated PG upper bound."""
+        g = 10**9
+        self.assertEqual(rw.budget_status(4 * g, 9 * g, pg=True, validated=False), "UNRESOLVED")
+        self.assertEqual(rw.budget_status(7 * g, 9 * g, pg=True, validated=False), "UNRESOLVED")
+        self.assertEqual(rw.budget_status(4 * g, 5 * g, pg=True, validated=False), "WITHIN")
+        self.assertEqual(rw.budget_status(7 * g, 9 * g, pg=True, validated=True), "EXCEEDS")
+        self.assertEqual(rw.budget_status(7 * g, 7 * g, pg=False), "EXCEEDS")
+        self.assertFalse(rw.PG_MEMORY_METHOD_VALIDATED)
+        smp = [sample(i * 0.2, 0, 0, 7 * g, 1, shared=2 * g) for i in range(10)]
+        obs = rw.resources(smp, {}, pg=True, lateness_p99_us={}, open_stages=[])["observation"]
+        self.assertEqual(obs["budget_status"], "UNRESOLVED")
+        self.assertIsNone(obs["exceeds_budget"])
+
+    @unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
+    def test_compress_records_keeps_every_byte(self):
+        with tempfile.TemporaryDirectory() as d:
+            load = Path(d)
+            data = {f"S{i}.rec": os.urandom(5000) + b"x" * 100000 for i in range(3)}
+            for name, b in data.items():
+                (load / name).write_bytes(b)
+            out = rw.compress_records(load)
+            self.assertEqual(sorted(out["compressed"]), sorted(data))
+            self.assertFalse(list(load.glob("*.rec")))
+            sums = dict(reversed(ln.split("  ")) for ln in (load / "records.sha256").read_text().splitlines())
+            for name, b in data.items():
+                back = subprocess.run(["zstd", "-dc", str(load / (name + ".zst"))], capture_output=True).stdout
+                self.assertEqual(back, b)
+                self.assertEqual(sums[name], hashlib.sha256(b).hexdigest())
+
     def test_short_stage_is_flagged(self):
         res = rw.resources([sample(0.0, 0, 0, 1, 1)], {"R1": (0.0, 1.0)}, pg=False, lateness_p99_us={},
                            open_stages=[])
         self.assertTrue(res["stages"]["R1"]["insufficient_samples"])
+
+    @unittest.skipUnless(sys.platform == "darwin", "proc_pidinfo is macOS only")
+    def test_regions_find_a_shared_mapping_and_its_resident_pages(self):
+        import ctypes
+        import mmap
+        size = 64 * rw.PAGE_BYTES
+        m = mmap.mmap(-1, size, flags=mmap.MAP_SHARED | mmap.MAP_ANONYMOUS)
+        try:
+            for off in range(0, 16 * rw.PAGE_BYTES, rw.PAGE_BYTES):
+                m[off] = 1  # touch 16 pages
+            buf = (ctypes.c_char * size).from_buffer(m)
+            addr = ctypes.addressof(buf)
+            regions = rw.Regions()
+            r = regions.at(os.getpid(), addr)
+            self.assertIsNotNone(r)
+            self.assertLessEqual(r.address, addr)
+            self.assertGreaterEqual(r.address + r.size, addr + size)
+            if r.address == addr:
+                self.assertGreaterEqual(regions.resident_in(os.getpid(), addr), 16 * rw.PAGE_BYTES)
+            del buf
+        finally:
+            m.close()
 
     @unittest.skipUnless(sys.platform == "darwin", "proc_pid_rusage is macOS only")
     def test_rusage_reads_this_process(self):

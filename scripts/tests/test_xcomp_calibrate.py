@@ -54,5 +54,15 @@ class HeapTests(unittest.TestCase):
         self.assertIsNone(rw.jvm_heap(Path("/nonexistent-dir")))
 
 
+class VmStatTests(unittest.TestCase):
+    def test_anonymous_bytes_adds_the_compressor(self):
+        text = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+                "Pages free:                               1000.\n"
+                "Anonymous pages:                          200.\n"
+                "Pages occupied by compressor:              50.\n")
+        self.assertEqual(xc.anonymous_bytes(text), 250 * 16384)
+        self.assertIsNone(xc.anonymous_bytes("Pages free: 3."))
+
+
 if __name__ == "__main__":
     unittest.main()
