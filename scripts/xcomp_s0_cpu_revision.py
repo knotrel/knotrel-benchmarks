@@ -10,7 +10,8 @@ new measurement, and writes, per step, the figures as published and as recompute
 
 Usage: ``xcomp_s0_cpu_revision.py CALIBRATION_DIR OUT.json``. It reads, in every ``ramp-*`` directory and in ``dispatch/``, ``samples.jsonl``,
 ``ramp-*/steps.jsonl`` and each step's ``load/run.json`` and ``load/<stage>.summary.json``; it writes
-nothing into the evidence. A step whose inputs are missing is listed as ``not_recomputable`` with
+nothing into the evidence. Both paths must lie under the allowed roots (``cli_paths``; set
+``LIFECYCLE_QUALIFICATION_ROOTS`` to the evidence root when running from a worktree). A step whose inputs are missing is listed as ``not_recomputable`` with
 the reason. Time O(steps × samples × processes).
 """
 
@@ -21,6 +22,7 @@ from typing import Any, Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_xcomp_window as rw  # noqa: E402
+from cli_paths import confined, confined_directory  # noqa: E402
 
 FIELDS = ("stack_cores_mean", "load_cores_mean", "stack_disk_written_bytes")
 
@@ -60,7 +62,10 @@ def ramp_rows(ramp: Path) -> List[Dict[str, Any]]:
 
 
 def main() -> None:
-    cal, out = Path(sys.argv[1]), Path(sys.argv[2])
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    cal = confined_directory(sys.argv[1], "CALIBRATION_DIR")
+    out = confined(sys.argv[2], "OUT")
     dirs = sorted(cal.glob("ramp-*")) + [cal / "dispatch"]
     rows = [r for d in dirs if (d / "steps.jsonl").exists() for r in ramp_rows(d)]
     changed = [r for r in rows if "stack_cores_mean" in r and r["stack_cores_mean"]["published"] is not None
