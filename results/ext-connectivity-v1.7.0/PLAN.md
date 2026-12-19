@@ -27,7 +27,7 @@ the original Italian and translated:
 | P3 | "includi PL/pgSQL BFS se soddisfa il criterio preregistrato" ("include PL/pgSQL BFS if it meets the preregistered criterion") | PG-BFS joins G1 only if P2 meets the criterion of section 5.3, measured in the exploration. No other path admits it. **The exploration of 2026-12-18 found the criterion met** (`exploration/RESULTS.md`): PG-BFS is in G1, run as in section 5.3 (r2). |
 | P4 | "fai revisionare indipendentemente le query SQL e Cypher, le configurazioni e l'equità del confronto" ("have the SQL and Cypher queries, the configurations and the fairness of the comparison independently reviewed") | The independent review of section 5.7 is **required** before the freeze (D8), and its findings and their resolution are recorded in `REVIEW.md`. |
 | P5 | "autorizzo i download previsti, la preparazione degli strumenti e l'esplorazione preliminare" ("I authorize the planned downloads, the tool preparation and the preliminary exploration") | Section 16's downloads, the tooling of section 17 and the non-formal exploration may proceed (D9). |
-| P6 | "approvo un massimo di 26 ore di misurazioni formali, da pianificare in sessioni concordate" ("I approve at most 26 hours of formal measurements, to be scheduled in agreed sessions") | **At most 26 h of formal windows** (D10), counted as host time from each window's preflight to its last record. Each session is agreed with the maintainer beforehand. |
+| P6 | "approvo un massimo di 26 ore di misurazioni formali, da pianificare in sessioni concordate" ("I approve at most 26 hours of formal measurements, to be scheduled in agreed sessions") | **At most 26 h of formal windows** (D10; raised to **30 h** by r4, R4-3), counted as host time from each window's preflight to its last record. Each session is agreed with the maintainer beforehand. |
 | P7 | "Prima del freeze presentami i risultati dell'esplorazione, le configurazioni definitive, lo spazio disco necessario e il calendario proposto. L'avvio delle misurazioni formali attende la mia conferma." ("Before the freeze, present the exploration results, the final configurations, the disk space needed and the proposed calendar. The start of the formal measurements awaits my confirmation.") | A pre-freeze package goes to the maintainer (section 17, step 6). No smoke or formal window runs before the maintainer confirms. |
 
 The authorization to run this campaign in parallel with Knotrel 1.8.0 development is recorded
@@ -49,6 +49,16 @@ original Italian and translated. They bind this protocol and the tools.
 | A8 Deviations | "Approvo condizionatamente le sei deviazioni. La quinta richiede la revisione indipendente dell'SQL e la sesta la validazione in S1 prima del freeze." ("I approve the six deviations conditionally. The fifth requires the independent review of the SQL and the sixth its validation in S1 before the freeze.") | TOOLING.md, 17 (S1) |
 | A9 CPU accounting | "Approvo la correzione della contabilizzazione CPU. Le misure S0 interessate devono essere identificate esplicitamente come inattendibili se non recuperabili dai dati originali." ("I approve the correction of the CPU accounting. The affected S0 measurements must be explicitly identified as unreliable if they cannot be recovered from the original data.") | `s0/REPORT.md` |
 | A10 Archive and next step | "Autorizzo l'archiviazione degli output S0 e la cancellazione della copia locale esclusivamente dopo aver verificato integrità, completezza e leggibilità dell'archivio, conservando un manifest con checksum. Procedi con S1. Prima del freeze definitivo portami i risultati delle verifiche, le configurazioni definitive, il budget di tempo e lo spazio disco necessario. Le misure formali restano subordinate alla mia approvazione." ("I authorize archiving the S0 outputs and deleting the local copy only after verifying the archive's integrity, completeness and readability, keeping a manifest with checksums. Proceed with S1. Before the final freeze bring me the results of the checks, the final configurations, the time budget and the disk space needed. The formal measurements remain subject to my approval.") | 16, 17 |
+
+**Approval of revision r4 (2026-12-19).** The maintainer answered "Approvo entrambe" ("I approve both") to the question whether to approve r4 with its recommendations ([`REVISION-r4.md`](REVISION-r4.md) section 8). The decisions:
+
+| Item | Decision | Effect on this protocol |
+| --- | --- | --- |
+| R4-1 Road network | the induced 1 000 000-node subgraph of `roadNet-PA` by rule 1.1 of `REVISION-r4.md` | 6, 18 |
+| R4-2 Terms of use | the SNAP files stay private; only derived statistics, checksums and results are published, with the citations | 6, 16, REPORT_TEMPLATE |
+| R4-3 Cap | the cap on formal windows (P6) is raised from 26 h to **30 h**, to fit block G1-R | 14 |
+| R4-4 Downloads | the three files of `REVISION-r4.md` section 2, and only those | 16 |
+| R4-5 Other groups | no G2, G3 or block I on these graphs for now | 11.1 |
 
 **In short:**
 
@@ -502,16 +512,16 @@ A representative application topology: the Topology Zoo importer
 (`scripts/import_topology_zoo.py`) yields graphs under 1 000 nodes, too small for the
 performance matrix. They join the correctness smoke only.
 
-### Real-world graphs (r4, proposed, pending approval)
+### Real-world graphs (r4, approved 2026-12-19)
 
-Proposed in [`REVISION-r4.md`](REVISION-r4.md); nothing is downloaded before the maintainer
-approves each file. Three SNAP graphs, imported by a verified rule into the same canonical
+Approved in [`REVISION-r4.md`](REVISION-r4.md) (decisions R4-1 to R4-5, section 0); only the three
+files of its section 2 are downloaded. Three SNAP graphs, imported by a verified rule into the same canonical
 `source,target` CSV (undirected, deduplicated, self-loops removed, relabelled through the seeded
 identifier permutation of `xcomp gen`):
 
 | Id | Source | Nodes | Character |
 | --- | --- | --- | --- |
-| `snap-roadpa-1m` | `roadNet-PA`, induced 1 000 000-node subgraph by a documented BFS rule (or the whole 1 088 092-node graph, decision R4-1) | 1 000 000 | road network: long distances, dead ends, many bridges |
+| `snap-roadpa-1m` | `roadNet-PA`, induced 1 000 000-node subgraph by the documented BFS rule of `REVISION-r4.md` 1.1 (R4-1) | 1 000 000 | road network: long distances, dead ends, many bridges |
 | `snap-webgoogle` | `web-Google`, arcs taken as undirected edges | 875 713 | web graph: heavy-tailed degrees, clustering |
 | `snap-amazon` | `com-Amazon`, largest connected component | 334 863 | co-purchasing communities; one component, Q− only after cuts |
 
@@ -829,7 +839,7 @@ stale answer is never counted as a faster answer.**
 | **G3** | PGK-F, N4J-GDS | 100k `sparse-d4`, `hub` | 8 (two ABBA quartets) | R16, M1, M2 with freshness markers, L | 4: one ABBA quartet per window |
 | **I** (import and cold start) | every system: PostgreSQL logged and unlogged load, Neo4j admin import with constraint, Knotrel durable and standalone batch load, the feeder's snapshot import, the GDS projection | the 8 G1 datasets | 3 independent repetitions, systems in rotated order | load → index → `ready` → first verified query; restart-to-ready | 3 |
 | **Smoke** (non-formal) | every arm | 10k `sparse-d4`, 100k `hub` | 1 | all | 2 |
-| **G1-R** (r4, proposed) | the G1 arms, PG-BFS as in G1 | `snap-roadpa-1m`, `snap-webgoogle`, `snap-amazon` (6, real-world graphs) | 6 | as G1 | 3, one per graph; analysed as its own block, never pooled with generated datasets |
+| **G1-R** (r4) | the G1 arms, PG-BFS as in G1 | `snap-roadpa-1m`, `snap-webgoogle`, `snap-amazon` (6, real-world graphs) | 6 | as G1 | 3, one per graph; analysed as its own block, never pooled with generated datasets |
 
 **Extended matrix (optional, decision D2):** G1 on 1M `ring`, 1M `fragmented` and 1M
 `sparse-d16`, and on 10k `ring`, `hub` and `fragmented`. That is 5 more windows: the three
@@ -977,10 +987,10 @@ window, more if a bounded wait runs.
 | G3 | 4 | ~40 (4 observations × ~5 min with stage L, two arms) | 2.7 h | 3.7 h |
 | I | 3 | ~60 | 3.0 h | 3.8 h |
 | **Core total** | **21** (19 formal + 2 smoke) | | **≈ 19.3 h** | **≈ 24.6 h** |
-| **Formal windows only (the 26 h cap)** | **19** | | **≈ 17.8 h** | **≈ 22.6 h** |
+| **Formal windows only (the cap: 26 h, 30 h from r4)** | **19** | | **≈ 17.8 h** | **≈ 22.6 h** |
 | Spare (only to replace a STOPPED_NONCONFORMING window) | 2 | | | up to 2.8 h (formal total with both spares: ≈ 25.4 h, under the cap) |
 | Extended matrix (optional) | 5 | ~63 | 5.3 h | 6.5 h |
-| G1-R real-world graphs (r4, proposed) | 3 | ~69 | 3.5 h | 4.2 h (formal total with G1-R: ≈ 26.8 h, over the 26 h cap; options in `REVISION-r4.md` section 6, decision R4-3) |
+| G1-R real-world graphs (r4) | 3 | ~69 | 3.5 h | 4.2 h (formal total with G1-R: ≈ 26.8 h; with both spares ≈ 29.6 h, under the 30 h cap of R4-3) |
 
 **Before the formal windows** (non-formal, no window rules, still alone on the host):
 - the Neo4j exploration on tiny datasets: about 1.5 h;
@@ -1000,8 +1010,9 @@ is planned on the host (section 15).
 open-loop stages of G1 last 15 s instead of 20 s. This fallback is fixed before the freeze. A
 window is never split below one balanced unit.
 
-**Cap (precision P6).** The formal windows may not exceed **26 h** in total, counted as host
-time from each window's preflight to its last record. That covers the core and spare windows;
+**Cap (precision P6, raised by r4).** The formal windows may not exceed **30 h** in total (26 h
+before r4, R4-3), counted as host
+time from each window's preflight to its last record. That covers the core, G1-R and spare windows;
 the smoke windows are outside the cap. Every session is agreed with the maintainer
 beforehand. If a projection during the campaign exceeds the cap, collection stops after the
 window in progress, and the maintainer decides.
@@ -1075,7 +1086,7 @@ campaign, a heavy build or a test. This is enforced by machinery, not by trust:
 | Interference flags a unit | the unit is INVALID and repeated once; a second flag leaves it missing |
 | Free disk below 20 GB | stop after the step; the window is incomplete and reported |
 | Oracle mismatch | the observation is NOT_EQUIVALENT, and collection continues. If it repeats in every round of a cell, the cell is NOT_EQUIVALENT. |
-| Projected formal windows above 26 h | stop after the window; maintainer decision |
+| Projected formal windows above the cap (30 h, r4) | stop after the window; maintainer decision |
 | Product crash or hang | the observation is FAILED with logs; the next observation starts from a fresh restore |
 
 ## 16. Disk, evidence and downloads
@@ -1141,11 +1152,10 @@ approximate and are confirmed from the vendor pages before download:
 | PostgreSQL 18.x macOS binaries | ~300 MB | the distribution linked from postgresql.org |
 | Rust crates for the load tool (`tokio-postgres`, a Bolt driver, `hyper`, `hdrhistogram`) | ~20 MB | crates.io, recorded in `Cargo.lock` |
 
-No Docker image is pulled. No external dataset is downloaded: every dataset is generated.
-
-**Proposed in r4 (pending approval; it replaces the previous sentence once approved):** the three
-SNAP edge lists of [`REVISION-r4.md`](REVISION-r4.md) section 2 are downloaded after the
-maintainer approves each file, verified against the recorded `Content-Length`, and their SHA-256
+No Docker image is pulled. Every dataset is generated, except (r4, R4-4) the three SNAP edge
+lists of [`REVISION-r4.md`](REVISION-r4.md) section 2, approved file by file by the maintainer,
+downloaded once into an empty directory of the campaign evidence, treated as untrusted data,
+verified against the recorded `Content-Length`, and their SHA-256
 is frozen at download (SNAP publishes no checksums). Every other dataset stays generated.
 
 | Item | Size (HTTP `Content-Length`, 2026-12-19) | Source |
@@ -1228,10 +1238,10 @@ uncompressed, traces and CSVs about 1 GB); the thresholds above are unchanged.
   replication;
 - Neo4j Enterprise, whose runtimes and features differ from Community, or any GDS edition
   other than the free one;
-- graphs above 1M nodes, or lifecycle (node activity) scenarios. With r4 (proposed), the road
+- graphs above 1M nodes, or lifecycle (node activity) scenarios. With r4, the road
   network is an induced 1M-node subgraph of `roadNet-PA`, not the whole state network;
-- the behaviour of other graphs of the same family: a G1-R result holds for that graph (r4,
-  proposed), not for road, web or co-purchasing graphs in general;
+- the behaviour of other graphs of the same family: a G1-R result holds for that graph (r4),
+  not for road, web or co-purchasing graphs in general;
 - any workload other than Boolean pairwise connectivity: paths, distances, properties and
   analytics, where PostgreSQL and Neo4j can do what Knotrel cannot;
 - operational costs: backup, monitoring, upgrades, staffing;
@@ -1284,5 +1294,5 @@ All approved by the maintainer on 2026-12-18, with the precisions of section 0.
 | r0 | 2026-12-17 | first draft for review |
 | r1 | 2026-12-18 | maintainer approval of D1–D10 with precisions P1–P7 (section 0): G2 non-durable, with its disk handling explained (5.1); measurement of the PG-BFS criterion (5.3); independent review required (5.7); formal windows capped at 26 h in agreed sessions (14); a pre-freeze package before any smoke or formal window (17) |
 | r3 | 2026-12-19 | maintainer approval of the S0 recommendations with conditions A1–A10 (section 0): G3 stale bound 1 s with 250 ms and literal sensitivity, all published, chosen after S0 (10.4, 12.3); dispatcher full yield for every system (8.2); CLIENT_LIMITED a stage flag, lower bounds, excluded from ratios and conclusions (3, 9.4); PostgreSQL memory counted with the shared segment once, unvalidated totals give no class and no claim, budget unresolved (9.2, 12.2); rate rule for an arm with no holding rate and p95 with a minimum sample (8.1, 9.1); Knotrel `RUST_LOG=warn` (5.2); every raw record kept, compressed with zstd (9.1); partial batches in G3 stage L checked in S1 (10.4); S1 protocol (17, `s1/PLAN.md`). |
-| r4 | 2026-12-19 | **proposed, pending the maintainer's approval** ([`REVISION-r4.md`](REVISION-r4.md)): block G1-R of three SNAP graphs (`roadNet-PA` as an induced 1M-node subgraph, `web-Google`, `com-Amazon`) with the G1 arms, workloads and oracle (6, 11.1); verified downloads with frozen checksums instead of "no external dataset" (16); restore churn rule for real graphs; budget +4.2 h formal and the cap options (14); scope (18); report sections (REPORT_TEMPLATE). |
+| r4 | 2026-12-19 | approved by the maintainer with recommendations R4-1 to R4-5 (section 0; [`REVISION-r4.md`](REVISION-r4.md)): cap raised to 30 h (P6); block G1-R of three SNAP graphs (`roadNet-PA` as an induced 1M-node subgraph, `web-Google`, `com-Amazon`) with the G1 arms, workloads and oracle (6, 11.1); verified downloads with frozen checksums instead of "no external dataset" (16); restore churn rule for real graphs; budget +4.2 h formal (14); scope (18); report sections (REPORT_TEMPLATE). |
 | r2 | 2026-12-18 | proposed in the pre-freeze package, pending the maintainer's confirmation: PG-BFS criterion met and PG-BFS run inside the PG-CTE observation (5.3, 11.1); Q− endpoint order randomized and reported in two sub-classes (7.1); open-loop rates from the G1 main arms (8.1); budget and window-length fallback (14); disk estimate from the exploration (16). Resolutions of the independent review (`REVIEW.md`): P2 fixed to linear work per level and its criterion evaluated again (5.3); GDS labels by `mutate` on generations switched atomically (5.4); per-transaction timeouts of 2 s for every product (5.2–5.4); Knotrel queue and keep-alive limits (5.2); PostgreSQL load order, set-based batches, `shared_buffers` 2 GB, `max_connections` 80 (5.3); Cypher batch with `WHEN` (5.4); Q− endpoints uniform over nodes and Q+l defined as in the code (7.1); retries (8.2); OS file cache reported (9.2); CLIENT_LIMITED stages (9.4); every update path checked against the oracle (10.5); tie rule for the Cypher selection, disclosed as added after the data (5.4). |

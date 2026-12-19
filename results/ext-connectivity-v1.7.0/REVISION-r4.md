@@ -1,10 +1,13 @@
-# Protocol revision r4 (proposed): a block of real-world graphs from the literature
+# Protocol revision r4 (approved): a block of real-world graphs from the literature
 
-**Status: proposed on 2026-12-19, pending the maintainer's approval.** Nothing in this revision
-has been downloaded, imported or measured. The downloads in section 2 need the maintainer's
-explicit approval of each file before anything is fetched. The changes to `PLAN.md` (sections 6,
-11.1, 14, 16 and 18) and `REPORT_TEMPLATE.md` carry the label "r4, proposed". They apply only
-once approved.
+**Status: approved on 2026-12-19.** Proposed the same day; the maintainer answered "Approvo
+entrambe" ("I approve both") to the question whether to approve r4 with its recommendations:
+the induced 1M-node subgraph of `roadNet-PA` (R4-1), files kept private with only derived
+statistics, checksums and results published, with citations (R4-2), the cap on formal windows
+raised to 30 h (R4-3), the three downloads of section 2 and only those (R4-4), and no G2, G3 or
+block I on these graphs for now (R4-5). The decisions are recorded in `PLAN.md` section 0, and
+the changes to `PLAN.md` (sections 6, 11.1, 14, 16 and 18) and `REPORT_TEMPLATE.md` carry the
+label "r4". The text below is the proposal as approved; nothing was measured.
 
 The maintainer asked for an additional block of real-world graphs: two or three SNAP graphs within
 the 1M-node scope, covering topologies that the generators of section 6 miss. They run the same
@@ -267,6 +270,9 @@ The results go to the maintainer with the other S1 results before the freeze (A1
 | R4-3 | cap: (a) 30 h, (b) 26 h with two graphs, (c) separate block | (a) |
 | R4-4 | approve the three downloads of section 2, file by file | approve after R4-1 to R4-3 |
 | R4-5 | G2, G3 and block I on these graphs | not now |
+
+**Approved on 2026-12-19:** every recommendation above (R4-1 the subgraph, R4-2 accept, R4-3 (a)
+30 h, R4-4 the three downloads, R4-5 not now).
 
 ## 9. Text changed in `PLAN.md` and `REPORT_TEMPLATE.md`
 
