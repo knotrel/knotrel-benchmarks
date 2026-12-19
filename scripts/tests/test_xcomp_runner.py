@@ -165,6 +165,28 @@ class ResourceTests(unittest.TestCase):
         res = rw.resources([a, b], {"R1": (0.0, 1.0)}, pg=False, lateness_p99_us={}, open_stages=[])
         self.assertAlmostEqual(res["stages"]["R1"]["stack_cpu_s"], 1.0)
 
+    def test_backends_that_start_and_exit_inside_a_stage_keep_their_cpu(self):
+        """Regression (S0, PG-CTE at 1M): backends replaced during a stage. Differencing the first and
+        last samples saw only process 1 (0.003 cores); per-interval increments count every backend."""
+        def be(cpu):
+            return {"role": "postgres", "cpu_ns": cpu, "footprint": 1, "rss": 1, "written": cpu // 10**6}
+        g = 10**9
+        samples = [
+            sample(0.0, 0, 0, 1, 1, extra={"5": be(2 * g)}),           # 5 already ran 2 s before the stage
+            sample(1.0, 0, 0, 1, 1, extra={"5": be(3 * g), "6": be(g // 2)}),  # 6 born inside: 0.5 s
+            sample(2.0, 0, 0, 1, 1, extra={"6": be(g)}),                # 5 exited after its last sample
+            sample(3.0, 0, 0, 1, 1, extra={"6": be(2 * g // 10)}),     # PID 6 reused: restarts at 0.2 s
+        ]
+        st = rw.resources(samples, {"R16": (0.0, 3.0)}, pg=True, lateness_p99_us={}, open_stages=[])["stages"]["R16"]
+        # 5: +1 s; 6: 0.5 + 0.5 s; reused 6: 0.2 s. Total 2.2 s over 3 s.
+        self.assertAlmostEqual(st["stack_cpu_s"], 2.2)
+        self.assertAlmostEqual(st["stack_cores_mean"], 2.2 / 3)
+        self.assertEqual(st["stack_disk_written_bytes"], 1000 + 500 + 500 + 200)
+
+    def test_counter_increase_ignores_samples_outside_the_range(self):
+        samples = [sample(float(i), 0, i * 10**9, 1, 1) for i in range(5)]
+        self.assertEqual(rw.counter_increase(samples, 1, 3, "cpu_ns", lambda p: p["role"] != "load"), 2 * 10**9)
+
     def test_short_stage_is_flagged(self):
         res = rw.resources([sample(0.0, 0, 0, 1, 1)], {"R1": (0.0, 1.0)}, pg=False, lateness_p99_us={},
                            open_stages=[])

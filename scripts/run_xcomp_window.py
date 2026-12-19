@@ -578,33 +578,53 @@ def stack_total(sample: Dict[str, Any], pg: bool) -> Tuple[int, int, int]:
     return total, fp, rss
 
 
+def counter_increase(samples: Sequence[Dict[str, Any]], i0: int, i1: int,
+                     field: str, keep: Callable[[Dict[str, Any]], bool]) -> int:
+    """Increase of a cumulative per-process counter (``cpu_ns``, ``written``) between samples ``i0``
+    and ``i1`` of ``samples``, summed over every process that ``keep`` selects.
+
+    The increase is summed interval by interval: a process seen in both samples of an interval adds
+    its difference; a process first seen in the later sample was born inside the interval and adds
+    its whole counter; a counter that went down (PID reused) restarts the same way. A process that
+    exits keeps what it accrued up to its last sample, so only its activity after that sample (at
+    most one sampling interval) is missed. Differencing the totals of the first and last samples
+    instead loses every process that starts or exits inside the stage, as PostgreSQL backends do
+    when connections are replaced (S0 report, revision 2). O(samples × processes) time."""
+    total = 0
+    for j in range(i0 + 1, i1 + 1):
+        before, after = samples[j - 1]["procs"], samples[j]["procs"]
+        for pid, p in after.items():
+            if not keep(p):
+                continue
+            prev = before.get(pid)
+            now = p[field]
+            total += now - prev[field] if prev is not None and now >= prev[field] else now
+    return total
+
+
 def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, float]], pg: bool,
               lateness_p99_us: Dict[str, Optional[float]], open_stages: Sequence[str]) -> Dict[str, Any]:
     """Per-stage resource figures from samples and stage intervals (unix seconds)."""
 
-    def cpu(s: Dict[str, Any], load: bool) -> int:
-        return sum(p["cpu_ns"] for p in s["procs"].values() if (p["role"] == "load") == load)
+    def is_load(p: Dict[str, Any]) -> bool:
+        return p["role"] == "load"
 
-    def written(s: Dict[str, Any]) -> int:
-        return sum(p["written"] for p in s["procs"].values() if p["role"] != "load")
-
-    def delta(a: Dict[str, Any], b: Dict[str, Any], f: Callable[[Dict[str, Any]], int]) -> int:
-        # Processes that exist in both samples only: a backend that exits loses its counters.
-        common = set(a["procs"]) & set(b["procs"])
-        return f({"procs": {k: b["procs"][k] for k in common}}) - f({"procs": {k: a["procs"][k] for k in common}})
+    def is_stack(p: Dict[str, Any]) -> bool:
+        return p["role"] != "load"
 
     out: Dict[str, Any] = {"stages": {}, "memory_method": (
         "PostgreSQL: shared_memory_size once + sum of phys_footprint; others: sum of phys_footprint. "
         "To be validated at the smoke run against the sum of RSS.") }
     for name, (t0, t1) in stages.items():
-        inside = [s for s in samples if t0 <= s["t"] <= t1]
+        idx = [i for i, s in enumerate(samples) if t0 <= s["t"] <= t1]
+        inside = [samples[i] for i in idx]
         if len(inside) < 2:
             out["stages"][name] = {"seconds": t1 - t0, "samples": len(inside), "insufficient_samples": True}
             continue
         a, b = inside[0], inside[-1]
         dt = b["t"] - a["t"]
-        st_cpu = delta(a, b, lambda s: cpu(s, False)) / 1e9
-        ld_cpu = delta(a, b, lambda s: cpu(s, True)) / 1e9
+        st_cpu = counter_increase(samples, idx[0], idx[-1], "cpu_ns", is_stack) / 1e9
+        ld_cpu = counter_increase(samples, idx[0], idx[-1], "cpu_ns", is_load) / 1e9
         tail = [s for s in inside if s["t"] >= t1 - 10]
         totals = [stack_total(s, pg) for s in tail]
         reasons = []
@@ -621,7 +641,7 @@ def resources(samples: List[Dict[str, Any]], stages: Dict[str, Tuple[float, floa
             "stack_total_steady_bytes": int(statistics.median(t[0] for t in totals)),
             "stack_footprint_steady_bytes": int(statistics.median(t[1] for t in totals)),
             "stack_rss_steady_bytes": int(statistics.median(t[2] for t in totals)),
-            "stack_disk_written_bytes": delta(a, b, written),
+            "stack_disk_written_bytes": counter_increase(samples, idx[0], idx[-1], "written", is_stack),
             "file_cache_delta_bytes": fb[1] - fb[0] if None not in fb else None,
             "client_limited": bool(reasons), "client_limited_reasons": reasons}
     peaks = [stack_total(s, pg) for s in samples] or [(0, 0, 0)]

@@ -354,13 +354,16 @@ needs a choice stays open for the maintainer.
 
 - **Send lateness at low rates.** Measured: the default `--dispatch-spin-us` 2 000 is
   CLIENT_LIMITED at 500/s and below; full yield keeps the p99 at or below 25 µs for about 1 load-tool
-  core. Proposal: full yield as the default. Open: how stages past saturation that are
-  CLIENT_LIMITED because the stack takes every core are reported.
+  core. Proposal: full yield as the default. Open: how PostgreSQL stages that are CLIENT_LIMITED
+  by send lateness are reported. The cause is not core saturation (S0 report, revision 2).
 - **PostgreSQL memory total.** Measured: a backend's `phys_footprint` includes the shared-buffer
   pages it touched, so the current total over-counts and would mark PostgreSQL EXCEEDS_BUDGET.
   Open: the method (two candidates in the report).
 - **G3 stale bound.** Measured on 21 holding G3 steps: the literal rule gives wrong answers in one
   N4J-GDS step; a fixed bound of 250 ms gives none. Open.
+- **CPU of processes that start or exit during a stage.** Fixed: the runner sums per-process
+  increments interval by interval (`counter_increase`). S0's PostgreSQL figures are recomputed in
+  revision 2 of the report.
 - **Neo4j heap.** Done: the runner reads the GC log (`jvm_heap` in `resources.json`).
 - **Decision D7.** Done: the own Bolt client stays (ratio 0.60, gate 1.20).
 - **New:** the rate rule for an arm with no holding rate (PG-CTE at 1M), the length of M stages at
