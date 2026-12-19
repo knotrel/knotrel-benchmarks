@@ -1049,6 +1049,15 @@ class Observation:
     def data(self) -> Path:
         return self.camp / "datasets" / self.dataset
 
+    @property
+    def oracle_dataset(self) -> List[str]:
+        """``--dataset`` for the oracle when the dataset is a real-world graph (r4): it is read from
+        its files, not regenerated from a seed."""
+        meta = self.data / "dataset.json"
+        if meta.exists() and json.loads(meta.read_text()).get("topology") == "real":
+            return ["--dataset", str(self.data)]
+        return []
+
 
 def trace_header(path: Path) -> Dict[str, Any]:
     with open(path) as f:
@@ -1084,7 +1093,8 @@ def checks(tools: Tools, obs: Observation, retention: str = "all") -> Dict[str, 
         if not rec.exists():
             result["errors"].append(f"{s['name']}: no records")
             continue
-        base = ["oracle", "check", "--trace", str(obs.trace), "--stage", s["trace_stage"], "--records", str(rec)]
+        base = ["oracle", "check", "--trace", str(obs.trace), *obs.oracle_dataset, "--stage", s["trace_stage"],
+                "--records", str(rec)]
         if s["mode"] == "backlog":
             base += ["--history", str(load / "L-backlog.rec"), "--history-stage", "L-backlog"]
         argv = [*base, "--out", str(chk / f"{s['name']}.json")]
@@ -1117,7 +1127,7 @@ def checks(tools: Tools, obs: Observation, retention: str = "all") -> Dict[str, 
         result["stages"][s["name"]] = {"not_equivalent": c.get("not_equivalent", False)}
         result["not_equivalent"] |= bool(c.get("not_equivalent"))
     last = stages[-1]
-    base = ["oracle", "final", "--trace", str(obs.trace), "--stage", last["trace_stage"], "--records",
+    base = ["oracle", "final", "--trace", str(obs.trace), *obs.oracle_dataset, "--stage", last["trace_stage"], "--records",
             str(load / f"{last['name']}.rec")]
     if obs.arm in ("PGK-F", "N4J-GDS"):
         base.append("--ignore-markers")

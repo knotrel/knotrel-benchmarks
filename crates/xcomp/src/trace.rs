@@ -945,16 +945,24 @@ fn open_stage(
 /// So the labels are exact whenever `dirty` is false, and a relabel costs O(n + m).
 struct Labels {
     label: Vec<u32>,
-    sizes: Vec<u32>,
+    /// Number of components.
+    components: usize,
+    /// Label of the largest component when it is unique.
+    giant: Option<u32>,
     dirty: bool,
 }
 
 impl Labels {
+    /// Labels the components of `g`; O(n + m).
     fn new(g: &Graph) -> Self {
         let (label, sizes) = g.components();
+        let max = sizes.iter().copied().max().unwrap_or(0);
+        let mut at_max = sizes.iter().enumerate().filter(|(_, s)| **s == max);
+        let first = at_max.next().map(|(i, _)| i as u32);
         Self {
             label,
-            sizes,
+            components: sizes.iter().filter(|s| **s > 0).count(),
+            giant: if at_max.next().is_none() { first } else { None },
             dirty: false,
         }
     }
@@ -968,23 +976,20 @@ impl Labels {
     }
 
     /// Up to 64 uniform pairs over nodes until one lies in two components; its sub-class follows
-    /// the largest component when it is unique (`Q-ss` otherwise).
+    /// the largest component when it is unique (`Q-ss` otherwise). O(1) unless a relabel is due.
     fn negative_pair(&mut self, g: &Graph, rng: &mut Rng) -> Option<([u32; 2], &'static str)> {
         if self.dirty {
             *self = Self::new(g);
         }
-        if self.sizes.iter().filter(|s| **s > 0).count() < 2 {
+        if self.components < 2 {
             return None;
         }
-        let max = *self.sizes.iter().max().expect("nodes");
-        let giant = (self.sizes.iter().filter(|s| **s == max).count() == 1)
-            .then(|| self.sizes.iter().position(|s| *s == max).expect("max") as u32);
         for _ in 0..64 {
             let u = rng.index(g.n()) as u32;
             let v = rng.index(g.n()) as u32;
             let (lu, lv) = (self.label[u as usize], self.label[v as usize]);
             if lu != lv {
-                let class = match (Some(lu) == giant, Some(lv) == giant) {
+                let class = match (Some(lu) == self.giant, Some(lv) == self.giant) {
                     (true, false) => "Q-l>s",
                     (false, true) => "Q-s>l",
                     _ => "Q-ss",
