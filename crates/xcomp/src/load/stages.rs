@@ -48,6 +48,59 @@ pub struct Ctx {
     /// in an OS sleep (an OS sleep can wake milliseconds late on macOS). Larger values cost up to
     /// one core of the load tool; S0 checks the send lateness and the load tool's CPU with it.
     pub spin: Duration,
+    /// Scheduling class of the open-loop dispatcher thread (`--dispatch-qos`).
+    pub qos: DispatchQos,
+}
+
+/// Scheduling class of the open-loop dispatcher thread (S1, maintainer decision of 2026-12-19:
+/// a QoS crate limited to the benchmark tool, one setting for every system).
+///
+/// S1 found sends late by 2–10 ms with PostgreSQL arms near their capacity; neither `nice` on the
+/// stack nor the process QoS tiers of `taskpolicy` changed it. A thread QoS class is the macOS
+/// mechanism that decides which threads get performance cores first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DispatchQos {
+    /// The thread keeps the class it was created with (`QOS_CLASS_DEFAULT` on macOS).
+    Default,
+    /// `QOS_CLASS_USER_INITIATED` on macOS, through the `qos-threads` crate; no privilege needed.
+    UserInitiated,
+}
+
+impl DispatchQos {
+    /// Parses the `--dispatch-qos` value: `default` or `user-initiated`.
+    ///
+    /// # Errors
+    /// Returns an error for any other value.
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "default" => Ok(Self::Default),
+            "user-initiated" => Ok(Self::UserInitiated),
+            other => Err(format!(
+                "--dispatch-qos: default or user-initiated, not {other}"
+            )),
+        }
+    }
+
+    /// The option value, as recorded in `run.json`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::UserInitiated => "user-initiated",
+        }
+    }
+
+    /// Applies the class to the calling thread. O(1), one system call.
+    ///
+    /// # Errors
+    /// Returns an error if the OS rejects the change, so that a run never reports a class it did
+    /// not have.
+    pub fn apply_to_current_thread(self) -> Result<(), String> {
+        match self {
+            Self::Default => Ok(()),
+            Self::UserInitiated => qos_threads::set_current_thread(qos_threads::Qos::High)
+                .map_err(|e| format!("dispatcher QoS: {e}")),
+        }
+    }
 }
 
 impl Ctx {
@@ -406,6 +459,7 @@ pub async fn open(
     let dispatch = {
         let (stage, inflight, ctx) = (stage.clone(), inflight.clone(), ctx.clone());
         std::thread::spawn(move || {
+            ctx.qos.apply_to_current_thread()?;
             let mut not_sent = Vec::new();
             let mut lateness = Vec::new();
             let mut offered = 0usize;
@@ -463,14 +517,14 @@ pub async fn open(
             }
             drop(qtx);
             drop(lane_tx);
-            (not_sent, lateness, offered, exhausted)
+            Ok::<_, String>((not_sent, lateness, offered, exhausted))
         })
     };
     let (not_sent, lateness, offered, exhausted) =
         tokio::task::spawn_blocking(move || dispatch.join())
             .await
             .map_err(|e| e.to_string())?
-            .map_err(|_| "dispatcher panicked".to_string())?;
+            .map_err(|_| "dispatcher panicked".to_string())??;
     let mut records = not_sent;
     for h in handles {
         records.extend(h.await.map_err(|e| e.to_string())?);
@@ -800,5 +854,32 @@ mod tests {
         assert_eq!(f.lags_ms.len(), 2);
         assert!((f.lags_ms[0] - 5.0).abs() < 1e-9);
         assert!((f.lags_ms[1] - 0.0002).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod qos_tests {
+    use super::DispatchQos;
+
+    #[test]
+    fn dispatch_qos_parses_its_two_values_only() {
+        assert_eq!(DispatchQos::parse("default"), Ok(DispatchQos::Default));
+        assert_eq!(
+            DispatchQos::parse("user-initiated"),
+            Ok(DispatchQos::UserInitiated)
+        );
+        assert!(DispatchQos::parse("interactive").is_err());
+        for q in [DispatchQos::Default, DispatchQos::UserInitiated] {
+            assert_eq!(DispatchQos::parse(q.as_str()), Ok(q));
+        }
+    }
+
+    #[test]
+    fn user_initiated_applies_without_privilege() {
+        // On macOS the class is raised for the calling thread; elsewhere the crate is a no-op.
+        std::thread::spawn(|| DispatchQos::UserInitiated.apply_to_current_thread())
+            .join()
+            .expect("thread")
+            .expect("QoS applied");
     }
 }

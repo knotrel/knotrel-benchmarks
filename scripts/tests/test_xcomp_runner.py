@@ -90,10 +90,52 @@ class SpecTests(unittest.TestCase):
 
     def test_names_arms_and_numbers_are_validated(self):
         for bad in ({"window": "../x"}, {"dataset": "-rf"}, {"block": "G9"}, {"arms": ["K-CF-D", "X"]},
-                    {"rounds": "6"}, {"retention": "none"}, {"stale_bound_ms": "1s"},
+                    {"rounds": "6"}, {"retention": "none"}, {"stale_bound_ms": "1s"}, {"dispatch_qos": "max"},
                     {"plans": {"K-CF-D": "p.json"}}):
             with self.assertRaises(SystemExit, msg=str(bad)):
                 rw.validate_spec(self.spec(**bad))
+
+
+class DispatchQosTests(unittest.TestCase):
+    def test_every_arm_gets_the_same_dispatcher_option(self):
+        p = rw.Products(rw.default_tools(), Path("/tmp"), dispatch_qos="user-initiated")
+        self.assertEqual(p.load_options(), ["--dispatch-qos", "user-initiated"])
+        self.assertEqual(rw.Products(rw.default_tools(), Path("/tmp")).load_options(), ["--dispatch-qos", "default"])
+        with self.assertRaises(ValueError):
+            rw.Products(rw.default_tools(), Path("/tmp"), dispatch_qos="realtime")
+
+
+class HostAnonymousTests(unittest.TestCase):
+    TEXT = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+            "File-backed pages:                        300.\n"
+            "Anonymous pages:                          200.\n"
+            "Pages occupied by compressor:              50.\n")
+
+    def test_vm_stat_gives_anonymous_with_the_compressor_and_file_cache(self):
+        self.assertEqual(rw.vm_stat_bytes(self.TEXT), {"file_backed": 300 * 16384, "anonymous": 250 * 16384})
+        self.assertEqual(rw.vm_stat_bytes("nothing"), {"file_backed": None, "anonymous": None})
+
+    def test_idle_baseline_is_the_median_with_its_range(self):
+        xs = iter([10, 30, 20, 40, 50])
+        b = rw.idle_baseline(seconds=2.5, interval=0.5, read=lambda: next(xs), sleep=lambda _: None)
+        self.assertEqual((b["median"], b["min"], b["max"], len(b["samples"])), (30, 10, 50, 5))
+        self.assertIsNone(rw.idle_baseline(seconds=1, interval=0.5, read=lambda: None, sleep=lambda _: None)["median"])
+
+    def test_increase_is_over_the_baseline_and_drift_is_after_minus_before(self):
+        procs = {"1": {"role": "knotrel", "footprint": 100, "rss": 100, "cpu_ns": 0, "written": 0}}
+        smp = [{"t": float(t), "procs": procs, "file_backed": 0, "host_anon": 1000 + 10 * t, "pg_shared": None}
+               for t in range(20)]
+        self.assertEqual(rw.host_increase(smp[-5:], 1000), 170)
+        self.assertIsNone(rw.host_increase(smp, None))
+        res = rw.resources(smp, {"R16": (0.0, 19.0)}, False, {}, [], {"median": 1000}, {"median": 1040})
+        self.assertEqual(res["stages"]["R16"]["host_anon_increase_steady_bytes"], 140)  # last 10 s: t = 9..19
+        self.assertEqual(res["observation"]["host_anon_increase_peak_bytes"], 190)
+        self.assertEqual(res["host_anonymous"]["drift_bytes"], 40)
+        with_load = [dict(x, procs=dict(procs, **{"2": {"role": "load", "footprint": 30, "rss": 30, "cpu_ns": 0,
+                                                         "written": 0}})) for x in smp]
+        self.assertEqual(rw.host_increase(with_load[-5:], 1000), 140)  # the load tool is not the stack
+        old = rw.resources(smp, {"R16": (0.0, 19.0)}, False, {}, [])
+        self.assertIsNone(old["stages"]["R16"]["host_anon_increase_steady_bytes"])
 
 
 class HostLockTests(unittest.TestCase):

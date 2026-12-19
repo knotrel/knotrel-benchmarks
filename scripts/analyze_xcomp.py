@@ -273,6 +273,7 @@ METRICS: Dict[str, Tuple[str, Optional[str], str]] = {
     "stack_total_steady_bytes": ("resource", "lower", "bytes"),
     "stack_rss_steady_bytes": ("descriptive", "lower", "bytes"),
     "stack_total_upper_steady_bytes": ("descriptive", "lower", "bytes"),
+    "host_anon_increase_steady_bytes": ("descriptive", "lower", "bytes"),
     "stack_disk_written_bytes": ("descriptive", "lower", "bytes"),
     "file_cache_delta_bytes": ("descriptive", None, "bytes"),
     "load_cores_mean": ("descriptive", None, "cores"),
@@ -284,6 +285,7 @@ METRICS: Dict[str, Tuple[str, Optional[str], str]] = {
     "stack_total_peak_bytes": ("resource", "lower", "bytes"),
     "stack_rss_peak_bytes": ("descriptive", "lower", "bytes"),
     "stack_total_upper_peak_bytes": ("descriptive", "lower", "bytes"),
+    "host_anon_increase_peak_bytes": ("descriptive", "lower", "bytes"),
     "load_rss_peak_bytes": ("descriptive", None, "bytes"),
     "jvm_heap_used_peak_bytes": ("descriptive", "lower", "bytes"),
 }
@@ -522,7 +524,7 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
         put(values, stage, NO_CLASS, "stack_total_upper_steady_bytes",
             number(res["stack_total_upper_steady_bytes"], rwhere))
     for key in ("stack_rss_steady_bytes", "stack_disk_written_bytes", "file_cache_delta_bytes",
-                "load_cores_mean"):
+                "load_cores_mean", "host_anon_increase_steady_bytes"):
         if res.get(key) is not None:
             put(values, stage, NO_CLASS, key, number(res[key], rwhere))
     fresh_path = obs_dir / "load" / f"{raw}.freshness.json"
@@ -566,7 +568,7 @@ def observation_metrics(obs_dir: Path, obs: Dict[str, Any]
         number(need(whole, "stack_total_peak_bytes", (int, float), where), where),
         **({"memory_unvalidated": True} if unvalidated else {}))
     for key in ("stack_rss_peak_bytes", "load_rss_peak_bytes", "jvm_heap_used_peak_bytes",
-                "stack_total_upper_peak_bytes"):
+                "stack_total_upper_peak_bytes", "host_anon_increase_peak_bytes"):
         if whole.get(key) is not None:
             put(out[arm], OBSERVATION_STAGE, NO_CLASS, key, number(whole[key], where))
     return out

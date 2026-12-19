@@ -46,7 +46,7 @@ use crate::record::write_records;
 use crate::trace::Trace;
 use backend::{Endpoint, Generations, PgFlavor, Texts};
 use bolt::Value as Bolt;
-use stages::{Ctx, Markers, Slot};
+use stages::{Ctx, DispatchQos, Markers, Slot};
 
 /// One stage of the plan.
 #[derive(Clone, Debug, Deserialize)]
@@ -169,7 +169,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     if a.flag("help") {
         println!(
             "xcomp load --arm ARM --trace FILE --plan FILE --config DIR --out DIR [--knotrel HOST:PORT] \
-             [--pg DSN] [--neo4j HOST:PORT] [--neo4j-db NAME] [--threads N] [--final-sample FILE] [--dispatch-spin-us N (default 1000000)] [--skip-final]\n  arms: {ARMS:?}"
+             [--pg DSN] [--neo4j HOST:PORT] [--neo4j-db NAME] [--threads N] [--final-sample FILE] [--dispatch-spin-us N (default 1000000)] [--dispatch-qos default|user-initiated (default default)] [--skip-final]\n  arms: {ARMS:?}"
         );
         return Ok(());
     }
@@ -184,6 +184,8 @@ pub fn run(a: &Args) -> Result<(), String> {
     // whole interval before each send. 2 000 µs left the send-lateness p99 above 1 ms at 500/s and
     // below. The same value applies to every arm.
     let spin = Duration::from_micros(a.opt("dispatch-spin-us", DEFAULT_DISPATCH_SPIN_US)?);
+    // Thread QoS of the dispatcher (S1 experiment, one value for every arm in a window).
+    let qos = DispatchQos::parse(&a.opt("dispatch-qos", "default".to_string())?)?;
     let skip_final = a.flag("skip-final");
     let setup = endpoints(&arm, a)?;
     let texts = Texts::load(&config)?;
@@ -209,7 +211,11 @@ pub fn run(a: &Args) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let started = std::time::SystemTime::now();
     let result = rt.block_on(observe(
-        RunOpts { skip_final, spin },
+        RunOpts {
+            skip_final,
+            spin,
+            qos,
+        },
         setup,
         texts,
         &plan,
@@ -224,6 +230,7 @@ pub fn run(a: &Args) -> Result<(), String> {
         "plan": plan_path,
         "threads": threads,
         "dispatch_spin_us": spin.as_micros() as u64,
+        "dispatch_qos": qos.as_str(),
         "started_unix_s": started.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0),
         "tool_version": env!("CARGO_PKG_VERSION"),
     });
@@ -242,6 +249,8 @@ struct RunOpts {
     skip_final: bool,
     /// Dispatcher spin window (`--dispatch-spin-us`).
     spin: Duration,
+    /// Dispatcher thread class (`--dispatch-qos`).
+    qos: DispatchQos,
 }
 
 async fn observe(
@@ -253,7 +262,11 @@ async fn observe(
     out: &Path,
     sample: Option<&Path>,
 ) -> Result<Value, String> {
-    let RunOpts { skip_final, spin } = opts;
+    let RunOpts {
+        skip_final,
+        spin,
+        qos,
+    } = opts;
     let epoch_unix_ns = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
@@ -264,6 +277,7 @@ async fn observe(
         query_ep: setup.query.clone(),
         update_ep: setup.update.clone(),
         spin,
+        qos,
     });
     let mut info =
         json!({"stages": [], "epoch_unix_ns": epoch_unix_ns, "product": product_info(&ctx).await});

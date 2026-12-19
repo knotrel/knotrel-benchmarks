@@ -511,6 +511,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "qos-threads"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee637dc7a0274feb8297b52e821aad13fc9538479e35bc3c16f4fef9d192c2b2"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -963,6 +972,7 @@ version = "0.4.0"
 dependencies = [
  "futures-util",
  "hdrhistogram",
+ "qos-threads",
  "serde",
  "serde_json",
  "sha2",

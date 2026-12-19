@@ -64,5 +64,60 @@ class VmStatTests(unittest.TestCase):
         self.assertIsNone(xc.anonymous_bytes("Pages free: 3."))
 
 
+class HostMemoryJudgementTests(unittest.TestCase):
+    GB = 1 << 30
+
+    def runs(self, k_inc=(2.0, 2.05, 1.98), k_fp=2.0, drift=0.01, pg=(3.0, 3.1, 3.05)):
+        g = self.GB
+        out = [{"arm": "K-CF-D", "increase": int(x * g), "sum_footprints": int(k_fp * g), "drift": int(drift * g)}
+               for x in k_inc]
+        out += [{"arm": "N4J-CY", "increase": int(x * g), "sum_footprints": int(2.6 * g), "drift": int(drift * g)}
+                for x in (2.6, 2.65, 2.55)]
+        out += [{"arm": "PG-CTE", "increase": int(x * g), "sum_footprints": int(6 * g), "drift": int(drift * g)}
+                for x in pg]
+        return out
+
+    def idle(self, rng=0.02):
+        return {"median": 5 * self.GB, "min": 5 * self.GB, "max": int((5 + rng) * self.GB)}
+
+    def test_stable_comparable_quiet_runs_pass(self):
+        j = xc.judge_host_memory(self.runs(), self.idle())
+        self.assertEqual(j["verdict"], "PASS", j["reasons"])
+        self.assertFalse(j["arms"]["PG-CTE"]["reference"])
+
+    def test_each_criterion_can_fail_on_its_own(self):
+        cases = {
+            "repeatability": (self.runs(k_inc=(1.5, 2.0, 2.5)), self.idle()),
+            "comparability": (self.runs(k_fp=1.5), self.idle()),
+            "noise": (self.runs(), self.idle(rng=0.5)),
+            "drift": (self.runs(drift=0.4), self.idle()),
+        }
+        for name, (runs, idle) in cases.items():
+            j = xc.judge_host_memory(runs, idle)
+            self.assertEqual(j["verdict"], "FAIL", name)
+        # PostgreSQL's increase far from its (double-counting) footprints is not a failure.
+        self.assertEqual(xc.judge_host_memory(self.runs(pg=(3.0, 3.0, 3.1)), self.idle())["verdict"], "PASS")
+
+    def test_no_reference_arm_and_too_few_repeats_fail(self):
+        pg_only = [r for r in self.runs() if r["arm"] == "PG-CTE"]
+        self.assertIn("no reference arm (Knotrel or Neo4j)", xc.judge_host_memory(pg_only, self.idle())["reasons"])
+        one = [r for r in self.runs() if r["arm"] != "K-CF-D"] + self.runs()[:1]
+        self.assertEqual(xc.judge_host_memory(one, self.idle())["verdict"], "FAIL")
+
+
+class LatenessPhaseTests(unittest.TestCase):
+    def test_unknown_phase_is_refused_before_any_stack_starts(self):
+        with self.assertRaises(SystemExit):
+            xc.lateness(Path("/nonexistent"), "PG-CTE", "hub-100000", "M1", [12.0], 1, ["fast"], Path("/nonexistent/o"))
+
+
+class FlushCheckTests(unittest.TestCase):
+    def test_fs_usage_command_names_every_pid_and_never_runs_itself(self):
+        cmd = xc.fs_usage_command([30, 10, 20], 40, Path("/e/fs_usage.txt"))
+        self.assertEqual(cmd, "sudo -v && sudo fs_usage -w -f filesys -t 40 10 20 30 > /e/fs_usage.txt 2>&1")
+        with self.assertRaises(SystemExit):
+            xc.flush_check(Path("/nonexistent"), "K-CF-M", "hub-100000", 1, Path("/nonexistent/o"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -300,7 +300,16 @@ windows/<window>/
 Non-formal (PLAN 13 steps 2–4). `xcomp_calibrate.py` runs, against one stack started by the runner:
 `ramp` (the open-loop rate ramps of one arm and dataset, rule in the script), `dispatch` (send
 lateness against `--dispatch-spin-us`), `rtt` (decision D7) and `pg-memory` (PostgreSQL memory
-maps under load). `xcomp_s0_summary.py` turns the ramps into the candidate rates of PLAN 8.1. The
+maps under load). S1 added:
+
+- `lateness`: send lateness by phase. `--phases` takes `default`, `load-qos` (`taskpolicy`),
+  `thread-qos` (`xcomp load --dispatch-qos user-initiated`) and `reniced`.
+- `pg-memory-validate`: the S1-3 per-process method, which failed.
+- `host-memory-validate`: the host-anonymous method, judged by `judge_host_memory`.
+- `flush-check`: PLAN 5.6. It prints the `sudo fs_usage` command for the maintainer and never runs
+  `sudo` itself.
+
+The 90-minute S1 window that uses them is planned in [`s1/WINDOW-90.md`](s1/WINDOW-90.md). `xcomp_s0_summary.py` turns the ramps into the candidate rates of PLAN 8.1. The
 first tranche is reported in [`s0/REPORT.md`](s0/REPORT.md).
 
 ## Analysis: `scripts/analyze_xcomp.py`
@@ -394,3 +403,35 @@ the tools apply them:
   `mismatch`.
 - **CPU accounting (A9).** Done in revision 2 of the S0 report.
 - **Not run yet:** the flush check (PLAN 5.6) needs the maintainer for `sudo fs_usage`.
+
+## S1 experiments approved on 2026-12-19
+
+Maintainer decisions after S1 session A. Neither experiment changes a formal rule until it has
+been checked and adopted.
+
+- **Dispatcher thread QoS.**
+  - `xcomp load --dispatch-qos default|user-initiated` (default `default`) sets the class of the
+    open-loop dispatcher thread through the `qos-threads` crate (0.1.3, pinned;
+    `pthread_set_qos_class_self_np`, no privilege, no unsafe code in this workspace). The crate is
+    a dependency of the benchmark tool only.
+  - If the OS refuses the class, the run fails rather than record a class it did not have.
+  - `run.json` records `dispatch_qos`.
+  - The runner passes one value to every arm (`dispatch_qos` in a window spec, `--dispatch-qos`
+    in `observe`). The final configuration must be identical for all systems. If client-side
+    lateness persists, the lower-bound rule (A3) applies.
+- **Host-anonymous memory.**
+  - Each sample records `host_anon`: the anonymous pages plus the compressor's pages of
+    `vm_stat`, in bytes.
+  - Each observation takes an idle baseline (6 s) before the stack starts and another after it
+    stops.
+  - `resources.json` adds:
+    - `host_anon_increase_steady_bytes` per stage: the median host increase over the baseline,
+      less the load tool's footprint;
+    - `host_anon_increase_peak_bytes` per observation;
+    - `host_anonymous`, with both baselines and the drift.
+  - The analyzer publishes the two figures as descriptive metrics.
+  - `host-memory-validate` and `judge_host_memory` check repeatability, background noise and
+    comparability with Knotrel and Neo4j against predeclared limits
+    ([`s1/WINDOW-90.md`](s1/WINDOW-90.md)).
+  - Until the maintainer adopts the method, budget compliance keeps the A4 rules, and PostgreSQL
+    stays `UNRESOLVED` above the budget by its upper bound.
