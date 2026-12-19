@@ -6,6 +6,10 @@
 //! `source < target`, sorted by `(source, target)`); their SHA-256 is frozen. The trace generator
 //! regenerates the dataset in memory from the same triple and checks the hash, which also gives it
 //! the generation-time structure the churn rules need (Chung–Lu weights, fragment blocks).
+//!
+//! Real-world graphs (protocol revision r4) have no generator: `xcomp real-import`
+//! ([`crate::real`]) writes their canonical files once, and [`Dataset::from_canonical`] reads them
+//! back, checking both hashes. Their topology is [`Topology::Real`].
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -40,6 +44,9 @@ pub enum Topology {
     /// n/100 components of 100 nodes: a random spanning tree plus 50 extra edges each.
     #[serde(rename = "fragmented")]
     Fragmented,
+    /// A real-world graph imported from a frozen download (r4); never generated.
+    #[serde(rename = "real")]
+    Real,
 }
 
 impl Topology {
@@ -60,18 +67,24 @@ impl Topology {
             Topology::Ring => "ring",
             Topology::Hub => "hub",
             Topology::Fragmented => "fragmented",
+            Topology::Real => "real",
         }
     }
 
-    /// Parses a registered name.
+    /// Parses a registered name, including `real` (which [`Dataset::generate`] refuses).
     pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|t| t.name() == s)
+        Self::ALL
+            .into_iter()
+            .chain([Topology::Real])
+            .find(|t| t.name() == s)
     }
 }
 
 /// A generated dataset with its generation-time structure.
 #[derive(Clone, Debug)]
 pub struct Dataset {
+    /// Dataset identifier: `<topology>-<n>` for a generated dataset, the import id otherwise.
+    pub id: String,
     /// Topology.
     pub topology: Topology,
     /// Seed.
@@ -86,9 +99,14 @@ impl Dataset {
     /// Generates the dataset `(topology, n, seed)`.
     ///
     /// # Panics
-    /// Panics if `n < 2`, or for `fragmented` if `n` is not a multiple of [`FRAGMENT_SIZE`].
+    /// Panics if `n < 2`, for `fragmented` if `n` is not a multiple of [`FRAGMENT_SIZE`], and for
+    /// [`Topology::Real`], which has no generator.
     pub fn generate(topology: Topology, n: u32, seed: u64) -> Self {
         assert!(n >= 2, "n must be at least 2");
+        assert!(
+            topology != Topology::Real,
+            "a real-world graph is imported, not generated"
+        );
         let mut rng = Rng::derive(seed, &format!("dataset:{}:{n}", topology.name()));
         let ids = node_ids(&mut rng, n);
         let mut g = Graph::new(ids);
@@ -137,13 +155,67 @@ impl Dataset {
                     }
                 }
             }
+            Topology::Real => unreachable!("checked above"),
         }
         Self {
+            id: DatasetRecord::id_of(topology, n),
             topology,
             seed,
             graph: g,
             hub_cumulative,
         }
+    }
+
+    /// Reads a canonical dataset of [`Topology::Real`] from the text of its `nodes.csv` and
+    /// `edges.csv`. Node index `i` is the `i`-th line of `nodes.csv` (sorted IDs), and edges are
+    /// inserted in file order, so a trace generated from the files is a function of their bytes.
+    /// O(n + m) expected time.
+    ///
+    /// # Errors
+    /// Returns an error if a line does not parse, IDs are not strictly increasing, an edge is not
+    /// `source < target` in strictly increasing order, or an edge names an unknown node.
+    pub fn from_canonical(
+        id: &str,
+        seed: u64,
+        nodes_csv: &str,
+        edges_csv: &str,
+    ) -> Result<Self, String> {
+        let mut ids = Vec::new();
+        for (i, line) in nodes_csv.lines().enumerate() {
+            let v: u64 = line
+                .parse()
+                .map_err(|_| format!("nodes.csv line {}: {line:?}", i + 1))?;
+            if ids.last().is_some_and(|p| *p >= v) {
+                return Err(format!(
+                    "nodes.csv line {}: IDs not strictly increasing",
+                    i + 1
+                ));
+            }
+            ids.push(v);
+        }
+        if ids.len() < 2 {
+            return Err("nodes.csv: fewer than two nodes".into());
+        }
+        let mut g = Graph::new(ids);
+        let mut prev = (0u64, 0u64);
+        for (i, line) in edges_csv.lines().enumerate() {
+            let bad = || format!("edges.csv line {}: {line:?}", i + 1);
+            let (a, b) = line.split_once(',').ok_or_else(bad)?;
+            let e: (u64, u64) = (a.parse().map_err(|_| bad())?, b.parse().map_err(|_| bad())?);
+            if e.0 >= e.1 || (i > 0 && e <= prev) {
+                return Err(format!("edges.csv line {}: not canonical", i + 1));
+            }
+            prev = e;
+            let k = g.key_of_ids(e.0, e.1).ok_or_else(bad)?;
+            g.link(k.0, k.1);
+        }
+        Ok(Self {
+            id: id.to_string(),
+            topology: Topology::Real,
+            seed,
+            graph: g,
+            hub_cumulative: Vec::new(),
+        })
     }
 
     /// The fragment (block) of node index `v` in the `fragmented` topology.
@@ -179,7 +251,8 @@ impl Dataset {
 }
 
 /// `n` distinct node IDs uniform in `[1, 2^63)`, in generation order (not sorted, not sequential).
-fn node_ids(rng: &mut Rng, n: u32) -> Vec<u64> {
+/// The importer of real-world graphs uses the same draw ([`crate::real`]).
+pub(crate) fn node_ids(rng: &mut Rng, n: u32) -> Vec<u64> {
     let mut seen = HashSet::with_capacity(n as usize);
     let mut ids = Vec::with_capacity(n as usize);
     while ids.len() < n as usize {
@@ -355,6 +428,7 @@ mod tests {
                 Topology::Ring => 1000,
                 Topology::Hub => 4000,
                 Topology::Fragmented => 10 * 149,
+                Topology::Real => unreachable!("not in Topology::ALL"),
             };
             assert_eq!(g.m(), expected_m, "{t:?}");
             let st = Stats::of(g);
