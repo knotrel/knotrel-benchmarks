@@ -6,7 +6,7 @@ INSERT INTO edges (source, target) VALUES ($1, $2);
 DELETE FROM edges WHERE source = $1 AND target = $2;
 -- Batch of B updates in one transaction, set-based (REVIEW.md 9). A batch names each edge at most
 -- once, so links and cuts commute inside it. $1/$2 are the links' endpoint arrays, $3/$4 the cuts'.
--- The affected-row counts must equal the array lengths.
+-- The affected-row counts must equal the array lengths; the load tool checks them before COMMIT.
 BEGIN;
 INSERT INTO edges (source, target) SELECT * FROM unnest($1::bigint[], $2::bigint[]);
 DELETE FROM edges e USING unnest($3::bigint[], $4::bigint[]) AS c(s, t)

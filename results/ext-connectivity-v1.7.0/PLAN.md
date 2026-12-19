@@ -33,6 +33,23 @@ the original Italian and translated:
 The authorization to run this campaign in parallel with Knotrel 1.8.0 development is recorded
 on #15.
 
+**Approval of the S0 recommendations (r3, 2026-12-19).** After the first S0 tranche
+(`s0/REPORT.md`), the maintainer approved recommendations 1–8 with these conditions, quoted in the
+original Italian and translated. They bind this protocol and the tools.
+
+| Item | Original | Effect on this protocol |
+| --- | --- | --- |
+| A1 G3 | "Approvo 1 s come soglia principale, con sensibilità a 250 ms e regola letterale. Pubblica sempre tutti e tre i risultati, compreso il numero di risposte obsolete e il ritardo massimo osservato. Dichiara che la soglia è stata scelta dopo S0 e prima delle misure formali." ("I approve 1 s as the main threshold, with sensitivity at 250 ms and the literal rule. Always publish all three results, including the number of stale answers and the largest observed lag. Declare that the threshold was chosen after S0 and before the formal measurements.") | 10.4, 12.3 |
+| A2 Dispatcher | "Approvo, con verifica in S1 anche ai ritmi inferiori e configurazione identica per tutti i sistemi." ("Approved, with a check in S1 at the lower rates too and an identical configuration for every system.") | 8.2, 17 (S1) |
+| A3 Client limited | "Approvo la regola della sezione 9.4. Riporta i risultati come limiti inferiori, escludendoli dai rapporti prestazionali e dalle conclusioni comparative. Verifica prima la causa dei ritardi in S1." ("I approve the rule of section 9.4. Report the results as lower bounds, excluding them from the performance ratios and from the comparative conclusions. First check the cause of the delays in S1.") | 3, 9.4, 17 (S1) |
+| A4 PostgreSQL memory | "Approvo il conteggio della memoria condivisa una sola volta. Se il metodo non supera la validazione, riporta il limite superiore e considera irrisolta la conformità al budget di 6 GB. Nessuna dichiarazione di conformità o superiorità basata su quella misura." ("I approve counting the shared memory once. If the method does not pass validation, report the upper bound and consider compliance with the 6 GB budget unresolved. No claim of compliance or superiority based on that measurement.") | 9.2, 12.2 |
+| A5 Recursive CTE | "Approvo. A 1M pubblica anche timeout, tasso di successo e throughput delle sole query completate correttamente. A 100k mantieni le fasi di 20 s e il p95, verificando che il campione sia sufficiente." ("Approved. At 1M also publish timeouts, success rate and the throughput of correctly completed queries only. At 100k keep the 20 s stages and the p95, checking that the sample is sufficient.") | 8.1, 9.1, 12.2 |
+| A6 Logging | "Approvo `RUST_LOG=warn`, con A/B in S1 e documentazione del costo misurato. Verifica che anche Neo4j e PostgreSQL abbiano configurazioni di logging comparabili e appropriate per un ambiente di produzione." ("I approve `RUST_LOG=warn`, with an A/B in S1 and documentation of the measured cost. Check that Neo4j and PostgreSQL also have comparable logging configurations, appropriate for a production environment.") | 5.2, 5.3, 5.4, 17 (S1) |
+| A7 Retention | "Approvo la conservazione integrale dei dati grezzi compressi con zstd. Nessun campionamento o scarto senza ulteriore autorizzazione." ("I approve keeping all raw data, compressed with zstd. No sampling or discarding without further authorization.") | 9.1, 16 |
+| A8 Deviations | "Approvo condizionatamente le sei deviazioni. La quinta richiede la revisione indipendente dell'SQL e la sesta la validazione in S1 prima del freeze." ("I approve the six deviations conditionally. The fifth requires the independent review of the SQL and the sixth its validation in S1 before the freeze.") | TOOLING.md, 17 (S1) |
+| A9 CPU accounting | "Approvo la correzione della contabilizzazione CPU. Le misure S0 interessate devono essere identificate esplicitamente come inattendibili se non recuperabili dai dati originali." ("I approve the correction of the CPU accounting. The affected S0 measurements must be explicitly identified as unreliable if they cannot be recovered from the original data.") | `s0/REPORT.md` |
+| A10 Archive and next step | "Autorizzo l'archiviazione degli output S0 e la cancellazione della copia locale esclusivamente dopo aver verificato integrità, completezza e leggibilità dell'archivio, conservando un manifest con checksum. Procedi con S1. Prima del freeze definitivo portami i risultati delle verifiche, le configurazioni definitive, il budget di tempo e lo spazio disco necessario. Le misure formali restano subordinate alla mia approvazione." ("I authorize archiving the S0 outputs and deleting the local copy only after verifying the archive's integrity, completeness and readability, keeping a manifest with checksums. Proceed with S1. Before the final freeze bring me the results of the checks, the final configurations, the time budget and the disk space needed. The formal measurements remain subject to my approval.") | 16, 17 |
+
 **In short:**
 
 - **Reference version.** The published Knotrel **1.7.0** release artifact for macOS arm64
@@ -149,8 +166,8 @@ not running during a window, which matches the preflight's default.
   product's configuration, and actual use is measured. A stack whose peak memory exceeds its
   declared budget (section 5.5) is reported as EXCEEDS_BUDGET for that cell.
 - The load tool shares the CPUs with the system under test. Its CPU use and its send-time
-  lateness are recorded. Observations where the load tool lacked headroom are INVALID
-  (section 9.4).
+  lateness are recorded. A stage where the load tool lacked headroom or sent late is
+  CLIENT_LIMITED (section 9.4, r3: a stage flag, not an INVALID observation).
 
 A decisive durable comparison on each product's production platform, with caps per stack and
 a separate load host, needs a Linux setup (section 13).
@@ -235,6 +252,7 @@ shows that difference, and the report states it next to every G2 result.
 | Inspection mode | off | it adds memory per node |
 | `KNOTREL_MAX_PENDING_JOBS` | 256 (r2) | the default queue of 32 jobs would answer `busy` below the 256 requests in flight the load tool allows, a limit the other products do not have at that level. `busy` answers are still counted and reported apart from other errors (exploration E6, REVIEW.md 6). |
 | `KNOTREL_REQUEST_TIMEOUT_MS` | 2000 (r2) | the same 2 s budget as the other products' measured queries (9.1; REVIEW.md 5) |
+| `RUST_LOG` | `warn` (r3, A6) | the default `info` writes one log line per request inside the timed interval; PostgreSQL (`log_statement = none`) and Neo4j Community (no query log) write none. `warn` keeps warnings and errors. The cost of `info` is measured by a non-formal A/B in S1 and published. |
 | `KNOTREL_HEADER_READ_TIMEOUT_MS` | 60000 (r2) | the default 5 s would close idle keep-alive connections of the load tool between arrivals at low rates (REVIEW.md 7) |
 | Initial load | G1, G2: `POST /v1/batch`, 1024 links per request, since durable and standalone graphs have no bulk import. G3: the feeder's snapshot import (`/v1/feeder/import`). | the only supported paths. Import time includes them. |
 
@@ -327,6 +345,7 @@ with the reason recorded):
 | `fsync`, `synchronous_commit`, `full_page_writes` | on, on, on (G1, G3); `synchronous_commit=off` (G2) | the group's contract |
 | `wal_sync_method` | `fsync_writethrough` | issues `F_FULLFSYNC` on macOS, like Knotrel (5.6) |
 | `wal_level` | `replica` (G1, G2), `logical` (G3) | `logical` is required by the feeder. It costs extra WAL, and that cost is part of G3. |
+| Logging (r3, A6) | product defaults for statements: `log_statement = none`, `log_min_duration_statement = -1`, `log_min_error_statement = error`; plus `log_checkpoints = on`, `log_autovacuum_min_duration = 0` | no line per successful statement, as in production; a failed statement (for example a timeout) is logged with its text. Checkpoint and autovacuum lines are a few KB per observation (S0: about 10 KB per ramp) and help interpret latency. |
 | `max_wal_size`, `checkpoint_timeout` | 4 GB, 15 min | no forced checkpoint inside a stage. Checkpoints that do occur are logged and reported. |
 | batches | set-based: one `INSERT … SELECT FROM unnest(…)` and one `DELETE … USING unnest(…)` per batch, in one transaction (r2, REVIEW.md 9) | the efficient form a user would write; affected-row counts are checked |
 | autovacuum | on, defaults | production default. Its activity is logged. Churn creates dead tuples, and that cost belongs to the arm. |
@@ -380,6 +399,7 @@ Updates:
 | --- | --- | --- |
 | `server.memory.heap.initial_size` = `max_size` | 2 GB | a fixed heap with no resize. The size fits the stack budget. |
 | `server.memory.pagecache.size` | 2 GB | holds the 1M stores, which the import measures |
+| Logging (r3, A6) | distribution defaults: no query log (the S0 exploration's `query.log` stayed empty after queries), HTTP log off, `neo4j.log` and `debug.log` at INFO; GC log on (heap reporting) | no line per query, as in production. GDS writes a few INFO lines per projection (S0: about 16 MB per N4J-GDS ramp of about 2 200 refreshes), part of that arm's work. |
 | transaction timeout | 2 s per measured transaction, set by the driver (r2) | equals the client timeout (9.1). No server-wide `db.transaction.timeout`, which would also cut loads, refreshes and checks (REVIEW.md 4). |
 | `dbms.cypher.forbid_exhaustive_shortestpath` | not set (r2) | inert for S1, which has no exhaustive fallback; the `PROFILE` check of the selection rule covers the risk (REVIEW.md 16) |
 | Cypher runtime | Community default (slotted) | pipelined and parallel are Enterprise-only (section 18) |
@@ -577,6 +597,15 @@ PG-BFS runs at PG-CTE's rates (r2).
 - `R_low_u` applies the same rule to update-heavy saturation. In G1, update throughput is
   bounded by the flush (Knotrel durable measured about 300–400 synced batches/s on this host
   in v1.4.0), so W3 rates are low and the same for every arm.
+- **An arm with no holding rate (r3, A5).** If an arm holds no calibration step at any rate
+  (PG-CTE at 1M in S0: its long-distance queries exceed the 2 s timeout at any load), the rates
+  of the cell come from the arms that hold one. That arm runs the same offered load; its M and
+  MH stages are reported with timeouts, success rate and the throughput of correct answers only,
+  and its latencies take no part in ratios.
+- **Stage length at low rates (r3, A5).** M stages stay at 20 s. Where the rate gives fewer
+  than 1 000 successful requests per stage-class, p99 is TAIL_LIMITED and p95 is the compared
+  tail, provided it has at least 200 successful requests per stage-class and round (at least
+  10 observations above it); below that, p95 is TAIL_LIMITED too.
 
 **Concurrency.** Open-loop requests go out at their intended times over a pool of at most 64
 connections, with at most 256 requests in flight. Updates go to 4 writer lanes, partitioned
@@ -590,6 +619,11 @@ that cannot be sent because 256 are already in flight counts as failed (`not_sen
 intended time. A response after the 2 s timeout counts as `timeout`. Neither is dropped from
 throughput accounting: offered load, successful throughput and every failure class are
 reported together.
+
+**Dispatch (r3, A2).** The load tool's dispatcher yields for the whole interval before each
+send (`--dispatch-spin-us` 1 000 000, the default of `xcomp load`), with the same setting for
+every arm and system. S0 measured a send-lateness p99 at or below 25 µs at 300–10 000/s for about
+one load-tool core; S1 checks it at the lowest frozen rates.
 
 **Retries (r2, REVIEW.md 10).** An update that fails with a transient error the product
 documents as retryable (a Neo4j `TransientError` such as a deadlock, a PostgreSQL
@@ -610,11 +644,17 @@ reported apart; a second failure counts as `error`. Queries are never retried.
 | Read-your-writes after cut and relink (G1, G2) | µs from acknowledgement to the next query's answer | lower | stage U |
 
 Latencies are recorded in HDR histograms (1 µs to 60 s, 3 significant digits), one per
-second and class. Raw per-request records are kept for stage U and for one round in four of
-every other stage, for audit.
+second and class. **Every raw per-request record is kept** (r3, A7), compressed with zstd after
+its checks pass; the compressed file is verified by decompressing it and comparing its SHA-256
+with the original's before the original is removed, and the original hashes are kept. No sampling
+or discarding without a further authorization of the maintainer.
+
+At 1M, and for any arm with no holding rate, every stage also reports its timeouts, success rate
+(successful / offered) and the throughput of correct answers (r3, A5).
 
 A p99 needs observations. A stage-class with fewer than 1 000 successful requests reports its
-p99 as `TAIL_LIMITED` (descriptive only), never as an estimate with an interval.
+p99 as `TAIL_LIMITED` (descriptive only), never as an estimate with an interval. A p95 needs at
+least 200 (r3, A5).
 
 ### 9.2 Resources
 
@@ -630,9 +670,17 @@ p99 as `TAIL_LIMITED` (descriptive only), never as an estimate with an interval.
   - Steady memory: the median of the last 10 s of a stage. Peak memory: the maximum over the
     observation.
   - Per process: `phys_footprint` and RSS.
-  - The PostgreSQL stack total counts the shared memory segment once, plus each backend's
-    private footprint, because summing RSS would count `shared_buffers` many times. The method
-    is validated in the smoke run.
+  - The PostgreSQL stack total counts the shared memory segment once (r3, A4): for each
+    process, its `phys_footprint` less its resident pages of the segment, plus the largest
+    such resident part, read with `proc_pidinfo(PROC_PIDREGIONINFO)` at the segment's address.
+    S0 showed that a backend's footprint includes the shared pages it touched (`s0/REPORT.md`,
+    finding 5). The former total, `shared_memory_size` plus every footprint, is reported as an
+    upper bound.
+  - The method is validated in S1 against `vmmap` of every PostgreSQL process. Until it is,
+    PostgreSQL memory totals take no class (`MEMORY_UNVALIDATED`) and support no claim of
+    compliance or superiority; a stack above 6 GB by the upper bound has an unresolved budget
+    status. If the validation fails, the upper bound is reported and compliance with the 6 GB
+    budget stays unresolved.
   - The Neo4j JVM heap in use (GC log) is reported apart from its RSS.
 - **OS file cache.** The change of the host's file-backed memory over each stage (`vm_stat`), reported
   apart from process memory: PostgreSQL and Neo4j read their files through it, Knotrel does not
@@ -665,7 +713,11 @@ p99 as `TAIL_LIMITED` (descriptive only), never as an estimate with an interval.
 A stage is **CLIENT_LIMITED** (r2, REVIEW.md 14) if the load tool's CPU exceeds 1.5 cores on
 average or its send-time lateness p99 exceeds 1 ms in an open-loop stage. Its successful
 throughput is reported as a lower bound of the arm's capacity; its latencies are reported but
-not used in ratios or classes.
+not used in ratios or classes. **Approved condition A3 (r3):** CLIENT_LIMITED results are
+reported as lower bounds and excluded from the performance ratios and from every comparative
+conclusion (they count as no evidence in the statements of 12.3). The report shows, next to each
+flag, the stack's cores and the host load in that stage. S1 checks the cause of the late sends
+seen with PostgreSQL in S0, which core saturation does not explain (`s0/REPORT.md`, finding 2).
 
 An observation is **INVALID**, kept with its reason and not used in estimates, if any of
 these holds:
@@ -717,9 +769,22 @@ disclosed.
 
 A G3 answer is checked against the state at the source position or refresh it reflects.
 - An answer equal to the current state is correct.
-- An answer equal to an older state within the measured lag is `stale_answer`. It is counted
+- An answer equal to an older state within the stale bound is `stale_answer`. It is counted
   and reported with the lag, never merged with correct answers.
 - An answer that matches no recent state is `wrong_answer`.
+
+**Stale bound (r3, A1).** The main bound is **1 s**, the threshold that section 9.3 already uses
+for "a state older than 1 s"; it decides NOT_EQUIVALENT. Every G3 stage is also checked with a
+bound of 250 ms and with the literal rule (the stage's largest measured marker lag). The report
+always publishes all three results, with the stale-answer counts and the largest observed lag.
+**Declaration:** this bound was chosen after the S0 calibration (`s0/REPORT.md`, finding 7) and
+before any formal measurement.
+
+**Batches seen partly applied (r3, independent SQL review).** The Knotrel feeder applies a
+PostgreSQL transaction's changes one by one, so a query can see part of a batch. Query stages M1,
+M2 and MH send single updates only; stage L sends batches of 256 while its queries run. S1 checks
+stage L of PGK-F: if an answer matches a state inside a batch, the oracle must accept every state
+between the batch's start and end, or the report discloses it.
 
 G3 query latency is always shown together with the freshness lag and the stale share. **A
 stale answer is never counted as a faster answer.**
@@ -808,8 +873,11 @@ p99**, and 10 % for resources. Each is written from the perspective of X relativ
 | `SMALLER` / `LARGER` (resources) | the same, for CPU or memory |
 | `EQUIVALENT` / `SIMILAR` | the whole interval is inside the margin |
 | `INCONCLUSIVE` | otherwise |
-| `TAIL_LIMITED` | a p99 with fewer than 1 000 observations per round (descriptive, no class) |
+| `TAIL_LIMITED` | a p99 with fewer than 1 000 observations per round, or a p95 with fewer than 200 (r3) (descriptive, no class) |
+| `CLIENT_LIMITED` | section 9.4: latencies not used, throughput a lower bound, no evidence in statements |
+| `MEMORY_UNVALIDATED` | a memory total of a stack with PostgreSQL before its method is validated (9.2, r3): no class, no claim |
 | `EXCEEDS_BUDGET` | the stack's peak memory is above 6 GB |
+| `BUDGET_UNRESOLVED` | a PostgreSQL stack above 6 GB by its upper bound while the memory method is not validated (r3): neither a breach nor compliance |
 | `NOT_EQUIVALENT` | an oracle mismatch, or a contract the arm cannot meet |
 | `INVALID` | section 9.4 |
 
@@ -831,6 +899,13 @@ converted or merged.
   - `isolated differences`.
 - **Aggregates.** There is no aggregate over topologies, sizes or groups. A topology summary
   lists its cells; it does not average them.
+- **G3 stale-bound sensitivity (r3, A1).** For every G3 arm, dataset and stage, a table gives
+  the wrong and stale answers under the 1 s bound, the 250 ms bound and the literal rule, the
+  largest marker lag, and whether the stage would be NOT_EQUIVALENT under each rule, with the
+  declaration of section 10.4. Only the 1 s bound decides.
+- **No claim from what is not measured soundly (r3, A3, A4).** CLIENT_LIMITED stages and
+  unvalidated PostgreSQL memory totals count as no evidence; no statement of compliance with the
+  memory budget or of superiority rests on them.
 - **Import and cold start.** Medians and ranges of 3 repetitions. There is no interval,
   because three runs cannot support one, and the report says so.
 
@@ -1005,6 +1080,19 @@ edges.
 No Docker image or volume is used. The WAL and transaction logs are reused from window to
 window, not added up.
 
+**Revised estimate after S0 (r3).** S0 measured more than the r2 estimate for three items, and
+full retention (A7) adds the raw records:
+
+| Item | r2 | Measured in S0 or projected (r3) |
+| --- | --- | --- |
+| datasets and traces | 1 GB | 1.7 GB measured (8 traces of 186 MB, datasets 0.34 GB) |
+| pristine data, every arm and dataset | 3.1 GB (1M only) | 6.4 GB measured |
+| raw records, every observation of the core matrix | (one round in four) | about 17 GB uncompressed, projected from S0's request rates (about 110 MB per Knotrel observation, 26 MB per Neo4j one, a few MB per PostgreSQL one); the zstd ratio is measured in S1 |
+| Knotrel logs at `warn` | — | negligible (at `info` S0 wrote about 1.2 GB per Knotrel observation) |
+
+Uncompressed, the peak total becomes about 36 GB; S1 gives the compressed figure. Between
+sessions, closed windows can be archived (AGENTS.md cycle) to keep the start threshold.
+
 **Thresholds.**
 - **Start threshold:** 35 GB free on the whole volume, after the preparation steps.
 - **Stop floor:** 20 GB.
@@ -1065,7 +1153,13 @@ No Docker image is pulled. No external dataset is downloaded: every dataset is g
    - the proposed calendar of sessions.
 
    Nothing below runs before the maintainer confirms.
-7. **Smoke windows** (non-formal, under the window rules):
+7. **Smoke windows: S1** (non-formal, under the window rules; protocol and checks in
+   [`s1/PLAN.md`](s1/PLAN.md), r3):
+   - the approved checks of r3: dispatcher lateness at the lowest frozen rates with one
+     configuration for every system (A2), the cause of the late sends with PostgreSQL (A3), the
+     PostgreSQL memory method against `vmmap` (A4), the 100k sample sizes for p95 (A5), the
+     Knotrel logging A/B (A6), the zstd compression ratio (A7), stage L and deviation 6, and the
+     G3 batch path against the oracle (A8);
    - observation length;
    - warm-up adequacy per arm (r2, exploration finding E2): the R16 median of the first and
      last 5 s within 10 %. Otherwise the warm-up stage is lengthened before the freeze;
@@ -1073,7 +1167,9 @@ No Docker image is pulled. No external dataset is downloaded: every dataset is g
    - oracle checks;
    - balance of the run order.
 8. **Freeze record** `FREEZE.json`. A change caused by the smoke windows is reported to the
-   maintainer before the freeze. The record holds:
+   maintainer before the freeze. Before the final freeze the maintainer receives the results of
+   the S1 checks, the final configurations, the time budget and the disk space needed (r3, A10);
+   formal measurement waits for the maintainer's approval. The record holds:
    - SHAs and artifact hashes;
    - configuration hashes, query texts and plans;
    - seeds and the SHA-256 of every dataset and trace;
@@ -1151,4 +1247,5 @@ All approved by the maintainer on 2026-12-18, with the precisions of section 0.
 | --- | --- | --- |
 | r0 | 2026-12-17 | first draft for review |
 | r1 | 2026-12-18 | maintainer approval of D1–D10 with precisions P1–P7 (section 0): G2 non-durable, with its disk handling explained (5.1); measurement of the PG-BFS criterion (5.3); independent review required (5.7); formal windows capped at 26 h in agreed sessions (14); a pre-freeze package before any smoke or formal window (17) |
+| r3 | 2026-12-19 | maintainer approval of the S0 recommendations with conditions A1–A10 (section 0): G3 stale bound 1 s with 250 ms and literal sensitivity, all published, chosen after S0 (10.4, 12.3); dispatcher full yield for every system (8.2); CLIENT_LIMITED a stage flag, lower bounds, excluded from ratios and conclusions (3, 9.4); PostgreSQL memory counted with the shared segment once, unvalidated totals give no class and no claim, budget unresolved (9.2, 12.2); rate rule for an arm with no holding rate and p95 with a minimum sample (8.1, 9.1); Knotrel `RUST_LOG=warn` (5.2); every raw record kept, compressed with zstd (9.1); partial batches in G3 stage L checked in S1 (10.4); S1 protocol (17, `s1/PLAN.md`). |
 | r2 | 2026-12-18 | proposed in the pre-freeze package, pending the maintainer's confirmation: PG-BFS criterion met and PG-BFS run inside the PG-CTE observation (5.3, 11.1); Q− endpoint order randomized and reported in two sub-classes (7.1); open-loop rates from the G1 main arms (8.1); budget and window-length fallback (14); disk estimate from the exploration (16). Resolutions of the independent review (`REVIEW.md`): P2 fixed to linear work per level and its criterion evaluated again (5.3); GDS labels by `mutate` on generations switched atomically (5.4); per-transaction timeouts of 2 s for every product (5.2–5.4); Knotrel queue and keep-alive limits (5.2); PostgreSQL load order, set-based batches, `shared_buffers` 2 GB, `max_connections` 80 (5.3); Cypher batch with `WHEN` (5.4); Q− endpoints uniform over nodes and Q+l defined as in the code (7.1); retries (8.2); OS file cache reported (9.2); CLIENT_LIMITED stages (9.4); every update path checked against the oracle (10.5); tie rule for the Cypher selection, disclosed as added after the data (5.4). |

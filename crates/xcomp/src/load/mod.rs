@@ -158,6 +158,9 @@ fn write_json(path: &Path, v: &Value) -> Result<(), String> {
     .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Default `--dispatch-spin-us` of `xcomp load`: full yield for every arm (PLAN 9.4).
+pub const DEFAULT_DISPATCH_SPIN_US: u64 = 1_000_000;
+
 /// Entry point of `xcomp load`.
 ///
 /// # Errors
@@ -166,7 +169,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     if a.flag("help") {
         println!(
             "xcomp load --arm ARM --trace FILE --plan FILE --config DIR --out DIR [--knotrel HOST:PORT] \
-             [--pg DSN] [--neo4j HOST:PORT] [--neo4j-db NAME] [--threads N] [--final-sample FILE] [--dispatch-spin-us N (default 2000)] [--skip-final]\n  arms: {ARMS:?}"
+             [--pg DSN] [--neo4j HOST:PORT] [--neo4j-db NAME] [--threads N] [--final-sample FILE] [--dispatch-spin-us N (default 1000000)] [--skip-final]\n  arms: {ARMS:?}"
         );
         return Ok(());
     }
@@ -177,7 +180,10 @@ pub fn run(a: &Args) -> Result<(), String> {
     let out = a.path("out")?;
     let threads: usize = a.opt("threads", 2)?;
     let sample = a.get("final-sample").map(PathBuf::from);
-    let spin = Duration::from_micros(a.opt("dispatch-spin-us", 2000u64)?);
+    // Full yield by default (approved 2026-12-19, S0 report finding 2): the thread yields for the
+    // whole interval before each send. 2 000 µs left the send-lateness p99 above 1 ms at 500/s and
+    // below. The same value applies to every arm.
+    let spin = Duration::from_micros(a.opt("dispatch-spin-us", DEFAULT_DISPATCH_SPIN_US)?);
     let skip_final = a.flag("skip-final");
     let setup = endpoints(&arm, a)?;
     let texts = Texts::load(&config)?;

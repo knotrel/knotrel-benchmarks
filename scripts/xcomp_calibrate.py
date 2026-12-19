@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Non-formal tuning step S0b of the external connectivity comparison (#15): calibration of the open-loop
-rates and the load tool's dispatcher (``results/ext-connectivity-v1.7.0/PLAN.md`` 8.1 and 13 step 4).
+"""Non-formal tuning steps S0b and S1 of the external connectivity comparison (#15): calibration of the
+open-loop rates and the load tool's dispatcher, and the S1 diagnostics (``results/ext-connectivity-v1.7.0/PLAN.md`` 8.1 and 13 step 4).
 
     xcomp_calibrate.py ramp     --camp DIR --arm ARM --dataset ID --mixes M1,M2,M3 --out DIR [--markers]
     xcomp_calibrate.py dispatch --camp DIR --arm ARM --dataset ID --rates 300,1000 --spins 0,2000 --out DIR
     xcomp_calibrate.py rtt      --camp DIR --out DIR            (decision D7: Bolt, SQL and HTTP round trips)
     xcomp_calibrate.py pg-memory --camp DIR --arm PG-CTE --dataset ID --out DIR   (memory maps under load)
+    xcomp_calibrate.py lateness --camp DIR --arm ARM --dataset ID --mix M1 --rates 412 --reps 3 --out DIR
+                                [--renice]      (S1-2: cause of the late sends; renice is diagnostic only)
+    xcomp_calibrate.py pg-memory-validate --camp DIR --arm PG-CTE --dataset ID --out DIR   (S1-3)
 
 Nothing here is a formal measurement. It uses the window runner's restore, start, stop and sampler
 (``run_xcomp_window.py``) and takes the host lock for each stack it starts.
@@ -158,15 +161,17 @@ class Session:
             r = subprocess.run(["vmmap", "-summary", str(pid)], capture_output=True, text=True)
             (self.out / f"vmmap-{role}-{pid}.txt").write_text(r.stdout + r.stderr)
 
-    def step(self, stage: Dict[str, Any], spin_us: Optional[int] = None) -> Dict[str, Any]:
-        """Runs one stage with ``xcomp load --skip-final``; returns its assessment."""
+    def step(self, stage: Dict[str, Any], spin_us: Optional[int] = None,
+             prefix: Sequence[str] = ()) -> Dict[str, Any]:
+        """Runs one stage with ``xcomp load --skip-final`` (behind ``prefix``, a program that execs it,
+        such as ``taskpolicy``); returns its assessment."""
         if rw.free_gb(self.camp) < rw.FLOOR_DISK_GB:
             raise SystemExit(f"disk floor: under {rw.FLOOR_DISK_GB} GB free")
         self.n += 1
         d = self.out / f"step-{self.n:03d}-{stage['name']}"
         d.mkdir()
         (d / "plan.json").write_text(json.dumps({"stages": [stage]}, indent=1) + "\n")
-        argv = [str(self.tools.xcomp), "load", "--arm", self.arm, "--trace", str(self.trace), "--plan",
+        argv = [*prefix, str(self.tools.xcomp), "load", "--arm", self.arm, "--trace", str(self.trace), "--plan",
                 str(d / "plan.json"), "--config", str(self.products.cfg), "--out", str(d / "load"), "--skip-final",
                 *self.products.endpoints(self.arm)]
         if spin_us is not None:
@@ -259,6 +264,121 @@ def dispatch(camp: Path, arm: str, dataset: str, rates: Sequence[float], spins: 
     (out / "summary.json").write_text(json.dumps(rows, indent=2) + "\n")
 
 
+def lateness(camp: Path, arm: str, dataset: str, mix: str, rates: Sequence[float], reps: int, renice: bool,
+             out: Path) -> None:
+    """S1-2 (PLAN r3, A3): send lateness of open-loop steps, ``reps`` times per rate, in three phases:
+
+    1. ``default``: the load tool as in every window;
+    2. ``load-qos``: the load tool under ``taskpolicy -t 0 -l 0`` (highest throughput and latency
+       tiers, a macOS QoS setting that needs no privilege and no unsafe code);
+    3. with ``renice``, ``reniced``: every stack process at nice +10, inherited by the backends
+       PostgreSQL forks later.
+
+    If the lateness disappears in phase 2 or 3, the dispatcher thread was losing the CPU to the
+    stack's processes, and a QoS setting for the load tool is a candidate fix for the maintainer.
+    Both are diagnostics, never used in a formal window. A renice cannot be undone without
+    privileges, so its steps run last and the stack is then stopped. Each step records the stack's
+    cores, the host load average and the process count."""
+    import os
+    rows = []
+    with rw.HostLock(f"S1 lateness {arm} {dataset}", "s1-lateness"), Session(camp, arm, dataset, out) as s:
+        s.step({"name": "warmup", "trace_stage": "warmup", "mode": "closed", "clients": 16, "duration_s": 15})
+        phases = [("default", False, ()), ("load-qos", False, LOAD_QOS)] + \
+            ([("reniced", True, ())] if renice else [])
+        for label, nice, prefix in phases:
+            if nice:
+                for pid in s.stack.pids():
+                    try:
+                        os.setpriority(os.PRIO_PROCESS, pid, 10)
+                    except OSError as e:
+                        rows.append({"renice_error": f"{pid}: {e}"})
+            for rep_ in range(reps):
+                for r in rates:
+                    rec = s.step({"name": f"{mix}-r{int(r)}-{label}-{rep_}", "trace_stage": mix, "mode": "open",
+                                  "rate": r, "duration_s": STEP_S}, prefix=prefix)
+                    rows.append({"phase": label, "rep": rep_, "rate": r, "lateness_us": rec.get("lateness_us"),
+                                 "stack_cores_mean": rec.get("stack_cores_mean"),
+                                 "load_cores_mean": rec.get("load_cores_mean"), "holds": rec.get("holds"),
+                                 "reasons": rec.get("reasons"), "host_loadavg": rec.get("host_loadavg"),
+                                 "stack_processes": len(s.stack.pids())})
+                    print(json.dumps(rows[-1], default=str), flush=True)
+    (out / "summary.json").write_text(json.dumps(rows, indent=2, default=str) + "\n")
+
+
+#: Highest throughput and latency QoS tiers for the load tool (S1-2 diagnostic, ``taskpolicy(8)``).
+LOAD_QOS = ("/usr/sbin/taskpolicy", "-t", "0", "-l", "0")
+VM_STAT_PAGE = __import__("re").compile(r"page size of (\d+)")
+
+
+def anonymous_bytes(vm_stat_text: str) -> Optional[int]:
+    """Host anonymous memory from ``vm_stat`` text: ``Anonymous pages`` plus ``Pages occupied by
+    compressor``, in bytes (an independent, host-level view of process memory, file cache excluded)."""
+    import re
+    m = VM_STAT_PAGE.search(vm_stat_text)
+    page = int(m.group(1)) if m else 16384
+    vals = {}
+    for key in ("Anonymous pages", "Pages occupied by compressor"):
+        mm = re.search(re.escape(key) + r":\s+(\d+)", vm_stat_text)
+        if not mm:
+            return None
+        vals[key] = int(mm.group(1))
+    return sum(vals.values()) * page
+
+
+def pg_memory_validate(camp: Path, arm: str, dataset: str, out: Path) -> None:
+    """S1-3 (PLAN 9.2, r3, A4): validation of the PostgreSQL memory method. Before the stack starts
+    and at three moments of a closed-loop R16 step, it records the host's anonymous memory
+    (``vm_stat``), the sampler's total (segment once), the upper bound, and ``vmmap -summary`` of
+    every PostgreSQL process. The method passes if its total is within 10 % of the increase of the
+    host's anonymous memory over the idle baseline (a quiet host is required; the residual is other
+    processes) and every process's segment resident part is at most its footprint."""
+    import threading
+    base = anonymous_bytes(subprocess.run(["vm_stat"], capture_output=True, text=True).stdout)
+    snaps: List[Dict[str, Any]] = []
+    with rw.HostLock(f"S1 PostgreSQL memory validation {arm} {dataset}", "s1-pg-memory"), \
+            Session(camp, arm, dataset, out) as s:
+        s.step({"name": "warmup", "trace_stage": "warmup", "mode": "closed", "clients": 16, "duration_s": 15})
+
+        def snap(k: int) -> None:
+            time.sleep(3)
+            smp = s.sampler.sample()
+            total, fp, _ = rw.stack_total(smp, pg=True)
+            anon = anonymous_bytes(subprocess.run(["vm_stat"], capture_output=True, text=True).stdout)
+            procs = {}
+            for pid, p in smp["procs"].items():
+                if p["role"] == "load":
+                    continue
+                r = subprocess.run(["vmmap", "-summary", pid], capture_output=True, text=True)
+                (out / f"vmmap-{k}-{pid}.txt").write_text(r.stdout + r.stderr)
+                procs[pid] = {"footprint": p["footprint"], "shared_resident": p.get("shared_resident")}
+            snaps.append({"moment": k, "method_total": total, "upper_bound": rw.stack_total_upper(smp, True),
+                          "sum_footprints": fp, "host_anonymous_increase": None if None in (anon, base) else anon - base,
+                          "segment_found": s.stack.pg_segment_address is not None,
+                          "shared_le_footprint": all((v["shared_resident"] or 0) <= v["footprint"]
+                                                     for v in procs.values()),
+                          "processes": procs})
+
+        def snaps_during() -> None:
+            for k in range(3):
+                snap(k)
+
+        t = threading.Thread(target=snaps_during)
+        t.start()
+        s.step({"name": "R16", "trace_stage": "R16", "mode": "closed", "clients": 16, "duration_s": 15})
+        t.join()
+    verdicts = []
+    for sn in snaps:
+        inc = sn["host_anonymous_increase"]
+        rel = None if not inc else abs(sn["method_total"] - inc) / inc
+        verdicts.append({"moment": sn["moment"], "relative_difference": rel,
+                         "passes": bool(rel is not None and rel <= 0.10 and sn["shared_le_footprint"]
+                                        and sn["segment_found"])})
+    (out / "summary.json").write_text(json.dumps({"baseline_anonymous_bytes": base, "snapshots": snaps,
+                                                  "verdicts": verdicts,
+                                                  "passes": bool(verdicts) and all(v["passes"] for v in verdicts)},
+                                                 indent=2) + "\n")
+
+
 def pg_memory(camp: Path, arm: str, dataset: str, out: Path) -> None:
     """PostgreSQL memory method (TOOLING.md, S0): during a closed-loop R16 step, ``vmmap -summary`` of
     the postmaster and of the two backends with the largest RSS, to see whether a backend's
@@ -321,7 +441,7 @@ def rtt(camp: Path, out: Path) -> None:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("ramp", "dispatch", "rtt", "pg-memory"):
+    for name in ("ramp", "dispatch", "rtt", "pg-memory", "lateness", "pg-memory-validate"):
         s = sub.add_parser(name)
         s.add_argument("--camp", type=Path, required=True)
         s.add_argument("--out", type=Path, required=True)
@@ -332,6 +452,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sub.choices["ramp"].add_argument("--markers", action="store_true")
     sub.choices["dispatch"].add_argument("--rates", default="300,1000,3000")
     sub.choices["dispatch"].add_argument("--spins", default="0,2000,10000")
+    sub.choices["lateness"].add_argument("--mix", default="M1", choices=("M1", "M2", "M3", "MH"))
+    sub.choices["lateness"].add_argument("--rates", required=True)
+    sub.choices["lateness"].add_argument("--reps", type=int, default=3)
+    sub.choices["lateness"].add_argument("--renice", action="store_true")
     a = p.parse_args(argv)
     # SIGTERM (and SIGINT, ignored in background jobs) stop the stack and release the lock cleanly.
     rw.signal.signal(rw.signal.SIGTERM, rw.signal.default_int_handler)
@@ -345,6 +469,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         raise SystemExit("--dataset: not a plain name")
     if a.cmd == "pg-memory":
         pg_memory(camp, a.arm, a.dataset, out)
+        return 0
+    if a.cmd == "pg-memory-validate":
+        if rw.ARMS[a.arm][0] not in ("pg", "pgk"):
+            raise SystemExit("--arm: a PostgreSQL arm")
+        pg_memory_validate(camp, a.arm, a.dataset, out)
+        return 0
+    if a.cmd == "lateness":
+        lateness(camp, a.arm, a.dataset, a.mix, [float(x) for x in a.rates.split(",")], a.reps, a.renice, out)
         return 0
     if a.cmd == "ramp":
         mixes = a.mixes.split(",")

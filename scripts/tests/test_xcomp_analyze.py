@@ -126,8 +126,18 @@ class Fixture:
                 "stack_total_peak_bytes": int(2e9 * spec.get("scale", 1.0)),
                 "stack_rss_peak_bytes": 0, "load_rss_peak_bytes": 0,
                 "exceeds_budget": spec.get("exceeds_budget", False),
-                "jvm_heap_used_peak_bytes": None}
+                "jvm_heap_used_peak_bytes": None,
+                **({"budget_status": spec["budget_status"]} if "budget_status" in spec else {})}
             resources["memory_method"] = "synthetic"
+            resources["pg_memory_method_validated"] = spec.get("pg_memory_validated", True)
+            if spec.get("freshness") is not None:
+                for label in ("250ms", "literal"):
+                    wrong = spec.get("sens_wrong", {}).get(label, 0)
+                    for raw in stages:
+                        write(odir / "checks" / f"{raw}.stale-{label}.json",
+                              {"classes": {"Q+s": {"answered": 990, "correct": 980 - wrong,
+                                                   "wrong": wrong, "ambiguous": 0, "stale": 10,
+                                                   "unchecked": 0}}, "not_equivalent": wrong > 0})
             write(odir / "resources.json", resources)
             write(odir / "checks" / "final.json", {"not_equivalent": spec.get("ne", False)})
         if block == "I":
@@ -186,6 +196,13 @@ class Base(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
+
+    def g2_again(self, obs: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """A second, independent G2 campaign directory (for a contrast inside one test)."""
+        fx = Fixture(Path(self.tmp.name) / "again")
+        fx.window("g2-sparse", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
+                  order_for("PG-CTE-U", "K-CF-M"), obs)
+        return ax.analyze(fx.run)
 
     def g2(self, x_scale: float = 1.0, obs: Optional[List[Dict[str, Any]]] = None,
            **kwargs: Any) -> Dict[str, Any]:
@@ -326,6 +343,45 @@ class RulesTest(Base):
         self.assertEqual(find(result, "R16", "Q+s", "latency_p50_us", "PG-CTE-U")["class"],
                          "SLOWER")
         self.assertEqual(result["statements"][0]["statement"], "insufficient evidence")
+
+    def test_p95_needs_a_sufficient_sample(self) -> None:
+        """Approved condition 5: p95 is compared only with at least P95_MIN successes per round."""
+        result = self.g2(2.0, obs=two_arm("PG-CTE-U", "K-CF-M", 2.0, x={"count": 150}))
+        self.assertEqual(find(result, "R16", "Q+s", "latency_p95_us", "PG-CTE-U")["class"],
+                         "TAIL_LIMITED")
+        self.assertEqual(find(result, "R16", "Q+s", "latency_p50_us", "PG-CTE-U")["class"],
+                         "SLOWER")
+        ok = self.g2_again(two_arm("PG-CTE-U", "K-CF-M", 2.0, x={"count": ax.P95_MIN}))
+        self.assertEqual(find(ok, "R16", "Q+s", "latency_p95_us", "PG-CTE-U")["class"], "SLOWER")
+
+    def test_unvalidated_pg_memory_gives_no_class_and_no_evidence(self) -> None:
+        """Approved condition 4: no memory claim on PostgreSQL until its method is validated."""
+        result = self.g2(2.0, obs=two_arm("PG-CTE-U", "K-CF-M", 2.0,
+                                          x={"pg_memory_validated": False}))
+        for stage, metric in (("R16", "stack_total_steady_bytes"),
+                              ("observation", "stack_total_peak_bytes")):
+            pair = find(result, stage, "-", metric, "PG-CTE-U")
+            self.assertEqual(pair["class"], "MEMORY_UNVALIDATED")
+            self.assertNotIn("change_pct", pair)
+        self.assertEqual(find(result, "R16", "-", "stack_cores_mean", "PG-CTE-U")["class"],
+                         "LARGER")
+        statement = result["statements"][0]
+        self.assertIn("MEMORY_UNVALIDATED", statement["classes"])
+
+    def test_budget_unresolved_is_neither_breach_nor_compliance(self) -> None:
+        result = self.g2(2.0, obs=two_arm("PG-CTE-U", "K-CF-M", 2.0,
+                                          x={"budget_status": "UNRESOLVED", "exceeds_budget": None}))
+        p50 = find(result, "R16", "Q+s", "latency_p50_us", "PG-CTE-U")
+        self.assertIn("BUDGET_UNRESOLVED:PG-CTE-U", p50["flags"])
+        self.assertNotIn("EXCEEDS_BUDGET:PG-CTE-U", p50["flags"])
+
+    def test_success_rate_and_correct_throughput_are_published(self) -> None:
+        """Approved condition 5: timeouts, success rate and throughput of correct answers."""
+        result = self.g2(2.0)
+        arm = find_cell(result, "R16", "-", "success_pct")["arms"]["PG-CTE-U"]
+        self.assertEqual(arm["median"], 99.0)
+        self.assertIn("PG-CTE-U", find_cell(result, "R16", "-", "throughput_correct_per_s")["arms"])
+        self.assertIn("PG-CTE-U", find_cell(result, "R16", "-", "failures_pct.timeout")["arms"])
 
     def test_invalid_attempt_replaced_by_retry(self) -> None:
         obs = two_arm("PG-CTE-U", "K-CF-M", 2.0)
@@ -509,6 +565,29 @@ class BlocksTest(Base):
         self.assertIsNone(rows[("M1", "-", "lag_p50_ms")]["PG-CTE"])
         self.assertEqual(set(rows[("R16", "Q+s", "latency_p50_us")]),
                          {"stage", "query_class", "metric", "unit", "PG-CTE", "PGK-F"})
+
+    def test_g3_publishes_all_three_stale_rules(self) -> None:
+        """Approved condition 1: 1 s decides; 250 ms and literal, stale counts and the largest
+        lag are always published, with the declaration of when the bound was chosen."""
+        lags = [float(v) for v in range(1, 101)]
+        extra = {"x": {"stages": ["M1"], "freshness": lags, "sens_wrong": {"literal": 15}},
+                 "y": {"stages": ["M1"], "freshness": lags}}
+        self.fx.window("g3-a", "G3", "hub-100000", ["PGK-F", "N4J-GDS"],
+                       order_for("N4J-GDS", "PGK-F", 8),
+                       two_arm("N4J-GDS", "PGK-F", 1.0, rounds=8, **extra))
+        result = ax.analyze(self.fx.run)
+        rows = {(r["arm"], r["stage"]): r for r in result["g3_sensitivity"]}
+        gds = rows[("N4J-GDS", "M1")]
+        self.assertEqual(gds["lag_max_ms"], 100.0)
+        rules = {r["rule"]: r for r in gds["rules"]}
+        self.assertEqual(set(rules), {"1 s (main)", "250 ms", "literal (largest marker lag)"})
+        self.assertEqual(rules["literal (largest marker lag)"]["wrong"], 8 * 15)
+        self.assertTrue(rules["literal (largest marker lag)"]["would_be_not_equivalent"])
+        self.assertFalse(rules["1 s (main)"]["would_be_not_equivalent"])
+        self.assertEqual(rules["1 s (main)"]["stale"], 80.0)
+        md = ax.markdown(result)
+        self.assertIn(ax.G3_DECLARATION, md)
+        self.assertIn("literal (largest marker lag)", md)
 
     def test_censored_lag_percentile_has_no_value(self) -> None:
         lags = [float(v) for v in range(1, 99)]

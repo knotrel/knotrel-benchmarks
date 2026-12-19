@@ -214,6 +214,18 @@ pub enum Conn {
     Neo4j(BoltConn, Option<Arc<Generations>>),
 }
 
+/// Maps an error of a PostgreSQL update: a unique violation (23505) means the link named an edge
+/// that is already present, which is a wrong update, so it is a `Mismatch` like a cut that deletes no
+/// row. Every other error maps as in [`pg_err`].
+fn pg_upd_err(e: tokio_postgres::Error) -> ReqError {
+    match e.as_db_error() {
+        Some(db) if db.code().code() == "23505" => {
+            ReqError::Mismatch(format!("23505 {}", db.message()))
+        }
+        _ => pg_err(e),
+    }
+}
+
 fn pg_err(e: tokio_postgres::Error) -> ReqError {
     if let Some(db) = e.as_db_error() {
         let code = db.code().code();
@@ -443,7 +455,7 @@ impl Conn {
                         .client
                         .execute(st, &[&(s as i64), &(t as i64)])
                         .await
-                        .map_err(pg_err)?;
+                        .map_err(pg_upd_err)?;
                     return if n == 1 {
                         Ok(())
                     } else {
@@ -455,20 +467,22 @@ impl Conn {
                 let ni = tx
                     .execute(&p.batch_ins, &[&ls, &lt])
                     .await
-                    .map_err(pg_err)?;
+                    .map_err(pg_upd_err)?;
                 let unused: Vec<i64> = Vec::new();
                 let nd = tx
                     .execute(&p.batch_del, &[&unused, &unused, &cs, &ct])
                     .await
-                    .map_err(pg_err)?;
-                tx.commit().await.map_err(pg_err)?;
+                    .map_err(pg_upd_err)?;
+                // The counts are checked before COMMIT: a wrong batch is rolled back (the
+                // transaction is dropped) instead of becoming durable and, in G3, replicated.
                 if ni as usize != ls.len() || nd as usize != cs.len() {
                     return Err(ReqError::Mismatch(format!(
-                        "inserted {ni}/{}, deleted {nd}/{}",
+                        "inserted {ni}/{}, deleted {nd}/{} (rolled back)",
                         ls.len(),
                         cs.len()
                     )));
                 }
+                tx.commit().await.map_err(pg_err)?;
                 Ok(())
             }
             Conn::Neo4j(c, _) => {

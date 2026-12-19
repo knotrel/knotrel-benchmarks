@@ -10,6 +10,12 @@ it and is corrected; the figures are recomputed from the samples already collect
 The rates, the hold decisions and every other finding are unchanged. Revision 1 is kept in the
 history of this file (commit 95ae89b).
 
+**Revision 3 (2026-12-19).** Following the maintainer's condition A9 (PLAN section 0, r3), the
+S0 figures that cannot be recovered from the original data are now identified explicitly as
+unreliable: 34 PostgreSQL steps whose CPU could be understated (finding 9), and every
+`superseded-*` directory. Finding 2 now rests on the reliable steps only, and its conclusion is
+unchanged. The open decisions of revision 2 were approved with conditions (PLAN r3).
+
 **This is not a measurement.** S0 is the tuning phase of PLAN.md section 13 (steps 2–4). Its numbers
 are used to choose the open-loop rates and to settle the tools' open items before the freeze. They
 were taken without window rules, at 10 s per step, and must not be quoted as results of the
@@ -94,6 +100,9 @@ Send lateness (intended to actual dispatch) on K-CF-M, 100k sparse-d4, W1
   - *Corrected in revision 2:* revision 1 said that PostgreSQL's backends took every core. With
     the corrected CPU accounting, PostgreSQL's late steps ran at 1.8–6.4 stack cores of 8, and its
     steps without lateness reached 3.9. Neo4j's late steps ran at 0.4–3.0 cores.
+  - *Revision 3:* counting only the steps whose CPU is reliable (finding 9), PG-CTE's 21 late
+    steps ran at 1.8–4.8 cores and PG-CTE-U's 8 at 1.9–5.5. The 8 unreliable late steps could
+    be understated by at most 0.3–1.3 cores.
   - So core saturation does not explain the lateness, and S0 does not show the cause. One
     hypothesis, not tested: PostgreSQL's many backend processes waking together compete with the
     dispatcher thread for the 4 performance cores.
@@ -252,6 +261,20 @@ the processes present in both. A process that starts or exits inside the stage l
   figure needed to be withdrawn: every step could be recomputed.
 - **The raw `resources.json` and `steps.jsonl` in the evidence keep the published (wrong) values.**
   This file and `data/cpu-revision.json` are the correction.
+- **What cannot be recovered (revision 3).** A process that exits inside a stage loses the CPU it
+  used after its last 200 ms sample. A PostgreSQL backend is single-threaded, so each exit
+  understates the stage by at most one core for one sampling interval.
+  - **Unreliable: 34 steps**, all PostgreSQL (PG-CTE and PG-CTE-U, 100k and 1M cells). In each,
+    this bound could change the stack cores by more than max(0.05 cores, 5 %). They are marked
+    `unreliable` in `data/cpu-revision.json`, with the number of exits and the bound in
+    CPU-seconds.
+  - Most of these steps show 62–64 exits: that matches the load tool's 64 connections closing at
+    the end of the stage, when their backends are probably idle. The bound is therefore a worst
+    case, but the data cannot show the true value.
+  - In those steps the recomputed stack cores are a lower bound. No rate, hold decision or other
+    finding depends on them.
+  - **Also unreliable:** every CPU figure in the `superseded-*` calibration directories. They were
+    not recomputed: they were superseded for other reasons, and the report uses none of them.
 
 ## Open decisions (none was taken here)
 
