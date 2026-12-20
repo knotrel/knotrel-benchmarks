@@ -88,11 +88,32 @@ At least the items of plan section 18, plus anything found during collection. Fo
 a result holds for that graph, not for its family; the road network is an induced subgraph with
 an artificial boundary; the churn rule is our own choice (restore).
 
-## 10. Reproduction and evidence
+## 10. Reproducing these results
 
-- Commands; the location of the raw evidence on the host and in the archive repository;
+Follows [PLAN.md](PLAN.md) section 22. Every number in this report must be reproducible from what
+this section publishes.
+
+- **Identities:** the commit SHAs of this repository and of `knotrel`, with their dirty state;
+  the toolchain; the SHA-256 of every measured binary (load tool and products); product versions,
+  download URLs and SHA-256; configuration files, SQL, Cypher and plans, by commit permalink.
+- **Inputs:** seeds, generator and importer versions, and the SHA-256 of every dataset, id map,
+  trace and final-state sample. For real-world graphs: the source URLs, the downloads' SHA-256,
+  the conversion script (`scripts/xcomp_r4_rebuild.sh`) and the checksum list
+  ([`r4/SHA256SUMS`](r4/SHA256SUMS)).
+- **Host:** the preflight reports of every window.
+- **Steps from a clean checkout:** the build command, the input rebuild with its checksum check,
+  `prepare`, and the exact `run_xcomp_window.py window` command of one window, with its
+  specification and plan files.
+- **Re-running the analysis from the archived raw data:**
+  - the archive's name and location in `knotrel/knotrel-qualification-evidence`;
+  - the manifest checks (`.PARTS.sha256` where split, `.tar.zst.sha256`, `.FILES.sha256`,
+    `records.sha256`);
+  - the analyzer command and the analyzer's SHA-256.
+- **What is not reproduced exactly:** timing on another run or host. State the bounds that apply
+  (independent runs, balanced order, rounds, order-statistic intervals, margins, the
+  interference gate), and the observed spread over rounds.
+- **Evidence:** where the raw evidence lies on the host and in the archive repository, with the
   checksums.
-- The exact SQL and Cypher, plans and configuration files, by commit permalink.
 
 ## 11. Follow-up
 

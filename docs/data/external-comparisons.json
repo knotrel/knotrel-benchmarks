@@ -18,6 +18,7 @@
         "S1 session A ran on 2026-12-19 (non-formal; its report is not published yet). The maintainer then approved two experiments limited to the benchmark tooling: a thread QoS class for the load tool's dispatcher, identical for every system, with the lower-bound rule kept if client-side lateness persists; and a host-wide incremental anonymous memory method, adopted only if its repeatability, background noise and comparability with Knotrel and Neo4j are verified, otherwise PostgreSQL budget compliance stays unresolved. Both are implemented, and one 90-minute window is planned for the flush check, the QoS re-check and the memory validation; the logging A/B does not fit and moves to a later window. Formal measurements still await the maintainer's approval.",
         "On 2026-12-19 the maintainer approved protocol revision r4 with its recommendations: a block of three real-world graphs from the SNAP collection (a road network as an induced 1M-node subgraph of roadNet-PA, web-Google, com-Amazon) with the G1 arms, workloads and oracle; the three files are downloaded once with their checksums frozen, kept private, and only derived statistics, checksums and results are published, with citations; the cap on formal windows is raised from 26 h to 30 h to fit the block's 4.2 h; no G2, G3 or block I on these graphs for now. Nothing on these graphs has been measured.",
         "On 2026-12-19 the three approved SNAP files were downloaded once, with their SHA-256 recorded, and imported by a new importer into canonical datasets; every published node and edge count is reproduced, and an independent Python oracle recomputes the canonical files and every statistic from the downloads alone, with no disagreement. Traces from frozen seeds respect the restore rule. On com-Amazon, cuts split off so little that almost every negative query moves to the long positive class, as the approved rule says; this is reported to the maintainer. Rate calibration and a smoke round on these graphs still need products and wait for the next S1 session.",
+        "On 2026-12-20, at the maintainer's request that every numerical test be reproducible, the protocol gained a section on reproducing the results: what is published for every number, the steps from a clean checkout to the inputs, one window and the analysis of archived raw data, and what cannot be reproduced exactly (timing), with the bounds the protocol gives. The real-world inputs were rebuilt twice from the downloads alone, from scratch, with a binary built from a fresh clone: every dataset, id map, subgraph and trace matched its published SHA-256.",
         "S1 night run on 2026-12-20 (non-formal, decisions delegated by the maintainer and taken by approved rules). The dispatcher's thread QoS class does not remove PostgreSQL's late sends, so one setting (default) applies to every system and the affected PostgreSQL cells are reported as lower bounds. The host-wide memory method failed its predeclared criteria and is not adopted, so PostgreSQL budget compliance stays unresolved. Knotrel's info logging costs about 16 % of closed-loop throughput, and warn stays. The G1, G3 and real-world smoke windows completed with every answer correct except three that the protocol's two-state check flags: each matches a valid state between a cut and a restore in flight, and an amendment goes to the maintainer. Most observations were invalidated by macOS background activity, and PostgreSQL overload leaves abandoned backends; both need fixes before the freeze. A freeze package with results, configurations, budget, disk and recommendations awaits the maintainer; nothing is frozen or formally measured.",
         "Reference version: the published Knotrel 1.7.0 macOS arm64 release artifact, verified against its SHA256SUMS; not a local build.",
         "Three equivalence groups: G1 durable and synchronous, G2 non-durable (Knotrel in memory, PostgreSQL unlogged tables, which differ in disk handling), G3 derived index with measured freshness lag. Pairs from different groups are never put in one ratio.",
@@ -95,6 +96,26 @@
         {
           "label": "R4: real-world graphs imported, checks R4-S1 and R4-S2 (non-formal, no product started)",
           "url": "https://github.com/knotrel/knotrel-benchmarks/blob/89c18cb632e78e19f3508c11b4106a4ee10c3578/results/ext-connectivity-v1.7.0/s1/R4-IMPORT.md"
+        },
+        {
+          "label": "Protocol section 22: reproducing these results (2026-12-20, documentation, no rule changed)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/dc02ff26c3a8317be159956a0d82aae382c247ee/results/ext-connectivity-v1.7.0/PLAN.md"
+        },
+        {
+          "label": "Report template with the reproduction section",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/dc02ff26c3a8317be159956a0d82aae382c247ee/results/ext-connectivity-v1.7.0/REPORT_TEMPLATE.md"
+        },
+        {
+          "label": "R4: reproducibility check of the real-world inputs (two rebuilds from scratch, every hash matched)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/dc02ff26c3a8317be159956a0d82aae382c247ee/results/ext-connectivity-v1.7.0/s1/R4-IMPORT.md"
+        },
+        {
+          "label": "R4: SHA-256 of the downloads and of every derived file",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/dc02ff26c3a8317be159956a0d82aae382c247ee/results/ext-connectivity-v1.7.0/r4/SHA256SUMS"
+        },
+        {
+          "label": "R4: conversion and rebuild script",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/dc02ff26c3a8317be159956a0d82aae382c247ee/scripts/xcomp_r4_rebuild.sh"
         },
         {
           "label": "S1 night run, 2026-12-20 (non-formal): QoS, host memory, logging A/B, smoke windows, real-world rates",
