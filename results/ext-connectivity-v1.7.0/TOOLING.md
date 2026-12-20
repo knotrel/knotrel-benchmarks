@@ -200,7 +200,7 @@ pristine state. GDS graph names are unique per run, and the last generation is d
 | `<stage>.rec` | one 32-byte record per request: operation index, outcome, flags, client, intended, sent and done times in ns since the observation's epoch (`crates/xcomp/src/record.rs`) |
 | `<stage>.summary.json` | stage summary, below |
 | `<stage>.freshness.json` | G3: marker commits, probes, lags in ms, censored commits |
-| `final-edges.csv` | PostgreSQL and Neo4j: the exported edge set after the last stage |
+| `final-edges.csv` | PostgreSQL and Neo4j: the exported edge set after the last stage (`final-edges.csv.zst` after the checks, retention `all`) |
 | `final-sample-answers.jsonl`, `final-stats.json` | Knotrel and GDS query paths: answers on 10 000 deterministic pairs, and Knotrel's stats |
 | `gds-refresh.json` | N4J-GDS: start and end of each generation |
 | `run.json` | arm, trace, plan, `result.epoch_unix_ns`, product information, failure if any |
@@ -451,8 +451,11 @@ the tools apply them:
   only; a formal window refuses it. The feeder keeps `info`, which writes no line per change.
 - **Retention (A7).** Retention `all` (the default) compresses each `.rec` with zstd after its
   checks, verifies the archive by decompressing it and comparing SHA-256, and only then removes
-  the plain file; `records.sha256` keeps the original hashes. `all-uncompressed` keeps the plain
-  files. The former `plan` option is refused.
+  the plain file; `records.sha256` keeps the original hashes. Since r5, `final-edges.csv` is
+  handled the same way, after the final check has read it: it becomes `final-edges.csv.zst`, its
+  hash is in `records.sha256`, and a later re-check decompresses it with `zstd -dc`. Nothing is
+  sampled or discarded. `all-uncompressed` keeps the plain files. The former `plan` option is
+  refused.
 - **Load-tool update checks (SQL review, finding 3).** A PostgreSQL batch's row counts are checked
   before COMMIT, and a wrong batch is rolled back; a unique violation on an update is a
   `mismatch`.

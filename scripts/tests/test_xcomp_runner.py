@@ -279,6 +279,42 @@ class ResourceTests(unittest.TestCase):
                 self.assertEqual(back, b)
                 self.assertEqual(sums[name], hashlib.sha256(b).hexdigest())
 
+    @unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
+    def test_compress_records_includes_the_final_edge_export(self):
+        with tempfile.TemporaryDirectory() as d:
+            load = Path(d)
+            edges = "".join(f"{i},{i + 1}\n" for i in range(20000)).encode()
+            (load / "final-edges.csv").write_bytes(edges)
+            (load / "M1.rec").write_bytes(b"r" * 1000)
+            (load / "final-sample-answers.jsonl").write_bytes(b"{}\n")  # small, not compressed
+            out = rw.compress_records(load)
+            self.assertEqual(out["compressed"], ["M1.rec", "final-edges.csv"])
+            self.assertFalse((load / "final-edges.csv").exists())
+            self.assertTrue((load / "final-sample-answers.jsonl").exists())
+            sums = dict(reversed(ln.split("  ")) for ln in (load / "records.sha256").read_text().splitlines())
+            self.assertEqual(sums["final-edges.csv"], hashlib.sha256(edges).hexdigest())
+            back = subprocess.run(["zstd", "-dc", str(load / "final-edges.csv.zst")], capture_output=True).stdout
+            self.assertEqual(back, edges)
+
+    @unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
+    def test_compress_records_keeps_a_file_whose_round_trip_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            load = Path(d)
+            (load / "final-edges.csv").write_bytes(b"1,2\n")
+            fake = load / "zstd-broken"
+            fake.write_text("#!/bin/sh\nexit 1\n")
+            fake.chmod(0o755)
+            out = rw.compress_records(load, zstd=str(fake))
+            self.assertEqual(out["kept_uncompressed"], ["final-edges.csv"])
+            self.assertEqual((load / "final-edges.csv").read_bytes(), b"1,2\n")
+            self.assertFalse((load / "final-edges.csv.zst").exists())
+
+    def test_final_check_runs_before_compression(self):
+        # The final check reads final-edges.csv; compression happens only after every check passed.
+        import inspect
+        src = inspect.getsource(rw.checks)
+        self.assertLess(src.index('"final-edges.csv"'), src.index("compress_records(load)"))
+
     def test_short_stage_is_flagged(self):
         res = rw.resources([sample(0.0, 0, 0, 1, 1)], {"R1": (0.0, 1.0)}, pg=False, lateness_p99_us={},
                            open_stages=[])
