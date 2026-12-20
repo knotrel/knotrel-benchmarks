@@ -158,6 +158,15 @@ pristine state. GDS graph names are unique per run, and the last generation is d
   that finds 256 requests outstanding is `not_sent`; the later updates of an edge with an unsent
   update are `skipped`, as the writer lanes skip them after a failed one. The deadline is 2 s after
   the intended time.
+- **Deadline (r5, PR #143).** This applies in every stage. A request still in flight at its
+  deadline is a `timeout`, and the tool cancels it:
+  - PostgreSQL: a cancel request;
+  - Neo4j: Bolt `RESET`;
+  - Knotrel: a connection close.
+
+  The tool then waits up to 2 s for the request to end, keeping the connection if it does. The
+  record's `done` is the deadline. Flags 8 (`cancelled`) and 16 (`connection closed`) are set, and
+  the summary's `deadline_cancel` counts `{cancelled, reused, closed}`.
   Before each send the thread yields until the send time for the last `--dispatch-spin-us` of
   the interval and sleeps before that. The default, 1 000 000 µs, yields for the whole interval
   (approved after S0, [S0 report](s0/REPORT.md), finding 2); the same value applies to every arm.
@@ -239,8 +248,13 @@ xcomp oracle stats --trace FILE --edges CSV --out FILE
   - S_low, made of the updates acknowledged before the query was sent;
   - S_high, made of the updates sent before its response arrived.
 
-  If both give the same answer, the query must match it, or it is `wrong`. Otherwise it is
-  `ambiguous`. A timed-out update is in S_high from its send time on, and never in S_low.
+  If they differ, the query is `ambiguous`. If they agree, an equal answer is `correct`. A
+  differing answer is checked against the admissible intermediate states (r5, PLAN 10.3, PR #142):
+  the states a linearization of the recorded intervals gives. If one gives the answer, it is
+  `intermediate`; otherwise it is `stale` (G3, below) or `wrong`. When the search limits are
+  reached, the answer stays `wrong` and is also counted in `wrong_unsearched`. A timed-out update
+  is in S_high from its send time on, and never in S_low; the search treats it as taking effect
+  at any time after its send, or never.
 - **G3** (with `--lag-ms`): an answer that differs from the current state but equals some
   acknowledged state within that bound before the send is `stale` (section 10.4). The runner
   checks each G3 stage with 1 s (main), 250 ms and the stage's largest marker lag (PLAN 10.4, r3).
