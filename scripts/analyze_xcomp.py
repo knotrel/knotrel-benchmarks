@@ -45,6 +45,9 @@ Selection of observations (PLAN 9.4, 10.2, 11.2, 15)
   window is analyzed per window, descriptively, with its status in place of every class
   and no contribution to statements. Non-formal windows (SMOKE) are skipped unless
   ``--include-nonformal``; then they are analyzed the same way, labelled ``NONFORMAL``.
+* Block G1-R (r4): a G1 window on a real-world graph (``snap-roadpa-1m``, ``snap-webgoogle``,
+  ``snap-amazon``) is analysed, reported and given statements as block G1-R, never pooled with
+  the generated datasets (the runner's specification says G1).
 * Pooling: the cells of a block and dataset collect pairs from every conforming window of
   that block and dataset (a G3 dataset has two windows of one ABBA quartet each). A pair is
   always two observations of the same window and round (PLAN 11.2).
@@ -126,6 +129,11 @@ SIMILAR. Then, in this order, a cell gets instead:
    ``INCOMPLETE``, or ``NONFORMAL``) in a descriptive per-window analysis (values kept);
 2. ``NOT_EQUIVALENT`` if X or Y has no usable round and at least one of its rounds is not
    equivalent (PLAN 15: a mismatch in every round of a cell);
+2a. ``INSUFFICIENT_SAMPLE`` (r5, R5-4) for every metric of a negative query class (``Q-...``)
+   of ``snap-amazon`` if any round of X or Y has fewer than 200 successful requests in it:
+   values published, no interval, no paired change, no class, no part in any statement; the
+   cells are listed (``insufficient_sample``). Correctness is never excluded: a wrong answer
+   still makes the observation not equivalent;
 3. ``CLIENT_LIMITED`` for time, tail and throughput metrics if any round of X or Y ran its
    stage CLIENT_LIMITED (PLAN 9.4): latencies are reported but not used in ratios or
    classes; throughput is reported as a lower bound with no class. No paired change;
@@ -134,6 +142,11 @@ SIMILAR. Then, in this order, a cell gets instead:
    interval), no paired change, no class (PLAN 9.1). The same for ``latency_p95_us`` below
    200 successful observations per round (approved condition 5: p95 is the compared tail where
    p99 is TAIL_LIMITED, only with a sufficient sample);
+4a. ``TAIL_DESCRIPTIVE`` (r5, R5-3) for ``latency_p95_us`` and ``latency_p99_us`` of a query
+   class in an M stage (M1, M2, M3, MH, PG-BFS's M1 included) on a 100k dataset, at any sample
+   size: median and range with the successful requests per round and in total, no interval, no
+   paired change, no class, no evidence in statements. Below the minimums the cell is
+   TAIL_LIMITED (rule 4) and still carries the flag. The 1M and G1-R cells keep rule 4 alone;
 4b. ``MEMORY_UNVALIDATED`` for the stack memory totals of an arm whose stack includes
    PostgreSQL (PG-CTE, PG-BFS, PG-CTE-U, PGK-F) while ``resources.json`` does not record
    ``pg_memory_method_validated`` true: no paired change, no class, no evidence in statements
@@ -199,7 +212,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyze_cf5 import family_statement, two_sided  # noqa: E402
 from cli_paths import confined, confined_directory  # noqa: E402
 
-SCHEMA = "xcomp-analysis-1"
+SCHEMA = "xcomp-analysis-2"  # 2: r5 rules R5-3, R5-4 and block G1-R
 TRADEOFF_LABEL = "different contracts: not a like-for-like comparison"
 IMPORT_NOTE = ("Median and range of the repetitions, with no interval: three runs cannot "
                "support one (PLAN 12.3).")
@@ -213,9 +226,20 @@ GROUP_OF_ARM = {
 #: Reference (``cluster-forest``) arm per group (PLAN 12.1).
 REFERENCE = {"G1": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
 #: Group of each block; SMOKE mixes every group (pairs then follow GROUP_OF_ARM).
-BLOCK_GROUP = {"G1": "G1", "K": "G1", "G2": "G2", "G3": "G3", "I": None, "SMOKE": None}
+BLOCK_GROUP = {"G1": "G1", "G1-R": "G1", "K": "G1", "G2": "G2", "G3": "G3", "I": None,
+               "SMOKE": None}
 #: Planned paired rounds per block and dataset (PLAN 11.1, 11.3).
-PLANNED_ROUNDS = {"G1": 6, "K": 8, "G2": 8, "G3": 8, "SMOKE": 1}
+PLANNED_ROUNDS = {"G1": 6, "G1-R": 6, "K": 8, "G2": 8, "G3": 8, "SMOKE": 1}
+#: Real-world graphs (r4, PLAN 11.1): a G1 window on one of them is analysed as block G1-R, never
+#: pooled with generated datasets. The runner's specification says block G1 for them.
+REAL_WORLD = {"snap-roadpa-1m", "snap-webgoogle", "snap-amazon"}
+#: Size suffix of the 100k datasets (r5, R5-3: their M-stage per-class tails are descriptive).
+SIZE_100K = "-100000"
+#: Tail metrics that R5-3 makes descriptive.
+TAIL_METRICS = ("latency_p95_us", "latency_p99_us")
+#: R5-4: dataset and query-class prefix whose cells need ``P95_MIN`` successful requests per round.
+AMAZON = "snap-amazon"
+NEGATIVE_PREFIX = "Q-"
 WINDOW_STATUSES = {"CONFORMING", "NONCONFORMING", "STOPPED_NONCONFORMING", "OVER_MAXIMUM",
                    "INCOMPLETE"}
 OBS_STATUSES = {"OK", "INVALID", "FAILED"}
@@ -245,7 +269,8 @@ FAVOURABLE = {"FASTER", "SMALLER"}
 UNFAVOURABLE = {"SLOWER", "LARGER"}
 #: Classes that carry no evidence in a statement (mapped onto CF5's INCOMPLETE token).
 NO_EVIDENCE = {"INCONCLUSIVE", "INCOMPLETE", "TAIL_LIMITED", "CLIENT_LIMITED",
-               "NOT_EQUIVALENT", "INVALID", "MEMORY_UNVALIDATED"}
+               "NOT_EQUIVALENT", "INVALID", "MEMORY_UNVALIDATED", "TAIL_DESCRIPTIVE",
+               "INSUFFICIENT_SAMPLE"}
 
 #: Metric table: name -> (kind, direction, unit). Kind ``descriptive`` and ``context`` have no
 #: paired change and no class.
@@ -445,17 +470,18 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
             for metric in ("latency_p50_us", "latency_p95_us", "latency_p99_us",
                            "latency_max_us"):
                 put(values, stage, cls, metric, None, reason="no successful request",
-                    tail_n=0, **common)
+                    tail_n=0, sample_n=0, **common)
             continue
         p99 = need(lat, "p99", (int, float, str), f"{where} {cls}")
         if isinstance(p99, str) and p99 != "TAIL_LIMITED":
             raise MalformedInput(f"{where} {cls}: p99 is {p99!r}")
-        put(values, stage, cls, "latency_p50_us", number(lat.get("p50"), where), **common)
+        sized = dict(common, sample_n=count)  # successful requests of the stage-class
+        put(values, stage, cls, "latency_p50_us", number(lat.get("p50"), where), **sized)
         put(values, stage, cls, "latency_p95_us", number(lat.get("p95"), where),
-            tail_n=count, tail_min=P95_MIN, **common)
+            tail_n=count, tail_min=P95_MIN, **sized)
         put(values, stage, cls, "latency_p99_us", number(lat.get("p99_descriptive"), where),
-            tail_n=0 if isinstance(p99, str) else count, **common)
-        put(values, stage, cls, "latency_max_us", number(lat.get("max"), where), **common)
+            tail_n=0 if isinstance(p99, str) else count, **sized)
+        put(values, stage, cls, "latency_max_us", number(lat.get("max"), where), **sized)
     put(values, stage, NO_CLASS, "throughput_ok_per_s",
         number(need(summary, "throughput_ok_per_s", (int, float), where), where), **common)
     if stage.startswith("U-"):
@@ -684,6 +710,8 @@ def load_window(directory: Path) -> Dict[str, Any]:
             raise MalformedInput(f"{owhere}: arm {obs['arm']} round {obs['round']} is not in "
                                  "the window's order")
         observations.append({"name": obs_name, "dir": obs_dir, "obs": obs})
+    if block == "G1" and dataset in REAL_WORLD:
+        block = "G1-R"  # analysed as its own block (r4), after the observations' block check
     return {"dir": directory, "name": name, "block": block, "dataset": dataset,
             "status": status, "formal": spec["formal"], "arms": arms,
             "expected_units": expected_units,
@@ -754,12 +782,33 @@ def select_units(window: Dict[str, Any]) -> Tuple[Dict[Tuple[str, int], Dict[str
 # --------------------------------------------------------------------------- cells
 
 
-def summarize_arm(rounds: List[Dict[str, Any]], kind: str) -> Dict[str, Any]:
+def cell_rules(block: str, dataset: str, stage: str, cls: str, metric: str) -> Dict[str, bool]:
+    """Which r5 rules apply to a cell. ``descriptive_tail`` (R5-3): a per-class p95 or p99 of an
+    M stage (``M1``, ``M2``, ``M3``, ``MH``; PG-BFS's ``M1`` included) on a 100k dataset.
+    ``sample_rule`` (R5-4): a negative-query class of ``snap-amazon``. O(1)."""
+    return {"descriptive_tail": dataset.endswith(SIZE_100K) and metric in TAIL_METRICS
+            and stage.startswith("M") and cls != NO_CLASS,
+            "sample_rule": dataset == AMAZON and cls.startswith(NEGATIVE_PREFIX)}
+
+
+def summarize_arm(rounds: List[Dict[str, Any]], kind: str,
+                  rules: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
     """Absolute value of one arm in one cell: median over rounds with its order-statistic
-    interval and coverage (classed kinds), or median and range (descriptive kinds)."""
+    interval and coverage (classed kinds), or median and range (descriptive kinds).
+
+    ``rules`` (``cell_rules``): ``descriptive_tail`` gives the flag TAIL_DESCRIPTIVE and a range
+    instead of an interval, with the sample sizes (R5-3); ``sample_rule`` gives the flag
+    INSUFFICIENT_SAMPLE when a round has fewer than ``P95_MIN`` successful requests (R5-4)."""
+    rules = rules or {}
     usable = [r["value"] for r in rounds if r.get("value") is not None]
     out: Dict[str, Any] = {"rounds": rounds, "n": len(usable),
                            "median": statistics.median(usable) if usable else None}
+    sizes = [r["sample_n"] for r in rounds if r.get("sample_n") is not None]
+    if sizes:
+        out["sample_n"] = {"per_round": sizes, "total": sum(sizes), "min": min(sizes)}
+    descriptive = bool(rules.get("descriptive_tail"))
+    insufficient = bool(rules.get("sample_rule")) and any(
+        r.get("sample_n", 0) < P95_MIN for r in rounds)
     tail_limited = any(
         ("tail_min" in r and r.get("tail_n", 0) < r["tail_min"])
         or (kind == "tail" and r.get("tail_n", TAIL_MIN) < TAIL_MIN) for r in rounds)
@@ -767,6 +816,10 @@ def summarize_arm(rounds: List[Dict[str, Any]], kind: str) -> Dict[str, Any]:
     flags = []
     if tail_limited:
         flags.append("TAIL_LIMITED")
+    if descriptive:
+        flags.append("TAIL_DESCRIPTIVE")
+    if insufficient:
+        flags.append("INSUFFICIENT_SAMPLE")
     if any(r.get("memory_unvalidated") for r in rounds):
         flags.append("MEMORY_UNVALIDATED")
     if limited and kind in ("time", "tail", "throughput"):
@@ -774,7 +827,7 @@ def summarize_arm(rounds: List[Dict[str, Any]], kind: str) -> Dict[str, Any]:
         if kind == "throughput":
             flags.append("LOWER_BOUND")
     out["flags"] = flags
-    if kind in CLASSED_KINDS and not tail_limited:
+    if kind in CLASSED_KINDS and not (tail_limited or descriptive or insufficient):
         out["interval"] = order_interval(usable)
         out["coverage"] = coverage(len(usable))
     else:
@@ -812,7 +865,10 @@ def pair_cell(kind: str, x: str, y: str, arms: Dict[str, Dict[str, Any]],
     client_limited = "CLIENT_LIMITED" in flags_x or "CLIENT_LIMITED" in flags_y
     tail_limited = "TAIL_LIMITED" in flags_x or "TAIL_LIMITED" in flags_y
     memory_unvalidated = "MEMORY_UNVALIDATED" in flags_x or "MEMORY_UNVALIDATED" in flags_y
-    publish = not client_limited and not tail_limited and not memory_unvalidated
+    descriptive = "TAIL_DESCRIPTIVE" in flags_x or "TAIL_DESCRIPTIVE" in flags_y
+    insufficient = "INSUFFICIENT_SAMPLE" in flags_x or "INSUFFICIENT_SAMPLE" in flags_y
+    publish = not (client_limited or tail_limited or memory_unvalidated or descriptive
+                   or insufficient)
     if publish and ds:
         m = statistics.median(ds)
         out["median_log"] = m
@@ -829,10 +885,14 @@ def pair_cell(kind: str, x: str, y: str, arms: Dict[str, Dict[str, Any]],
         cls = label
     elif not_equivalent:
         cls = "NOT_EQUIVALENT"
+    elif insufficient:
+        cls = "INSUFFICIENT_SAMPLE"
     elif client_limited:
         cls = "CLIENT_LIMITED"
     elif tail_limited:
         cls = "TAIL_LIMITED"
+    elif descriptive:
+        cls = "TAIL_DESCRIPTIVE"
     elif memory_unvalidated:
         cls = "MEMORY_UNVALIDATED"
     elif not ds and missing and all(s == "INVALID" for s in missing):
@@ -851,6 +911,10 @@ def pair_cell(kind: str, x: str, y: str, arms: Dict[str, Dict[str, Any]],
         out["flags"].append("CLIENT_LIMITED")
     if tail_limited:
         out["flags"].append("TAIL_LIMITED")
+    if descriptive:
+        out["flags"].append("TAIL_DESCRIPTIVE")
+    if insufficient:
+        out["flags"].append("INSUFFICIENT_SAMPLE")
     if memory_unvalidated:
         out["flags"].append("MEMORY_UNVALIDATED")
     if any(s == "NOT_EQUIVALENT" for a in (x, y) for s in states.get(a, [])):
@@ -912,7 +976,8 @@ def analyze_pool(windows: List[Dict[str, Any]], scope: str, label: Optional[str]
                 continue
             if stage == OBSERVATION_STAGE and arm == "PG-BFS":
                 continue
-            summary = summarize_arm(data[key].get(arm, []), kind)
+            summary = summarize_arm(data[key].get(arm, []), kind,
+                                    cell_rules(block, dataset, stage, cls, metric))
             summary["states"] = [s for _, _, s in unit_states.get(arm, [])]
             if budget.get(arm):
                 summary["flags"].append(budget[arm])
@@ -951,6 +1016,8 @@ def statements(cells: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if cell["scope"] != "pooled":
             continue
         for pair in cell["pairs"]:
+            if pair["class"] == "INSUFFICIENT_SAMPLE":
+                continue  # R5-4: no part in any comparative statement
             key = (cell["block"], topology(cell["dataset"]), pair["x"], pair["y"])
             name = f"{cell['dataset']} {cell['stage']} {cell['query_class']} {cell['metric']}"
             families.setdefault(key, []).append((name, pair["class"]))
@@ -969,6 +1036,20 @@ def statements(cells: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     "cells": len(members),
                     "classes": {c: classes.count(c) for c in sorted(set(classes))},
                     "named_cells": sorted(n for n, c in members if c in against)})
+    return out
+
+
+def insufficient_sample(cells: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Every cell with an INSUFFICIENT_SAMPLE arm (R5-4: the report lists them), with each arm's
+    per-round successful requests. O(cells)."""
+    out = []
+    for cell in cells:
+        arms = {a: s.get("sample_n") for a, s in cell["arms"].items()
+                if "INSUFFICIENT_SAMPLE" in s["flags"]}
+        if arms:
+            out.append({"scope": cell["scope"], "block": cell["block"], "dataset": cell["dataset"],
+                        "stage": cell["stage"], "query_class": cell["query_class"],
+                        "metric": cell["metric"], "arms": arms})
     return out
 
 
@@ -1120,6 +1201,7 @@ def analyze(run: Path, include_nonformal: bool = False) -> Dict[str, Any]:
             "windows": listing, "skipped_windows": skipped, "exclusions": exclusions,
             "cells": cells, "comparisons": comparison_counts(cells),
             "statements": statements(cells), "tradeoff": tradeoff(cells),
+            "insufficient_sample": insufficient_sample(cells),
             "g3_sensitivity": g3_sensitivity(cells), "g3_declaration": G3_DECLARATION,
             "import": imports, "import_note": IMPORT_NOTE}
 
@@ -1184,6 +1266,9 @@ def fmt_arm(summary: Optional[Dict[str, Any]]) -> str:
         lo, hi = summary["range"]
         text += f" (range {fmt(lo)}-{fmt(hi)})"
     text += f" n={summary['n']}"
+    sizes = summary.get("sample_n")
+    if sizes and {"TAIL_DESCRIPTIVE", "INSUFFICIENT_SAMPLE", "TAIL_LIMITED"} & set(summary["flags"]):
+        text += f" requests={sizes['total']} (min {sizes['min']}/round)"  # R5-3: sample sizes
     if summary["flags"]:
         text += " " + ",".join(summary["flags"])
     return text
@@ -1239,6 +1324,18 @@ def markdown(result: Dict[str, Any]) -> str:
         lines.append(f"| {s['block']} | {s['topology']} | {s['arm']} | {s['reference']} | "
                      f"**{s['statement']}** | {s['cells']} | {classes} | "
                      f"{'; '.join(s['named_cells']) or '-'} |")
+    lines += ["", "## Cells with an insufficient sample (R5-4)", "",
+              "Negative-query classes of `snap-amazon` with fewer than 200 successful requests in "
+              "a round: values and correctness published, no class, no part in any statement.", "",
+              "| Scope | Stage | Class | Metric | Arm | Successful requests per round |",
+              "| --- | --- | --- | --- | --- | --- |"]
+    for c in result["insufficient_sample"]:
+        for arm, sizes in sorted(c["arms"].items()):
+            per_round = ", ".join(str(n) for n in (sizes or {}).get("per_round", [])) or "-"
+            lines.append(f"| {c['scope']} | {c['stage']} | {c['query_class']} | {c['metric']} | "
+                         f"{arm} | {per_round} |")
+    if not result["insufficient_sample"]:
+        lines.append("| none | | | | | |")
     scopes: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = {}
     for cell in result["cells"]:
         scopes.setdefault((cell["scope"], cell["block"], cell["dataset"]), []).append(cell)

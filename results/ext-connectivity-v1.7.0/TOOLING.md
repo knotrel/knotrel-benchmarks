@@ -379,6 +379,20 @@ It reads the windows and computes the estimands of section 12:
 - the closed set of statements per topology and group;
 - the descriptive import and cold-start block, and the trade-off tables across groups.
 
+The r5 rules and the r4 block G1-R, from schema `xcomp-analysis-2`:
+
+- **R5-3.** At 100k, the per-class p95 and p99 of the M stages are `TAIL_DESCRIPTIVE`. Each is
+  published with its median, its range and its successful requests per round and in total. It
+  gets no interval, paired change or class, and counts as no evidence in a statement. Below the
+  r3 minimums the cell is `TAIL_LIMITED` and keeps the flag.
+- **R5-4.** A negative query class (`Q-...`) of `snap-amazon` with fewer than 200 successful
+  requests in a round of either arm is `INSUFFICIENT_SAMPLE`. Its values are published, it gets
+  no class, and it takes no part in any statement. The cells are listed in
+  `insufficient_sample` and in their own report table. A wrong answer still makes the
+  observation not equivalent.
+- **G1-R.** A G1 window on a real-world graph is analysed and given statements as block G1-R,
+  never pooled with the generated datasets.
+
 ## Verification without measurement
 
 - `cargo test -p xcomp`: unit tests of the generator, traces, oracle (against breadth-first search
