@@ -27,7 +27,8 @@
         "An independent review of the SQL and Cypher queries, the configurations and the fairness of the comparison is required before the freeze. PL/pgSQL BFS joins only if it meets the preregistered criterion.",
         "The report must list every cell where Neo4j or PostgreSQL is better, and explain why.",
         "Core matrix: 19 formal windows plus 2 smoke windows, about 24 h of host time in about 5 sessions; an optional extended matrix adds 5 windows.",
-        "On 2026-12-20 the maintainer approved protocol revision r5 with conditions. The check of concurrent stages now accepts an answer only if it matches a state that a linearization of the recorded request intervals admits; the three answers S1 had flagged are explained this way, and positive and negative tests show that genuinely wrong answers are still caught, with correctness and freshness counted apart. Requests still in flight at the 2 s deadline are cancelled with each product's own mechanism and still count as failures; a preliminary PostgreSQL test on the 1M hub overload case passed: every cancel took effect, no connection was refused and the process count stayed within the load tool's 64 connections. Tail latencies at 100k are descriptive, negative-query cells of the Amazon graph with too few samples are excluded from comparisons, and the formal directory is kept out of Spotlight's index. An updated disk accounting corrects the freeze package. Nothing is frozen, and the formal measurements still await the maintainer's approval."
+        "On 2026-12-20 the maintainer approved protocol revision r5 with conditions. The check of concurrent stages now accepts an answer only if it matches a state that a linearization of the recorded request intervals admits; the three answers S1 had flagged are explained this way, and positive and negative tests show that genuinely wrong answers are still caught, with correctness and freshness counted apart. Requests still in flight at the 2 s deadline are cancelled with each product's own mechanism and still count as failures; a preliminary PostgreSQL test on the 1M hub overload case passed: every cancel took effect, no connection was refused and the process count stayed within the load tool's 64 connections. Tail latencies at 100k are descriptive, negative-query cells of the Amazon graph with too few samples are excluded from comparisons, and the formal directory is kept out of Spotlight's index. An updated disk accounting corrects the freeze package. Nothing is frozen, and the formal measurements still await the maintainer's approval.",
+        "Attended S1 session on 2026-12-20 (non-formal). The flush check, run by the maintainer with sudo fs_usage, shows that Knotrel, PostgreSQL with fsync_writethrough and Neo4j's transaction log each issue one F_FULLFSYNC per acknowledged commit, so no G1 arm reports its writes separately as G1-w. The G1 smoke window on hub 1M, run from the .noindex campaign directory, had 0 of 3 observations INVALID (5 of 6 the night before) and every answer correct; with the cancel at the 2 s deadline PostgreSQL refused no connection. Links-only and cuts-only batches at 16 and 256 leave PostgreSQL and the Knotrel index equal to the oracle (S1-7). The PostgreSQL memory method is still unvalidated, and the freeze and formal windows still await the maintainer's approval."
       ],
       "protocol": [
         {
@@ -141,6 +142,10 @@
         {
           "label": "Preliminary PostgreSQL cancel test (2026-12-20): PASS, non-formal",
           "url": "https://github.com/knotrel/knotrel-benchmarks/blob/4f82e7d82cc505c97cac5fa1004a7ca92cf9ce4f/results/ext-connectivity-v1.7.0/s1/PRE-PGCANCEL-2026-12-20.md"
+        },
+        {
+          "label": "Attended S1 session (2026-12-20, non-formal): every durable arm issues F_FULLFSYNC per commit; G1 smoke from .noindex with 0 of 3 INVALID; S1-7 pass",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b761bc400e2af1cbed7c9a7657e173ba9a21b1b8/results/ext-connectivity-v1.7.0/s1/ATTENDED-2026-12-20.md"
         }
       ],
       "systems": [
