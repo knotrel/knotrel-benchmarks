@@ -1,8 +1,8 @@
 # External comparison: Knotrel 1.7.0 against Neo4j and PostgreSQL for dynamic connectivity
 
-**Status: approved (revision r1, 2026-12-18); revision r2 proposed in the pre-freeze package
-([PREFREEZE.md](PREFREEZE.md)), pending the maintainer's confirmation; not frozen. Formal
-measurements are not authorized yet.** This document is the protocol of
+**Status: approved (revision r1, 2026-12-18; revision r2, proposed in the pre-freeze package
+[PREFREEZE.md](PREFREEZE.md), confirmed on 2026-12-20; revisions r3–r6 approved); not frozen.
+Formal measurements are not authorized yet.** This document is the protocol of
 [knotrel-benchmarks#15](https://github.com/knotrel/knotrel-benchmarks/issues/15). The
 maintainer approved decisions D1–D10 on 2026-12-18, with the precisions recorded in section
 0. The approval authorizes the downloads, the tooling, the preliminary exploration and the
@@ -72,6 +72,35 @@ section 1. The decisions:
 | R5-3 D-P95 | Tail latencies at 100k descriptive, with values, sample sizes and limits; no unsupported comparative conclusion | 8.1, 9.1, 12.2, 12.3 |
 | R5-4 D-AMZ | The r4 restore rule kept. Q− cells of `snap-amazon` with an insufficient sample labelled `INSUFFICIENT_SAMPLE` and excluded from comparative conclusions. | 12.2, 12.3 |
 | R5-5 Host and disk | Formal campaign directory under a `.noindex` path. Each session waits for background indexing to settle. Log compression and S0 removal only with a second verified copy. Updated disk accounting (`s1/DISK-2026-12-20.md`). | 15, 16 |
+
+**Revision r6 (2026-12-20): block K's windows, scope of the 15 s fallback and block I's tooling.**
+The freeze preparation ([`freeze-prep/FREEZE-PREP.md`](freeze-prep/FREEZE-PREP.md), section 5)
+recommended three decisions. The maintainer answered, verbatim: "Approvo tutte" ("I approve all
+of them"). The details are in [`REVISION-r6.md`](REVISION-r6.md).
+
+| Item | Decision | Sections |
+| --- | --- | --- |
+| R6-1 D-K | Block K runs **3 windows**, one per dataset (100k `sparse-d4`, `ring`, `hub`), with 8 observations each (two ABBA quartets). A window specification holds one dataset, and observations from two windows are never paired. | 11.1, 14 |
+| R6-2 D-15S | The 15 s fallback of section 14 applies **only to the two 1M G1 windows and the three G1-R windows**. Every other window keeps 20 s open-loop stages (A5, R5-3). | 8.1, 14 |
+| R6-3 D-I | Block I runs through the window runner before the freeze, as a tooling change with tests. Its procedure is in TOOLING.md. | 11.1 |
+
+The precision record quoted in section 15 ("K: 2 windows of 2 quartets") is historical, and R6-1
+supersedes it.
+
+**Confirmation of r2 and pre-freeze decisions (2026-12-20).** The final freeze package
+(`s1/FREEZE-PACKAGE-FINAL.md`, section 6) recommended five decisions. The maintainer answered,
+verbatim: "Approvo tutte" ("I approve all of them"). The record is in
+[`freeze-prep/FREEZE-PREP.md`](freeze-prep/FREEZE-PREP.md).
+
+| Item | Decision | Effect on this protocol |
+| --- | --- | --- |
+| D-R2 | Revision r2 is confirmed. | status line; revisions |
+| D-VER | The latest patch of each product is checked on the vendors' pages on the day of the freeze. A newer patch is adopted, followed by its pristine preparation and one non-formal smoke window per affected arm. | 2, 17 |
+| D-IN | The formal campaign directory reads the inputs (datasets, traces, pristine copies) through symlinks to the S0 directory. Work copies and outputs are written under `.noindex`. | 15, 16 |
+| D-FS | The two `fs_usage` traces of the flush check stay on the host only. They are neither published nor archived. | 5.6, 16 |
+| D-CORE | The stray untracked symlink in the sibling `knotrel` checkout is removed, so the checkout is clean at the freeze. | 22 |
+
+The freeze record and the formal sessions each still need the maintainer's explicit approval.
 
 **In short:**
 
@@ -650,6 +679,8 @@ PG-BFS runs at PG-CTE's rates (r2).
   descriptive only, whatever their sample size. Each is published with its sample size and its
   limit (TAIL_LIMITED below the minimums above), with no class, no interval and no comparative
   statement. The stages stay at 20 s.
+- **15 s fallback (r6, R6-2).** The open-loop stages of the two 1M G1 windows and the three G1-R
+  windows last 15 s (section 14). Every other window keeps 20 s.
 
 **Concurrency.** Open-loop requests go out at their intended times over a pool of at most 64
 connections, with at most 256 requests in flight. Updates go to 4 writer lanes, partitioned
@@ -880,7 +911,7 @@ stale answer is never counted as a faster answer.**
 | Block | Groups and arms | Datasets | Rounds per dataset | Stages | Windows |
 | --- | --- | --- | --- | --- | --- |
 | **G1** | K-CF-D, PG-CTE (with PG-BFS in the same observation, 5.3), N4J-CY | 10k `sparse-d4`; 100k `sparse-d4`, `sparse-d16`, `ring`, `hub`, `fragmented`; 1M `sparse-d4`, `hub` (8 datasets) | 6 (each permutation of the 3 arms once) | all of 8.1 except L; PG-BFS: R1, R16, M1 | 8, one per dataset |
-| **K** (internal control) | K-CF-D, K-BFS-D | 100k `sparse-d4`, `ring`, `hub` | 8 (two ABBA quartets) | R1, R16, U, M2 | 2 (no containers or databases) |
+| **K** (internal control) | K-CF-D, K-BFS-D | 100k `sparse-d4`, `ring`, `hub` | 8 (two ABBA quartets) | R1, R16, U, M2 | 3, one per dataset (r6, R6-1; no containers or databases) |
 | **G2** | K-CF-M, PG-CTE-U | 100k `sparse-d4`, `hub` | 8 (two ABBA quartets) | U, M1, M2, M3, MH (read-only stages equal G1's query path) | 2, one per dataset |
 | **G3** | PGK-F, N4J-GDS | 100k `sparse-d4`, `hub` | 8 (two ABBA quartets) | R16, M1, M2 with freshness markers, L | 4: one ABBA quartet per window |
 | **I** (import and cold start) | every system: PostgreSQL logged and unlogged load, Neo4j admin import with constraint, Knotrel durable and standalone batch load, the feeder's snapshot import, the GDS projection | the 8 G1 datasets | 3 independent repetitions, systems in rotated order | load → index → `ready` → first verified query; restart-to-ready | 3 |
@@ -1035,15 +1066,15 @@ window, more if a bounded wait runs.
 | --- | --- | --- | --- | --- |
 | Smoke (non-formal) | 2 | ~45 | 1.5 h | 2 h |
 | G1 | 8 | ~69 (18 observations × 3.5 min, plus about 1 min of PG-BFS stages in each PG observation) | 9.2 h | 11.2 h |
-| K | 2 | ~48 | 1.6 h | 2.1 h |
+| K (r6: 3 windows) | 3 | ~32 (8 observations × ~4 min) | 1.6 h | 2.4 h |
 | G2 | 2 | ~40 | 1.3 h | 1.8 h |
 | G3 | 4 | ~40 (4 observations × ~5 min with stage L, two arms) | 2.7 h | 3.7 h |
 | I | 3 | ~60 | 3.0 h | 3.8 h |
-| **Core total** | **21** (19 formal + 2 smoke) | | **≈ 19.3 h** | **≈ 24.6 h** |
-| **Formal windows only (the cap: 26 h, 30 h from r4)** | **19** | | **≈ 17.8 h** | **≈ 22.6 h** |
-| Spare (only to replace a STOPPED_NONCONFORMING window) | 2 | | | up to 2.8 h (formal total with both spares: ≈ 25.4 h, under the cap) |
+| **Core total** | **22** (20 formal + 2 smoke; r6) | | **≈ 19.3 h** | **≈ 24.9 h** |
+| **Formal windows only (the cap: 26 h, 30 h from r4)** | **20** | | **≈ 17.8 h** | **≈ 22.9 h** |
+| Spare (only to replace a STOPPED_NONCONFORMING window) | 2 | | | up to 2.8 h (formal total with both spares: ≈ 25.7 h, under the cap) |
 | Extended matrix (optional) | 5 | ~63 | 5.3 h | 6.5 h |
-| G1-R real-world graphs (r4) | 3 | ~69 | 3.5 h | 4.2 h (formal total with G1-R: ≈ 26.8 h; with both spares ≈ 29.6 h, under the 30 h cap of R4-3) |
+| G1-R real-world graphs (r4) | 3 | ~69 | 3.5 h | 4.2 h (formal total with G1-R: ≈ 27.1 h; with both spares ≈ 29.9 h, under the 30 h cap of R4-3; r6 adds 0.3 h for the third K window) |
 
 **Before the formal windows** (non-formal, no window rules, still alone on the host):
 - the Neo4j exploration on tiny datasets: about 1.5 h;
@@ -1061,7 +1092,9 @@ is planned on the host (section 15).
 **Window length.** Every window that runs a database is held to the 75-minute cap of
 `docs/qualification-host.md`. If the smoke window projects a G1 window above 72 minutes, the
 open-loop stages of G1 last 15 s instead of 20 s. This fallback is fixed before the freeze. A
-window is never split below one balanced unit.
+window is never split below one balanced unit. **Scope (r6, R6-2):** the fallback applies to the two
+1M G1 windows and the three G1-R windows, whose smoke windows project above 72 minutes. Every
+other window keeps 20 s, as A5 and R5-3 require at 100k.
 
 **Cap (precision P6, raised by r4).** The formal windows may not exceed **30 h** in total (26 h
 before r4, R4-3), counted as host
@@ -1482,4 +1515,6 @@ expect agreement within the published spread on comparable hardware.
 | r4 | 2026-12-19 | approved by the maintainer with recommendations R4-1 to R4-5 (section 0; [`REVISION-r4.md`](REVISION-r4.md)): cap raised to 30 h (P6); block G1-R of three SNAP graphs (`roadNet-PA` as an induced 1M-node subgraph, `web-Google`, `com-Amazon`) with the G1 arms, workloads and oracle (6, 11.1); verified downloads with frozen checksums instead of "no external dataset" (16); restore churn rule for real graphs; budget +4.2 h formal (14); scope (18); report sections (REPORT_TEMPLATE). |
 | r4 (documentation, 2026-12-20) | 2026-12-20 | section 22, "Reproducing these results", added at the maintainer's request: what is published for every number, the steps from a clean checkout, re-running one window, re-running the analysis from the archived raw data with the manifest checks, and what cannot be reproduced exactly (timing) with the bounds the protocol already gives. No rule changed. |
 | r5 | 2026-12-20 | approved by the maintainer with conditions R5-1 to R5-5 (section 0; [`REVISION-r5.md`](REVISION-r5.md)): admissible intermediate states in the check of concurrent stages, the three S1 false positives documented, positive and negative tests (10.3); cancel at the 2 s deadline with each product's own mechanism and a preliminary PostgreSQL test (8.2); descriptive tail latencies at 100k (8.1, 9.1, 12.2, 12.3); `INSUFFICIENT_SAMPLE` for Q− cells of `snap-amazon` (12.2, 12.3); `.noindex` campaign directory and settle wait (15); disk accounting after S1 (16). |
+| r2 confirmed | 2026-12-20 | the maintainer confirmed r2 together with the pre-freeze decisions D-VER, D-IN, D-FS and D-CORE ("Approvo tutte"; section 0). No rule changed. |
+| r6 | 2026-12-20 | approved by the maintainer ("Approvo tutte"; section 0; [`REVISION-r6.md`](REVISION-r6.md)): block K in 3 windows, one per dataset (11.1, 14); the 15 s fallback only for the 1M G1 and the G1-R windows (8.1, 14); block I in the window runner before the freeze (11.1). |
 | r2 | 2026-12-18 | proposed in the pre-freeze package, pending the maintainer's confirmation: PG-BFS criterion met and PG-BFS run inside the PG-CTE observation (5.3, 11.1); Q− endpoint order randomized and reported in two sub-classes (7.1); open-loop rates from the G1 main arms (8.1); budget and window-length fallback (14); disk estimate from the exploration (16). Resolutions of the independent review (`REVIEW.md`): P2 fixed to linear work per level and its criterion evaluated again (5.3); GDS labels by `mutate` on generations switched atomically (5.4); per-transaction timeouts of 2 s for every product (5.2–5.4); Knotrel queue and keep-alive limits (5.2); PostgreSQL load order, set-based batches, `shared_buffers` 2 GB, `max_connections` 80 (5.3); Cypher batch with `WHEN` (5.4); Q− endpoints uniform over nodes and Q+l defined as in the code (7.1); retries (8.2); OS file cache reported (9.2); CLIENT_LIMITED stages (9.4); every update path checked against the oracle (10.5); tie rule for the Cypher selection, disclosed as added after the data (5.4). |

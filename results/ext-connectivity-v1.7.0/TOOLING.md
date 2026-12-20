@@ -381,6 +381,15 @@ maps under load). S1 added:
 The 90-minute S1 window that uses them is planned in [`s1/WINDOW-90.md`](s1/WINDOW-90.md). `xcomp_s0_summary.py` turns the ramps into the candidate rates of PLAN 8.1. The
 first tranche is reported in [`s0/REPORT.md`](s0/REPORT.md).
 
+## Formal plans and specifications: `scripts/xcomp_freeze_specs.py`
+
+`xcomp_freeze_specs.py --out DIR` writes the stage plans and window specifications of the formal
+matrix, their run order (`ORDER.json`, through `schedule`), the rates of every cell (`RATES.json`)
+and `SPECS.sha256`. It recomputes the rates from the S0 and R4-S3 saturations with PLAN 8.1 and
+the r3 rule, and stops if a published rate differs. The output is deterministic. The first run is
+recorded in [`freeze-prep/FREEZE-PREP.md`](freeze-prep/FREEZE-PREP.md). Revision r6 adds block K as
+one window per dataset and block I's three windows (one repetition each, `import_schedule`).
+
 ## Analysis: `scripts/analyze_xcomp.py`
 
 It reads the windows and computes the estimands of section 12:
