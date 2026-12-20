@@ -71,6 +71,17 @@ class ExplainSqlTests(unittest.TestCase):
         for want in ("insert, 16 links, custom plan", "delete, 256 cuts, custom plan", "insert, generic plan"):
             self.assertIn(want, labels)
 
+    def test_execute_parameters_are_constants(self):
+        # PostgreSQL refuses a subquery as an EXECUTE parameter ("cannot use subquery in
+        # EXECUTE parameter"), seen on the host on 2026-12-20.
+        sql = dict((label, s) for label, s in s17.explain_sql("INSERT x", "DELETE y"))
+        for label, s in sql.items():
+            if "EXECUTE" in s:
+                self.assertNotIn("SELECT", s, label)
+        self.assertIn("'{1,2,3,", sql["insert, 16 links, custom plan"])
+        self.assertIn(",16}'::bigint[]", sql["insert, 16 links, custom plan"])
+        self.assertIn(",256}'::bigint[]", sql["delete, 256 cuts, custom plan"])
+
     def test_statements_of_the_reviewed_files(self):
         root = Path(__file__).resolve().parents[2] / "results/ext-connectivity-v1.7.0/config/postgresql"
         for f in ("updates.sql", "updates-g3.sql"):
