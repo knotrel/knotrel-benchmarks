@@ -72,6 +72,8 @@ wrong_/stale_answers_literal descriptive                    G3 sensitivity check
 success_pct                 descriptive                     ok_requests / offered
 throughput_correct_per_s    descriptive                     throughput_ok x (ok - wrong) / ok
 ambiguous_share             descriptive                     checks: ambiguous / answered
+intermediate_answers        descriptive                     checks (r5): answers explained only by an
+                                                            admissible intermediate state (PLAN 10.3)
 stale_share                 descriptive                     checks: stale / answered
 rw_after_cut_us, _link_us   time        lower      10 %     median of the U-bridge lists
 stack_cores_mean            resource    lower      10 %     resources.json
@@ -265,6 +267,7 @@ METRICS: Dict[str, Tuple[str, Optional[str], str]] = {
     "success_pct": ("descriptive", "higher", "%"),
     "throughput_correct_per_s": ("descriptive", "higher", "requests/s"),
     "ambiguous_share": ("descriptive", None, "%"),
+    "intermediate_answers": ("descriptive", None, "count"),
     "stale_share": ("descriptive", "lower", "%"),
     "rw_after_cut_us": ("time", "lower", "µs"),
     "rw_after_link_us": ("time", "lower", "µs"),
@@ -473,13 +476,15 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
         put(values, stage, NO_CLASS, f"failures_pct.{outcome}",
             100.0 * n / denominator if denominator else None,
             **({} if denominator else {"reason": "nothing offered"}))
-    answered = wrong = ambiguous = stale = 0.0
+    answered = wrong = ambiguous = stale = intermediate = 0.0
     for cls, counts in need(checks, "classes", dict, f"{where} checks").items():
         answered += number(need(counts, "answered", (int, float), f"{where} {cls}"), where)
         wrong += number(counts.get("wrong", 0), where)
         ambiguous += number(counts.get("ambiguous", 0), where)
         stale += number(counts.get("stale", 0), where)
+        intermediate += number(counts.get("intermediate", 0), where)
     put(values, stage, NO_CLASS, "wrong_answers", wrong)
+    put(values, stage, NO_CLASS, "intermediate_answers", intermediate)
     put(values, stage, NO_CLASS, "stale_answers", stale)
     ok_requests = number(need(summary, "ok_requests", (int, float), where), where)
     if denominator:
