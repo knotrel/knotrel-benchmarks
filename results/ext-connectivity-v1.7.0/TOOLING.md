@@ -390,6 +390,28 @@ the r3 rule, and stops if a published rate differs. The output is deterministic.
 recorded in [`freeze-prep/FREEZE-PREP.md`](freeze-prep/FREEZE-PREP.md). Revision r6 adds block K as
 one window per dataset and block I's three windows (one repetition each, `import_schedule`).
 
+## Freeze record: `scripts/xcomp_freeze_record.py`
+
+`xcomp_freeze_record.py` builds `FREEZE.json` (PLAN 17 step 8). Without the maintainer's
+verbatim approval (`--approval`) the record is a `DRAFT`. It records:
+- the hashes of the protocol documents;
+- the commit and dirty state of this repository and of `knotrel`;
+- every script the runner, the analyzer and the settle wait load (their import closure);
+- every configuration file;
+- the load tool, with the commit it was built from;
+- the products: executables, tree hashes and downloaded archives;
+- tree hashes of every dataset, trace and pristine copy, checked against the S0 `INPUTS.sha256`;
+- every frozen specification, the run order and each window's seed;
+- the runner's thresholds and the analyzer's schema;
+- block I as `smoke pending`;
+- the session plan and the host's identity.
+
+The per-file input list stays on the host, and the record holds its hash.
+
+`xcomp_freeze_record.py verify` runs before a formal session. It refuses a record that is not
+`FROZEN`, and lists every script, configuration file, load tool, specification or input that
+differs from the record.
+
 ## Analysis: `scripts/analyze_xcomp.py`
 
 It reads the windows and computes the estimands of section 12:

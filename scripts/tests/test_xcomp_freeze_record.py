@@ -1,0 +1,171 @@
+"""Unit tests of the freeze record builder (``xcomp_freeze_record.py``). Synthetic directories only;
+no product runs."""
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import xcomp_freeze_record as fr  # noqa: E402
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class TreeTests(unittest.TestCase):
+    def test_tree_hash_is_the_sorted_shasum_list(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "t"
+            (root / "b").mkdir(parents=True)
+            (root / "a.txt").write_bytes(b"x")
+            (root / "b/c.txt").write_bytes(b"y")
+            (root / "link").symlink_to(root / "a.txt")
+            lines = fr.file_lines(root, "p/")
+            self.assertEqual(lines, [f"{sha(b'x')}  p/a.txt", f"{sha(b'y')}  p/b/c.txt"])
+            self.assertEqual(fr.tree_hash(lines), sha("".join(ln + "\n" for ln in lines).encode()))
+            alias = Path(d) / "alias"
+            alias.symlink_to(root)  # a symbolic link at the top is followed
+            self.assertEqual(fr.file_lines(alias, "p/"), lines)
+
+    def test_import_closure_follows_imports_inside_scripts(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = Path(d)
+            (s / "main.py").write_text("import json\nimport helper\ndef f():\n    from late import x\n")
+            (s / "helper.py").write_text("from deep import y\n")
+            (s / "deep.py").write_text("")
+            (s / "late.py").write_text("")
+            (s / "unused.py").write_text("")
+            self.assertEqual(fr.import_closure(["main.py"], s), ["deep.py", "helper.py", "late.py", "main.py"])
+
+    def test_real_closure_covers_the_window_tools(self):
+        closure = fr.import_closure(fr.ENTRY_POINTS)
+        for name in ("run_xcomp_window.py", "analyze_xcomp.py", "analyze_cf5.py", "cli_paths.py",
+                     "interference_gate.py", "host_memory.py", "xcomp_settle.py"):
+            self.assertIn(name, closure)
+
+
+class BuildTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.prep, self.camp = root / "prep", root / "camp"
+        (self.prep / "specs").mkdir(parents=True)
+        specs = {
+            "specs/f-g1-hub-1000000.json": {"window": "f-g1-hub-1000000", "block": "G1", "dataset": "hub-1000000",
+                                            "arms": ["K-CF-D", "PG-CTE", "N4J-CY"]},
+            "specs/f-i-rep1.json": {"window": "f-i-rep1", "block": "I", "dataset": "g1-datasets",
+                                    "datasets": ["hub-1000000"], "arms": ["PG-L", "PGK-F", "N4J-GDS"]},
+            "specs/plan-f-g1-hub-1000000-K-CF-D.json": {"stages": []},
+        }
+        order = {"campaign_seed": 1518, "windows": [
+            {"window": "f-g1-hub-1000000", "matrix_block": "G1", "dataset": "hub-1000000", "rounds": 6,
+             "seed": 7, "open_loop_s": 15},
+            {"window": "f-i-rep1", "matrix_block": "I", "dataset": "g1-datasets", "rounds": 1, "seed": 0,
+             "open_loop_s": None}]}
+        lines = []
+        for rel, value in list(specs.items()) + [("ORDER.json", order), ("RATES.json", {})]:
+            data = json.dumps(value).encode()
+            (self.prep / rel).write_bytes(data)
+            lines.append(f"{sha(data)}  {rel}")
+        (self.prep / "SPECS.sha256").write_text("".join(ln + "\n" for ln in lines))
+        s0 = root / "s0"
+        (s0 / "datasets/hub-1000000").mkdir(parents=True)
+        (s0 / "datasets/hub-1000000/edges.csv").write_text("1,2\n")
+        (s0 / "traces").mkdir()
+        (s0 / "traces/hub-1000000.jsonl").write_text("{}\n")
+        for kind in ("knotrel-durable", "pg-g1", "neo4j", "pg-g3", "neo4j-gds"):
+            (s0 / "pristine" / kind / "hub-1000000").mkdir(parents=True)
+            (s0 / "pristine" / kind / "hub-1000000" / "PREPARED.json").write_text(kind)
+        (s0 / "INPUTS.sha256").write_text(f"{sha(b'1,2' + chr(10).encode())}  datasets/hub-1000000/edges.csv\n")
+        self.camp.mkdir()
+        for name in ("datasets", "traces", "pristine"):
+            (self.camp / name).symlink_to(s0 / name)
+        self.s0 = s0
+        self.saved = (fr.products, fr.environment, fr.git_state)
+        fr.products = lambda tools: {"binaries": {}, "trees": {}, "archives": {}}
+        fr.environment = lambda: {"macos": "test"}
+        fr.git_state = lambda path: {"commit": "c0ffee", "dirty": False, "dirty_paths": []}
+        self.xcomp = root / "xcomp"
+        self.xcomp.write_bytes(b"binary")
+
+    def tearDown(self):
+        fr.products, fr.environment, fr.git_state = self.saved
+        self.tmp.cleanup()
+
+    def build(self, approval=None, sessions=None):
+        tools = fr.rw.Tools(Path(self.tmp.name), self.xcomp)
+        return fr.build(self.camp, tools, "8ed6d4b5", Path(self.tmp.name), sessions or {"S2": ["f-g1-hub-1000000"]},
+                        approval, self.prep)
+
+    def test_draft_record(self):
+        record, every = self.build()
+        self.assertEqual((record["status"], record["approval"]), ("DRAFT", None))
+        self.assertEqual(record["load_tool"], {"sha256": sha(b"binary"), "built_from_commit": "8ed6d4b5"})
+        ds = record["inputs"]["datasets"]["hub-1000000"]
+        # G1 needs the K-CF-D, PG-CTE and N4J-CY copies; block I only the feeder's and GDS's.
+        self.assertEqual(sorted(ds["pristine"]), ["knotrel-durable", "neo4j", "neo4j-gds", "pg-g1", "pg-g3"])
+        self.assertEqual(ds["trace"], sha(b"{}\n"))
+        self.assertEqual(record["inputs"]["list_sha256"], fr.tree_hash(every))
+        self.assertTrue(record["inputs"]["checked_against_s0_inputs"])
+        self.assertEqual([w["status"] for w in record["windows"]], ["frozen", "smoke pending"])
+        self.assertEqual(record["block_I"]["status"], "smoke pending")
+        self.assertEqual(record["sessions"], {"S2": ["f-g1-hub-1000000"]})
+        self.assertIn("scripts/run_xcomp_window.py", record["scripts"])
+        self.assertIn("PLAN.md", record["protocol"]["files"])
+        self.assertEqual(record["rules"]["analysis_schema"], "xcomp-analysis-2")
+        self.assertTrue(any(k.endswith("postgresql/postgresql-common.conf") for k in record["config"]))
+
+    def test_approval_makes_it_frozen(self):
+        record, _ = self.build(approval="Approvo")
+        self.assertEqual((record["status"], record["approval"]), ("FROZEN", "Approvo"))
+
+    def test_changed_spec_is_refused(self):
+        (self.prep / "RATES.json").write_text("{\"changed\": 1}")
+        with self.assertRaises(fr.FreezeError):
+            self.build()
+
+    def test_input_differing_from_s0_is_refused(self):
+        (self.s0 / "datasets/hub-1000000/edges.csv").write_text("1,3\n")
+        with self.assertRaises(fr.FreezeError):
+            self.build()
+
+    def test_unknown_session_window_is_refused(self):
+        with self.assertRaises(fr.FreezeError):
+            self.build(sessions={"S2": ["f-nope"]})
+
+    def test_verify_needs_a_frozen_record_and_matching_files(self):
+        record, _ = self.build()
+        src = Path(self.tmp.name) / "src"
+        (self.camp / "specs").mkdir()
+        for rel in record["specifications"]["files"]:
+            if rel.startswith("specs/"):
+                (self.camp / rel).write_bytes((self.prep / rel).read_bytes())
+        repo = fr.REPO
+        problems = fr.verify(record, self.camp, self.xcomp, check_inputs=True, root=repo)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("DRAFT", problems[0])  # a draft never starts a session
+        record["status"], record["approval"] = "FROZEN", "Approvo"
+        self.assertEqual(fr.verify(record, self.camp, self.xcomp, check_inputs=True, root=repo), [])
+        (self.camp / "specs/f-i-rep1.json").write_text("{}")
+        self.xcomp.write_bytes(b"other")
+        (self.s0 / "pristine/pg-g3/hub-1000000/PREPARED.json").write_text("changed")
+        problems = fr.verify(record, self.camp, self.xcomp, check_inputs=True, root=repo)
+        self.assertEqual(len(problems), 3, problems)
+        self.assertEqual(len(fr.verify(record, self.camp, self.xcomp, check_inputs=False, root=repo)), 2)
+        self.assertFalse(src.exists())
+
+    def test_command_line_never_overwrites(self):
+        out = Path(self.tmp.name) / "FREEZE.json"
+        out.write_text("{}")
+        import os
+        os.environ["LIFECYCLE_QUALIFICATION_ROOTS"] = self.tmp.name
+        with self.assertRaises(SystemExit):
+            fr.main(["--camp", str(self.camp), "--xcomp", str(self.xcomp), "--xcomp-commit", "x",
+                     "--out", str(out), "--inputs-list", str(Path(self.tmp.name) / "l.txt")])
+
+
+if __name__ == "__main__":
+    unittest.main()
