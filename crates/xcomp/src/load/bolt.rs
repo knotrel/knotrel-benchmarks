@@ -14,9 +14,13 @@
 //! transaction, which is what a batch statement (`UNWIND`) needs as well.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::Mutex;
 
 /// A PackStream value.
 #[derive(Clone, Debug, PartialEq)]
@@ -290,13 +294,46 @@ impl RunResult {
 }
 
 /// One Bolt connection.
+///
+/// The write half is shared with a [`BoltCanceller`], so a `RESET` can be written while a request
+/// waits for its response (cancel at the deadline, protocol r5 D-PG1M).
 pub struct BoltConn {
-    stream: TcpStream,
+    reader: OwnedReadHalf,
+    writer: Arc<Mutex<OwnedWriteHalf>>,
+    /// Set by a [`BoltCanceller`] after it wrote a `RESET` for the request in flight.
+    reset_injected: Arc<AtomicBool>,
     /// Negotiated version (major, minor).
     pub version: (u8, u8),
     database: String,
     out: Vec<u8>,
     inbuf: Vec<u8>,
+}
+
+/// Cancels the request in flight on a [`BoltConn`] by writing `RESET`, the protocol's way to
+/// interrupt a running transaction. The request's own read loop then consumes the responses of the
+/// interrupted `RUN`/`PULL` and of the `RESET`, so the connection stays usable.
+#[derive(Clone)]
+pub struct BoltCanceller {
+    writer: Arc<Mutex<OwnedWriteHalf>>,
+    reset_injected: Arc<AtomicBool>,
+}
+
+impl BoltCanceller {
+    /// Writes `RESET`. Call it only while a [`BoltConn::run`] of the same connection is pending
+    /// and not being polled (the load tool's deadline path), then keep polling that `run`.
+    ///
+    /// # Errors
+    /// Returns the write error; the connection should then be closed.
+    pub async fn reset(&self) -> std::io::Result<()> {
+        let mut msg = Vec::new();
+        encode(&Value::Struct(RESET, vec![]), &mut msg);
+        let mut out = (msg.len() as u16).to_be_bytes().to_vec();
+        out.extend(msg);
+        out.extend([0, 0]);
+        self.writer.lock().await.write_all(&out).await?;
+        self.reset_injected.store(true, Ordering::SeqCst);
+        Ok(())
+    }
 }
 
 impl BoltConn {
@@ -315,8 +352,11 @@ impl BoltConn {
                 "server did not accept Bolt 5.x (answered {v:?})"
             )));
         }
+        let (reader, writer) = stream.into_split();
         let mut c = Self {
-            stream,
+            reader,
+            writer: Arc::new(Mutex::new(writer)),
+            reset_injected: Arc::new(AtomicBool::new(false)),
             version: (v[3], v[2]),
             database: database.to_string(),
             out: Vec::new(),
@@ -362,13 +402,21 @@ impl BoltConn {
 
     async fn flush(&mut self) -> std::io::Result<()> {
         let out = std::mem::take(&mut self.out);
-        self.stream.write_all(&out).await
+        self.writer.lock().await.write_all(&out).await
+    }
+
+    /// A handle that can cancel this connection's request in flight.
+    pub fn canceller(&self) -> BoltCanceller {
+        BoltCanceller {
+            writer: self.writer.clone(),
+            reset_injected: self.reset_injected.clone(),
+        }
     }
 
     async fn need(&mut self, n: usize) -> std::io::Result<()> {
         let mut chunk = [0u8; 16384];
         while self.inbuf.len() < n {
-            let k = self.stream.read(&mut chunk).await?;
+            let k = self.reader.read(&mut chunk).await?;
             if k == 0 {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::UnexpectedEof,
@@ -411,6 +459,7 @@ impl BoltConn {
         params: BTreeMap<String, Value>,
         tx_timeout_ms: Option<i64>,
     ) -> Result<RunResult, RunError> {
+        self.reset_injected.store(false, Ordering::SeqCst);
         let mut extra = BTreeMap::new();
         extra.insert("db".to_string(), Value::String(self.database.clone()));
         if let Some(t) = tx_timeout_ms {
@@ -465,6 +514,27 @@ impl BoltConn {
                     ))));
                 }
             }
+        }
+        if self.reset_injected.swap(false, Ordering::SeqCst) {
+            // A canceller wrote RESET after RUN and PULL: its response follows theirs. After it the
+            // connection is ready again, whatever RUN and PULL answered.
+            loop {
+                let (sig, fields) = self.recv().await?;
+                match sig {
+                    SUCCESS => break,
+                    IGNORED | RECORD => continue,
+                    FAILURE => return Err(RunError::Failure(failure_of(&fields))),
+                    other => {
+                        return Err(RunError::Io(err(format!(
+                            "unexpected message {other:#x} after RESET"
+                        ))));
+                    }
+                }
+            }
+            return match failure {
+                Some(f) => Err(RunError::Failure(f)),
+                None => Ok(result),
+            };
         }
         if let Some(f) = failure {
             self.queue(RESET, vec![]);

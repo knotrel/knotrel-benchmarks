@@ -81,6 +81,7 @@ pub fn summarize(
     let mut by_class: BTreeMap<String, ClassHistograms> = BTreeMap::new();
     let mut outcomes: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
     let mut retried = 0u64;
+    let (mut cancelled, mut cancel_closed) = (0u64, 0u64);
     let mut ok_requests = 0u64;
     let mut ok_update_ops = 0u64;
     for r in records {
@@ -91,6 +92,10 @@ pub fn summarize(
             .entry(r.outcome.name().into())
             .or_default() += 1;
         retried += u64::from(r.flags & crate::record::FLAG_RETRIED != 0);
+        if r.flags & crate::record::FLAG_CANCELLED != 0 {
+            cancelled += 1;
+            cancel_closed += u64::from(r.flags & crate::record::FLAG_CANCEL_CLOSED != 0);
+        }
         if r.outcome != Outcome::Ok {
             continue;
         }
@@ -132,6 +137,9 @@ pub fn summarize(
         "throughput_ok_per_s": if seconds > 0.0 { ok_requests as f64 / seconds } else { 0.0 },
         "update_ops_per_s": if seconds > 0.0 { ok_update_ops as f64 / seconds } else { 0.0 },
         "retried": retried,
+        // r5 (D-PG1M): requests cancelled at their deadline (all counted as `timeout`); `reused`
+        // ended within the grace period and kept their connection, `closed` did not.
+        "deadline_cancel": {"cancelled": cancelled, "reused": cancelled - cancel_closed, "closed": cancel_closed},
         "outcomes": outcomes,
         "classes": classes,
     });
