@@ -225,6 +225,46 @@ If only one session is available, the whole block fits a 3-hour window by itself
 run at the start of the S1-4 session, because it starts the products without the timing
 constraints of a window.
 
+## Reproducibility check (2026-12-20)
+
+The maintainer asked that every numerical test be reproducible ("ricordati che i test numerici
+dovranno essere riproducibili": "remember that the numerical tests must be reproducible"). The
+r4 inputs were therefore rebuilt from the downloads alone, twice, each time from scratch in a new
+directory, by a binary built from a fresh clone.
+
+**Published material:**
+- [`r4/SHA256SUMS`](../r4/SHA256SUMS): the SHA-256 of the three downloads, and of every
+  canonical file each graph produces: `nodes.csv`, `edges.csv`, `idmap.csv`, `dataset.json`, the
+  trace and its final-state sample.
+- [`scripts/xcomp_r4_rebuild.sh`](../../../scripts/xcomp_r4_rebuild.sh): the conversion script.
+  Its header holds the `curl` commands that fetch the three files from their SNAP URLs. It then:
+  - copies the downloads and checks their SHA-256;
+  - runs the three `xcomp real-import` commands with seed 1518 and the published counts
+    (roadNet-PA with `--induced-nodes 1000000`);
+  - runs `xcomp trace` and `xcomp oracle sample` for each graph;
+  - checks every output with `shasum -a 256 -c`.
+
+**Procedure:**
+1. Fresh clone of `knotrel-benchmarks` at `4d85b2bd` (clean), next to `knotrel` at `6dc8887`
+   (clean). Rust 1.100.0.
+2. `cargo build --release --locked -p xcomp`: binary SHA-256 `1addb824d52f…a1297599`.
+   - It differs from the binary that produced the evidence (`xcomp-r4b`, `ad8388a6…`), because a
+     release binary embeds its build path.
+   - This is why the check compares outputs, not binaries.
+3. `xcomp_r4_rebuild.sh XCOMP r4-snap/downloads run1`, then the same into `run2`: about 8 minutes
+   each (485 s and 488 s wall time).
+
+**Result: pass.**
+- Both runs exited with status 0, with 24 of 24 hashes `OK` and none `FAILED` (3 downloads,
+  plus 7 files for each graph).
+- The 18 output files of `run1` and `run2` are byte-identical.
+- They are also identical to the files that produced R4-S1 and R4-S2.
+- The script's SHA-256 at this check was `08d29ffe…06563742`, and that of `SHA256SUMS` was
+  `fdca1ee0…98ac1dc7c`.
+
+The steps that take a third party from a clean checkout to these files, then to a window and to
+the analysis of archived raw data, are in PLAN section 22.
+
 ## Files on the host (`r4-snap/`)
 
 | Path | Content |

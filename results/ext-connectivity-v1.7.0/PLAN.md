@@ -1287,6 +1287,122 @@ All approved by the maintainer on 2026-12-18, with the precisions of section 0.
 - Separate product issues for confirmed bottlenecks. The measured candidate is never modified
   in place.
 
+## 22. Reproducing these results
+
+Added on 2026-12-20 at the maintainer's request ("ricordati che i test numerici dovranno essere
+riproducibili": "remember that the numerical tests must be reproducible"). This section is
+documentation and changes no rule. Every number this campaign publishes must be reproducible by a
+third party from published material alone.
+
+### 22.1 What is published for every number
+
+- **Code:** the commit SHA of this repository and of the sibling `knotrel` checkout, with their
+  dirty state, and the toolchain (`rustc` 1.100.0, `cargo build --release --locked`).
+- **Binaries:** the SHA-256 of every measured binary: the load tool `xcomp` and each product.
+  The measured binaries are archived (22.4).
+- **Products:** version, download URL and SHA-256 (section 2, section 16), and the configuration
+  files under `config/`, by commit permalink.
+- **Inputs:**
+  - the generator version and seed (1518) of each generated dataset;
+  - for real-world graphs, the download URL and SHA-256, the importer version and the
+    conversion script;
+  - the SHA-256 of every canonical CSV, id map, trace and final-state sample.
+- **Host:** the preflight report (`host-before.txt`, `host-after.txt`): model, memory, OS build,
+  power, thermal state, swap and free disk.
+- **Collection:** the window and plan specifications, the run order and its seed, the window
+  rules (section 15), the exact commands and the scripts that ran, by commit.
+- **Analysis:** the analyzer's SHA-256 and its command line.
+
+### 22.2 From a clean checkout
+
+1. Clone this repository at the published commit, with `knotrel` at its published commit
+   checked out next to it (the core path dependency).
+2. Build the load tool with Rust 1.100.0: `cargo build --release --locked -p xcomp`.
+   - The binary's bytes depend on the checkout path, so a rebuild in another directory does not
+     reproduce the archived binary's SHA-256. On 2026-12-20, a fresh clone at `4d85b2bd` gave
+     `1addb824…` against `ad8388a6…` for the binary that imported the r4 graphs.
+   - A rebuild is therefore checked by its outputs: datasets and traces must match the published
+     SHA-256 byte for byte (step 4). The archived binary remains the measured identity.
+3. Download each product from its published URL and check its SHA-256 (section 16).
+4. Rebuild the inputs:
+   - generated datasets and traces: `xcomp gen` and `xcomp trace` with the published seed;
+   - real-world graphs (r4): fetch the three SNAP files with the `curl` commands in the header of
+     `scripts/xcomp_r4_rebuild.sh`, then run
+     `scripts/xcomp_r4_rebuild.sh XCOMP DOWNLOADS_DIR OUT_DIR`. The script checks the downloads,
+     imports the three graphs with the published seed and counts, writes each trace and
+     final-state sample, and checks every output against [`r4/SHA256SUMS`](r4/SHA256SUMS).
+     Verified twice from scratch on 2026-12-20 ([`s1/R4-IMPORT.md`](s1/R4-IMPORT.md),
+     "Reproducibility check").
+5. Prepare the pristine data directories: `run_xcomp_window.py prepare --camp DIR --dataset ID`.
+
+### 22.3 Re-running one window
+
+On a host that meets section 13, and in the conditions of section 15 (the preflight checks them):
+
+```bash
+python3 scripts/run_xcomp_window.py window --camp DIR --spec window.json
+```
+
+Use the window specification and plan files of the freeze record, unchanged. The runner applies
+the window rules: the host lock, preflight, the interference gate, the memory stop rule (A15), the
+oracle checks after each observation, and the repeat of INVALID observations. The result is a
+window directory in the format of `TOOLING.md`.
+
+### 22.4 Re-running the analysis from the archived raw data
+
+Every raw record is kept (section 9.1). A closed campaign is archived in
+`knotrel/knotrel-qualification-evidence` (section 16; the archive repository's README describes
+the layout). From a fresh clone of that repository:
+
+1. Reassemble a split archive with `cat X.tar.zst.part-* > X.tar.zst`. First check the parts
+   with `shasum -a 256 -c X.PARTS.sha256`.
+2. Run `shasum -a 256 -c X.tar.zst.sha256`.
+3. Extract with `zstd -d --long=27 -c X.tar.zst | tar -xf -`.
+4. Check every extracted file against the per-file manifest: `shasum -a 256 -c X.FILES.sha256`,
+   from the directory where the archive was extracted.
+5. Decompress the raw records. For each observation, `zstd -d` every `*.rec.zst` and check the
+   originals against `records.sha256`.
+6. Run the analyzer at the published commit:
+   `python3 scripts/analyze_xcomp.py --run DIR --out-json analysis.json --out-md analysis.md`.
+   The analysis is a pure function of the window directories, so the output must equal the
+   published analysis.
+
+The oracle checks can be repeated the same way, offline, from the archived exports and traces
+(`xcomp oracle`, `scripts/xcomp_oracle_crosscheck.py`).
+
+### 22.5 What cannot be reproduced exactly, and how it is bounded
+
+**Reproduced exactly** from the published material:
+- inputs: datasets, id maps, subgraphs, traces and final-state samples (verified by SHA-256);
+- the run order;
+- the oracle's verdicts on the archived records;
+- the analysis of the archived records.
+
+**Not reproduced exactly: timing.** Latencies, throughputs, CPU and memory figures depend on:
+- scheduling, frequency and thermal state;
+- caches and background activity of the host;
+- for open-loop stages, which operations complete within the 2 s deadline, so the set of
+  timeouts and skipped updates of one run.
+
+A rerun on the same host gives close values, not the same ones. A rerun on another host is a new
+measurement, never a check of these values.
+
+**How the protocol bounds the noise:**
+- **Independent runs:** every observation is a separate process start from a pristine copy.
+- **Balanced order:** each arm takes each position equally often (Williams design in G1, ABBA in
+  two-arm blocks), and the order is drawn from the frozen seed (11.2).
+- **Rounds:** 6 rounds in G1 and 8 in two-arm blocks (11.3). Each estimate carries the
+  order-statistic interval over rounds (12.1), which shows the run-to-run spread on this host.
+- **Classes against margins** (10 % for time and throughput, 25 % for p99, 12.2): a class needs
+  the whole interval beyond the margin, so a difference within the spread gives no class.
+- **Host conditions and the interference gate** (section 15): a disturbed observation is INVALID
+  and repeated once, never averaged in.
+- **Sample-size rules for tails** (8.1, 9.1): p99 and p95 are reported only with enough
+  observations; otherwise they are labelled TAIL_LIMITED.
+
+A third party should therefore compare classes and intervals, not single values, and should
+expect agreement within the published spread on comparable hardware.
+
 ## Revisions
 
 | Revision | Date | Change |
@@ -1295,4 +1411,5 @@ All approved by the maintainer on 2026-12-18, with the precisions of section 0.
 | r1 | 2026-12-18 | maintainer approval of D1–D10 with precisions P1–P7 (section 0): G2 non-durable, with its disk handling explained (5.1); measurement of the PG-BFS criterion (5.3); independent review required (5.7); formal windows capped at 26 h in agreed sessions (14); a pre-freeze package before any smoke or formal window (17) |
 | r3 | 2026-12-19 | maintainer approval of the S0 recommendations with conditions A1–A10 (section 0): G3 stale bound 1 s with 250 ms and literal sensitivity, all published, chosen after S0 (10.4, 12.3); dispatcher full yield for every system (8.2); CLIENT_LIMITED a stage flag, lower bounds, excluded from ratios and conclusions (3, 9.4); PostgreSQL memory counted with the shared segment once, unvalidated totals give no class and no claim, budget unresolved (9.2, 12.2); rate rule for an arm with no holding rate and p95 with a minimum sample (8.1, 9.1); Knotrel `RUST_LOG=warn` (5.2); every raw record kept, compressed with zstd (9.1); partial batches in G3 stage L checked in S1 (10.4); S1 protocol (17, `s1/PLAN.md`). |
 | r4 | 2026-12-19 | approved by the maintainer with recommendations R4-1 to R4-5 (section 0; [`REVISION-r4.md`](REVISION-r4.md)): cap raised to 30 h (P6); block G1-R of three SNAP graphs (`roadNet-PA` as an induced 1M-node subgraph, `web-Google`, `com-Amazon`) with the G1 arms, workloads and oracle (6, 11.1); verified downloads with frozen checksums instead of "no external dataset" (16); restore churn rule for real graphs; budget +4.2 h formal (14); scope (18); report sections (REPORT_TEMPLATE). |
+| r4 (documentation, 2026-12-20) | 2026-12-20 | section 22, "Reproducing these results", added at the maintainer's request: what is published for every number, the steps from a clean checkout, re-running one window, re-running the analysis from the archived raw data with the manifest checks, and what cannot be reproduced exactly (timing) with the bounds the protocol already gives. No rule changed. |
 | r2 | 2026-12-18 | proposed in the pre-freeze package, pending the maintainer's confirmation: PG-BFS criterion met and PG-BFS run inside the PG-CTE observation (5.3, 11.1); Q− endpoint order randomized and reported in two sub-classes (7.1); open-loop rates from the G1 main arms (8.1); budget and window-length fallback (14); disk estimate from the exploration (16). Resolutions of the independent review (`REVIEW.md`): P2 fixed to linear work per level and its criterion evaluated again (5.3); GDS labels by `mutate` on generations switched atomically (5.4); per-transaction timeouts of 2 s for every product (5.2–5.4); Knotrel queue and keep-alive limits (5.2); PostgreSQL load order, set-based batches, `shared_buffers` 2 GB, `max_connections` 80 (5.3); Cypher batch with `WHEN` (5.4); Q− endpoints uniform over nodes and Q+l defined as in the code (7.1); retries (8.2); OS file cache reported (9.2); CLIENT_LIMITED stages (9.4); every update path checked against the oracle (10.5); tie rule for the Cypher selection, disclosed as added after the data (5.4). |
