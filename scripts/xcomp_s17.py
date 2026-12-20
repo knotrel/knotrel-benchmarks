@@ -116,7 +116,8 @@ def explain_sql(insert: str, delete: str, sizes: Sequence[int] = (16, 256)) -> L
     out = [("prepare", f"PREPARE ins(bigint[], bigint[]) AS {insert}"),
            ("prepare", f"PREPARE del(bigint[], bigint[], bigint[], bigint[]) AS {delete}")]
     for n in sizes:
-        arr = f"ARRAY(SELECT g FROM generate_series(1, {n}) g)::bigint[]"
+        # EXECUTE takes no subquery as a parameter, so the array is a literal constant.
+        arr = "'{" + ",".join(str(g) for g in range(1, n + 1)) + "}'::bigint[]"
         empty = "ARRAY[]::bigint[]"
         out.append((f"insert, {n} links, custom plan", f"EXPLAIN (VERBOSE, COSTS) EXECUTE ins({arr}, {arr})"))
         out.append((f"delete, {n} cuts, custom plan",
