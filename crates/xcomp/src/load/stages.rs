@@ -9,8 +9,12 @@
 //! its intended time (sleep, then a short spin for the last 100 µs) to a queue served by query
 //! connections, or to the update's writer lane. Latency runs from the intended time. An operation
 //! whose intended time arrives while 256 requests are outstanding (sent or queued) is `not_sent`.
-//! Every request has a 2 s deadline measured from its intended time; a connection whose request
-//! times out is dropped and reopened before its next request.
+//! Every request has a 2 s deadline measured from its intended time. A request still in flight at
+//! its deadline counts as `timeout` and is **cancelled** with the product's own mechanism
+//! ([`Canceller`], protocol r5 D-PG1M): the load tool then waits up to [`CANCEL_GRACE`] for the
+//! request to end and keeps the connection. Only if it does not end (or the product's cancel is a
+//! close, as for HTTP) is the connection closed and reopened before its next request. The
+//! records carry [`FLAG_CANCELLED`] and [`FLAG_CANCEL_CLOSED`], counted in the stage summary.
 //!
 //! **Lanes.** Four sequential writer lanes; the trace assigns each edge to one lane, so each edge's
 //! updates keep trace order. After an update fails or times out, later updates on the same edge are
@@ -23,12 +27,18 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 
-use super::backend::{Conn, Endpoint, ReqError, Texts};
-use crate::record::{FLAG_ANSWER, FLAG_RETRIED, FLAG_TRUE, Outcome, Record};
+use super::backend::{Canceller, Conn, Endpoint, ReqError, Texts};
+use crate::record::{
+    FLAG_ANSWER, FLAG_CANCEL_CLOSED, FLAG_CANCELLED, FLAG_RETRIED, FLAG_TRUE, Outcome, Record,
+};
 use crate::trace::{OpLine, Stage, Upd, UpdKind};
 
 /// Client-side deadline from the intended send time (PLAN.md 9.1).
 pub const DEADLINE: Duration = Duration::from_secs(2);
+/// After a cancel at the deadline, the longest wait for the request to end before its connection is
+/// closed (r5). The products' own server-side timeouts are 2 s as well, so a request normally ends
+/// well within it.
+pub const CANCEL_GRACE: Duration = Duration::from_secs(2);
 /// Most requests outstanding in an open-loop stage (PLAN.md 8.1).
 pub const MAX_IN_FLIGHT: usize = 256;
 /// Connections of an open-loop stage: 4 writer lanes and 60 query connections (64 in total).
@@ -149,42 +159,114 @@ struct Exec {
     answer: Option<bool>,
     sent: Instant,
     done: Instant,
+    /// [`FLAG_CANCELLED`] and [`FLAG_CANCEL_CLOSED`] bits.
+    cancel: u8,
+}
+
+/// What the deadline path did with a request still in flight.
+enum Deadline {
+    /// The cancel was sent and the request ended within [`CANCEL_GRACE`]: the connection is reused.
+    Ended,
+    /// The connection was closed (HTTP's cancel, a cancel that could not be sent, or no end within
+    /// the grace period).
+    Closed,
+}
+
+/// Cancels the request `fut` (pinned, still pending at its deadline) with `canceller`, then waits up
+/// to [`CANCEL_GRACE`] for it to end. Whatever it returns then is discarded: the request already
+/// counts as `timeout`.
+async fn cancel_in_flight<F: std::future::Future>(
+    canceller: Canceller,
+    fut: std::pin::Pin<&mut F>,
+) -> Deadline {
+    let sent = matches!(
+        tokio::time::timeout(CANCEL_GRACE, canceller.send()).await,
+        Ok(true)
+    );
+    if !sent {
+        return Deadline::Closed;
+    }
+    match tokio::time::timeout(CANCEL_GRACE, fut).await {
+        Ok(_) => Deadline::Ended,
+        Err(_) => Deadline::Closed,
+    }
 }
 
 /// Executes `op` on `slot` with the deadline `intended + 2 s`. Updates are retried once after a
-/// retryable error; queries never are.
+/// retryable error; queries never are. A request still in flight at the deadline is a `timeout`
+/// and is cancelled ([`cancel_in_flight`]); `done` is then the deadline instant.
 async fn execute(slot: &mut Slot, texts: &Texts, op: &OpLine, intended: Instant) -> Exec {
     let deadline = tokio::time::Instant::from_std(intended + DEADLINE);
     let sent = Instant::now();
     let mut retried = false;
     loop {
-        let fut = async {
-            let conn = slot.conn(texts).await?;
-            match (&op.q, &op.u) {
-                (Some([a, b]), _) => conn.query(texts, *a, *b).await.map(Some),
-                (None, Some(u)) => conn.update(texts, u).await.map(|()| None),
-                _ => Err(ReqError::Error("empty operation".into())),
+        let timeout = |cancel| Exec {
+            outcome: Outcome::Timeout,
+            retried,
+            answer: None,
+            sent,
+            done: Instant::now(),
+            cancel,
+        };
+        // Opening a connection (after an earlier close) is part of the request's time.
+        let conn = match tokio::time::timeout_at(deadline, slot.conn(texts)).await {
+            Err(_) => return timeout(0),
+            Ok(Err(_)) => {
+                return Exec {
+                    outcome: Outcome::Error,
+                    ..timeout(0)
+                };
+            }
+            Ok(Ok(c)) => c,
+        };
+        let canceller = conn.canceller();
+        // The request future borrows the connection; it is dropped at the end of this block, before
+        // the slot's connection may be replaced.
+        let res = {
+            let fut = async {
+                match (&op.q, &op.u) {
+                    (Some([a, b]), _) => conn.query(texts, *a, *b).await.map(Some),
+                    (None, Some(u)) => conn.update(texts, u).await.map(|()| None),
+                    _ => Err(ReqError::Error("empty operation".into())),
+                }
+            };
+            tokio::pin!(fut);
+            match tokio::time::timeout_at(deadline, fut.as_mut()).await {
+                Ok(r) => Ok(r),
+                Err(_) => {
+                    let at = Instant::now();
+                    Err((at, cancel_in_flight(canceller, fut).await))
+                }
             }
         };
-        let res = tokio::time::timeout_at(deadline, fut).await;
+        let res = match res {
+            Ok(r) => r,
+            Err((at, d)) => {
+                let closed = matches!(d, Deadline::Closed);
+                if closed {
+                    slot.conn = None;
+                }
+                return Exec {
+                    done: at,
+                    cancel: FLAG_CANCELLED | if closed { FLAG_CANCEL_CLOSED } else { 0 },
+                    ..timeout(0)
+                };
+            }
+        };
         let done = Instant::now();
         let (outcome, answer) = match res {
-            Err(_) => {
-                slot.conn = None; // abandon the connection with its request in flight
-                (Outcome::Timeout, None)
-            }
-            Ok(Ok(a)) => (Outcome::Ok, a),
-            Ok(Err(ReqError::Retryable(_))) if op.u.is_some() && !retried => {
+            Ok(a) => (Outcome::Ok, a),
+            Err(ReqError::Retryable(_)) if op.u.is_some() && !retried => {
                 retried = true;
                 continue;
             }
-            Ok(Err(ReqError::Timeout(_))) => (Outcome::Timeout, None),
-            Ok(Err(ReqError::Mismatch(_))) => (Outcome::Mismatch, None),
-            Ok(Err(ReqError::Broken(_))) => {
+            Err(ReqError::Timeout(_)) => (Outcome::Timeout, None),
+            Err(ReqError::Mismatch(_)) => (Outcome::Mismatch, None),
+            Err(ReqError::Broken(_)) => {
                 slot.conn = None;
                 (Outcome::Error, None)
             }
-            Ok(Err(_)) => (Outcome::Error, None),
+            Err(_) => (Outcome::Error, None),
         };
         // A response that arrives after the deadline is a timeout (PLAN.md 8.2).
         let outcome = if outcome == Outcome::Ok && done > intended + DEADLINE {
@@ -198,12 +280,13 @@ async fn execute(slot: &mut Slot, texts: &Texts, op: &OpLine, intended: Instant)
             answer,
             sent,
             done,
+            cancel: 0,
         };
     }
 }
 
 fn record(ctx: &Ctx, op: usize, client: usize, intended: Instant, e: &Exec) -> Record {
-    let mut flags = 0;
+    let mut flags = e.cancel;
     if e.retried {
         flags |= FLAG_RETRIED;
     }
@@ -881,5 +964,196 @@ mod qos_tests {
             .join()
             .expect("thread")
             .expect("QoS applied");
+    }
+}
+
+/// r5 (D-PG1M): cancel at the deadline, against fake Bolt and HTTP servers.
+#[cfg(test)]
+mod cancel_tests {
+
+    use super::super::backend::Generations;
+    use super::super::bolt::{Value, decode, encode};
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    fn texts() -> Texts {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../results/ext-connectivity-v1.7.0/config");
+        Texts::load(&dir).unwrap()
+    }
+
+    fn query(a: u64, b: u64) -> OpLine {
+        OpLine {
+            q: Some([a, b]),
+            ..OpLine::default()
+        }
+    }
+
+    /// Reads one chunked Bolt message; returns its signature.
+    async fn bolt_read(s: &mut TcpStream) -> Option<u8> {
+        let mut msg = Vec::new();
+        loop {
+            let mut h = [0u8; 2];
+            s.read_exact(&mut h).await.ok()?;
+            let n = usize::from(u16::from_be_bytes(h));
+            if n == 0 {
+                if msg.is_empty() {
+                    continue;
+                }
+                break;
+            }
+            let mut b = vec![0u8; n];
+            s.read_exact(&mut b).await.ok()?;
+            msg.extend(b);
+        }
+        match decode(&mut msg.as_slice()).ok()? {
+            Value::Struct(sig, _) => Some(sig),
+            _ => None,
+        }
+    }
+
+    async fn bolt_write(s: &mut TcpStream, sig: u8, fields: Vec<Value>) {
+        let mut msg = Vec::new();
+        encode(&Value::Struct(sig, fields), &mut msg);
+        let mut out = (msg.len() as u16).to_be_bytes().to_vec();
+        out.extend(msg);
+        out.extend([0, 0]);
+        s.write_all(&out).await.unwrap();
+    }
+
+    const SUCCESS: u8 = 0x70;
+    const RECORD: u8 = 0x71;
+    const IGNORED: u8 = 0x7E;
+    const FAILURE: u8 = 0x7F;
+    const RESET: u8 = 0x0F;
+    const RUN: u8 = 0x10;
+
+    /// A Bolt 5.8 server whose first query hangs until `RESET` (answered as Neo4j does, if
+    /// `answer_reset`), and whose next queries answer `true`. Returns its address and the signatures
+    /// it received.
+    async fn fake_bolt(answer_reset: bool) -> (String, tokio::task::JoinHandle<Vec<u8>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let h = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut hs = [0u8; 20];
+            s.read_exact(&mut hs).await.unwrap();
+            s.write_all(&[0, 0, 8, 5]).await.unwrap();
+            let mut seen = Vec::new();
+            for _ in 0..2 {
+                seen.push(bolt_read(&mut s).await.unwrap()); // HELLO, LOGON
+                bolt_write(&mut s, SUCCESS, vec![Value::Map(Default::default())]).await;
+            }
+            let mut first = true;
+            while let Some(sig) = bolt_read(&mut s).await {
+                seen.push(sig);
+                if sig != RUN {
+                    continue;
+                }
+                seen.push(bolt_read(&mut s).await.unwrap()); // PULL
+                if first {
+                    first = false;
+                    // Hang until RESET.
+                    let r = bolt_read(&mut s).await.unwrap();
+                    seen.push(r);
+                    assert_eq!(r, RESET);
+                    if !answer_reset {
+                        tokio::time::sleep(Duration::from_secs(10)).await;
+                        return seen;
+                    }
+                    let f = Value::map([
+                        (
+                            "code",
+                            Value::String("Neo.TransientError.Transaction.Terminated".into()),
+                        ),
+                        ("message", Value::String("terminated".into())),
+                    ]);
+                    bolt_write(&mut s, FAILURE, vec![f]).await;
+                    bolt_write(&mut s, IGNORED, vec![]).await;
+                    bolt_write(&mut s, SUCCESS, vec![Value::Map(Default::default())]).await;
+                } else {
+                    bolt_write(&mut s, SUCCESS, vec![Value::Map(Default::default())]).await;
+                    bolt_write(&mut s, RECORD, vec![Value::List(vec![Value::Bool(true)])]).await;
+                    bolt_write(&mut s, SUCCESS, vec![Value::Map(Default::default())]).await;
+                }
+            }
+            seen
+        });
+        (addr, h)
+    }
+
+    /// An intended time whose deadline is `ms` from now.
+    fn due_in(ms: u64) -> Instant {
+        Instant::now() + Duration::from_millis(ms) - DEADLINE
+    }
+
+    #[tokio::test]
+    async fn bolt_request_cancelled_by_reset_keeps_its_connection() {
+        let (addr, server) = fake_bolt(true).await;
+        let texts = texts();
+        let gens = Arc::new(Generations::new("g0"));
+        let ep = Endpoint::Neo4j(addr, "neo4j".into(), Some(gens.clone()));
+        let mut slot = Slot::open(&ep, &texts).await.unwrap();
+        let e = execute(&mut slot, &texts, &query(1, 2), due_in(100)).await;
+        assert_eq!(e.outcome, Outcome::Timeout);
+        assert_eq!(e.cancel, FLAG_CANCELLED, "reused, not closed");
+        assert!(slot.conn.is_some());
+        // The cancelled GDS query released its generation.
+        assert_eq!(gens.pin().inflight.load(Ordering::SeqCst), 1);
+        // The same connection answers the next request: the framing is intact.
+        let e = execute(&mut slot, &texts, &query(1, 2), Instant::now()).await;
+        assert_eq!(
+            (e.outcome, e.answer, e.cancel),
+            (Outcome::Ok, Some(true), 0)
+        );
+        drop(slot);
+        let seen = server.await.unwrap();
+        assert_eq!(seen.iter().filter(|&&s| s == RESET).count(), 1, "{seen:?}");
+    }
+
+    #[tokio::test]
+    async fn unanswered_cancel_closes_the_connection_after_the_grace_period() {
+        let (addr, _server) = fake_bolt(false).await;
+        let texts = texts();
+        let ep = Endpoint::Neo4j(addr, "neo4j".into(), None);
+        let mut slot = Slot::open(&ep, &texts).await.unwrap();
+        let start = Instant::now();
+        let e = execute(&mut slot, &texts, &query(1, 2), due_in(50)).await;
+        assert_eq!(e.outcome, Outcome::Timeout);
+        assert_eq!(e.cancel, FLAG_CANCELLED | FLAG_CANCEL_CLOSED);
+        assert!(slot.conn.is_none());
+        assert!(start.elapsed() >= CANCEL_GRACE);
+        // The record's completion time is the deadline, not the end of the grace period.
+        assert!(e.done.duration_since(e.sent) < Duration::from_millis(1_000));
+    }
+
+    #[tokio::test]
+    async fn http_cancel_closes_and_the_next_request_reconnects() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let server = tokio::spawn(async move {
+            let mut buf = vec![0u8; 4096];
+            // First connection: read the request and never answer; report when the client closes.
+            let (mut s1, _) = listener.accept().await.unwrap();
+            let _ = s1.read(&mut buf).await.unwrap();
+            // Second connection: answer one query.
+            let (mut s2, _) = listener.accept().await.unwrap();
+            let _ = s2.read(&mut buf).await.unwrap();
+            let body = br#"{"connected":true}"#;
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+            s2.write_all(head.as_bytes()).await.unwrap();
+            s2.write_all(body).await.unwrap();
+            s1.read(&mut buf).await.unwrap() // 0: closed by the client
+        });
+        let texts = texts();
+        let mut slot = Slot::open(&Endpoint::Knotrel(addr), &texts).await.unwrap();
+        let e = execute(&mut slot, &texts, &query(1, 2), due_in(50)).await;
+        assert_eq!(e.outcome, Outcome::Timeout);
+        assert_eq!(e.cancel, FLAG_CANCELLED | FLAG_CANCEL_CLOSED);
+        assert!(slot.conn.is_none());
+        let e = execute(&mut slot, &texts, &query(1, 2), Instant::now()).await;
+        assert_eq!((e.outcome, e.answer), (Outcome::Ok, Some(true)));
+        assert_eq!(server.await.unwrap(), 0, "the first connection was closed");
     }
 }
