@@ -29,7 +29,8 @@
         "Core matrix: 19 formal windows plus 2 smoke windows, about 24 h of host time in about 5 sessions; an optional extended matrix adds 5 windows.",
         "On 2026-12-20 the maintainer approved protocol revision r5 with conditions. The check of concurrent stages now accepts an answer only if it matches a state that a linearization of the recorded request intervals admits; the three answers S1 had flagged are explained this way, and positive and negative tests show that genuinely wrong answers are still caught, with correctness and freshness counted apart. Requests still in flight at the 2 s deadline are cancelled with each product's own mechanism and still count as failures; a preliminary PostgreSQL test on the 1M hub overload case passed: every cancel took effect, no connection was refused and the process count stayed within the load tool's 64 connections. Tail latencies at 100k are descriptive, negative-query cells of the Amazon graph with too few samples are excluded from comparisons, and the formal directory is kept out of Spotlight's index. An updated disk accounting corrects the freeze package. Nothing is frozen, and the formal measurements still await the maintainer's approval.",
         "Attended S1 session on 2026-12-20 (non-formal). The flush check, run by the maintainer with sudo fs_usage, shows that Knotrel, PostgreSQL with fsync_writethrough and Neo4j's transaction log each issue one F_FULLFSYNC per acknowledged commit, so no G1 arm reports its writes separately as G1-w. The G1 smoke window on hub 1M, run from the .noindex campaign directory, had 0 of 3 observations INVALID (5 of 6 the night before) and every answer correct; with the cancel at the 2 s deadline PostgreSQL refused no connection. Links-only and cuts-only batches at 16 and 256 leave PostgreSQL and the Knotrel index equal to the oracle (S1-7). The PostgreSQL memory method is still unvalidated, and the freeze and formal windows still await the maintainer's approval.",
-        "On 2026-12-20, with the maintainer's approval, the G3 and real-world (web-Google) smoke windows were repeated from the .noindex campaign directory (non-formal). All 5 observations were valid at the first attempt (the night before: 7 of 9 attempts INVALID), every answer was correct, and PostgreSQL no longer failed on web-Google thanks to the cancel at the deadline. Across the three smoke windows from .noindex, 8 of 8 observations were valid."
+        "On 2026-12-20, with the maintainer's approval, the G3 and real-world (web-Google) smoke windows were repeated from the .noindex campaign directory (non-formal). All 5 observations were valid at the first attempt (the night before: 7 of 9 attempts INVALID), every answer was correct, and PostgreSQL no longer failed on web-Google thanks to the cancel at the deadline. Across the three smoke windows from .noindex, 8 of 8 observations were valid.",
+        "Final freeze package prepared on 2026-12-20 (not frozen). Every blocker of the first package is resolved, the projected formal total is about 24.7 h under the 30 h cap, and the compressed outputs need about 19 GB against 56 GB free. Open for the maintainer: the explicit confirmation of revision r2, the latest product patches at the freeze, the session calendar, the inputs of the formal directory, the flush-check traces and a stray path in the core checkout. The freeze and the formal measurements still need the maintainer's explicit approval."
       ],
       "protocol": [
         {
@@ -154,7 +155,11 @@
         },
         {
           "label": "G3 and R4-S4 smoke windows from .noindex (2026-12-20, non-formal): 0 of 5 observations INVALID, PG-CTE no longer fails on web-Google",
-          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/8620679502b9aa02767237e880489d76765b0ea1/results/ext-connectivity-v1.7.0/s1/SMOKE-NOINDEX-2026-12-20.md"
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/08e76d82c54509e74887f35d2e5a01ee59042370/results/ext-connectivity-v1.7.0/s1/SMOKE-NOINDEX-2026-12-20.md"
+        },
+        {
+          "label": "Final freeze package for the maintainer (2026-12-20): checks, configurations, time budget, disk, amendments, open decisions; not frozen",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/d0ca8645acc3cebd83da80b30ba2884385aeb5b2/results/ext-connectivity-v1.7.0/s1/FREEZE-PACKAGE-FINAL.md"
         }
       ],
       "systems": [
