@@ -5,9 +5,13 @@
 //!   answer in the trace. In a sequence, answers after a failed or timed-out update are not
 //!   checked (the state is no longer known) and are counted as `unchecked`.
 //! - **Open stages**: each answer is compared with the answers in `S_low` and `S_high`
-//!   ([`crate::offline`]). Equal answers make the query checkable (`correct` or `wrong`); different
-//!   answers make it `ambiguous`. With a freshness lag (G3, section 10.4), a checkable answer that
-//!   differs from the current state but equals the state `lag` earlier is `stale`.
+//!   ([`crate::offline`]). Equal answers make the query checkable; different answers make it
+//!   `ambiguous`. A checkable answer equal to both is `correct`. One that differs from both is
+//!   searched for in the admissible intermediate states (protocol r5, PLAN.md 10.3, see
+//!   the witness search below): if one gives it, it is `intermediate`. Otherwise, with a freshness lag (G3,
+//!   section 10.4), an answer equal to the state `lag` earlier is `stale`; anything else is
+//!   `wrong`. Correctness (`intermediate`) and freshness (`stale`) are separate counters, and the
+//!   witness search never uses the lag.
 //! - **Final state**: the expected edge set after the last stage, with the edges whose last update
 //!   had an unknown outcome as wildcards, against the product's export (or, for Knotrel, a sample of
 //!   connectivity answers).
@@ -35,6 +39,16 @@ pub struct ClassCheck {
     pub ambiguous: u64,
     /// G3: answers equal to the state `lag` earlier but not to the current state.
     pub stale: u64,
+    /// Open stages (r5): answers that differ from both `S_low` and `S_high` (which agree) but equal
+    /// an admissible intermediate state: one that a valid linearization of the recorded intervals
+    /// gives (the witness search below). Not wrong; counted apart from `correct` and from `stale`.
+    #[serde(default)]
+    pub intermediate: u64,
+    /// Open stages (r5): answers counted `wrong` without a full witness search, because more than
+    /// [`WITNESS_MAX_OPTIONAL`] updates were optional at one instant or more than
+    /// [`WITNESS_MAX_QUERIES`] answers of the stage needed a search. Included in `wrong`.
+    #[serde(default)]
+    pub wrong_unsearched: u64,
     /// Sequences: answers after an update with an unknown outcome.
     pub unchecked: u64,
 }
@@ -157,6 +171,7 @@ pub fn check_open_with(
     let mut acked: Vec<(u64, u32, Event)> = Vec::new(); // (done, op, event)
     let mut sent: Vec<(u64, u32, Event)> = Vec::new(); // (sent, op, event)
     let mut queries: Vec<(&Record, &crate::trace::OpLine)> = Vec::new();
+    let mut intervals: Vec<UpdateInterval> = Vec::new();
     let main = (stage, records);
     let all = history.iter().copied().chain(std::iter::once(main));
     for (st, r) in all.flat_map(|(st, recs)| recs.iter().map(move |r| (st, r))) {
@@ -203,6 +218,12 @@ pub fn check_open_with(
                 acked.push((r.done_ns, r.op, ev));
             }
             sent.push((r.sent_ns, r.op, ev));
+            intervals.push(UpdateInterval {
+                sent: r.sent_ns,
+                done: (r.outcome == Outcome::Ok).then_some(r.done_ns),
+                op: r.op,
+                event: ev,
+            });
         }
     }
     acked.sort_unstable_by_key(|x| (x.0, x.1));
@@ -271,6 +292,14 @@ pub fn check_open_with(
             return out;
         }
     };
+    // Answers that differ from both agreeing states: search for an admissible intermediate state.
+    let suspects: Vec<usize> = (0..answered.len())
+        .filter(|&i| {
+            let (lo, hi) = (low[slots[i].0], high[i]);
+            lo == hi && answered[i].2 != hi
+        })
+        .collect();
+    let searched = witnesses(pristine, &acked, &intervals, &answered, &suspects);
     for (i, (_, op, answer)) in answered.iter().enumerate() {
         let cc = out
             .classes
@@ -283,14 +312,220 @@ pub fn check_open_with(
             cc.ambiguous += 1;
         } else if *answer == hi {
             cc.correct += 1;
+        } else if searched.get(&i) == Some(&Witness::Found) {
+            cc.intermediate += 1;
         } else if low[older].contains(answer) {
             cc.stale += 1;
         } else {
             cc.wrong += 1;
+            if searched.get(&i) == Some(&Witness::Unsearched) {
+                cc.wrong_unsearched += 1;
+            }
             out.not_equivalent = true;
         }
     }
     out
+}
+
+/// Most updates that may be optional at one instant of a query's interval before the witness
+/// search gives up (2^12 = 4 096 states). Writer lanes are sequential, so acknowledged updates
+/// contribute at most one per lane (4); only updates with an uncertain outcome add more.
+pub const WITNESS_MAX_OPTIONAL: usize = 12;
+
+/// Most answers per stage that get a witness search; the rest stay `wrong` (counted in
+/// `wrong_unsearched`). A correct system has almost none (three in S1's night).
+pub const WITNESS_MAX_QUERIES: usize = 2_000;
+
+/// One recorded update with its interval: sent, and acknowledged (`done`) or of uncertain outcome.
+#[derive(Clone, Copy, Debug)]
+struct UpdateInterval {
+    sent: u64,
+    /// The acknowledgement time; `None` for an uncertain outcome (it may take effect at any time
+    /// after `sent`, or never).
+    done: Option<u64>,
+    op: u32,
+    event: Event,
+}
+
+/// Result of the witness search for one answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Witness {
+    /// An admissible state gives the answer.
+    Found,
+    /// Every admissible state was tried and none gives it.
+    None,
+    /// The search was not done or not finished (limits).
+    Unsearched,
+}
+
+/// The witness search of protocol r5 (PLAN.md 10.3) for the answers `suspects` (indices into
+/// `answered`).
+///
+/// **Admissible states.** A query sent at `s` and answered at `d` takes effect at one instant
+/// `t` with `s < t < d`; every update takes effect at one instant inside its own interval
+/// (`sent`..`done`, or after `sent` for an uncertain outcome, which may also never take effect).
+/// The query observes exactly the updates that took effect before `t`. So, for a given `t`:
+/// - every acknowledged update with `done < t` is included;
+/// - every update with `sent > t` is excluded;
+/// - each update with `sent < t` that is not yet acknowledged at `t` (`done > t`, or uncertain)
+///   may be included or not: it is *optional*.
+///
+/// Included updates apply in their real-time order (acknowledgement order, then the optional ones
+/// in send order); a subset whose application is not a valid edge history (a link of a present
+/// edge) is not admissible. These are the linearizations of the recorded intervals; no state that
+/// breaks real-time order or the request's interval is admitted, and no freshness lag is used.
+/// The state changes only at the recorded `sent`/`done` times, so one `t` per elementary interval
+/// between consecutive times inside `(s, d)` covers every admissible state.
+///
+/// **Cost.** Suspects are visited in send order over one evolving graph (the acknowledged prefix),
+/// so replaying the acknowledged updates costs O(updates) in total. Each candidate state is
+/// applied and undone in place and answered by BFS: O(k · 2^o · (n + m)) per suspect, for k
+/// elementary intervals and o optional updates (o ≤ [`WITNESS_MAX_OPTIONAL`]).
+fn witnesses(
+    pristine: &Graph,
+    acked: &[(u64, u32, Event)],
+    intervals: &[UpdateInterval],
+    answered: &[(&Record, &crate::trace::OpLine, bool)],
+    suspects: &[usize],
+) -> HashMap<usize, Witness> {
+    let mut out = HashMap::new();
+    if suspects.is_empty() {
+        return out;
+    }
+    let mut order: Vec<usize> = suspects.to_vec();
+    order.sort_unstable_by_key(|&i| (answered[i].0.sent_ns, i));
+    let (searched, skipped) = order.split_at(order.len().min(WITNESS_MAX_QUERIES));
+    for &i in skipped {
+        out.insert(i, Witness::Unsearched);
+    }
+    let mut g = pristine.clone();
+    let mut applied = 0usize; // acknowledged updates (in `acked` order) applied to `g`
+    for &i in searched {
+        let (r, op, answer) = answered[i];
+        let (s, d) = (r.sent_ns, r.done_ns);
+        // The acknowledged prefix up to and including time s.
+        while applied < acked.len() && acked[applied].0 <= s {
+            let ev = acked[applied].2;
+            apply(&mut g, ev);
+            applied += 1;
+        }
+        let [a, b] = op.q.expect("query");
+        let (ia, ib) = (pristine.index[&a], pristine.index[&b]);
+        out.insert(i, search_one(&mut g, intervals, s, d, ia, ib, answer));
+    }
+    out
+}
+
+/// Applies `ev` to `g`; returns whether it was a valid change.
+fn apply(g: &mut Graph, ev: Event) -> bool {
+    if ev.link {
+        g.link(ev.edge.0, ev.edge.1)
+    } else {
+        g.cut(ev.edge.0, ev.edge.1)
+    }
+}
+
+fn undo(g: &mut Graph, ev: Event) {
+    let ok = if ev.link {
+        g.cut(ev.edge.0, ev.edge.1)
+    } else {
+        g.link(ev.edge.0, ev.edge.1)
+    };
+    debug_assert!(ok, "undo of an applied event");
+}
+
+/// Searches the admissible states of one query (see [`witnesses`]). `g` holds every acknowledged
+/// update with `done <= s` and is left unchanged.
+fn search_one(
+    g: &mut Graph,
+    intervals: &[UpdateInterval],
+    s: u64,
+    d: u64,
+    a: u32,
+    b: u32,
+    answer: bool,
+) -> Witness {
+    if d <= s {
+        return Witness::None;
+    }
+    // Updates that are not settled before s and not sent after d.
+    let rel: Vec<&UpdateInterval> = intervals
+        .iter()
+        .filter(|u| u.sent < d && u.done.is_none_or(|t| t > s))
+        .collect();
+    let mut cuts: Vec<u64> = vec![s, d];
+    for u in &rel {
+        for t in [Some(u.sent), u.done].into_iter().flatten() {
+            if t > s && t < d {
+                cuts.push(t);
+            }
+        }
+    }
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut unsearched = false;
+    for w in cuts.windows(2) {
+        let (lo, hi) = (w[0], w[1]);
+        // For every t in (lo, hi): included, optional.
+        let mut must: Vec<&UpdateInterval> = rel
+            .iter()
+            .copied()
+            .filter(|u| u.done.is_some_and(|t| t <= lo))
+            .collect();
+        let mut optional: Vec<&UpdateInterval> = rel
+            .iter()
+            .copied()
+            .filter(|u| u.sent <= lo && u.done.is_none_or(|t| t >= hi))
+            .collect();
+        if optional.len() > WITNESS_MAX_OPTIONAL {
+            unsearched = true;
+            continue;
+        }
+        must.sort_unstable_by_key(|u| (u.done, u.op));
+        optional.sort_unstable_by_key(|u| (u.sent, u.op));
+        let mut done_must = Vec::new();
+        let mut valid = true;
+        for u in &must {
+            if !apply(g, u.event) {
+                valid = false;
+                break;
+            }
+            done_must.push(u.event);
+        }
+        if valid {
+            for mask in 0u32..(1u32 << optional.len()) {
+                let mut done_opt = Vec::new();
+                let mut ok = true;
+                for (k, u) in optional.iter().enumerate() {
+                    if mask & (1 << k) != 0 {
+                        if !apply(g, u.event) {
+                            ok = false;
+                            break;
+                        }
+                        done_opt.push(u.event);
+                    }
+                }
+                let hit = ok && g.connected(a, b) == answer;
+                for ev in done_opt.into_iter().rev() {
+                    undo(g, ev);
+                }
+                if hit {
+                    for ev in done_must.into_iter().rev() {
+                        undo(g, ev);
+                    }
+                    return Witness::Found;
+                }
+            }
+        }
+        for ev in done_must.into_iter().rev() {
+            undo(g, ev);
+        }
+    }
+    if unsearched {
+        Witness::Unsearched
+    } else {
+        Witness::None
+    }
 }
 
 /// Expected final state after `stage` started from `pristine`: the edge set and the edges whose
@@ -775,6 +1010,268 @@ mod tests {
         let c = check_final_sample(&exp, &wild, &answers, Some(exp.m() as u64));
         assert!(!c.not_equivalent && c.sample_checked == 500, "{c:?}");
         let c = check_final_sample(&exp, &wild, &answers, Some(exp.m() as u64 + 1));
+        assert!(c.not_equivalent);
+    }
+
+    // ---- r5 witness search (PLAN.md 10.3): positive and negative cases --------------------
+
+    /// An open stage named "MH" over `ops`: `Ok(u)` for an update, `Err([a, b])` for a Q-br query.
+    fn open_stage(ops: Vec<Result<Upd, [u64; 2]>>) -> Stage {
+        Stage {
+            header: crate::trace::StageHeader {
+                stage: "MH".into(),
+                kind: "open".into(),
+                ops: ops.len(),
+                batch: None,
+                update_share: None,
+                counts: BTreeMap::new(),
+            },
+            ops: ops
+                .into_iter()
+                .map(|o| match o {
+                    Ok(u) => crate::trace::OpLine {
+                        u: Some(vec![u]),
+                        ..Default::default()
+                    },
+                    Err(q) => crate::trace::OpLine {
+                        q: Some(q),
+                        c: Some("Q-br".into()),
+                        ..Default::default()
+                    },
+                })
+                .collect(),
+        }
+    }
+
+    /// Path 1-2-3 (indices 0-1-2): (2, 3) is a bridge.
+    fn path3() -> Graph {
+        let mut g = Graph::new(vec![1, 2, 3]);
+        g.link(0, 1);
+        g.link(1, 2);
+        g
+    }
+
+    /// The S1 night pattern (op 1181 of `s1-smoke-r4-webgoogle`, MH, K-CF-D), with its recorded
+    /// times in ns: a cut of the queried bridge, then its restore on the same lane, both in flight
+    /// while the query is.
+    fn night_case(answer: bool, q_sent: u64, q_done: u64) -> (Graph, Stage, Vec<Record>) {
+        let stage = open_stage(vec![
+            Ok(Upd(UpdKind::Cut, 2, 3)),
+            Err([2, 3]),
+            Ok(Upd(UpdKind::Link, 2, 3)),
+        ]);
+        let recs = vec![
+            rec(0, Outcome::Ok, None, 136_198_349_084, 136_201_335_875),
+            rec(1, Outcome::Ok, Some(answer), q_sent, q_done),
+            rec(2, Outcome::Ok, None, 136_201_336_000, 136_210_367_542),
+        ];
+        (path3(), stage, recs)
+    }
+
+    #[test]
+    fn witness_explains_the_three_night_answers() {
+        // Op 1181 and op 1185 (same pair, same cut and restore), as recorded.
+        for (sent, done) in [
+            (136_199_509_667, 136_204_277_875),
+            (136_200_375_792, 136_204_275_959),
+        ] {
+            let (g, stage, recs) = night_case(false, sent, done);
+            let c = check_open(&g, &stage, &recs, None);
+            let q = &c.classes["Q-br"];
+            assert_eq!((q.intermediate, q.wrong, q.correct), (1, 0, 0), "{c:?}");
+            assert!(!c.not_equivalent);
+            // `true` is the two-state answer: still correct, not intermediate.
+            let (g, stage, recs) = night_case(true, sent, done);
+            let q = &check_open(&g, &stage, &recs, None).classes["Q-br"];
+            assert_eq!((q.correct, q.intermediate), (1, 0));
+        }
+        // Op 8801: cut op 8793 and restore op 8820 of another bridge, as recorded.
+        let stage = open_stage(vec![
+            Ok(Upd(UpdKind::Cut, 2, 3)),
+            Err([3, 2]),
+            Ok(Upd(UpdKind::Link, 2, 3)),
+        ]);
+        let recs = vec![
+            rec(0, Outcome::Ok, None, 137_599_472_500, 137_605_306_334),
+            rec(
+                1,
+                Outcome::Ok,
+                Some(false),
+                137_601_520_500,
+                137_605_331_917,
+            ),
+            rec(2, Outcome::Ok, None, 137_605_306_417, 137_611_406_417),
+        ];
+        let c = check_open(&path3(), &stage, &recs, None);
+        assert_eq!(c.classes["Q-br"].intermediate, 1, "{c:?}");
+        assert!(!c.not_equivalent);
+    }
+
+    #[test]
+    fn witness_rejects_states_outside_the_query_interval() {
+        // Cut acked at 20, restore acked at 30. The state "cut, not restored" held only in
+        // (20, 30). A `false` answer from a query entirely before or entirely after it is wrong.
+        let stage = open_stage(vec![
+            Ok(Upd(UpdKind::Cut, 2, 3)),
+            Err([2, 3]),
+            Ok(Upd(UpdKind::Link, 2, 3)),
+        ]);
+        for (sent, done) in [(5, 9), (35, 40), (31, 35)] {
+            let recs = vec![
+                rec(0, Outcome::Ok, None, 10, 20),
+                rec(1, Outcome::Ok, Some(false), sent, done),
+                rec(2, Outcome::Ok, None, 21, 30),
+            ];
+            let c = check_open(&path3(), &stage, &recs, None);
+            let q = &c.classes["Q-br"];
+            assert_eq!(
+                (q.wrong, q.intermediate),
+                (1, 0),
+                "query {sent}..{done}: {c:?}"
+            );
+            assert!(c.not_equivalent);
+        }
+        // A query whose interval reaches into the gap (5..25, while the restore, sent at 21, is
+        // not yet acknowledged) may see it: both agreeing states say `true`, yet `false` is
+        // admissible.
+        let recs = vec![
+            rec(0, Outcome::Ok, None, 10, 20),
+            rec(1, Outcome::Ok, Some(false), 5, 25),
+            rec(2, Outcome::Ok, None, 21, 30),
+        ];
+        let c = check_open(&path3(), &stage, &recs, None);
+        assert_eq!(c.classes["Q-br"].intermediate, 1, "{c:?}");
+    }
+
+    #[test]
+    fn witness_respects_real_time_order_between_lanes() {
+        // Graph: 1-2 and 3-4 (indices 0-1, 2-3). Updates on three lanes: B cuts (1, 2), A links
+        // (2, 3), C cuts (2, 3) again. The query (1, 4) answers `true` only if (1, 2) and (2, 3)
+        // are both present: A applied while B is not, i.e. A linearized before B.
+        let mut g = Graph::new(vec![1, 2, 3, 4]);
+        g.link(0, 1);
+        g.link(2, 3);
+        let stage = Stage {
+            header: crate::trace::StageHeader {
+                stage: "M".into(),
+                kind: "open".into(),
+                ops: 4,
+                batch: None,
+                update_share: None,
+                counts: BTreeMap::new(),
+            },
+            ops: vec![
+                crate::trace::OpLine {
+                    u: Some(vec![Upd(UpdKind::Cut, 1, 2)]),
+                    ..Default::default()
+                },
+                crate::trace::OpLine {
+                    u: Some(vec![Upd(UpdKind::Link, 2, 3)]),
+                    ..Default::default()
+                },
+                crate::trace::OpLine {
+                    u: Some(vec![Upd(UpdKind::Cut, 2, 3)]),
+                    ..Default::default()
+                },
+                crate::trace::OpLine {
+                    q: Some([1, 4]),
+                    c: Some("Q-ss".into()),
+                    ..Default::default()
+                },
+            ],
+        };
+        // B = cut (1, 2) acked at 20; A = link (2, 3) sent 25, acked 30; C = cut (2, 3) sent 31,
+        // acked 40. Query (1, 4) in flight 5..50: S_low = {} -> false (3-4 apart from 1-2),
+        // S_high = {B, A, C} -> false. `true` needs (1, 2) present and (2, 3) present: A applied
+        // while B is not, i.e. A before B, but B was acknowledged before A was sent.
+        let recs = vec![
+            rec(0, Outcome::Ok, None, 10, 20),
+            rec(1, Outcome::Ok, None, 25, 30),
+            rec(2, Outcome::Ok, None, 31, 40),
+            rec(3, Outcome::Ok, Some(true), 5, 50),
+        ];
+        let c = check_open(&g, &stage, &recs, None);
+        let q = &c.classes["Q-ss"];
+        assert_eq!((q.wrong, q.intermediate), (1, 0), "{c:?}");
+        // If B's acknowledgement came after A was sent (B acked at 26), A-before-B is a valid
+        // linearization and `true` is admissible.
+        let recs = vec![
+            rec(0, Outcome::Ok, None, 10, 26),
+            rec(1, Outcome::Ok, None, 25, 30),
+            rec(2, Outcome::Ok, None, 31, 40),
+            rec(3, Outcome::Ok, Some(true), 5, 50),
+        ];
+        let c = check_open(&g, &stage, &recs, None);
+        assert_eq!(c.classes["Q-ss"].intermediate, 1, "{c:?}");
+    }
+
+    #[test]
+    fn witness_admits_uncertain_updates_only_after_they_were_sent() {
+        // A cut of the bridge (2, 3) timed out (uncertain): it may take effect at any time after
+        // it was sent, or never. A `false` answer is admissible for a query answered after the
+        // send, and wrong for one answered before it.
+        let stage = open_stage(vec![Ok(Upd(UpdKind::Cut, 2, 3)), Err([2, 3])]);
+        let late = vec![
+            rec(0, Outcome::Timeout, None, 10, 2_000_010),
+            rec(1, Outcome::Ok, Some(false), 3_000_000, 3_000_100),
+        ];
+        // The two-state rule already sees the timed-out cut in S_high (sent before the response)
+        // and not in S_low: ambiguous, before any witness search.
+        assert_eq!(
+            check_open(&path3(), &stage, &late, None).classes["Q-br"].ambiguous,
+            1
+        );
+        let early = vec![
+            rec(0, Outcome::Timeout, None, 50, 2_000_050),
+            rec(1, Outcome::Ok, Some(false), 10, 40),
+        ];
+        let c = check_open(&path3(), &stage, &early, None);
+        assert_eq!(c.classes["Q-br"].wrong, 1, "{c:?}");
+    }
+
+    #[test]
+    fn witness_and_freshness_stay_separate() {
+        // A `false` answer that only the lag explains (the cut and restore both acknowledged
+        // before the query was sent) is stale with a lag and wrong without; never intermediate.
+        let stage = open_stage(vec![
+            Ok(Upd(UpdKind::Cut, 2, 3)),
+            Ok(Upd(UpdKind::Link, 2, 3)),
+            Err([2, 3]),
+        ]);
+        let recs = vec![
+            rec(0, Outcome::Ok, None, 10, 20),
+            rec(1, Outcome::Ok, None, 21, 30),
+            rec(2, Outcome::Ok, Some(false), 40, 45),
+        ];
+        let q = check_open(&path3(), &stage, &recs, Some(15)).classes["Q-br"].clone();
+        assert_eq!((q.stale, q.intermediate, q.wrong), (1, 0, 0));
+        let q = check_open(&path3(), &stage, &recs, None).classes["Q-br"].clone();
+        assert_eq!((q.stale, q.intermediate, q.wrong), (0, 0, 1));
+        // An answer the witness explains is intermediate even when a lag is set.
+        let (g, stage, recs) = night_case(false, 136_199_509_667, 136_204_277_875);
+        let q = check_open(&g, &stage, &recs, Some(1_000_000_000)).classes["Q-br"].clone();
+        assert_eq!((q.intermediate, q.stale), (1, 0));
+    }
+
+    #[test]
+    fn witness_search_limits_keep_answers_wrong() {
+        // 13 timed-out links of new edges that would join 1 to 4 are optional at once: above the
+        // limit, so the answer `true` stays wrong and is counted as unsearched.
+        let ids: Vec<u64> = (1..=30).collect();
+        let g = Graph::new(ids);
+        let mut ops: Vec<Result<Upd, [u64; 2]>> = Vec::new();
+        for k in 0..13u64 {
+            ops.push(Ok(Upd(UpdKind::Link, 5 + 2 * k, 6 + 2 * k)));
+        }
+        ops.push(Err([1, 4]));
+        let stage = open_stage(ops);
+        let mut recs: Vec<Record> = (0..13)
+            .map(|k| rec(k, Outcome::Timeout, None, 1, 3))
+            .collect();
+        recs.push(rec(13, Outcome::Ok, Some(true), 10, 20));
+        let c = check_open(&g, &stage, &recs, None);
+        let q = &c.classes["Q-br"];
+        assert_eq!((q.wrong, q.wrong_unsearched), (1, 1), "{c:?}");
         assert!(c.not_equivalent);
     }
 }
