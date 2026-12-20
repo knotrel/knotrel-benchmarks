@@ -180,7 +180,8 @@ That is client-side work no production client causes.
     plus the 64 connections of the load tool, plus a few cancel connections, and returns to the
     baseline after each stage.
 
-  Its result is recorded in `s1/` before the freeze.
+  Its result is recorded in `s1/` before the freeze. It ran on 2026-12-20 and passed:
+  [`s1/PRE-PGCANCEL-2026-12-20.md`](s1/PRE-PGCANCEL-2026-12-20.md).
 
 PR #143 implements the policy, with tests against fake Bolt and HTTP servers. PostgreSQL is
 checked by the preliminary test.
