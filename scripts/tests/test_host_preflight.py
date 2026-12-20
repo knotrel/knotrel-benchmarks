@@ -161,6 +161,17 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(record["docker_memory"], "4096 MiB")
         self.assertEqual(record["docker_disk_image_gb"], hp.NOT_READ)
 
+    def test_benchmark_binary_matches_only_as_the_executable(self):
+        # An agent session whose arguments name the repository directory is not a benchmark run
+        # (S1 night of 2026-12-20: every window refused by its own coordinating session).
+        session = ("/Applications/Claude.app/Contents/MacOS/claude --config-root "
+                   "/Users/x/knotrel/knotrel-benchmarks --settings {}")
+        ps = PS_IDLE + f" 3692   636 11:02:51 {session}\n"
+        self.assertEqual(hp.matching(ps, hp.PROCESS_PATTERN), [])
+        for cmd in ("/Users/x/knotrel-benchmarks/target/release/knotrel-benchmarks run --profile p",
+                    "knotrel-benchmarks", "./knotrel-benchmarks bench"):
+            self.assertEqual(len(hp.matching(PS_IDLE + f"  800     1       00:10 {cmd}\n", hp.PROCESS_PATTERN)), 1, cmd)
+
     def test_immediate_failures_are_all_reported_and_nothing_waits(self):
         ps = PS_IDLE + ("  700     1       00:10 /Users/x/.cargo/bin/cargo build --release\n"
                         "  701     1       05:00 /Applications/Docker.app/Contents/MacOS/com.docker.backend\n")

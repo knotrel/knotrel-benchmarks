@@ -51,7 +51,7 @@ from cli_paths import confined  # noqa: E402
 #: Knotrel servers and feeders.
 PROCESS_PATTERN = (r"(^|/)(cargo|rustc|cargo-clippy|clippy-driver)( |$)|docker( |-)build|buildkitd|run_cf5\.py|"
                    r"run_p0_aa\.py|run_v1[0-9]+q_|run_q\.sh|run_window_|contention-probe|cluster-probe|"
-                   r"knotrel-server|knotrel-benchmarks |cf5-core|release-cells|knotrel-pg-feeder")
+                   r"knotrel-server|^(\S*/)?knotrel-benchmarks( |$)|cf5-core|release-cells|knotrel-pg-feeder")
 #: Processes of a running Docker Desktop and its virtual machine.
 DOCKER_PATTERN = (r"com\.docker\.backend|com\.docker\.virtualization|com\.docker\.krun|(^|/)vfkit( |$)|"
                   r"(^|/)krunkit( |$)|Docker Desktop\.app/Contents/MacOS/Docker Desktop")
