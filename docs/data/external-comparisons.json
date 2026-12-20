@@ -26,7 +26,8 @@
         "An independent oracle checks every answer and the final state outside timed intervals. A stale answer is never counted as a faster answer.",
         "An independent review of the SQL and Cypher queries, the configurations and the fairness of the comparison is required before the freeze. PL/pgSQL BFS joins only if it meets the preregistered criterion.",
         "The report must list every cell where Neo4j or PostgreSQL is better, and explain why.",
-        "Core matrix: 19 formal windows plus 2 smoke windows, about 24 h of host time in about 5 sessions; an optional extended matrix adds 5 windows."
+        "Core matrix: 19 formal windows plus 2 smoke windows, about 24 h of host time in about 5 sessions; an optional extended matrix adds 5 windows.",
+        "On 2026-12-20 the maintainer approved protocol revision r5 with conditions. The check of concurrent stages now accepts an answer only if it matches a state that a linearization of the recorded request intervals admits; the three answers S1 had flagged are explained this way, and positive and negative tests show that genuinely wrong answers are still caught, with correctness and freshness counted apart. Requests still in flight at the 2 s deadline are cancelled with each product's own mechanism and still count as failures; a preliminary PostgreSQL test checks that nothing piles up. Tail latencies at 100k are descriptive, negative-query cells of the Amazon graph with too few samples are excluded from comparisons, and the formal directory is kept out of Spotlight's index. An updated disk accounting corrects the freeze package. Nothing is frozen, and the formal measurements still await the maintainer's approval."
       ],
       "protocol": [
         {
@@ -124,6 +125,18 @@
         {
           "label": "Freeze package for the maintainer (A10): S1 results, configurations, budget, disk, open decisions",
           "url": "https://github.com/knotrel/knotrel-benchmarks/blob/e17a884b8623a4d1b3c073d0963e227b7c57f1a9/results/ext-connectivity-v1.7.0/s1/FREEZE-PACKAGE.md"
+        },
+        {
+          "label": "Protocol revision r5 (approved 2026-12-20): admissible intermediate states, cancel at the deadline, tails at 100k, Amazon Q− cells, .noindex",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/8d08fb85857ff8772871e166c40e6fc2bf34d3c6/results/ext-connectivity-v1.7.0/REVISION-r5.md"
+        },
+        {
+          "label": "Protocol with revision r5",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/8d08fb85857ff8772871e166c40e6fc2bf34d3c6/results/ext-connectivity-v1.7.0/PLAN.md"
+        },
+        {
+          "label": "Disk accounting before the freeze (2026-12-20), correcting the freeze package",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/8d08fb85857ff8772871e166c40e6fc2bf34d3c6/results/ext-connectivity-v1.7.0/s1/DISK-2026-12-20.md"
         }
       ],
       "systems": [
