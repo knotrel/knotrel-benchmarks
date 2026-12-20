@@ -305,8 +305,22 @@ specification must be plain identifiers. In short:
 - `observe` runs one non-formal observation, with any plan. It serves the functional tests and
   the tuning phase's rate calibration.
 - `schedule` prints the balanced order of a block.
-- Block I's procedure (import, index, ready, first verified query, restart) is not yet a
-  subcommand; `prepare` already times the load and the index build of each system.
+- Block I (import and cold start) runs through `window` with `"block": "I"`. One window is one
+  repetition over the 8 G1 datasets, with 7 systems per dataset: PostgreSQL logged (`PG-L`) and
+  unlogged (`PG-U`) load, the Neo4j admin import with the constraint (`N4J`), Knotrel durable
+  (`K-D`) and standalone (`K-M`) batch load, the feeder's snapshot import (`PGK-F`) and the GDS
+  projection (`N4J-GDS`). For each dataset, the order of the systems rotates by repetition and
+  by dataset (`import_schedule`). Each unit writes `import.json` with these fields:
+  - `load_s`, `index_s`, `ready_s`;
+  - `first_query_s`, the first request of a one-client `xcomp load` on R1, which must be a
+    correct answer;
+  - `restart_to_ready_s`;
+  - `edges_after_restart` and `data_kept`.
+
+  The procedure of each system, and what each timing includes, is in the runner's docstring.
+  The Neo4j index time goes through `cypher-shell`, so the unit also records the client's own
+  start (`client_baseline_s`) next to it. The gate assesses each unit, and an INVALID unit runs
+  once more. The analyzer reports medians and ranges over the 3 repetitions.
 
 ### Window directory
 

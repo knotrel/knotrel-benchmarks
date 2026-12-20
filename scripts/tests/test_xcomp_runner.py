@@ -367,3 +367,179 @@ class RealDatasetOracleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BlockITests(unittest.TestCase):
+    """Block I (import and cold start): schedule, specification, the first request and one unit with
+    a stand-in for the products. No product is started."""
+
+    SYSTEMS = list(rw.IMPORT_SYSTEMS)
+    DATASETS = ["sparse-d4-10000", "sparse-d4-100000", "sparse-d16-100000", "ring-100000", "hub-100000",
+                "fragmented-100000", "sparse-d4-1000000", "hub-1000000"]
+
+    def test_systems_cover_the_plan(self):
+        self.assertEqual(len(self.SYSTEMS), 7)
+        self.assertEqual({p for _, p in rw.IMPORT_SYSTEMS.values()},
+                         {"pg-load", "neo4j-import", "knotrel-load", "feeder-snapshot", "gds-projection"})
+        for arm, _ in rw.IMPORT_SYSTEMS.values():
+            self.assertIn(arm, rw.ARMS)
+
+    def test_schedule_rotates_systems_per_dataset_and_repetition(self):
+        leads = Counter()
+        for r in range(3):
+            units = rw.import_schedule(self.SYSTEMS, self.DATASETS, r)
+            self.assertEqual(len(units), 56)
+            self.assertEqual([u["position"] for u in units], list(range(56)))
+            for i, ds in enumerate(self.DATASETS):
+                block = [u for u in units if u["dataset"] == ds]
+                self.assertEqual(sorted(u["arm"] for u in block), sorted(self.SYSTEMS))
+                self.assertEqual({u["round"] for u in block}, {i + 1})
+                self.assertEqual(block[0]["arm"], self.SYSTEMS[(r + i) % 7])
+                leads[block[0]["arm"]] += 1
+        self.assertEqual(sum(leads.values()), 24)
+        self.assertLessEqual(max(leads.values()) - min(leads.values()), 1)
+
+    def spec(self, **kw):
+        base = {"window": "f-i-rep1", "block": "I", "dataset": "g1-datasets", "datasets": self.DATASETS,
+                "arms": self.SYSTEMS, "rounds": 1, "repetition": 0, "seed": 0, "plans": {}, "formal": True}
+        base.update(kw)
+        return base
+
+    def test_block_i_spec(self):
+        self.assertEqual(rw.validate_spec(self.spec())["block"], "I")
+        for bad in ({"arms": ["PG-L", "K-CF-D"]}, {"arms": ["PG-L", "PG-L"]}, {"plans": {"PG-L": "p.json"}},
+                    {"datasets": []}, {"datasets": ["../x"]}, {"datasets": ["a", "a"]}, {"repetition": -1},
+                    {"repetition": True}, {"repetition": None}):
+            with self.assertRaises(SystemExit, msg=str(bad)):
+                rw.validate_spec(self.spec(**bad))
+
+    def write_rec(self, path, records):
+        import struct
+        path.write_bytes(rw.REC_MAGIC + b"".join(struct.pack(rw.REC_FORMAT, *r) for r in records))
+
+    def test_first_request_is_the_earliest_intended(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "first.rec"
+            self.write_rec(p, [(1, 0, 0, 0, 5_000_000, 5_000_000, 6_000_000),
+                               (0, 0, 0, 0, 1_000_000, 1_000_000, 3_500_000)])
+            self.assertEqual(rw.first_request(p), {"op": 0, "outcome": "ok", "latency_s": 0.0025})
+            self.write_rec(p, [(0, 5, 0, 0, 0, 0, 10)])
+            self.assertEqual(rw.first_request(p)["outcome"], "mismatch")
+            p.write_bytes(b"nope")
+            with self.assertRaises(ValueError):
+                rw.first_request(p)
+
+
+class FakeStack:
+    def __init__(self):
+        self.info = {}
+        self.stopped = 0
+
+    def stop(self):
+        self.stopped += 1
+        return {"x": 0}
+
+
+class FakeProducts:
+    """Stand-in for ``Products``: fixed timings, a configurable restart and edge count."""
+
+    def __init__(self, held=10, crash=False):
+        self.held, self.crash, self.stacks = held, crash, []
+
+    def import_unit(self, system, data, work, logs, markers):
+        if self.crash:
+            raise RuntimeError("server exited")
+        st = FakeStack()
+        self.stacks.append(st)
+        gds = rw.IMPORT_SYSTEMS[system][1] == "gds-projection"
+        return ({"system": system, "load_s": None if gds else 2.0, "index_s": None if gds else 1.0,
+                 "ready_s": None if gds else 3.5, "server_start_s": 0.4}, st)
+
+    def restart(self, system, st, data, work, logs):
+        st.stop()
+        new = FakeStack()
+        self.stacks.append(new)
+        return 0.75, new
+
+    def edges_held(self, system, work):
+        return self.held
+
+
+class ImportUnitTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.camp = Path(self.tmp.name)
+        (self.camp / "datasets/hub-100000").mkdir(parents=True)
+        (self.camp / "datasets/hub-100000/edges.csv").write_text("".join(f"{i},{i + 1}\n" for i in range(10)))
+        (self.camp / "traces").mkdir()
+        (self.camp / "traces/hub-100000.jsonl").write_text(json.dumps({"markers": [1, 2]}) + "\n")
+        self.answers = []
+        self.saved = rw.first_query
+        rw.first_query = lambda tools, products, arm, trace, out: self.answers.pop(0)
+
+    def tearDown(self):
+        rw.first_query = self.saved
+        self.tmp.cleanup()
+
+    def unit(self, system, products, name="u"):
+        rec = rw.import_observe(None, products, self.camp, self.camp / name, system, "hub-100000", 2)
+        return rec, json.loads((self.camp / name / "import.json").read_text())
+
+    def test_ok_unit_records_every_field(self):
+        self.answers = [{"outcome": "ok", "latency_s": 0.004, "mismatches": 0, "epoch_to_stage_s": 0.1}]
+        products = FakeProducts()
+        rec, imp = self.unit("PG-L", products)
+        self.assertEqual((rec["status"], rec["not_equivalent"]), ("OK", False))
+        self.assertEqual({k: imp[k] for k in ("system", "dataset", "repetition", "load_s", "index_s", "ready_s",
+                                               "first_query_s", "restart_to_ready_s", "data_kept")},
+                         {"system": "PG-L", "dataset": "hub-100000", "repetition": 2, "load_s": 2.0,
+                          "index_s": 1.0, "ready_s": 3.5, "first_query_s": 0.004, "restart_to_ready_s": 0.75,
+                          "data_kept": True})
+        self.assertTrue(all(st.stopped for st in products.stacks))
+
+    def test_standalone_restart_keeps_no_data(self):
+        self.answers = [{"outcome": "ok", "latency_s": 0.001, "mismatches": 0, "epoch_to_stage_s": 0.1}]
+        rec, imp = self.unit("K-M", FakeProducts(held=0))
+        self.assertEqual((rec["status"], imp["edges_after_restart"], imp["data_kept"]), ("OK", 0, False))
+
+    def test_gds_projection_comes_from_the_load_runs(self):
+        self.answers = [{"outcome": "ok", "latency_s": 0.002, "mismatches": 0, "epoch_to_stage_s": 4.0},
+                        {"outcome": "ok", "latency_s": 0.002, "mismatches": 0, "epoch_to_stage_s": 3.0}]
+        rec, imp = self.unit("N4J-GDS", FakeProducts())
+        self.assertEqual((imp["load_s"], imp["ready_s"], imp["restart_to_ready_s"]), (4.0, 4.0, 3.75))
+
+    def test_wrong_first_answer_is_not_equivalent(self):
+        self.answers = [{"outcome": "mismatch", "latency_s": 0.002, "mismatches": 1, "epoch_to_stage_s": 0.1}]
+        rec, imp = self.unit("N4J", FakeProducts())
+        self.assertTrue(rec["not_equivalent"])
+        self.assertIsNone(imp["first_query_s"])
+
+    def test_timeout_and_crash_fail_the_unit(self):
+        self.answers = [{"outcome": "timeout", "latency_s": 2.0, "mismatches": 0, "epoch_to_stage_s": 0.1}]
+        rec, _ = self.unit("K-D", FakeProducts(), "a")
+        self.assertEqual(rec["status"], "FAILED")
+        rec, imp = self.unit("K-D", FakeProducts(crash=True), "b")
+        self.assertEqual((rec["status"], rec["failed_reason"]), ("FAILED", "RuntimeError: server exited"))
+        self.assertIsNone(imp["load_s"])
+
+    def test_the_analyzer_reads_the_units(self):
+        import analyze_xcomp as ax
+        wdir = self.camp / "windows" / "f-i-rep3"
+        units = []
+        for pos, system in enumerate(("PG-L", "K-M")):
+            self.answers = [{"outcome": "ok", "latency_s": 0.003, "mismatches": 0, "epoch_to_stage_s": 0.1}]
+            name = f"{pos:02d}-{system}-r1"
+            rec = rw.import_observe(None, FakeProducts(), self.camp, wdir / "obs" / name, system, "hub-100000", 2)
+            rec.update(round=1, dataset="g1-datasets", window="f-i-rep3", block="I", position=pos, attempt=0,
+                       formal=True)
+            (wdir / "obs" / name / "observation.json").write_text(json.dumps(rec))
+            units.append({"dir": name, "status": rec["status"]})
+        order = [{"arm": s, "round": 1, "position": i} for i, s in enumerate(("PG-L", "K-M"))]
+        (wdir / "window.json").write_text(json.dumps({
+            "window": "f-i-rep3", "block": "I", "dataset": "g1-datasets", "arms": ["PG-L", "K-M"], "order": order,
+            "status": "COMPLETE", "conformity": "CONFORMING", "formal": True, "observations": units}))
+        result = ax.analyze(self.camp)
+        rows = {r["system"]: r for r in result["import"]}
+        self.assertEqual(set(rows), {"PG-L", "K-M"})
+        self.assertEqual(rows["PG-L"]["first_query_s"]["median"], 0.003)
+        self.assertEqual(rows["PG-L"]["dataset"], "hub-100000")
