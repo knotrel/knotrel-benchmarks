@@ -42,7 +42,9 @@ three results are kept. ``knotrel_log`` overrides Knotrel's ``RUST_LOG`` (``warn
 **Retention** (PLAN 9.1, approved 2026-12-19): every raw record is kept. ``all`` compresses each
 ``.rec`` with zstd after its checks passed, verifies the archive by decompressing it and comparing its
 SHA-256 with the original's, and only then removes the uncompressed copy; ``records.sha256`` keeps
-the original hashes. ``all-uncompressed`` keeps the plain files. No sampling or discarding: the former
+the original hashes. The exported final edge set ``final-edges.csv`` (PostgreSQL, Neo4j) is treated
+the same way after the final check has read it (r5, disk accounting of 2026-12-20). ``all-uncompressed``
+keeps the plain files. No sampling or discarding: the former
 ``plan`` option (one round in four) is refused, since it needs a further authorization.
 
 **Resource accounting** (PLAN 9.2): ``proc_pid_rusage`` (``RUSAGE_INFO_V2``) per process every
@@ -916,15 +918,22 @@ def schedule(block: str, arms: Sequence[str], rounds: int, seed: int) -> List[Di
     raise ValueError(f"unknown block {block}")
 
 
+#: Raw files compressed after the checks, besides every ``*.rec``: the exported final edge set, the
+#: largest file of a PostgreSQL or Neo4j observation (about 70 MB at 1M nodes, PLAN 16).
+COMPRESSED_EXTRA = ("final-edges.csv",)
+
+
 def compress_records(load: Path, zstd: str = "zstd") -> Dict[str, Any]:
-    """Compress every ``*.rec`` of ``load`` with zstd, keeping all the data (PLAN 9.1, approved condition 7).
+    """Compress every ``*.rec`` of ``load``, and each file of :data:`COMPRESSED_EXTRA` that exists, with
+    zstd, keeping all the data (PLAN 9.1, approved condition 7).
 
     For each file: hash it, write ``<name>.zst``, decompress that archive to a stream and hash it, and
     remove the original only if both hashes are equal. ``records.sha256`` lists the originals' hashes.
     A file whose check fails keeps its original and is reported. O(total bytes) time."""
     out: Dict[str, Any] = {"compressed": [], "kept_uncompressed": [], "bytes_before": 0, "bytes_after": 0}
     lines = []
-    for rec in sorted(load.glob("*.rec")):
+    files = sorted(load.glob("*.rec")) + [load / n for n in COMPRESSED_EXTRA if (load / n).is_file()]
+    for rec in files:
         digest = sha256(rec)
         zst = rec.with_name(rec.name + ".zst")
         r = subprocess.run([zstd, "-q", "-f", "-T1", str(rec), "-o", str(zst)], capture_output=True, text=True)
