@@ -1,8 +1,8 @@
 # External comparison: Knotrel 1.7.0 against Neo4j and PostgreSQL for dynamic connectivity
 
-**Status: approved (revision r1, 2026-12-18); revision r2 proposed in the pre-freeze package
-([PREFREEZE.md](PREFREEZE.md)), pending the maintainer's confirmation; not frozen. Formal
-measurements are not authorized yet.** This document is the protocol of
+**Status: approved (revision r1, 2026-12-18; revision r2, proposed in the pre-freeze package
+[PREFREEZE.md](PREFREEZE.md), confirmed on 2026-12-20; revisions r3–r5 approved); not frozen.
+Formal measurements are not authorized yet.** This document is the protocol of
 [knotrel-benchmarks#15](https://github.com/knotrel/knotrel-benchmarks/issues/15). The
 maintainer approved decisions D1–D10 on 2026-12-18, with the precisions recorded in section
 0. The approval authorizes the downloads, the tooling, the preliminary exploration and the
@@ -72,6 +72,21 @@ section 1. The decisions:
 | R5-3 D-P95 | Tail latencies at 100k descriptive, with values, sample sizes and limits; no unsupported comparative conclusion | 8.1, 9.1, 12.2, 12.3 |
 | R5-4 D-AMZ | The r4 restore rule kept. Q− cells of `snap-amazon` with an insufficient sample labelled `INSUFFICIENT_SAMPLE` and excluded from comparative conclusions. | 12.2, 12.3 |
 | R5-5 Host and disk | Formal campaign directory under a `.noindex` path. Each session waits for background indexing to settle. Log compression and S0 removal only with a second verified copy. Updated disk accounting (`s1/DISK-2026-12-20.md`). | 15, 16 |
+
+**Confirmation of r2 and pre-freeze decisions (2026-12-20).** The final freeze package
+(`s1/FREEZE-PACKAGE-FINAL.md`, section 6) recommended five decisions. The maintainer answered,
+verbatim: "Approvo tutte" ("I approve all of them"). The record is in
+[`freeze-prep/FREEZE-PREP.md`](freeze-prep/FREEZE-PREP.md).
+
+| Item | Decision | Effect on this protocol |
+| --- | --- | --- |
+| D-R2 | Revision r2 is confirmed. | status line; revisions |
+| D-VER | The latest patch of each product is checked on the vendors' pages on the day of the freeze. A newer patch is adopted, followed by its pristine preparation and one non-formal smoke window per affected arm. | 2, 17 |
+| D-IN | The formal campaign directory reads the inputs (datasets, traces, pristine copies) through symlinks to the S0 directory. Work copies and outputs are written under `.noindex`. | 15, 16 |
+| D-FS | The two `fs_usage` traces of the flush check stay on the host only. They are neither published nor archived. | 5.6, 16 |
+| D-CORE | The stray untracked symlink in the sibling `knotrel` checkout is removed, so the checkout is clean at the freeze. | 22 |
+
+The freeze record and the formal sessions each still need the maintainer's explicit approval.
 
 **In short:**
 
@@ -1482,4 +1497,5 @@ expect agreement within the published spread on comparable hardware.
 | r4 | 2026-12-19 | approved by the maintainer with recommendations R4-1 to R4-5 (section 0; [`REVISION-r4.md`](REVISION-r4.md)): cap raised to 30 h (P6); block G1-R of three SNAP graphs (`roadNet-PA` as an induced 1M-node subgraph, `web-Google`, `com-Amazon`) with the G1 arms, workloads and oracle (6, 11.1); verified downloads with frozen checksums instead of "no external dataset" (16); restore churn rule for real graphs; budget +4.2 h formal (14); scope (18); report sections (REPORT_TEMPLATE). |
 | r4 (documentation, 2026-12-20) | 2026-12-20 | section 22, "Reproducing these results", added at the maintainer's request: what is published for every number, the steps from a clean checkout, re-running one window, re-running the analysis from the archived raw data with the manifest checks, and what cannot be reproduced exactly (timing) with the bounds the protocol already gives. No rule changed. |
 | r5 | 2026-12-20 | approved by the maintainer with conditions R5-1 to R5-5 (section 0; [`REVISION-r5.md`](REVISION-r5.md)): admissible intermediate states in the check of concurrent stages, the three S1 false positives documented, positive and negative tests (10.3); cancel at the 2 s deadline with each product's own mechanism and a preliminary PostgreSQL test (8.2); descriptive tail latencies at 100k (8.1, 9.1, 12.2, 12.3); `INSUFFICIENT_SAMPLE` for Q− cells of `snap-amazon` (12.2, 12.3); `.noindex` campaign directory and settle wait (15); disk accounting after S1 (16). |
+| r2 confirmed | 2026-12-20 | the maintainer confirmed r2 together with the pre-freeze decisions D-VER, D-IN, D-FS and D-CORE ("Approvo tutte"; section 0). No rule changed. |
 | r2 | 2026-12-18 | proposed in the pre-freeze package, pending the maintainer's confirmation: PG-BFS criterion met and PG-BFS run inside the PG-CTE observation (5.3, 11.1); Q− endpoint order randomized and reported in two sub-classes (7.1); open-loop rates from the G1 main arms (8.1); budget and window-length fallback (14); disk estimate from the exploration (16). Resolutions of the independent review (`REVIEW.md`): P2 fixed to linear work per level and its criterion evaluated again (5.3); GDS labels by `mutate` on generations switched atomically (5.4); per-transaction timeouts of 2 s for every product (5.2–5.4); Knotrel queue and keep-alive limits (5.2); PostgreSQL load order, set-based batches, `shared_buffers` 2 GB, `max_connections` 80 (5.3); Cypher batch with `WHEN` (5.4); Q− endpoints uniform over nodes and Q+l defined as in the code (7.1); retries (8.2); OS file cache reported (9.2); CLIENT_LIMITED stages (9.4); every update path checked against the oracle (10.5); tie rule for the Cypher selection, disclosed as added after the data (5.4). |
