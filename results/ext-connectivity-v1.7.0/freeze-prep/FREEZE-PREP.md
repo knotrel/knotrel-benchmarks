@@ -8,9 +8,21 @@ Status: **preparation, not the freeze.** This directory holds what the freeze re
 - the window specifications with their run order.
 
 No `FREEZE.json` is committed here. The freeze and the formal sessions S2–S6 each need the
-maintainer's explicit approval. **Four items stay open** (section 5): the layout of block K, the
-tooling of block I, the scope of the 15 s fallback and the analyzer's r5 rules. The freeze waits
-for them.
+maintainer's explicit approval.
+
+**Revision 1 (same day).** The maintainer approved the three open decisions (section 5) as
+revision r6 of the protocol ([`../REVISION-r6.md`](../REVISION-r6.md)):
+- D-K: block K runs 3 windows, one per dataset;
+- D-15S: 15 s stages only for the 1M G1 and the G1-R windows;
+- D-I: block I gets runner support before the freeze.
+
+The specifications are regenerated: K is a candidate, and block I has its three windows. Still
+open:
+- two tooling PRs await review: the analyzer's r5 rules (knotrel-benchmarks#156), and block I's
+  runner support (knotrel-benchmarks#157), which this branch includes so that its specifications
+  validate;
+- the session calendar;
+- a non-formal block I smoke test, to be proposed.
 
 ## 1. Maintainer's decisions
 
@@ -70,11 +82,11 @@ the 1M G1 cells, where PG-CTE holds no rate.
 
 ## 4. Plans, specifications and run order
 
-`scripts/xcomp_freeze_specs.py`, with 13 unit tests, writes:
+`scripts/xcomp_freeze_specs.py`, with 14 unit tests, writes:
 - `specs/plan-<window>-<arm>.json`, the stage plan of each arm (PLAN 8.1, 11.1);
 - `specs/<window>.json`, the window specifications, each checked by the runner's `validate_spec`;
 - [`ORDER.json`](ORDER.json), every window's seed, rates, open-loop length, status and run order;
-- `SPECS.sha256`, with 73 files.
+- `SPECS.sha256`, with 76 files.
 
 The output is deterministic, and a test writes it twice and compares.
 - **Plans.** The generated hub-1M G1 plans equal the plans of the 2026-12-20 smoke windows,
@@ -88,12 +100,12 @@ The output is deterministic, and a test writes it twice and compares.
 | --- | --- | --- | --- | --- | --- |
 | `f-g1-sparse-d4-10000` | G1 | sparse-d4 10k | 6 | 20 s | candidate |
 | `f-g1-sparse-d4-100000`, `-sparse-d16-100000`, `-ring-100000`, `-hub-100000`, `-fragmented-100000` | G1 | 100k | 6 | 20 s (A5, R5-3) | candidate |
-| `f-g1-sparse-d4-1000000`, `f-g1-hub-1000000` | G1 | 1M | 6 | **15 s** | candidate, D-15S |
-| `f-g1-r-snap-roadpa-1m`, `-snap-webgoogle`, `-snap-amazon` | G1-R (runner block G1, `matrix_block` G1-R) | SNAP | 6 | **15 s** | candidate, D-15S |
+| `f-g1-sparse-d4-1000000`, `f-g1-hub-1000000` | G1 | 1M | 6 | **15 s** | candidate (r6, R6-2) |
+| `f-g1-r-snap-roadpa-1m`, `-snap-webgoogle`, `-snap-amazon` | G1-R (runner block G1, `matrix_block` G1-R) | SNAP | 6 | **15 s** | candidate (r6, R6-2) |
 | `f-g2-sparse-d4-100000`, `f-g2-hub-100000` | G2 | 100k | 8 | 20 s | candidate |
 | `f-g3-sparse-d4-100000-1`, `-2`, `f-g3-hub-100000-1`, `-2` | G3 | 100k | 4 (one quartet per window) | 20 s | candidate |
-| `f-k-sparse-d4-100000`, `f-k-ring-100000`, `f-k-hub-100000` | K | 100k | 8 | 20 s | **pending D-K** |
-| block I | I | the 8 G1 datasets | 3 | — | **not generated (D-I)** |
+| `f-k-sparse-d4-100000`, `f-k-ring-100000`, `f-k-hub-100000` | K | 100k | 8 | 20 s | candidate (r6, R6-1) |
+| `f-i-rep1`, `f-i-rep2`, `f-i-rep3` | I | the 8 G1 datasets, 7 systems (56 units per window) | 1 repetition per window | — | candidate (r6, R6-3); the systems rotate by repetition and dataset |
 
 The 1M hub window's order, for example, runs these rounds:
 1. K-CF-D, N4J-CY, PG-CTE;
@@ -105,6 +117,10 @@ The 1M hub window's order, for example, runs these rounds:
 
 ## 5. Open before the freeze
 
+Revision 1: D-K, D-I and D-15S are decided (r6). The table keeps the recommendations as they were
+submitted. The D-K estimate there (about 25 min per window) is revised in `REVISION-r6.md` to
+about 32 min, or 2.4 h with overhead.
+
 | # | Item | Why | Recommendation |
 | --- | --- | --- | --- |
 | D-K | Block K's window layout | PLAN 11.1 counts **2 windows for 3 datasets**, but a window specification holds one dataset, and a window never pairs observations across windows. | **3 windows**, one per dataset, 8 observations each: about 25 min per window, about 1.3 h with overhead, against the 2.1 h planned. Generated as such, pending the decision. |
@@ -114,6 +130,6 @@ The 1M hub window's order, for example, runs these rounds:
 | D-CAL | Session calendar | — | the maintainer's dates |
 
 After these items:
-1. The specifications are regenerated if a decision changes them.
+1. The specifications are regenerated if a decision changes them (done in revision 1).
 2. On the day of the freeze, the version check is repeated.
 3. The freeze commit adds only `FREEZE.json`, on the maintainer's explicit approval.

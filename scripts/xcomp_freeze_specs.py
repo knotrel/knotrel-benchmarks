@@ -28,6 +28,10 @@ warm-up, U, M1, M2, M3 and MH; G3 warm-up, R16, M1 and M2 with freshness markers
 R1, R16, U and M2. Open-loop stages last 20 s, or 15 s in the windows of ``FALLBACK_15S`` (the
 PLAN 14 fallback where the smoke projects a window above 72 minutes; A5 and R5-3 keep 20 s at 100k).
 
+**Block I** (r6, R6-3): three windows ``f-i-rep<r>``, one repetition each over the 8 G1 datasets and
+the 7 systems of ``run_xcomp_window.IMPORT_SYSTEMS``, in the runner's ``import_schedule`` order (the
+systems rotate by repetition and dataset); its ``seed`` is the repetition, which draws nothing.
+
 **Order seeds**: each window's seed is the first 31 bits of SHA-256 of ``"1518:<window>"``, so each
 window draws its own balanced order from the campaign seed 1518 (PLAN 11.2, 22.1).
 
@@ -63,9 +67,7 @@ BLOCK_ARMS = {"G1": G1_ARMS, "G1-R": G1_ARMS, "K": ("K-CF-D", "K-BFS-D"),
               "G2": ("K-CF-M", "PG-CTE-U"), "G3": ("PGK-F", "N4J-GDS")}
 
 #: Formal windows of the core matrix and G1-R: (matrix block, dataset, rounds, windows of it).
-#: K is listed per dataset (one window each), pending the maintainer's decision D-K: PLAN 11.1 counts
-#: 2 windows for 3 datasets, and a window specification holds one dataset. Block I has no runner
-#: support yet and is not generated.
+#: K has one window per dataset (r6, R6-1). Block I is generated separately (``import_windows``).
 MATRIX: Tuple[Tuple[str, str, int, int], ...] = (
     ("G1", "sparse-d4-10000", 6, 1),
     ("G1", "sparse-d4-100000", 6, 1),
@@ -87,13 +89,16 @@ MATRIX: Tuple[Tuple[str, str, int, int], ...] = (
     ("G3", "hub-100000", 4, 2),
 )
 
-#: Windows whose open-loop stages last 15 s (PLAN 14 fallback), pending the maintainer's decision on
-#: its scope (D-15S): the 1M G1 windows and the G1-R windows, whose smoke projects above 72 minutes.
+#: Windows whose open-loop stages last 15 s (PLAN 14 fallback, scope r6 R6-2): the 1M G1 windows and
+#: the G1-R windows, whose smoke projects above 72 minutes. Every other window keeps 20 s.
 FALLBACK_15S = frozenset({("G1", "sparse-d4-1000000"), ("G1", "hub-1000000"),
                           ("G1-R", "snap-roadpa-1m"), ("G1-R", "snap-webgoogle"), ("G1-R", "snap-amazon")})
 
-#: Status of each block in this generation.
-PENDING = {"K": "pending D-K (window layout)"}
+#: Block I (r6, R6-3): repetitions, the 8 G1 datasets in the frozen order, and the label used as
+#: the window's ``dataset`` (each unit's dataset is in its ``import.json``).
+IMPORT_REPETITIONS = 3
+IMPORT_DATASETS = tuple(ds for block, ds, _, _ in MATRIX if block == "G1")
+IMPORT_LABEL = "g1-datasets"
 
 RATE_KEYS = ("R_low_W1", "R_low_W2", "R_low_u", "R_high")
 MIX_OF_RATE = {"R_low_W1": "M1", "R_low_W2": "M2", "R_low_u": "M3"}
@@ -215,11 +220,21 @@ def generate(s0: Dict[str, Any], r4: Dict[str, Any]) -> Dict[str, Any]:
             rw.validate_spec(spec)
             files[f"specs/{name}.json"] = spec
             order.append({"window": name, "matrix_block": block, "dataset": dataset, "rounds": rounds,
-                          "open_loop_s": open_s, "status": PENDING.get(block, "candidate"),
+                          "open_loop_s": open_s, "status": "candidate",
                           "seed": spec["seed"], "rates": cell,
                           "order": rw.schedule(spec["block"], spec["arms"], rounds, spec["seed"])})
-    files["ORDER.json"] = {"campaign_seed": CAMPAIGN_SEED, "windows": order,
-                           "not_generated": {"I": "no runner support yet (TOOLING.md); decision D-I"}}
+    for r in range(IMPORT_REPETITIONS):
+        name = f"f-i-rep{r + 1}"
+        spec = {"window": name, "block": "I", "matrix_block": "I", "dataset": IMPORT_LABEL,
+                "datasets": list(IMPORT_DATASETS), "arms": list(rw.IMPORT_SYSTEMS), "rounds": 1,
+                "repetition": r, "seed": r, "plans": {}, "formal": True, "max_minutes": 75,
+                "retention": "all", "dispatch_qos": "default", "knotrel_log": None}
+        rw.validate_spec(spec)
+        files[f"specs/{name}.json"] = spec
+        order.append({"window": name, "matrix_block": "I", "dataset": IMPORT_LABEL, "rounds": 1,
+                      "open_loop_s": None, "status": "candidate", "seed": r, "rates": None,
+                      "order": rw.import_schedule(spec["arms"], spec["datasets"], r)})
+    files["ORDER.json"] = {"campaign_seed": CAMPAIGN_SEED, "windows": order}
     files["RATES.json"] = {f"{g}/{d}": r for (g, d), r in sorted(rates.items())}
     return files
 

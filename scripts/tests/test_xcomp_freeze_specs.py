@@ -86,8 +86,11 @@ class GenerateTests(unittest.TestCase):
     def test_matrix_and_fallback_scope(self):
         w = self.windows()
         self.assertEqual(collections.Counter(x["matrix_block"] for x in w),
-                         {"G1": 8, "G1-R": 3, "K": 3, "G2": 2, "G3": 4})
+                         {"G1": 8, "G1-R": 3, "K": 3, "G2": 2, "G3": 4, "I": 3})
+        self.assertEqual({x["status"] for x in w}, {"candidate"})
         for x in w:
+            if x["matrix_block"] == "I":
+                continue
             fifteen = (x["matrix_block"], x["dataset"]) in fs.FALLBACK_15S
             self.assertEqual(x["open_loop_s"], 15 if fifteen else 20)
             self.assertFalse(x["dataset"].endswith("-100000") and fifteen)  # A5, R5-3: 20 s at 100k
@@ -108,8 +111,19 @@ class GenerateTests(unittest.TestCase):
                 self.assertEqual(arms[0], arms[3])  # ABBA
                 self.assertEqual(arms[1], arms[2])
 
+    def test_block_i_windows(self):
+        windows = [x for x in self.windows() if x["matrix_block"] == "I"]
+        self.assertEqual([x["window"] for x in windows], ["f-i-rep1", "f-i-rep2", "f-i-rep3"])
+        for r, x in enumerate(windows):
+            spec = self.files[f"specs/{x['window']}.json"]
+            self.assertEqual((spec["block"], spec["repetition"], spec["plans"]), ("I", r, {}))
+            self.assertEqual(spec["datasets"], list(fs.IMPORT_DATASETS))
+            self.assertEqual(len(fs.IMPORT_DATASETS), 8)
+            self.assertEqual(len(x["order"]), 56)
+            self.assertEqual(x["order"][0]["arm"], list(fs.rw.IMPORT_SYSTEMS)[r % 7])
+
     def test_seeds_differ_and_specs_point_at_their_plans(self):
-        seeds = [x["seed"] for x in self.windows()]
+        seeds = [x["seed"] for x in self.windows() if x["matrix_block"] != "I"]
         self.assertEqual(len(set(seeds)), len(seeds))
         for rel, v in self.files.items():
             if rel.startswith("specs/f-"):

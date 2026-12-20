@@ -387,8 +387,8 @@ first tranche is reported in [`s0/REPORT.md`](s0/REPORT.md).
 matrix, their run order (`ORDER.json`, through `schedule`), the rates of every cell (`RATES.json`)
 and `SPECS.sha256`. It recomputes the rates from the S0 and R4-S3 saturations with PLAN 8.1 and
 the r3 rule, and stops if a published rate differs. The output is deterministic. The first run is
-recorded in [`freeze-prep/FREEZE-PREP.md`](freeze-prep/FREEZE-PREP.md); block I is not generated
-(no runner support yet), and block K is generated as one window per dataset pending decision D-K.
+recorded in [`freeze-prep/FREEZE-PREP.md`](freeze-prep/FREEZE-PREP.md). Revision r6 adds block K as
+one window per dataset and block I's three windows (one repetition each, `import_schedule`).
 
 ## Analysis: `scripts/analyze_xcomp.py`
 
