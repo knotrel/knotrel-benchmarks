@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import interference_gate as ig  # noqa: E402
+from cli_paths import confined  # noqa: E402
 
 #: The gate's trailing window and telemetry gap (``interference_gate.RULES``).
 TRAILING_S = ig.RULES["invalid_window_s"]
@@ -92,11 +93,12 @@ def wait(gate: ig.Gate, window_s: float, limit_s: float, cpu: float, poll_s: flo
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--dir", type=Path, required=True)
+    p.add_argument("--dir", required=True)
     p.add_argument("--window-s", type=float, default=600.0)
     p.add_argument("--limit-s", type=float, default=3600.0)
     p.add_argument("--cpu", type=float, default=0.5)
     a = p.parse_args(argv)
+    a.dir = confined(a.dir, "--dir")
     a.dir.mkdir(parents=True, exist_ok=True)
     if (a.dir / "telemetry.jsonl").exists():
         print(f"{a.dir}: already holds telemetry; use a new directory", file=sys.stderr)

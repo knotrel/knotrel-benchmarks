@@ -179,7 +179,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
     res = explain(confined_directory(a.camp, "--camp"), a.dataset, confined(a.out, "--out"))
     print(json.dumps({k: v["database"] for k, v in res["forms"].items()}))
-    return 0
+    return 0 if len(res["forms"]) == 2 else 1
 
 
 if __name__ == "__main__":
