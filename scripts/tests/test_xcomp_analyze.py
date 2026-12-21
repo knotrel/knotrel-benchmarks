@@ -123,6 +123,10 @@ class Fixture:
                     ended_early=spec.get("ended_early", False),
                     freshness=spec.get("freshness"), censored=spec.get("censored", 0),
                     cls=spec.get("cls", "Q+s"))
+            for raw in spec.get("short_stages", ()):
+                # The runner's record of a stage shorter than one sampling interval (A1).
+                resources["stages"][raw] = {"seconds": spec.get("short_seconds", 0.12),
+                                            "samples": 1, "insufficient_samples": True}
             resources["observation"] = {
                 "stack_total_peak_bytes": int(2e9 * spec.get("scale", 1.0)),
                 "stack_rss_peak_bytes": 0, "load_rss_peak_bytes": 0,
@@ -498,6 +502,74 @@ class RulesTest(Base):
         self.assertEqual(rw["class"], "SLOWER")
         self.assertEqual(find_cell(result, "U-bridge", "-", "rw_after_link_us")
                          ["arms"]["K-CF-M"]["median"], 60.0)
+
+
+class AddendumA1Test(Base):
+    """Addendum A1: a stage shorter than one sampling interval has no resource figures."""
+
+    RESOURCE = set(ax.SHORT_STAGE_METRICS)
+
+    def run_u(self, short: bool, seconds: float = 0.12) -> Dict[str, Any]:
+        extra = {"stages": ["U-B16", "U-bridge"]}
+        if short:
+            extra.update(short_stages=["U-bridge"], short_seconds=seconds)
+        fx = Fixture(Path(self.tmp.name) / ("short" if short else "full"))
+        fx.window("g2-sparse", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
+                  order_for("PG-CTE-U", "K-CF-M"),
+                  two_arm("PG-CTE-U", "K-CF-M", 2.0, x=dict(extra), y=dict(extra)))
+        return ax.analyze(fx.run)
+
+    @staticmethod
+    def strip(cell: Dict[str, Any]) -> Dict[str, Any]:
+        """A cell without the client-limit annotations of its rounds (A1 sets them to None)."""
+        text = json.dumps(cell, sort_keys=True)
+        out = json.loads(text)
+        for arm in out.get("arms", {}).values():
+            for r in arm.get("rounds", []):
+                r.pop("client_limited", None)
+                r.pop("client_limited_reason", None)
+        return out
+
+    def test_short_stage_resources_are_not_available_never_zero(self) -> None:
+        result = self.run_u(short=True)
+        for metric in sorted(self.RESOURCE):
+            cell = find_cell(result, "U-bridge", "-", metric)
+            for arm in cell["arms"].values():
+                self.assertIsNone(arm["median"])
+                self.assertEqual(arm["n"], 0)
+                for r in arm["rounds"]:
+                    self.assertIsNone(r["value"])
+                    self.assertEqual(r["reason"], ax.SHORT_STAGE_REASON)
+            for pair in cell["pairs"]:
+                self.assertNotIn(pair["class"], ("SMALLER", "LARGER", "SIMILAR"))
+        lat = find_cell(result, "U-bridge", "batch", "latency_p50_us")
+        for arm in lat["arms"].values():
+            for r in arm["rounds"]:
+                self.assertIsNone(r["client_limited"])
+                self.assertEqual(r["client_limited_reason"], ax.SHORT_STAGE_REASON)
+
+    def test_every_other_metric_is_unchanged(self) -> None:
+        full, short = self.run_u(short=False), self.run_u(short=True)
+        key = lambda c: (c["scope"], c["stage"], c["query_class"], c["metric"])  # noqa: E731
+        a = {key(c): c for c in full["cells"]}
+        b = {key(c): c for c in short["cells"]}
+        # The short stage adds explicit not-available cells for resource keys the full record
+        # carries only when present; nothing else appears or disappears.
+        extra = {("pooled", "U-bridge", "-", m) for m in self.RESOURCE}
+        self.assertEqual(set(a) - extra, set(b) - extra)
+        self.assertTrue(set(b) >= extra)
+        changed = [k for k in a if k not in extra and self.strip(a[k]) != self.strip(b[k])]
+        self.assertEqual(changed, [])
+        self.assertEqual(full["statements"] and len(full["statements"]),
+                         short["statements"] and len(short["statements"]))
+
+    def test_longer_stage_without_samples_is_still_malformed(self) -> None:
+        with self.assertRaises(ax.MalformedInput):
+            self.run_u(short=True, seconds=ax.SAMPLE_INTERVAL_S)
+
+    def test_sampling_interval_matches_the_runner(self) -> None:
+        import run_xcomp_window as rw
+        self.assertEqual(ax.SAMPLE_INTERVAL_S, rw.SAMPLE_S)
 
 
 class BlocksTest(Base):

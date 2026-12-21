@@ -37,6 +37,11 @@ Selection of observations (PLAN 9.4, 10.2, 11.2, 15)
   names in ``resources.json``. The observation-level peak memory belongs to the shared
   process and is not attributed to PG-BFS (conservative); PG-BFS inherits the
   observation's EXCEEDS_BUDGET flag.
+* Addendum A1 (2026-12-21): a stage shorter than one resource sampling interval
+  (``SAMPLE_INTERVAL_S``, 0.2 s), recorded by the runner as ``insufficient_samples``, has its
+  resource metrics (``SHORT_STAGE_METRICS``) not available: ``None`` with ``SHORT_STAGE_REASON``, never 0; its ``client_limited`` is ``None``
+  (not assessed). Every other metric of the stage is unchanged. Any other ``insufficient_samples``
+  record is still malformed input.
 * Consistency checks (malformed input, nonzero exit): an OK observation whose stage ended
   early (it must be INVALID, PLAN 9.4); a check file saying ``not_equivalent`` for an
   observation that does not; missing files of an OK observation; values of the wrong type.
@@ -251,6 +256,17 @@ TAIL_MIN = 1000  # PLAN 9.1
 #: condition 5: p95 is the compared tail where p99 is TAIL_LIMITED, if its sample is sufficient):
 #: 200 leaves at least 10 observations above the 95th percentile.
 P95_MIN = 200
+#: Resource sampling interval of the runner (``run_xcomp_window.SAMPLE_S``), in seconds. A stage
+#: shorter than this may hold a single sample, from which no CPU, memory or client-limit figure can be
+#: computed (addendum A1).
+SAMPLE_INTERVAL_S = 0.2
+#: Reason attached to a resource metric of a stage shorter than one sampling interval (addendum A1).
+SHORT_STAGE_REASON = "stage shorter than one sampling interval: not available"
+#: Resource metrics of a stage that a short stage reports as not available (addendum A1).
+SHORT_STAGE_METRICS = ("stack_cores_mean", "stack_cpu_s_per_ok", "stack_total_steady_bytes",
+                       "stack_total_upper_steady_bytes", "stack_rss_steady_bytes",
+                       "stack_disk_written_bytes", "file_cache_delta_bytes", "load_cores_mean",
+                       "host_anon_increase_steady_bytes")
 #: Arms whose stack includes PostgreSQL: their memory total uses the PostgreSQL method (PLAN 9.2).
 PG_ARMS = {"PG-CTE", "PG-BFS", "PG-CTE-U", "PGK-F"}
 #: G3 stale-bound sensitivity rules published next to the main 1 s bound (approved condition 1).
@@ -443,6 +459,23 @@ def put(values: Dict[Tuple[str, str, str], Dict[str, Any]], stage: str, cls: str
     values[(stage, cls, metric)] = {"value": value, **extra}
 
 
+def short_stage(res: Dict[str, Any], where: str) -> bool:
+    """True for the runner's record of a stage shorter than one sampling interval (addendum A1).
+
+    The runner writes ``{"seconds", "samples", "insufficient_samples": true}`` and nothing else for a
+    stage with fewer than two resource samples. The amendment covers only stages shorter than
+    ``SAMPLE_INTERVAL_S``: any other ``insufficient_samples`` record stays malformed input, as before.
+    """
+    if res.get("insufficient_samples") is not True:
+        return False
+    seconds = need(res, "seconds", (int, float), where)
+    samples = need(res, "samples", int, where)
+    if seconds >= SAMPLE_INTERVAL_S or samples >= 2:
+        raise MalformedInput(f"{where}: insufficient_samples on a stage of {seconds} s with {samples} "
+                             f"samples (addendum A1 covers only stages under {SAMPLE_INTERVAL_S} s)")
+    return True
+
+
 def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any],
                   values: Dict[Tuple[str, str, str], Dict[str, Any]], pg: bool = False) -> None:
     """Extract every metric of one stage of one OK observation into ``values``. ``pg``: the stack
@@ -461,8 +494,13 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
     if need(checks, "not_equivalent", bool, f"{where} checks"):
         raise MalformedInput(f"{where}: the check says not_equivalent but the observation "
                              "does not")
-    limited = need(res, "client_limited", bool, f"{where} resources")
-    common = {"client_limited": limited}
+    short = short_stage(res, f"{where} resources")
+    # A1: a stage shorter than one sampling interval has no client-limit assessment. Its cells keep
+    # ``client_limited`` None (not assessed), which no rule reads as limited, and say so.
+    limited = None if short else need(res, "client_limited", bool, f"{where} resources")
+    common: Dict[str, Any] = {"client_limited": limited}
+    if short:
+        common["client_limited_reason"] = SHORT_STAGE_REASON
     for cls, entry in need(summary, "classes", dict, where).items():
         lat = need(entry, "latency_us", dict, f"{where} {cls}")
         count = int(number(need(lat, "count", (int, float), f"{where} {cls}"), where))
@@ -541,16 +579,21 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
                 statistics.median(series) if series else None,
                 **({} if series else {"reason": "no read-your-writes sample"}), **common)
     rwhere = f"{where} resources"
-    put(values, stage, NO_CLASS, "stack_cores_mean",
-        number(need(res, "stack_cores_mean", (int, float), rwhere), rwhere))
-    ok = number(need(summary, "ok_requests", (int, float), where), where)
-    cpu = number(need(res, "stack_cpu_s", (int, float), rwhere), rwhere)
-    put(values, stage, NO_CLASS, "stack_cpu_s_per_ok", cpu / ok if ok else None,
-        **({} if ok else {"reason": "no successful request"}))
     unvalidated = pg and resources.get("pg_memory_method_validated") is not True
-    put(values, stage, NO_CLASS, "stack_total_steady_bytes",
-        number(need(res, "stack_total_steady_bytes", (int, float), rwhere), rwhere),
-        **({"memory_unvalidated": True} if unvalidated else {}))
+    if short:
+        # A1: every resource metric is not available (None with a reason), never 0.
+        for metric in SHORT_STAGE_METRICS:
+            put(values, stage, NO_CLASS, metric, None, reason=SHORT_STAGE_REASON)
+    else:
+        put(values, stage, NO_CLASS, "stack_cores_mean",
+            number(need(res, "stack_cores_mean", (int, float), rwhere), rwhere))
+        ok = number(need(summary, "ok_requests", (int, float), where), where)
+        cpu = number(need(res, "stack_cpu_s", (int, float), rwhere), rwhere)
+        put(values, stage, NO_CLASS, "stack_cpu_s_per_ok", cpu / ok if ok else None,
+            **({} if ok else {"reason": "no successful request"}))
+        put(values, stage, NO_CLASS, "stack_total_steady_bytes",
+            number(need(res, "stack_total_steady_bytes", (int, float), rwhere), rwhere),
+            **({"memory_unvalidated": True} if unvalidated else {}))
     if res.get("stack_total_upper_steady_bytes") is not None:
         put(values, stage, NO_CLASS, "stack_total_upper_steady_bytes",
             number(res["stack_total_upper_steady_bytes"], rwhere))
