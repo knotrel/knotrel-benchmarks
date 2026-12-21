@@ -5,6 +5,7 @@
         --inputs-list FILE [--tools DIR] [--core DIR] [--session NAME=W1,W2,...]
         [--approval TEXT]
     xcomp_freeze_record.py verify --record FREEZE.json --camp DIR --xcomp FILE [--inputs]
+        [--addenda FREEZE-ADDENDA.json]
 
 ``verify`` checks, before a formal session, that the record is ``FROZEN`` and that the running
 copy matches it: every frozen script and configuration file under this script's own checkout
@@ -12,6 +13,13 @@ copy matches it: every frozen script and configuration file under this script's 
 ``DIR``'s ``ORDER.json``/``RATES.json`` copies when present; with ``--inputs``, the tree hash of
 every dataset, trace and pristine copy too. It prints each difference and exits 1 if there is
 any, 0 otherwise.
+
+``--addenda`` (addendum A2) reads the approved freeze addenda: a JSON file naming the SHA-256 of
+the freeze record it amends and, per addendum in approval order, the scripts or configuration
+files it replaces as ``{"from": sha256, "to": sha256}``. ``FREEZE.json`` itself is never rewritten.
+A file that differs from the record is accepted only if it equals the end of the chain of
+replacements starting at its frozen hash (``addenda_chain``); an intermediate version is a
+difference. The addenda applied are printed.
 
 Builds ``FREEZE.json``: the identity of everything a formal window reads, so that a later reader
 can check that the measured windows ran what was frozen. It runs no product and changes nothing
@@ -326,9 +334,43 @@ def build(camp: Path, tools: rw.Tools, xcomp_commit: str, core: Path, sessions: 
     return record, every
 
 
+ADDENDA_SCHEMA = "xcomp-freeze-addenda-1"
+
+
+def addenda_chain(frozen: str, rel: str, addenda: Optional[Dict[str, Any]]) -> Tuple[str, List[str]]:
+    """The approved version of ``rel``: its frozen hash carried through every addendum, in order,
+    whose ``files[rel]["from"]`` is the current hash. Returns the final hash and the addenda applied.
+    An addendum naming ``rel`` with another ``from`` does not apply (it amends another version).
+    O(addenda)."""
+    current, applied = frozen, []
+    for entry in (addenda or {}).get("addenda", []):
+        change = entry.get("files", {}).get(rel)
+        if change and change.get("from") == current:
+            current = change["to"]
+            applied.append(entry["id"])
+    return current, applied
+
+
+def check_addenda(addenda: Dict[str, Any], record_sha256: str) -> List[str]:
+    """Problems with an addenda file: its schema, the freeze record it amends, and each entry's id,
+    approval and file changes."""
+    problems = []
+    if addenda.get("schema") != ADDENDA_SCHEMA:
+        problems.append(f"addenda: schema is {addenda.get('schema')!r}, expected {ADDENDA_SCHEMA!r}")
+    if addenda.get("freeze_record_sha256") != record_sha256:
+        problems.append("addenda: they amend another freeze record")
+    for entry in addenda.get("addenda", []):
+        if not entry.get("id") or not entry.get("approval") or not isinstance(entry.get("files"), dict):
+            problems.append(f"addenda: entry {entry.get('id')!r} lacks an id, an approval or its files")
+    return problems
+
+
 def verify(record: Dict[str, Any], camp: Path, xcomp: Path, check_inputs: bool = False,
-           root: Path = REPO) -> List[str]:
-    """Differences between ``record`` and the files a session will use (module docstring)."""
+           root: Path = REPO, addenda: Optional[Dict[str, Any]] = None,
+           applied: Optional[Dict[str, List[str]]] = None) -> List[str]:
+    """Differences between ``record`` and the files a session will use (module docstring).
+    ``addenda`` (already checked with ``check_addenda``) lets a file match its approved version;
+    ``applied`` receives, per file, the addenda that version carries."""
     problems: List[str] = []
     if record.get("status") != "FROZEN" or not record.get("approval"):
         problems.append(f"record status is {record.get('status')!r}: a formal session needs a FROZEN record "
@@ -336,10 +378,14 @@ def verify(record: Dict[str, Any], camp: Path, xcomp: Path, check_inputs: bool =
     for group in ("scripts", "config"):
         for rel, h in record.get(group, {}).items():
             path = root / rel
+            expected, chain = addenda_chain(h, rel, addenda)
             if not path.is_file():
                 problems.append(f"{rel}: missing")
-            elif sha256_file(path) != h:
-                problems.append(f"{rel}: differs from the freeze record")
+            elif sha256_file(path) != expected:
+                problems.append(f"{rel}: differs from the freeze record"
+                                + (f" and its addenda ({', '.join(chain)})" if chain else ""))
+            elif chain and applied is not None:
+                applied[rel] = chain
     if sha256_file(xcomp) != record["load_tool"]["sha256"]:
         problems.append(f"{xcomp}: load tool differs from the freeze record")
     for rel, h in record["specifications"]["files"].items():
@@ -380,12 +426,22 @@ def main_verify(argv: Sequence[str]) -> int:
     p.add_argument("--camp", required=True)
     p.add_argument("--xcomp", required=True)
     p.add_argument("--inputs", action="store_true")
+    p.add_argument("--addenda")
     a = p.parse_args(argv)
-    record = json.loads(confined(a.record, "--record").read_text())
-    problems = verify(record, confined_directory(a.camp, "--camp"), confined(a.xcomp, "--xcomp"), a.inputs)
+    record_path = confined(a.record, "--record")
+    record = json.loads(record_path.read_text())
+    problems: List[str] = []
+    addenda = None
+    applied: Dict[str, List[str]] = {}
+    if a.addenda:
+        addenda = json.loads(confined(a.addenda, "--addenda").read_text())
+        problems += check_addenda(addenda, sha256_file(record_path))
+    problems += verify(record, confined_directory(a.camp, "--camp"), confined(a.xcomp, "--xcomp"), a.inputs,
+                       addenda=addenda, applied=applied)
     for line in problems:
         print(f"freeze verify: {line}", file=sys.stderr)
-    print(json.dumps({"verified": not problems, "problems": len(problems), "inputs_checked": a.inputs}))
+    print(json.dumps({"verified": not problems, "problems": len(problems), "inputs_checked": a.inputs,
+                      "addenda_applied": applied}))
     return 1 if problems else 0
 
 
