@@ -301,7 +301,10 @@ specification must be plain identifiers. In short:
   - samples every process of the stack and the load tool every 200 ms;
   - runs `xcomp load`, stops the stack and runs every oracle check.
 
-  An observation that the interference monitor flags is repeated once at the end of the window.
+  An observation that the interference monitor flags is repeated once at the end of the window. From S3 (addendum A2, [`ADDENDUM-A2.md`](ADDENDUM-A2.md)) the repeat runs only if
+  the time left before the 75-minute maximum covers it and every ordinary observation still
+  planned: their planned stage time plus 120 s each, 90 s of closing and a 120 s margin.
+  Otherwise it is recorded in `skipped_repeats` with its reason, and the round stays missing.
 - `observe` runs one non-formal observation, with any plan. It serves the functional tests and
   the tuning phase's rate calibration.
 - `schedule` prints the balanced order of a block.
@@ -410,7 +413,9 @@ The per-file input list stays on the host, and the record holds its hash.
 
 `xcomp_freeze_record.py verify` runs before a formal session. It refuses a record that is not
 `FROZEN`, and lists every script, configuration file, load tool, specification or input that
-differs from the record.
+differs from the record. With `--addenda FREEZE-ADDENDA.json` (addendum A2), a file replaced by
+approved addenda is accepted only at the end of its chain of replacements. `FREEZE.json` is never
+rewritten.
 
 ## Analysis: `scripts/analyze_xcomp.py`
 

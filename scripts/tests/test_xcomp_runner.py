@@ -543,3 +543,62 @@ class ImportUnitTests(unittest.TestCase):
         self.assertEqual(set(rows), {"PG-L", "K-M"})
         self.assertEqual(rows["PG-L"]["first_query_s"]["median"], 0.003)
         self.assertEqual(rows["PG-L"]["dataset"], "hub-100000")
+
+
+class RepeatTimeCheckTests(unittest.TestCase):
+    """Addendum A2: a repeat runs only if the time left covers it, the ordinary observations still
+    planned, the closing allowance and the margin."""
+
+    MAX_S = 75 * 60.0
+    PLAN = {"stages": [{"name": "warmup", "duration_s": 15}, {"name": "R1", "duration_s": 20},
+                       {"name": "U-bridge", "mode": "sequence"}, {"name": "M1", "duration_s": 20}]}
+
+    def needed(self, repeat_s: float, ordinary=()) -> float:
+        return (repeat_s + rw.OBS_ALLOWANCE_S + sum(o + rw.OBS_ALLOWANCE_S for o in ordinary)
+                + rw.CLOSE_ALLOWANCE_S + rw.REPEAT_MARGIN_S)
+
+    def test_planned_seconds_ignore_sequence_stages(self) -> None:
+        self.assertEqual(rw.planned_seconds(self.PLAN), 55.0)
+
+    def test_just_enough_time_runs_the_repeat(self) -> None:
+        elapsed = self.MAX_S - self.needed(165.0)
+        d = rw.repeat_decision(elapsed, self.MAX_S, 165.0, [])
+        self.assertTrue(d["run"])
+        self.assertEqual(d["needed_s"], d["remaining_s"])
+
+    def test_just_short_skips_the_repeat(self) -> None:
+        elapsed = self.MAX_S - self.needed(165.0) + 0.01
+        d = rw.repeat_decision(elapsed, self.MAX_S, 165.0, [])
+        self.assertFalse(d["run"])
+        self.assertLess(d["remaining_s"], d["needed_s"])
+
+    def test_margin_edge(self) -> None:
+        # Time for the repeat and the closing but not for the whole margin: skipped.
+        bare = 165.0 + rw.OBS_ALLOWANCE_S + rw.CLOSE_ALLOWANCE_S
+        self.assertFalse(rw.repeat_decision(self.MAX_S - bare - rw.REPEAT_MARGIN_S + 1.0,
+                                            self.MAX_S, 165.0, [])["run"])
+        self.assertTrue(rw.repeat_decision(self.MAX_S - bare - rw.REPEAT_MARGIN_S,
+                                           self.MAX_S, 165.0, [])["run"])
+
+    def test_ordinary_observations_still_planned_are_counted(self) -> None:
+        elapsed = self.MAX_S - self.needed(165.0)
+        d = rw.repeat_decision(elapsed, self.MAX_S, 165.0, [225.0])
+        self.assertFalse(d["run"])
+        self.assertEqual(d["ordinary_pending"], 1)
+        self.assertTrue(rw.repeat_decision(self.MAX_S - self.needed(165.0, [225.0]),
+                                           self.MAX_S, 165.0, [225.0])["run"])
+
+    def test_past_the_maximum_never_runs(self) -> None:
+        self.assertFalse(rw.repeat_decision(self.MAX_S + 1, self.MAX_S, 0.0, [])["run"])
+
+    def test_allowances_are_fixed_and_positive(self) -> None:
+        for value in (rw.OBS_ALLOWANCE_S, rw.CLOSE_ALLOWANCE_S, rw.REPEAT_MARGIN_S):
+            self.assertIsInstance(value, float)
+            self.assertGreater(value, 0)
+
+    def test_frozen_plans_give_the_expected_cost(self) -> None:
+        specs = Path(__file__).resolve().parents[2] / "results/ext-connectivity-v1.7.0/freeze-prep/specs"
+        k = json.loads((specs / "plan-f-g1-hub-1000000-K-CF-D.json").read_text())
+        pg = json.loads((specs / "plan-f-g1-hub-1000000-PG-CTE.json").read_text())
+        self.assertEqual(rw.planned_seconds(rw.arm_plan(k, "K-CF-D", 0)), 135.0)
+        self.assertEqual(rw.planned_seconds(rw.arm_plan(pg, "PG-CTE", 1)), 180.0)

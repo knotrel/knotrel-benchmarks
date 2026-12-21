@@ -169,3 +169,56 @@ class BuildTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AddendaTests(unittest.TestCase):
+    """Addendum A2: verify accepts a frozen file replaced through the chain of approved addenda."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "scripts").mkdir()
+        self.v = [b"frozen\n", b"a1\n", b"a2\n"]
+        self.h = [hashlib.sha256(x).hexdigest() for x in self.v]
+        self.xcomp = self.root / "xcomp"
+        self.xcomp.write_bytes(b"tool")
+        self.record = {"status": "FROZEN", "approval": "Approvo", "scripts": {"scripts/a.py": self.h[0]},
+                       "config": {}, "load_tool": {"sha256": hashlib.sha256(b"tool").hexdigest()},
+                       "specifications": {"files": {}}}
+        self.addenda = {"schema": fr.ADDENDA_SCHEMA, "freeze_record_sha256": "r", "addenda": [
+            {"id": "A1", "approval": "Approvo", "files": {"scripts/a.py": {"from": self.h[0], "to": self.h[1]}}},
+            {"id": "A2", "approval": "Approvo", "files": {"scripts/a.py": {"from": self.h[1], "to": self.h[2]}}}]}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def check(self, content, addenda):
+        (self.root / "scripts/a.py").write_bytes(content)
+        applied = {}
+        return fr.verify(self.record, self.root, self.xcomp, root=self.root, addenda=addenda,
+                         applied=applied), applied
+
+    def test_latest_approved_version_is_accepted(self):
+        problems, applied = self.check(self.v[2], self.addenda)
+        self.assertEqual(problems, [])
+        self.assertEqual(applied, {"scripts/a.py": ["A1", "A2"]})
+
+    def test_intermediate_version_is_a_difference(self):
+        problems, _ = self.check(self.v[1], self.addenda)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("A1, A2", problems[0])
+
+    def test_without_addenda_a_replaced_file_differs(self):
+        problems, _ = self.check(self.v[2], None)
+        self.assertEqual(len(problems), 1)
+        self.assertEqual(self.check(self.v[0], None)[0], [])
+
+    def test_addenda_must_name_this_record(self):
+        self.assertEqual(fr.check_addenda(self.addenda, "r"), [])
+        self.assertEqual(len(fr.check_addenda(self.addenda, "other")), 1)
+        bad = dict(self.addenda, addenda=[{"id": "A3", "files": {}}])
+        self.assertEqual(len(fr.check_addenda(bad, "r")), 1)
+
+    def test_chain_ignores_an_addendum_for_another_version(self):
+        self.assertEqual(fr.addenda_chain(self.h[1], "scripts/a.py", self.addenda), (self.h[2], ["A2"]))
+        self.assertEqual(fr.addenda_chain("x", "scripts/a.py", self.addenda), ("x", []))

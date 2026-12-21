@@ -1,0 +1,38 @@
+{
+  "schema": "xcomp-freeze-addenda-1",
+  "campaign": "ext-connectivity-v1.7.0",
+  "freeze_record": "results/ext-connectivity-v1.7.0/FREEZE.json",
+  "freeze_record_sha256": "10dcf3d1d6d126ef5e1ba54273a57429c5c5a16c97ec568518eaf105e65acdf9",
+  "addenda": [
+    {
+      "id": "A1",
+      "approved": "2026-12-21",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A1.md",
+      "applies_from": "the analysis of S2",
+      "approval": "Approvo tutte e tre le disposizioni.\n\n1. Analizzatore. Autorizzo l'emendamento e la correzione, limitatamente alle fasi di durata inferiore all'intervallo di campionamento. I valori mancanti devono essere indicati come non disponibili, mai come zero. Aggiungi un test di regressione e verifica che le metriche già calcolabili rimangano invariate. Registra la modifica e gli hash delle due versioni dell'analizzatore.\n2. web-Google. Accetto la finestra come esclusivamente descrittiva, dichiarando lo sforamento di 20 secondi. Nessuna ripetizione e nessuna conclusione comparativa basata su questa finestra.\n3. Hub 1M Neo4j/Cypher. Lascia mancante il giro invalidato due volte. Mantieni la classificazione di prove insufficienti prevista dal protocollo, senza recuperi straordinari.\n\nPer le prossime sessioni verifica preventivamente il margine temporale disponibile per le ripetizioni. Se altre finestre rischiano di superare il limite, proponimi un eventuale emendamento prima della raccolta, mantenendo invariati i criteri di validità delle finestre già eseguite.\nProcedi con la correzione e l'analisi di S2. Appena disponibile, mostrami anche una prima tabella dei risultati assoluti e comparativi tra Knotrel, Neo4j e PostgreSQL, distinguendo chiaramente i risultati formali da quelli descrittivi.",
+      "files": {
+        "scripts/analyze_xcomp.py": {
+          "from": "c75839c71a50956fe0ef4d3ea3da4b1e8ae8959eb3266a4936fff8959c3e2c23",
+          "to": "f0cfb7ce49222ee876f2e1d7334acaa96c98c29686b3f4db450708496c86f0a0"
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "approved": "2026-12-21",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A2.md",
+      "applies_from": "session S3",
+      "approval": "Approvo l'opzione 1, con applicazione esclusivamente prospettica a partire da S3.\n\n* Prima di ogni ripetizione, verifica che il tempo residuo sia sufficiente per completarla, incluse tutte le osservazioni ordinarie ancora previste, le operazioni di chiusura e un margine prudenziale.\n* Definisci e registra preventivamente il metodo di stima del tempo necessario, indipendentemente dal sistema misurato e dai risultati prestazionali.\n* Se il tempo è insufficiente, registra esplicitamente la ripetizione omessa e il motivo.\n* Mantieni la classificazione \"prove insufficienti\" per i soli confronti interessati dalle osservazioni mancanti.\n* Conserva invariati il limite di 75 minuti, le fasi da 20 secondi e il tetto complessivo di 30 ore.\n* Nessuna modifica retroattiva alle finestre già raccolte, inclusa web-Google.\n\nRegistra l'emendamento, gli hash delle due versioni dello script e aggiungi test di regressione per i casi al confine temporale.\nProcedi con la correzione e la preparazione di S3. Prima della raccolta mostrami comunque la tabella dei risultati di S2 appena disponibile.",
+      "files": {
+        "scripts/run_xcomp_window.py": {
+          "from": "038657857a234290e97b4788ea259336051db619f78c1b5142a4109e2f0a7add",
+          "to": "eb1f88eb679be172db928bde07377b7a81d7d6c6e6c00cf2cae712e8d93295fe"
+        },
+        "scripts/xcomp_freeze_record.py": {
+          "from": "744baa3741971d8c65a1907a894de751e84acd89b167cb019bbef2899bfe0d08",
+          "to": "16865658091f0753f25ebef1dbd03921ee820744372c42a25606b44a1f3d3c6b"
+        }
+      }
+    }
+  ]
+}

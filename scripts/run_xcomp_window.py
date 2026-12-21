@@ -37,7 +37,12 @@ three results are kept. ``knotrel_log`` overrides Knotrel's ``RUST_LOG`` (``warn
    the stack, run ``xcomp load`` while sampling every stack process every 200 ms, stop the stack,
    assess the interval with the gate, then run every oracle check (untimed, after the stack stops).
    Before each step: the stop file (A15) and the 20 GB disk floor.
-4. Repeat each INVALID observation once at the end of the window (PLAN 9.4).
+4. Repeat each INVALID observation once at the end of the window (PLAN 9.4), if the time allows
+   (addendum A2, from S3): before the repeat, the time left before the maximum must cover the
+   repeat and every ordinary observation still planned (planned stage durations plus
+   ``OBS_ALLOWANCE_S`` each), ``CLOSE_ALLOWANCE_S`` and ``REPEAT_MARGIN_S``. A repeat that does not
+   fit is recorded in ``skipped_repeats`` with its reason, and its round stays missing. Block I is
+   outside A2 until its smoke run sets an import estimate.
 5. ``host-after.txt``, ``window_conformity.py evaluate``, release the lock.
 
 **Block I** (import and cold start, PLAN 11.1, 12.3). Spec: ``{"window", "block": "I", "dataset":
@@ -160,6 +165,16 @@ EXTRA_PATTERN = (r"(^|/)postgres( |$)|java .*neo4j|(^|/)xcomp( |$)|(^|/)(xcodebu
 #: Gate rules of PLAN 15 item 3: a unit with more than 0.5 core of external CPU is INVALID.
 GATE_RULES = {"invalid_cpu": 0.5, "ready_cpu": 0.3}
 SAMPLE_S = 0.2
+# Addendum A2 (repeat time check, from S3). Fixed allowances, the same for every arm and block,
+# recorded before collection; they never use a measured timing of the window being run.
+#: Per observation, beyond its planned stage durations: gate wait, restore, stack start and stop,
+#: oracle checks and records (S2: at most 111 s over 90 observations of every arm).
+OBS_ALLOWANCE_S = 120.0
+#: After the last observation: stopping the monitors, ``host-after.txt`` and the conformity record
+#: (S2: at most 53 s).
+CLOSE_ALLOWANCE_S = 90.0
+#: Prudential margin kept free under the window's maximum.
+REPEAT_MARGIN_S = 120.0
 CLIENT_CORES_LIMIT, CLIENT_LATENESS_US = 1.5, 1000
 BUDGET_BYTES = 6 * 10**9
 #: G3 stale bounds (PLAN 10.4, approved 2026-12-19, chosen after S0 and before formal measurement):
@@ -1126,6 +1141,28 @@ def pg_bfs_first(rnd: int) -> bool:
     return (rnd + 1) % 2 == 0
 
 
+def planned_seconds(plan: Dict[str, Any]) -> float:
+    """Planned stage time of one observation: the sum of the plan's ``duration_s`` (a ``sequence``
+    stage, which has none, counts 0). It depends only on the frozen plan. O(stages)."""
+    return float(sum(s.get("duration_s", 0) for s in plan["stages"]))
+
+
+def repeat_decision(elapsed_s: float, max_s: float, repeat_s: float,
+                    ordinary_s: Sequence[float]) -> Dict[str, Any]:
+    """Addendum A2: whether a repeat of an INVALID observation fits in the window.
+
+    The time needed is the repeat (its planned stage time plus ``OBS_ALLOWANCE_S``), every ordinary
+    observation still planned (each the same way), ``CLOSE_ALLOWANCE_S`` and ``REPEAT_MARGIN_S``. The
+    repeat runs if that is at most the time left before ``max_s`` (``elapsed_s`` counts from the
+    window's start, as the conformity check does). Only the planned stage durations and the fixed
+    allowances enter: no measured timing, no arm-specific figure. O(len(ordinary_s))."""
+    needed = (repeat_s + OBS_ALLOWANCE_S + sum(o + OBS_ALLOWANCE_S for o in ordinary_s)
+              + CLOSE_ALLOWANCE_S + REPEAT_MARGIN_S)
+    remaining = max_s - elapsed_s
+    return {"run": needed <= remaining, "needed_s": round(needed, 3), "remaining_s": round(remaining, 3),
+            "ordinary_pending": len(ordinary_s)}
+
+
 def arm_plan(plan: Dict[str, Any], arm: str, rnd: int) -> Dict[str, Any]:
     """The plan of one observation. For PG-CTE, the P2 stages (``query: p2``) are ordered after or
     before their P1 counterparts by round (PLAN 5.3)."""
@@ -1580,6 +1617,10 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     wj: Dict[str, Any] = {**spec, "order": order, "reference_arm": REFERENCE.get(spec["block"]),
                           "runner_sha256": sha256(Path(__file__)), "xcomp_sha256": sha256(tools.xcomp)}
     procs: List[subprocess.Popen] = []
+    skipped_repeats: List[Dict[str, Any]] = []
+    wj["repeat_rule"] = {"addendum": "A2", "obs_allowance_s": OBS_ALLOWANCE_S,
+                         "close_allowance_s": CLOSE_ALLOWANCE_S, "margin_s": REPEAT_MARGIN_S,
+                         "applies_to": "every block except I"}
     start = time.time()
     retention = spec.get("retention", "all")
     try:
@@ -1613,6 +1654,20 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
             retried: set = set()
             while pending:
                 o = pending.pop(0)
+                if o["attempt"] and spec["block"] != "I":
+                    # A2: a repeat runs only if the time left covers it, the ordinary observations
+                    # still planned, the closing and the margin; otherwise it is recorded as skipped.
+                    def cost(u: Dict[str, Any]) -> float:
+                        return planned_seconds(arm_plan(plans[u["arm"]], u["arm"], u["round"]))
+                    decision = repeat_decision(time.time() - start, max_s, cost(o),
+                                               [cost(u) for u in pending if not u["attempt"]])
+                    if not decision["run"]:
+                        skipped_repeats.append({
+                            "arm": o["arm"], "round": o["round"], "position": o["position"], **decision,
+                            "reason": f"repeat skipped (addendum A2): needs {decision['needed_s']:.0f} s, "
+                                      f"{decision['remaining_s']:.0f} s left before the {max_s / 60:.0f}-minute "
+                                      "maximum"})
+                        continue
                 stop = hm.stop_reason()
                 if stop:
                     raise Stop("STOPPED_NONCONFORMING", json.dumps(stop))
@@ -1655,7 +1710,8 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
             code = wc.evaluate(wdir, int(start), int(end) + 1, int(max_s), 0 if status == "COMPLETE" else 1)
             wj["conformity_exit"] = code
             wj["conformity"] = {0: "CONFORMING", 5: "NONCONFORMING", 7: "OVER_MAXIMUM"}.get(code, "UNKNOWN")
-        wj.update(status=status, reason=reason, start_unix=start, end_unix=end, observations=units)
+        wj.update(status=status, reason=reason, start_unix=start, end_unix=end, observations=units,
+                  skipped_repeats=skipped_repeats)
         (wdir / "window.json").write_text(json.dumps(wj, indent=2) + "\n")
     print(json.dumps({"window": name, "status": status, "reason": reason, "observations": len(units)}))
     return 0 if status == "COMPLETE" else 3
