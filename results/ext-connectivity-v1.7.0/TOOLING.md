@@ -437,6 +437,10 @@ The r5 rules and the r4 block G1-R, from schema `xcomp-analysis-2`:
   observation not equivalent.
 - **G1-R.** A G1 window on a real-world graph is analysed and given statements as block G1-R,
   never pooled with the generated datasets.
+- **Addendum A1** ([`ADDENDUM-A1.md`](ADDENDUM-A1.md), 2026-12-21). The runner records a stage
+  shorter than one 0.2 s sampling interval as `insufficient_samples`. Its resource metrics are
+  not available (`null` with a reason, never 0), and its `client_limited` is `null`. Any other
+  `insufficient_samples` record is still malformed input.
 
 ## Verification without measurement
 
