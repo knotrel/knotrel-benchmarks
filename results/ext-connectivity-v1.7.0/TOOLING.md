@@ -446,6 +446,9 @@ The r5 rules and the r4 block G1-R, from schema `xcomp-analysis-2`:
   shorter than one 0.2 s sampling interval as `insufficient_samples`. Its resource metrics are
   not available (`null` with a reason, never 0), and its `client_limited` is `null`. Any other
   `insufficient_samples` record is still malformed input.
+- **Addendum A3** ([`ADDENDUM-A3.md`](ADDENDUM-A3.md), 2026-12-21) extends A1 to every stage with
+  fewer than two samples, whatever its length. A record claiming two samples or more is still
+  malformed input.
 
 ## Verification without measurement
 
