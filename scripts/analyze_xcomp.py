@@ -42,6 +42,9 @@ Selection of observations (PLAN 9.4, 10.2, 11.2, 15)
   resource metrics (``SHORT_STAGE_METRICS``) not available: ``None`` with ``SHORT_STAGE_REASON``, never 0; its ``client_limited`` is ``None``
   (not assessed). Every other metric of the stage is unchanged. Any other ``insufficient_samples``
   record is still malformed input.
+* Addendum A3 (2026-12-21) extends A1 to every ``insufficient_samples`` stage with fewer than two
+  samples, whatever its length, with the reason ``FEW_SAMPLES_REASON`` when the stage lasted at
+  least ``SAMPLE_INTERVAL_S``. A record claiming two samples or more is still malformed input.
 * Consistency checks (malformed input, nonzero exit): an OK observation whose stage ended
   early (it must be INVALID, PLAN 9.4); a check file saying ``not_equivalent`` for an
   observation that does not; missing files of an OK observation; values of the wrong type.
@@ -262,6 +265,9 @@ P95_MIN = 200
 SAMPLE_INTERVAL_S = 0.2
 #: Reason attached to a resource metric of a stage shorter than one sampling interval (addendum A1).
 SHORT_STAGE_REASON = "stage shorter than one sampling interval: not available"
+#: Reason for a stage of at least one sampling interval that still holds fewer than two samples
+#: (addendum A3, extending A1: the sampler's spacing varies around ``SAMPLE_INTERVAL_S``).
+FEW_SAMPLES_REASON = "fewer than two resource samples in the stage: not available"
 #: Resource metrics of a stage that a short stage reports as not available (addendum A1).
 SHORT_STAGE_METRICS = ("stack_cores_mean", "stack_cpu_s_per_ok", "stack_total_steady_bytes",
                        "stack_total_upper_steady_bytes", "stack_rss_steady_bytes",
@@ -459,21 +465,25 @@ def put(values: Dict[Tuple[str, str, str], Dict[str, Any]], stage: str, cls: str
     values[(stage, cls, metric)] = {"value": value, **extra}
 
 
-def short_stage(res: Dict[str, Any], where: str) -> bool:
-    """True for the runner's record of a stage shorter than one sampling interval (addendum A1).
+def short_stage(res: Dict[str, Any], where: str) -> Optional[str]:
+    """The reason a stage has no resource figures, or None when it has them (addenda A1 and A3).
 
     The runner writes ``{"seconds", "samples", "insufficient_samples": true}`` and nothing else for a
-    stage with fewer than two resource samples. The amendment covers only stages shorter than
-    ``SAMPLE_INTERVAL_S``: any other ``insufficient_samples`` record stays malformed input, as before.
+    stage with fewer than two resource samples, from which no CPU, memory or client-limit figure can
+    be computed. A1 covered stages shorter than ``SAMPLE_INTERVAL_S``; A3 extends it to every such
+    stage, whatever its length. The reason says which case applies (``SHORT_STAGE_REASON`` under
+    the interval, as in A1, ``FEW_SAMPLES_REASON`` otherwise). An ``insufficient_samples`` record
+    claiming two samples or more, or with a malformed ``seconds`` or ``samples``, is still
+    malformed input.
     """
     if res.get("insufficient_samples") is not True:
-        return False
+        return None
     seconds = need(res, "seconds", (int, float), where)
     samples = need(res, "samples", int, where)
-    if seconds >= SAMPLE_INTERVAL_S or samples >= 2:
+    if samples >= 2 or samples < 0 or seconds < 0:
         raise MalformedInput(f"{where}: insufficient_samples on a stage of {seconds} s with {samples} "
-                             f"samples (addendum A1 covers only stages under {SAMPLE_INTERVAL_S} s)")
-    return True
+                             "samples (addenda A1 and A3 cover only stages with fewer than two samples)")
+    return SHORT_STAGE_REASON if seconds < SAMPLE_INTERVAL_S else FEW_SAMPLES_REASON
 
 
 def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any],
@@ -500,7 +510,7 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
     limited = None if short else need(res, "client_limited", bool, f"{where} resources")
     common: Dict[str, Any] = {"client_limited": limited}
     if short:
-        common["client_limited_reason"] = SHORT_STAGE_REASON
+        common["client_limited_reason"] = short
     for cls, entry in need(summary, "classes", dict, where).items():
         lat = need(entry, "latency_us", dict, f"{where} {cls}")
         count = int(number(need(lat, "count", (int, float), f"{where} {cls}"), where))
@@ -583,7 +593,7 @@ def stage_metrics(obs_dir: Path, raw: str, stage: str, resources: Dict[str, Any]
     if short:
         # A1: every resource metric is not available (None with a reason), never 0.
         for metric in SHORT_STAGE_METRICS:
-            put(values, stage, NO_CLASS, metric, None, reason=SHORT_STAGE_REASON)
+            put(values, stage, NO_CLASS, metric, None, reason=short)
     else:
         put(values, stage, NO_CLASS, "stack_cores_mean",
             number(need(res, "stack_cores_mean", (int, float), rwhere), rwhere))

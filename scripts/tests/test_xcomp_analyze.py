@@ -126,7 +126,8 @@ class Fixture:
             for raw in spec.get("short_stages", ()):
                 # The runner's record of a stage shorter than one sampling interval (A1).
                 resources["stages"][raw] = {"seconds": spec.get("short_seconds", 0.12),
-                                            "samples": 1, "insufficient_samples": True}
+                                            "samples": spec.get("short_samples", 1),
+                                            "insufficient_samples": True}
             resources["observation"] = {
                 "stack_total_peak_bytes": int(2e9 * spec.get("scale", 1.0)),
                 "stack_rss_peak_bytes": 0, "load_rss_peak_bytes": 0,
@@ -509,11 +510,11 @@ class AddendumA1Test(Base):
 
     RESOURCE = set(ax.SHORT_STAGE_METRICS)
 
-    def run_u(self, short: bool, seconds: float = 0.12) -> Dict[str, Any]:
+    def run_u(self, short: bool, seconds: float = 0.12, samples: int = 1) -> Dict[str, Any]:
         extra = {"stages": ["U-B16", "U-bridge"]}
         if short:
-            extra.update(short_stages=["U-bridge"], short_seconds=seconds)
-        fx = Fixture(Path(self.tmp.name) / ("short" if short else "full"))
+            extra.update(short_stages=["U-bridge"], short_seconds=seconds, short_samples=samples)
+        fx = Fixture(Path(self.tmp.name) / f"{short}-{seconds}-{samples}")
         fx.window("g2-sparse", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
                   order_for("PG-CTE-U", "K-CF-M"),
                   two_arm("PG-CTE-U", "K-CF-M", 2.0, x=dict(extra), y=dict(extra)))
@@ -563,9 +564,41 @@ class AddendumA1Test(Base):
         self.assertEqual(full["statements"] and len(full["statements"]),
                          short["statements"] and len(short["statements"]))
 
-    def test_longer_stage_without_samples_is_still_malformed(self) -> None:
+    def test_stage_of_one_interval_or_more_with_one_sample_is_not_available(self) -> None:
+        # A3: the sampler's spacing varies, so a stage of 0.2 s or more can hold one sample.
+        for seconds in (ax.SAMPLE_INTERVAL_S, 0.343):
+            result = self.run_u(short=True, seconds=seconds)
+            for metric in sorted(self.RESOURCE):
+                for arm in find_cell(result, "U-bridge", "-", metric)["arms"].values():
+                    self.assertIsNone(arm["median"])
+                    for r in arm["rounds"]:
+                        self.assertIsNone(r["value"])
+                        self.assertEqual(r["reason"], ax.FEW_SAMPLES_REASON)
+            lat = find_cell(result, "U-bridge", "batch", "latency_p50_us")
+            for arm in lat["arms"].values():
+                for r in arm["rounds"]:
+                    self.assertIsNone(r["client_limited"])
+                    self.assertEqual(r["client_limited_reason"], ax.FEW_SAMPLES_REASON)
+
+    def test_a3_keeps_every_other_metric(self) -> None:
+        full, long = self.run_u(short=False), self.run_u(short=True, seconds=0.343)
+        key = lambda c: (c["scope"], c["stage"], c["query_class"], c["metric"])  # noqa: E731
+        a, b = {key(c): c for c in full["cells"]}, {key(c): c for c in long["cells"]}
+        extra = {("pooled", "U-bridge", "-", m) for m in self.RESOURCE}
+        self.assertEqual(set(a) - extra, set(b) - extra)
+        self.assertEqual([k for k in a if k not in extra and self.strip(a[k]) != self.strip(b[k])], [])
+
+    def test_two_samples_or_more_is_still_malformed(self) -> None:
+        for seconds in (0.12, 0.5):
+            with self.assertRaises(ax.MalformedInput):
+                self.run_u(short=True, seconds=seconds, samples=2)
+
+    def test_malformed_sample_count_is_still_rejected(self) -> None:
         with self.assertRaises(ax.MalformedInput):
-            self.run_u(short=True, seconds=ax.SAMPLE_INTERVAL_S)
+            ax.short_stage({"insufficient_samples": True, "seconds": 0.1, "samples": "1"}, "x")
+        with self.assertRaises(ax.MalformedInput):
+            ax.short_stage({"insufficient_samples": True, "seconds": 0.1, "samples": -1}, "x")
+        self.assertIsNone(ax.short_stage({"client_limited": False}, "x"))
 
     def test_sampling_interval_matches_the_runner(self) -> None:
         import run_xcomp_window as rw
