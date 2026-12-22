@@ -14,6 +14,12 @@ copy matches it: every frozen script and configuration file under this script's 
 every dataset, trace and pristine copy too. It prints each difference and exits 1 if there is
 any, 0 otherwise.
 
+Addendum A5: a pristine copy recorded as the tree of a missing or empty directory
+(``EMPTY_TREE``) is a difference, since every recorded copy is one a window clones. An addendum may
+set a copy's tree hash with ``"pristine": {"<kind>/<dataset>": tree hash}``; the copy must then
+match it. Addenda A4 and later may also list ``"campaign_files"``: new files of the session
+directory with their SHA-256.
+
 ``--addenda`` (addendum A2) reads the approved freeze addenda: a JSON file naming the SHA-256 of
 the freeze record it amends and, per addendum in approval order, the scripts or configuration
 files it replaces as ``{"from": sha256, "to": sha256}``. ``FREEZE.json`` itself is never rewritten.
@@ -130,6 +136,10 @@ def file_lines(root: Path, prefix: str = "") -> List[str]:
 def tree_hash(lines: Sequence[str]) -> str:
     """The tree hash of a file list (module docstring)."""
     return sha256_text("".join(ln + "\n" for ln in lines))
+
+
+#: Tree hash of a missing or empty directory. A required pristine copy never has it (addendum A5).
+EMPTY_TREE = tree_hash([])
 
 
 def import_closure(entry_points: Iterable[str], scripts: Path = SCRIPTS) -> List[str]:
@@ -362,11 +372,27 @@ def check_addenda(addenda: Dict[str, Any], record_sha256: str) -> List[str]:
     for entry in addenda.get("addenda", []):
         if not entry.get("id") or not entry.get("approval") or not isinstance(entry.get("files"), dict):
             problems.append(f"addenda: entry {entry.get('id')!r} lacks an id, an approval or its files")
+        copies = entry.get("pristine", {})
+        if not isinstance(copies, dict) or any(not isinstance(k, str) or k.count("/") != 1 or ".." in k
+                                               or not isinstance(v, str) for k, v in copies.items()):
+            problems.append(f"addenda: entry {entry.get('id')!r} has malformed pristine hashes")
         extra = entry.get("campaign_files", {})
         if not isinstance(extra, dict) or any(not isinstance(k, str) or k.startswith("/") or ".." in k.split("/")
                                               or not isinstance(v, str) for k, v in extra.items()):
             problems.append(f"addenda: entry {entry.get('id')!r} has malformed campaign_files")
     return problems
+
+
+def addenda_pristine(addenda: Optional[Dict[str, Any]]) -> Dict[Tuple[str, str], Tuple[str, str]]:
+    """Pristine copies whose tree hash an approved addendum sets (addendum A5: copies the freeze
+    recorded as empty trees, built afterwards), as ``{(dataset, kind): (tree hash, addendum id)}``.
+    Entries are ``"<kind>/<dataset>": hash``; a later addendum naming the same copy replaces it."""
+    out: Dict[Tuple[str, str], Tuple[str, str]] = {}
+    for entry in (addenda or {}).get("addenda", []):
+        for key, h in entry.get("pristine", {}).items():
+            kind, _, ds = key.partition("/")
+            out[(ds, kind)] = (h, entry["id"])
+    return out
 
 
 def addenda_campaign_files(addenda: Optional[Dict[str, Any]]) -> Dict[str, Tuple[str, str]]:
@@ -420,6 +446,7 @@ def verify(record: Dict[str, Any], camp: Path, xcomp: Path, check_inputs: bool =
             elif applied is not None:
                 applied[rel] = [aid]
     if check_inputs:
+        replaced = addenda_pristine(addenda)
         for ds, entry in record["inputs"]["datasets"].items():
             if tree_hash(file_lines(camp / "datasets" / ds, f"datasets/{ds}/")) != entry["dataset_tree"]:
                 problems.append(f"datasets/{ds}: differs from the freeze record")
@@ -427,8 +454,15 @@ def verify(record: Dict[str, Any], camp: Path, xcomp: Path, check_inputs: bool =
                 if key in entry and sha256_file(camp / "traces" / f"{ds}{suffix}") != entry[key]:
                     problems.append(f"traces/{ds}{suffix}: differs from the freeze record")
             for kind, h in entry["pristine"].items():
-                if tree_hash(file_lines(camp / "pristine" / kind / ds, f"pristine/{kind}/{ds}/")) != h:
-                    problems.append(f"pristine/{kind}/{ds}: differs from the freeze record")
+                h, source = replaced.get((ds, kind), (h, None))
+                rel = f"pristine/{kind}/{ds}"
+                if h == EMPTY_TREE:
+                    problems.append(f"{rel}: recorded as an empty tree; a window that clones it would fail "
+                                    "(addendum A5: a required pristine copy is never empty)")
+                elif tree_hash(file_lines(camp / "pristine" / kind / ds, f"{rel}/")) != h:
+                    problems.append(f"{rel}: differs from " + (f"addendum {source}" if source else "the freeze record"))
+                elif source and applied is not None:
+                    applied[rel] = [source]
     return problems
 
 

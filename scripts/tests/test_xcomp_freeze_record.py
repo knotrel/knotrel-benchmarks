@@ -239,6 +239,50 @@ class AddendaTests(unittest.TestCase):
                                   "campaign_files": {"../x": "h"}}])
         self.assertEqual(len(fr.check_addenda(bad, "r")), 1)
 
+    def inputs_record(self, pristine_hash):
+        ds = self.root / "datasets" / "d"
+        ds.mkdir(parents=True, exist_ok=True)
+        (ds / "edges.csv").write_text("1,2\n")
+        return dict(self.record, inputs={"datasets": {"d": {
+            "dataset_tree": fr.tree_hash(fr.file_lines(ds, "datasets/d/")), "pristine": {"pg-g3": pristine_hash}}}})
+
+    def make_copy(self, content=b"base\n"):
+        copy = self.root / "pristine" / "pg-g3" / "d"
+        copy.mkdir(parents=True, exist_ok=True)
+        (copy / "PG_VERSION").write_bytes(content)
+        return fr.tree_hash(fr.file_lines(copy, "pristine/pg-g3/d/"))
+
+    def test_empty_pristine_copy_is_refused(self):
+        # Addendum A5: the freeze recorded missing copies as empty trees and verify passed.
+        (self.root / "scripts/a.py").write_bytes(self.v[0])
+        record = self.inputs_record(fr.EMPTY_TREE)
+        problems = fr.verify(record, self.root, self.xcomp, check_inputs=True, root=self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("pristine/pg-g3/d: recorded as an empty tree", problems[0])
+        self.assertEqual(fr.EMPTY_TREE, fr.tree_hash(fr.file_lines(self.root / "nowhere")))
+
+    def test_addendum_sets_a_pristine_copy(self):
+        (self.root / "scripts/a.py").write_bytes(self.v[0])
+        record = self.inputs_record(fr.EMPTY_TREE)
+        h = self.make_copy()
+        add = {"schema": fr.ADDENDA_SCHEMA, "freeze_record_sha256": "r", "addenda": [
+            {"id": "A5", "approval": "Approvo", "files": {}, "pristine": {"pg-g3/d": h}}]}
+        self.assertEqual(fr.check_addenda(add, "r"), [])
+        applied = {}
+        self.assertEqual(fr.verify(record, self.root, self.xcomp, check_inputs=True, root=self.root,
+                                   addenda=add, applied=applied), [])
+        self.assertEqual(applied["pristine/pg-g3/d"], ["A5"])
+        self.make_copy(b"changed\n")
+        problems = fr.verify(record, self.root, self.xcomp, check_inputs=True, root=self.root, addenda=add)
+        self.assertEqual(problems, ["pristine/pg-g3/d: differs from addendum A5"])
+        bad = dict(add, addenda=[{"id": "A5", "approval": "Approvo", "files": {}, "pristine": {"../d": h}}])
+        self.assertEqual(len(fr.check_addenda(bad, "r")), 1)
+
+    def test_a_recorded_copy_still_matches_the_record(self):
+        (self.root / "scripts/a.py").write_bytes(self.v[0])
+        h = self.make_copy()
+        self.assertEqual(fr.verify(self.inputs_record(h), self.root, self.xcomp, check_inputs=True, root=self.root), [])
+
     def test_chain_ignores_an_addendum_for_another_version(self):
         self.assertEqual(fr.addenda_chain(self.h[1], "scripts/a.py", self.addenda), (self.h[2], ["A2"]))
         self.assertEqual(fr.addenda_chain("x", "scripts/a.py", self.addenda), ("x", []))
