@@ -497,6 +497,8 @@ class BlockIAddendumA6Tests(unittest.TestCase):
         late = rw.repeat_decision(20 * 60, 75 * 60, cost, [])
         self.assertTrue(late["run"])
         self.assertEqual(late["needed_s"], cost + rw.OBS_ALLOWANCE_S + rw.CLOSE_ALLOWANCE_S + rw.REPEAT_MARGIN_S)
+        self.assertEqual(late["needed_s"], 390.0)  # ADDENDUM-A6.md: no ordinary unit left
+        self.assertEqual(rw.repeat_decision(20 * 60, 75 * 60, cost, [cost])["needed_s"], 570.0)  # one left: +180 s
         early = rw.repeat_decision(5 * 60, 75 * 60, cost, [cost] * 50)
         self.assertFalse(early["run"])
 

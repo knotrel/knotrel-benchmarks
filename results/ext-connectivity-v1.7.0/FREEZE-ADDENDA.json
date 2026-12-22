@@ -138,7 +138,7 @@
       "approved": "2026-12-22",
       "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A6.md",
       "applies_from": "block I: the non-formal PGK-F retest at 1M, then windows f-i-rep1..3",
-      "approval": "\"alza il limite con un emendamento e riprova quel caso\" (the maintainer's reply, relayed verbatim by the coordinating session, to the choice between raising the limit with an addendum and retesting only that case, or keeping the frozen configuration and publishing the failure)",
+      "approval": "Import limit (change 1): \"alza il limite con un emendamento e riprova quel caso\" (the maintainer's reply, relayed verbatim by the coordinating session, given before any value was proposed, to a message offering either to raise the limit with an addendum and retest only that case, or to keep the frozen configuration and publish the failure; the coordinating session then told the maintainer the value: 400 MiB on the two 1M datasets only). Block I repeat-time check (change 2), approved separately on 2026-12-22: question \"Approvi che nel blocco I una prova non valida si ripeta solo se resta tempo entro i 75 minuti, contando 60 secondi a prova più i margini già in uso?\", reply \"Approvo\".",
       "block_I": {
         "status": "smoke run done 2026-12-22 (non-formal, smoke-i-sparse-d4: 13 OK, 1 FAILED: PGK-F sparse-d4-1000000, HTTP 413 at Knotrel's default 64 MiB import limit); retest of that case pending"
       },
@@ -167,7 +167,21 @@
         "applies_to": "PGK-F block I units on sparse-d4-1000000 and hub-1000000 only",
         "derivation": "largest block I feeder image, hub-1000000, 276902419 bytes with a 1024-byte envelope bound (addendum-a6/IMAGE-SIZES.jsonl), x 1.5 margin = 396.1 MiB, rounded up to 400 MiB"
       },
-      "block_i_unit_s": 60.0
+      "block_i_unit_s": 60.0,
+      "approvals": [
+        {
+          "change": "import limit (config/knotrel/pgk-f-import.env, IMPORT_LIMIT_DATASETS), retest of the failed case",
+          "date": "2026-12-22",
+          "reply": "alza il limite con un emendamento e riprova quel caso",
+          "context": "said before a value was proposed, in reply to the choice between raising the limit with an addendum and retesting only that case, or keeping the frozen configuration and publishing the failure; the value (400 MiB, two 1M datasets only) was then reported to the maintainer"
+        },
+        {
+          "change": "block I in the A2 repeat-time check (BLOCK_I_UNIT_S = 60 s)",
+          "date": "2026-12-22",
+          "question": "Approvi che nel blocco I una prova non valida si ripeta solo se resta tempo entro i 75 minuti, contando 60 secondi a prova più i margini già in uso?",
+          "reply": "Approvo"
+        }
+      ]
     }
   ]
 }

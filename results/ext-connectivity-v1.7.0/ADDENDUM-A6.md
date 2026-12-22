@@ -1,20 +1,38 @@
 # Freeze addendum A6 of the #15 comparison (2026-12-22): block I after its smoke run
 
-Status: **approved by the maintainer** on 2026-12-22, after block I's non-formal smoke run and
-before any formal block I window. `FREEZE.json` is not rewritten. Entry A6 of
-[`FREEZE-ADDENDA.json`](FREEZE-ADDENDA.json) records the approval and the hashes.
+Status: **approved by the maintainer** on 2026-12-22, in two separate approvals, after block I's
+non-formal smoke run and before any formal block I window. `FREEZE.json` is not rewritten. Entry A6
+of [`FREEZE-ADDENDA.json`](FREEZE-ADDENDA.json) records both approvals and the hashes.
 
-## The maintainer's decision, verbatim
+## The maintainer's decisions, verbatim
 
-As relayed by the coordinating session:
+The coordinating session relayed both decisions.
+
+**1. The import limit and the retest (change 1 below).** The reply:
 
 > "alza il limite con un emendamento e riprova quel caso"
 
 In English: raise the limit with an addendum, and retest that case.
 
-The maintainer was choosing between two options:
+The maintainer gave this reply before any value was proposed. It answered a message offering two
+options:
 - raise the limit with an addendum and retest only that case;
 - keep the frozen configuration and publish the failure.
+
+The coordinating session then told the maintainer the value: 400 MiB, on the two 1M datasets only.
+It also told them that the retest covers both graphs and needs a reboot.
+
+**2. Block I in the repeat-time check (change 2 below).** The question was asked and approved
+separately, on 2026-12-22:
+
+> Question: "Approvi che nel blocco I una prova non valida si ripeta solo se resta tempo entro i 75
+> minuti, contando 60 secondi a prova più i margini già in uso?"
+>
+> Reply: "Approvo"
+
+In English, the question was: in block I, should an invalid unit be repeated only if time remains
+within the 75 minutes, counting 60 seconds per unit plus the margins already in use? The answer:
+"I approve".
 
 ## The smoke run and its failure
 
@@ -46,6 +64,7 @@ import. The import limit does not apply to them.
 
 ## Image sizes
 
+These sizes are **computed, not measured on the wire**.
 [`addendum-a6/image_size.py`](addendum-a6/image_size.py) computes the size of the import body
 byte for byte. It follows the feeder's serializer (`integrations/postgres-feeder/src/knotrel.rs`,
 `import`) at the frozen core commit:
@@ -68,7 +87,9 @@ The other fields of the body are bounded by 1,024 bytes. The output is
 | **sparse-d4-1000000** | 1,000,002 | 2,000,000 | **142.47** | **yes** (failed in the smoke run) |
 | **hub-1000000** | 1,000,002 | 4,000,000 | **264.07** | **yes** |
 
-The smoke run agrees with these sizes: the 100k unit passed and the 1M unit failed.
+The smoke run agrees with these sizes: the 100k unit passed and the 1M unit failed. An earlier rough
+estimate of about 269 MiB for hub-1000000 is replaced by the computed 264.07 MiB. The retest shows
+whether both images are accepted under the new limit.
 
 Every formal block I window would lose 2 of its 56 units with the default: PGK-F on
 sparse-d4-1000000 and on hub-1000000.
@@ -126,7 +147,18 @@ As in A2:
   closing and the margin;
 - otherwise it is recorded in `skipped_repeats`.
 
-Repeats run at the end of the window, so a repeat with no unit left needs 390 s. Before A6, block I
+The check counts:
+
+| Item | Time |
+| --- | --- |
+| The repeat | 60 s + 120 s = 180 s |
+| Each ordinary unit still planned | 180 s |
+| Closing | 90 s |
+| Margin | 120 s |
+
+Repeats run after every ordinary unit of the window, so the usual case has no unit left and needs
+**390 s** (180 + 90 + 120). Each ordinary unit still planned would add 180 s. The test checks the
+390 s case (`test_a_late_block_i_repeat_fits_and_an_early_one_does_not`). Before A6, block I
 repeats had no time check.
 
 **Limits of the estimate.** The smoke run had no hub-1000000 unit and no PGK-F unit at 1M. Their
