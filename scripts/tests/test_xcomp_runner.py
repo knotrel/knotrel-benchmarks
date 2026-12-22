@@ -507,6 +507,38 @@ class BlockIAddendumA6Tests(unittest.TestCase):
         self.assertNotIn('if o["attempt"] and spec["block"] != "I":', source)
         self.assertIn("return unit_cost(spec, plans, u)", source)
 
+
+class BlockIAddendumA7Tests(unittest.TestCase):
+    """Addendum A7 (draft): the product's request time limit for PGK-F's 1M imports, and a feeder
+    readiness check that needs Knotrel's barrier."""
+
+    def products(self):
+        return rw.Products(rw.Tools(Path("/nonexistent"), Path("/nonexistent/xcomp")), Path("/nonexistent"))
+
+    def test_request_limit_is_the_default_only_for_pgk_f_1m_block_i_units(self):
+        p = self.products()
+        for ds in ("sparse-d4-1000000", "hub-1000000"):
+            self.assertEqual(p.knotrel_env("PGK-F", None, ds)["KNOTREL_REQUEST_TIMEOUT_MS"], "30000")
+        for ds in ("sparse-d4-100000", "hub-100000", "sparse-d16-100000", None):
+            self.assertEqual(p.knotrel_env("PGK-F", None, ds)["KNOTREL_REQUEST_TIMEOUT_MS"], "2000")
+        for arm in ("K-CF-D", "K-CF-M", "K-BFS-D"):
+            self.assertEqual(p.knotrel_env(arm, None, "hub-1000000")["KNOTREL_REQUEST_TIMEOUT_MS"], "2000")
+
+    def test_feeder_synced_needs_the_barrier(self):
+        ok = {"edge_count": 4, "source_position": "pg1;x", "sync_status": "ready"}
+        self.assertTrue(rw.feeder_synced(ok, 4))
+        # The retest of 2026-12-22: a timed-out import completed in Knotrel, the feeder never caught up.
+        self.assertFalse(rw.feeder_synced(dict(ok, sync_status="catching_up"), 4))
+        self.assertFalse(rw.feeder_synced(dict(ok, sync_status=None), 4))
+        self.assertFalse(rw.feeder_synced(dict(ok, edge_count=3), 4))
+        self.assertFalse(rw.feeder_synced(dict(ok, source_position=""), 4))
+        self.assertFalse(rw.feeder_synced(None, 4))
+
+    def test_feeder_sync_uses_the_check(self):
+        source = Path(rw.__file__).read_text()
+        body = source[source.index("    def feeder_sync("):source.index("    # -- block I")]
+        self.assertIn("feeder_synced(http_json(\"/v1/stats\"), edges)", body)
+
 if __name__ == "__main__":
     unittest.main()
 
