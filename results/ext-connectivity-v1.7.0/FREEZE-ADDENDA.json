@@ -132,6 +132,56 @@
         "pg-g3/sparse-d16-100000": "fe880ad66b3e6e0767d790046a9b4257d2c18407ed29091d82be8e5684fd8a43",
         "pg-g3/sparse-d4-1000000": "b868c1453d56603ac7ff8e4380b16461c067ea9cc14183171ef1df1eac631a42"
       }
+    },
+    {
+      "id": "A6",
+      "approved": "2026-12-22",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A6.md",
+      "applies_from": "block I: the non-formal PGK-F retest at 1M, then windows f-i-rep1..3",
+      "approval": "Import limit (change 1): \"alza il limite con un emendamento e riprova quel caso\" (the maintainer's reply, relayed verbatim by the coordinating session, given before any value was proposed, to a message offering either to raise the limit with an addendum and retest only that case, or to keep the frozen configuration and publish the failure; the coordinating session then told the maintainer the value: 400 MiB on the two 1M datasets only). Block I repeat-time check (change 2), approved separately on 2026-12-22: question \"Approvi che nel blocco I una prova non valida si ripeta solo se resta tempo entro i 75 minuti, contando 60 secondi a prova più i margini già in uso?\", reply \"Approvo\".",
+      "block_I": {
+        "status": "smoke run done 2026-12-22 (non-formal, smoke-i-sparse-d4: 13 OK, 1 FAILED: PGK-F sparse-d4-1000000, HTTP 413 at Knotrel's default 64 MiB import limit); retest of that case pending"
+      },
+      "files": {
+        "scripts/run_xcomp_window.py": {
+          "from": "06ee0154b48c4f2fa78c2f5be45e732bce34daaab79fb4ce532bd018dc75c932",
+          "to": "6b418d0fad3e9b6c5edf867aebf688cf2ffa67076716f69f8b5505ff78fcf59e"
+        },
+        "scripts/xcomp_freeze_record.py": {
+          "from": "c27aef5e20aca1505b40b64c309544d53dee8a1ed4ef9c123b6f7b5b99965a2d",
+          "to": "795f81648ec43a9661e79c38e5128cc97d429cf9cf1552564937081e266ab3b2"
+        },
+        "REPORT_TEMPLATE.md": {
+          "from": "81f2a9353507e6b7a0a820421f3a2f567502f2c252cdb61f3c2ee9215752d9d6",
+          "to": "67f72a8f1cd3c810a6d684e91ec669373603f4b348daca14fcf3d508dc047f44"
+        }
+      },
+      "new_files": {
+        "results/ext-connectivity-v1.7.0/config/knotrel/pgk-f-import.env": "1b0acbf826772b1cf9755ef5ecf9fbcedaa2cd9ae0823cc55475a898ddd7b9ae"
+      },
+      "import_limit": {
+        "setting": "KNOTREL_MAX_IMPORT_BODY_BYTES",
+        "default_bytes": 67108864,
+        "value_bytes": 419430400,
+        "product_maximum_bytes": 536870912,
+        "applies_to": "PGK-F block I units on sparse-d4-1000000 and hub-1000000 only",
+        "derivation": "largest block I feeder image, hub-1000000, 276902419 bytes with a 1024-byte envelope bound (addendum-a6/IMAGE-SIZES.jsonl), x 1.5 margin = 396.1 MiB, rounded up to 400 MiB"
+      },
+      "block_i_unit_s": 60.0,
+      "approvals": [
+        {
+          "change": "import limit (config/knotrel/pgk-f-import.env, IMPORT_LIMIT_DATASETS), retest of the failed case",
+          "date": "2026-12-22",
+          "reply": "alza il limite con un emendamento e riprova quel caso",
+          "context": "said before a value was proposed, in reply to the choice between raising the limit with an addendum and retesting only that case, or keeping the frozen configuration and publishing the failure; the value (400 MiB, two 1M datasets only) was then reported to the maintainer"
+        },
+        {
+          "change": "block I in the A2 repeat-time check (BLOCK_I_UNIT_S = 60 s)",
+          "date": "2026-12-22",
+          "question": "Approvi che nel blocco I una prova non valida si ripeta solo se resta tempo entro i 75 minuti, contando 60 secondi a prova più i margini già in uso?",
+          "reply": "Approvo"
+        }
+      ]
     }
   ]
 }

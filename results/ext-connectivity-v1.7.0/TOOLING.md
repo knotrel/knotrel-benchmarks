@@ -460,6 +460,11 @@ The r5 rules and the r4 block G1-R, from schema `xcomp-analysis-2`:
   `addendum-a5/build_pristine.py` builds block I's missing feeder and GDS copies of five datasets
   in a new directory, under the host lock, and records their hashes. Entry A5.1 records the ten built copies' hashes and
   a 30 GB start threshold for block I windows only (35 GB stays for every other block).
+- **Addendum A6** ([`ADDENDUM-A6.md`](ADDENDUM-A6.md), approved 2026-12-22, after block I's smoke
+  run): PGK-F's block I units on sparse-d4-1000000 and hub-1000000 only add
+  `config/knotrel/pgk-f-import.env` (400 MiB import limit; Knotrel's default 64 MiB refused the
+  feeder's 142 MiB graph image); block I enters the A2 repeat check at `BLOCK_I_UNIT_S` = 60 s per
+  unit; verify checks files an addendum adds (`new_files`).
 
 ## Verification without measurement
 

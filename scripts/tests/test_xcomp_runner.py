@@ -15,6 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_xcomp_window as rw  # noqa: E402
 
+REPO = Path(__file__).resolve().parents[2]
+
 
 class ScheduleTests(unittest.TestCase):
     def test_g1_is_a_williams_design(self):
@@ -446,6 +448,64 @@ class BlockIDiskThresholdTests(unittest.TestCase):
         source = Path(rw.__file__).read_text()
         self.assertIn('f"--min-disk-gb={min_disk_gb(spec)}"', source)
         self.assertNotIn('f"--min-disk-gb={MIN_DISK_GB}"', source)
+
+
+class BlockIAddendumA6Tests(unittest.TestCase):
+    """Addendum A6: PGK-F's import limit in block I only, and block I in the A2 repeat check."""
+
+    def products(self):
+        return rw.Products(rw.Tools(Path("/nonexistent"), Path("/nonexistent/xcomp")), Path("/nonexistent"))
+
+    def test_pgk_f_gets_the_import_limit_only_where_its_image_needs_it(self):
+        p = self.products()
+        limit = "KNOTREL_MAX_IMPORT_BODY_BYTES"
+        for ds in ("sparse-d4-1000000", "hub-1000000"):
+            self.assertEqual(p.knotrel_env("PGK-F", None, ds)[limit], "419430400")
+        for ds in ("sparse-d4-10000", "sparse-d4-100000", "sparse-d16-100000", "ring-100000", "hub-100000",
+                   "fragmented-100000", None):
+            self.assertNotIn(limit, p.knotrel_env("PGK-F", None, ds))
+        for arm in ("K-CF-D", "K-CF-M", "K-BFS-D"):
+            self.assertNotIn(limit, p.knotrel_env(arm, None, "hub-1000000"))
+        self.assertEqual(p.knotrel_env("PGK-F", None, "hub-1000000")["KNOTREL_MODE"], "source_managed")
+
+    def test_the_limit_covers_every_image_over_the_default_with_its_margin(self):
+        rows = [json.loads(ln) for ln in (REPO / "results/ext-connectivity-v1.7.0/addendum-a6/IMAGE-SIZES.jsonl")
+                .read_text().splitlines()]
+        default, value, maximum = 64 * 2**20, 419430400, 512 * 2**20
+        over = {r["dataset"] for r in rows if r["body_bytes_max"] > default}
+        self.assertEqual(over, set(rw.IMPORT_LIMIT_DATASETS))
+        self.assertGreaterEqual(value, 1.5 * max(r["body_bytes_max"] for r in rows))
+        self.assertLessEqual(value, maximum)
+
+    def test_block_i_units_pass_their_dataset_to_knotrel(self):
+        source = Path(rw.__file__).read_text()
+        body = source[source.index("    def import_unit("):source.index("    def edges_held(")]
+        self.assertEqual(body.count("knotrel_start("), 4)
+        self.assertEqual(body.count("import_dataset=dataset.name"), 4)
+        self.assertNotIn("import_dataset", source[:source.index("    def import_unit(")]
+                         .split("    def knotrel_start(")[1].split("    def ")[1])
+
+    def test_block_i_unit_cost(self):
+        spec = {"block": "I"}
+        self.assertEqual(rw.unit_cost(spec, {}, {"arm": "PGK-F", "round": 1}), rw.BLOCK_I_UNIT_S)
+        self.assertEqual(rw.BLOCK_I_UNIT_S, 60.0)
+        plan = {"stages": [{"duration_s": 30}, {"duration_s": 12}]}
+        self.assertEqual(rw.unit_cost({"block": "K"}, {"K-CF-D": plan}, {"arm": "K-CF-D", "round": 1}), 42.0)
+
+    def test_a_late_block_i_repeat_fits_and_an_early_one_does_not(self):
+        cost = rw.BLOCK_I_UNIT_S
+        late = rw.repeat_decision(20 * 60, 75 * 60, cost, [])
+        self.assertTrue(late["run"])
+        self.assertEqual(late["needed_s"], cost + rw.OBS_ALLOWANCE_S + rw.CLOSE_ALLOWANCE_S + rw.REPEAT_MARGIN_S)
+        self.assertEqual(late["needed_s"], 390.0)  # ADDENDUM-A6.md: no ordinary unit left
+        self.assertEqual(rw.repeat_decision(20 * 60, 75 * 60, cost, [cost])["needed_s"], 570.0)  # one left: +180 s
+        early = rw.repeat_decision(5 * 60, 75 * 60, cost, [cost] * 50)
+        self.assertFalse(early["run"])
+
+    def test_the_repeat_loop_no_longer_exempts_block_i(self):
+        source = Path(rw.__file__).read_text()
+        self.assertNotIn('if o["attempt"] and spec["block"] != "I":', source)
+        self.assertIn("return unit_cost(spec, plans, u)", source)
 
 if __name__ == "__main__":
     unittest.main()

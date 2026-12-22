@@ -261,6 +261,28 @@ class AddendaTests(unittest.TestCase):
         self.assertIn("pristine/pg-g3/d: recorded as an empty tree", problems[0])
         self.assertEqual(fr.EMPTY_TREE, fr.tree_hash(fr.file_lines(self.root / "nowhere")))
 
+    def test_new_file_of_an_addendum_is_checked(self):
+        # Addendum A6: a configuration file no frozen record lists is checked like a frozen one.
+        (self.root / "scripts/a.py").write_bytes(self.v[0])
+        (self.root / "config").mkdir()
+        new = self.root / "config/extra.env"
+        new.write_bytes(b"X=1\n")
+        add = {"schema": fr.ADDENDA_SCHEMA, "freeze_record_sha256": "r", "addenda": [
+            {"id": "A6", "approval": "Approvo", "files": {},
+             "new_files": {"config/extra.env": hashlib.sha256(b"X=1\n").hexdigest()}}]}
+        self.assertEqual(fr.check_addenda(add, "r"), [])
+        applied = {}
+        self.assertEqual(fr.verify(self.record, self.root, self.xcomp, root=self.root, addenda=add, applied=applied), [])
+        self.assertEqual(applied["config/extra.env"], ["A6"])
+        new.write_bytes(b"X=2\n")
+        self.assertEqual(fr.verify(self.record, self.root, self.xcomp, root=self.root, addenda=add),
+                         ["config/extra.env: differs from addendum A6"])
+        new.unlink()
+        self.assertEqual(fr.verify(self.record, self.root, self.xcomp, root=self.root, addenda=add),
+                         ["config/extra.env: missing (added by addendum A6)"])
+        bad = {**add, "addenda": [dict(add["addenda"][0], new_files={"../x": "h"})]}
+        self.assertEqual(len(fr.check_addenda(bad, "r")), 1)
+
     def test_addendum_sets_a_pristine_copy(self):
         (self.root / "scripts/a.py").write_bytes(self.v[0])
         record = self.inputs_record(fr.EMPTY_TREE)

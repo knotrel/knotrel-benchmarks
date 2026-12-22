@@ -88,6 +88,17 @@ At least the items of plan section 18, plus anything found during collection. Fo
 a result holds for that graph, not for its family; the road network is an induced subgraph with
 an artificial boundary; the churn rule is our own choice (restore).
 
+Required by addendum A6 (2026-12-22), in sections 2, 5 and 9:
+
+- Knotrel's default `KNOTREL_MAX_IMPORT_BODY_BYTES` is 64 MiB. The PostgreSQL feeder sends its
+  whole graph image in one import, so with the default it cannot bootstrap sparse-d4-1000000
+  (142.5 MiB image) or hub-1000000 (264.1 MiB). The block I smoke run's PGK-F unit on
+  sparse-d4-1000000 failed with HTTP 413 for this reason; the record of that failure is kept.
+- PGK-F's block I units on those two datasets ran with the limit raised to 400 MiB (419430400),
+  an approved deviation. Every other unit, arm, block and window kept the frozen configuration.
+- A user whose graph image exceeds 64 MiB must raise the limit too (at most 512 MiB). Above
+  512 MiB, the feeder cannot bootstrap the graph.
+
 ## 10. Reproducing these results
 
 Follows [PLAN.md](PLAN.md) section 22. Every number in this report must be reproducible from what
