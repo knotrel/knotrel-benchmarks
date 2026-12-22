@@ -509,7 +509,7 @@ class BlockIAddendumA6Tests(unittest.TestCase):
 
 
 class BlockIAddendumA7Tests(unittest.TestCase):
-    """Addendum A7 (draft): the product's request time limit for PGK-F's 1M imports, and a feeder
+    """Addendum A7 (approved 2026-12-22): the product's request time limit for PGK-F's 1M imports, and a feeder
     readiness check that needs Knotrel's barrier."""
 
     def products(self):
@@ -533,6 +533,22 @@ class BlockIAddendumA7Tests(unittest.TestCase):
         self.assertFalse(rw.feeder_synced(dict(ok, edge_count=3), 4))
         self.assertFalse(rw.feeder_synced(dict(ok, source_position=""), 4))
         self.assertFalse(rw.feeder_synced(None, 4))
+
+    def test_the_addenda_approve_the_current_runner_and_import_configuration(self):
+        import xcomp_freeze_record as fr
+        camp = REPO / "results/ext-connectivity-v1.7.0"
+        addenda = json.loads((camp / "FREEZE-ADDENDA.json").read_text())
+        record_sha = hashlib.sha256((camp / "FREEZE.json").read_bytes()).hexdigest()
+        self.assertEqual(fr.check_addenda(addenda, record_sha), [])
+        self.assertEqual(addenda["addenda"][-1]["id"], "A7")
+        runner = "scripts/run_xcomp_window.py"
+        first = next(e for e in addenda["addenda"] if runner in e.get("files", {}))
+        final, applied = fr.addenda_chain(first["files"][runner]["from"], runner, addenda)
+        self.assertEqual(applied[-1], "A7")
+        self.assertEqual(final, hashlib.sha256((REPO / runner).read_bytes()).hexdigest())
+        env = "results/ext-connectivity-v1.7.0/config/knotrel/pgk-f-import.env"
+        self.assertEqual(fr.addenda_new_files(addenda)[env],
+                         (hashlib.sha256((REPO / env).read_bytes()).hexdigest(), "A7"))
 
     def test_feeder_sync_uses_the_check(self):
         source = Path(rw.__file__).read_text()

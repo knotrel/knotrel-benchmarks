@@ -1,13 +1,21 @@
-# Freeze addendum A7 of the #15 comparison (DRAFT): PGK-F's 1M import time limit and feeder readiness
+# Freeze addendum A7 of the #15 comparison: PGK-F's 1M import time limit and feeder readiness
 
-Status: **DRAFT, awaiting the maintainer's approval.** Nothing here is approved.
-- [`FREEZE-ADDENDA.json`](FREEZE-ADDENDA.json) has no A7 entry. One is added, with the approval
-  verbatim, only after an approval.
-- Until then, `verify` refuses every session directory, because the runner and
-  `config/knotrel/pgk-f-import.env` differ from their A6 versions.
-- `FREEZE.json` is not rewritten.
+Status: **approved by the maintainer on 2026-12-22**, relayed verbatim by the coordinating session.
+- Question: "Approvi tutti e tre i punti: l'emendamento con il tempo massimo a 30 secondi e il controllo corretto, la nuova prova non formale e l'apertura della issue su Knotrel?"
+- Reply: "Approvo tutti e tre".
 
-Changes (a) and (b) below are separate decisions.
+This addendum is the first point: changes (a) and (b) below. The second point is the retest
+described under "Other block I systems on hub-1000000". The third is
+[knotrel/knotrel#447](https://github.com/knotrel/knotrel/issues/447), opened by the coordinating
+session, on the replication slots left by failed bootstraps; this addendum does not change that
+behaviour.
+
+**Timing of the approval.** The maintainer approved "il tempo massimo a 30 secondi e il controllo
+corretto" before this draft was ready. The bounds on the import's duration and the 600 s failure
+of a stuck feeder under the new check were reported afterwards.
+
+The entry A7 of [`FREEZE-ADDENDA.json`](FREEZE-ADDENDA.json) records the approval and the new
+hashes. `FREEZE.json` is not rewritten.
 
 ## The retest of 2026-12-22 (non-formal, addendum A6)
 
@@ -30,8 +38,9 @@ Window `retest-i-pgkf-1m`, commit `7e9c0171`. It took 3 min 3 s: COMPLETE, CONFO
 - **The imports still completed in Knotrel after the 503.** The feeder's next sessions saw
   generations 1 and 2.
 - **Every attempt left a replication slot,** until PostgreSQL's 4 were used up. The feeder then
-  failed 26 times with "all replication slots are in use". The coordinating session is asking the
-  maintainer about this build-up; this addendum does not change it.
+  failed 26 times with "all replication slots are in use". This build-up is
+  [knotrel/knotrel#447](https://github.com/knotrel/knotrel/issues/447); this addendum does not
+  change it.
 - **The runner's readiness check passed anyway, at 10.5 s.** It looked only at Knotrel's edge count
   and source position.
 - **The first query then failed.** It writes a marker in PostgreSQL and waits for Knotrel to show
@@ -124,14 +133,20 @@ loses its restart measurement.
 
 N4J's first query took 0.28 s on sparse-d4-1000000, and K-D's and K-M's well under 1 ms.
 
-**Recommendation.** The next non-formal retest should run all seven systems on hub-1000000:
-- 7 units, about 5–8 minutes;
-- it exercises A5's hub-1000000 pristine copies, which no unit has used yet;
-- it shows the PG first-query risk before a formal window.
+**The next non-formal retest (approved).** It runs 8 units:
+- all seven systems on hub-1000000;
+- PGK-F on sparse-d4-1000000, because its import was close to the old limit and must be checked
+  under the new settings.
 
-## Hashes (SHA-256), proposed
+It also exercises A5's hub-1000000 pristine copies, which no unit has used yet.
 
-| File | Before (A6) | After (A7 draft) |
+**The 2 s budget does not change.** A first query over 2 s for PG-L or PG-U on hub-1000000 is a
+measured timeout, not a tooling fault. If it happens, the session record states it, and states
+what a formal window would lose, so that the maintainer can decide before S7.
+
+## Hashes (SHA-256)
+
+| File | Before (A6) | After (A7) |
 | --- | --- | --- |
 | scripts/run_xcomp_window.py | `6b418d0fad3e9b6c5edf867aebf688cf2ffa67076716f69f8b5505ff78fcf59e` | `bb8f55e019b3926123c0c66a7c9ccf24ac3a2e8f111deef884a4c895b1f8b199` |
 | config/knotrel/pgk-f-import.env | `1b0acbf826772b1cf9755ef5ecf9fbcedaa2cd9ae0823cc55475a898ddd7b9ae` | `8ac1145942e7341095551fd3e6b4572fb1983ba7e6ed14b1c934920dc5575058` |

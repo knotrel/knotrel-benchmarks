@@ -182,6 +182,40 @@
           "reply": "Approvo"
         }
       ]
+    },
+    {
+      "id": "A7",
+      "approved": "2026-12-22",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A7.md",
+      "applies_from": "block I: the next non-formal retest, then windows f-i-rep1..3",
+      "approval": "Question: \"Approvi tutti e tre i punti: l'emendamento con il tempo massimo a 30 secondi e il controllo corretto, la nuova prova non formale e l'apertura della issue su Knotrel?\" Reply: \"Approvo tutti e tre\" (relayed verbatim by the coordinating session; this addendum covers the first point: the 30 s request limit for PGK-F's block I units on the two 1M datasets and the corrected readiness check)",
+      "approvals": [
+        {
+          "change": "KNOTREL_REQUEST_TIMEOUT_MS=30000 for PGK-F's block I units on sparse-d4-1000000 and hub-1000000 only; feeder readiness requires sync_status ready",
+          "date": "2026-12-22",
+          "question": "Approvi tutti e tre i punti: l'emendamento con il tempo massimo a 30 secondi e il controllo corretto, la nuova prova non formale e l'apertura della issue su Knotrel?",
+          "reply": "Approvo tutti e tre"
+        }
+      ],
+      "files": {
+        "scripts/run_xcomp_window.py": {
+          "from": "6b418d0fad3e9b6c5edf867aebf688cf2ffa67076716f69f8b5505ff78fcf59e",
+          "to": "bb8f55e019b3926123c0c66a7c9ccf24ac3a2e8f111deef884a4c895b1f8b199"
+        }
+      },
+      "new_files": {
+        "results/ext-connectivity-v1.7.0/config/knotrel/pgk-f-import.env": "c9582a2968386806526f9336ad02c4bbd361cd700bdc4070778e50a6818b5a4c"
+      },
+      "request_limit": {
+        "setting": "KNOTREL_REQUEST_TIMEOUT_MS",
+        "campaign_value_ms": 2000,
+        "product_default_ms": 30000,
+        "value_ms": 30000,
+        "applies_to": "PGK-F block I units on sparse-d4-1000000 and hub-1000000 only (the whole Knotrel process of the unit)"
+      },
+      "readiness": "feeder_synced: every edge, a source position and /v1/stats sync_status == ready",
+      "approval_timing": "The maintainer approved \"il tempo massimo a 30 secondi e il controllo corretto\" before the draft (PR #172) was ready. The bounds on the import's duration and the 600 s failure of a stuck feeder under the new readiness check were reported afterwards.",
+      "related_issue": "https://github.com/knotrel/knotrel/issues/447 (replication slots left by failed feeder bootstraps; not changed by this addendum)"
     }
   ]
 }
