@@ -455,6 +455,10 @@ The r5 rules and the r4 block G1-R, from schema `xcomp-analysis-2`:
   wait, every launch script runs `run_xcomp_window.py preflight --spec ...` over its windows, and
   the runner refuses a formal window whose schedule cannot give the paired rounds required. S4's
   K and G2 windows of two quartets are analyzed descriptively as SUPERSEDED.
+- **Addendum A5** ([`ADDENDUM-A5.md`](ADDENDUM-A5.md), 2026-12-22): `verify --inputs` refuses a
+  pristine copy recorded as an empty tree, and accepts a copy whose tree hash an addendum sets.
+  `addendum-a5/build_pristine.py` builds block I's missing feeder and GDS copies of five datasets
+  in a new directory, under the host lock, and records their hashes.
 
 ## Verification without measurement
 
