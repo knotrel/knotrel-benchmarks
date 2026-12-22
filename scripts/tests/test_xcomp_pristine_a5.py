@@ -71,5 +71,15 @@ class BuildPristineTests(unittest.TestCase):
             bp.record_hashes(out, record, [])
 
 
+    def test_the_addenda_set_every_empty_copy(self):
+        camp = REPO / "results/ext-connectivity-v1.7.0"
+        record = json.loads((camp / "FREEZE.json").read_text())
+        addenda = json.loads((camp / "FREEZE-ADDENDA.json").read_text())
+        replaced = fr.addenda_pristine(addenda)
+        self.assertEqual(sorted((k, d) for d, k in replaced), bp.expected_missing())
+        self.assertTrue(all(h != fr.EMPTY_TREE and src == "A5.1" for h, src in replaced.values()))
+        built = json.loads((camp / "addendum-a5/PRISTINE-A5.json").read_text())["built"]
+        self.assertEqual({f"{k}/{d}": h for (d, k), (h, _) in replaced.items()}, built)
+
 if __name__ == "__main__":
     unittest.main()

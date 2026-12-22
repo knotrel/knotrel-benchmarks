@@ -116,3 +116,84 @@ run at the same time. It measures nothing, so it needs no settle wait.
 | `test_xcomp_pristine_a5.py`, 5 tests | the frozen record lists exactly the ten approved copies; another list is refused; the layout links S0 and clones the G3 copies, and refuses an existing directory; a changed S0 copy is refused; an empty copy after the build is refused |
 
 All 182 xcomp tests pass. No product runs in any test.
+
+## Completion (entry A5.1, 2026-12-22)
+
+### The maintainer's decision, verbatim
+
+As relayed by the coordinating session:
+
+- Question: "Approvi tutti e quattro i punti, con la creazione delle copie da adesso?"
+- Reply: "approvo"
+
+The four points, as the coordinating session put them:
+1. "Creare le copie mancanti." (build the missing copies);
+2. "Abbassare a 30 GB la soglia di spazio libero, solo per il blocco I." (lower the free-space
+   threshold to 30 GB, for block I only);
+3. deleting a regenerable cargo `target/` directory of another checkout, done by the coordinating
+   session and outside this campaign's files;
+4. "Lanciare la prova non formale del blocco I" (launch block I's non-formal smoke run) on
+   sparse-d4-100000 and sparse-d4-1000000, after a reboot. The maintainer launches it. This reply
+   does not approve formal block I windows.
+
+### The build
+
+`addendum-a5/build_pristine.py` ran on 2026-12-22 under these conditions:
+- from the A5 merge commit `951413c3fb804a3f87bdff5fb479a8c3aae99761`;
+- with the frozen load tool;
+- under the host lock, on an idle host.
+
+It took about 4 minutes. Every copy stopped cleanly, and no database process was left. Free space
+went from 41 to 38 GB. The copies are in the host's evidence directory
+`ext-connectivity-v1.7.0/a5-pristine-2026-12-22/`, next to S0. S0 was not written.
+
+| Copy | Tree hash (SHA-256) | Build (s) |
+| --- | --- | --- |
+| `neo4j-gds/fragmented-100000` | `fb1049e974a2af55ff8d820f85c8aa0074b2a9063d3ccf82c382306c370dadad` | 27.1 |
+| `neo4j-gds/hub-1000000` | `5b6ed4bbec61710e3259fbf17e341856ef62b1ea95a14ad84961134ae4632bd6` | 29.6 |
+| `neo4j-gds/ring-100000` | `3f31b03a6cdf308a07d029e9bf49497ad40b140345d5cf9a97ef6b09782d74b6` | 25.4 |
+| `neo4j-gds/sparse-d16-100000` | `4e42e0185f8b9c7ce65fc00c28efbf362c62177c6b4a10c296b18d1810b235cd` | 25.7 |
+| `neo4j-gds/sparse-d4-1000000` | `79b2209f054e070098d45ff1fbd3c1ab8544a18a9c527926a3c92b2c5feef37b` | 28.8 |
+| `pg-g3/fragmented-100000` | `c8c176d1e9a530d8ddb7475254901dc16d4db859c78b0b655ee5c4db1c2a996a` | 2.9 |
+| `pg-g3/hub-1000000` | `7c2218b2f6c1c81a427d6a1025637f9ec975f9bf3524dfc85d2e3491e48ee07e` | 31.3 |
+| `pg-g3/ring-100000` | `d90e4632818ff7f92e69e224773e085079ce33c2e9db1bdae3dce19ca77a8c6e` | 2.4 |
+| `pg-g3/sparse-d16-100000` | `fe880ad66b3e6e0767d790046a9b4257d2c18407ed29091d82be8e5684fd8a43` | 6.8 |
+| `pg-g3/sparse-d4-1000000` | `b868c1453d56603ac7ff8e4380b16461c067ea9cc14183171ef1df1eac631a42` | 20.1 |
+
+The six copies cloned from S0 hash as frozen.
+
+[`addendum-a5/PRISTINE-A5.json`](addendum-a5/PRISTINE-A5.json) holds every hash and the build
+times. Its SHA-256 is `6b200892f4dd81811987119a0851a6f868410e78e3303ab93fe17d217b87ecd6`. The
+per-file list it names (`files_sha256` `93cc6632712a79cf0f2e048943a3585130439ff2bdf08c0cbfb78e4fda8b6baa`, 13,295 lines) stays on the host with the
+copies.
+
+Entry A5.1 of `FREEZE-ADDENDA.json` sets the ten tree hashes. `verify --inputs --addenda` was run
+on a directory whose `pristine` links to the build. It passes with no difference, and names A5.1
+for each of the ten copies.
+
+### The block I start threshold
+
+Block I runs no container. The 35 GB start threshold keeps a margin for the growth of the Docker
+disk image, so that margin does not apply to block I.
+
+| Window | Free space to start |
+| --- | --- |
+| Block I, formal or not (`MIN_DISK_GB_BLOCK_I`, `min_disk_gb(spec)`) | **30 GB** |
+| Every other block | **35 GB** |
+
+The 20 GB floor during a window is unchanged.
+
+| File | Before | After |
+| --- | --- | --- |
+| scripts/run_xcomp_window.py | `242737f486d6bfc8ea69d0d19c11f4315052cc216577b2a7580aca91bb960fd4` (A4) | `06ee0154b48c4f2fa78c2f5be45e732bce34daaab79fb4ce532bd018dc75c932` |
+
+The verify script (`c27aef5e…`, A5) and the analyzer (`d6fc87b4…`, A4) are unchanged.
+
+### Tests
+
+- `BlockIDiskThresholdTests` (2 tests) checks that:
+  - block I starts at 30 GB and every other block at 35 GB;
+  - the 20 GB floor is unchanged;
+  - the preflight receives the window's threshold.
+- `test_the_addenda_set_every_empty_copy` checks that, with the addenda, no copy in the freeze
+  record is left at the empty tree, and that every hash A5.1 sets is non-empty.
