@@ -432,6 +432,21 @@ class PairingPreflightTests(unittest.TestCase):
         for f in sorted((a4 / "specs").glob("f-*.json")):
             self.assertTrue(rw.pairing_preflight(json.loads(f.read_text()))["ok"], f.name)
 
+
+class BlockIDiskThresholdTests(unittest.TestCase):
+    """Addendum A5: block I starts at 30 GB free; every other block keeps 35 GB."""
+
+    def test_thresholds(self):
+        self.assertEqual(rw.min_disk_gb({"block": "I"}), 30.0)
+        for block in ("G1", "K", "G2", "G3", "SMOKE"):
+            self.assertEqual(rw.min_disk_gb({"block": block}), 35.0)
+        self.assertEqual(rw.FLOOR_DISK_GB, 20.0)
+
+    def test_the_window_passes_the_threshold_to_the_preflight(self):
+        source = Path(rw.__file__).read_text()
+        self.assertIn('f"--min-disk-gb={min_disk_gb(spec)}"', source)
+        self.assertNotIn('f"--min-disk-gb={MIN_DISK_GB}"', source)
+
 if __name__ == "__main__":
     unittest.main()
 

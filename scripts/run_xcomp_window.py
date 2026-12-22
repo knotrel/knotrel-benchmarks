@@ -160,6 +160,15 @@ REFERENCE = {"G1": "K-CF-D", "K": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
 
 #: Preflight values of PLAN 15: 35 GB start threshold and the extended process pattern.
 MIN_DISK_GB, FLOOR_DISK_GB = 35.0, 20.0
+#: Start threshold of block I windows, formal or not (addendum A5, approved 2026-12-22): block I runs
+#: no container, so the margin kept for the Docker disk image's growth does not apply. Every other
+#: block keeps ``MIN_DISK_GB``; the floor during a window is unchanged.
+MIN_DISK_GB_BLOCK_I = 30.0
+
+
+def min_disk_gb(spec: Dict[str, Any]) -> float:
+    """The free-space start threshold of a window (PLAN 15; block I: addendum A5)."""
+    return MIN_DISK_GB_BLOCK_I if spec.get("block") == "I" else MIN_DISK_GB
 EXTRA_PATTERN = (r"(^|/)postgres( |$)|java .*neo4j|(^|/)xcomp( |$)|(^|/)(xcodebuild|swift-frontend)( |$)|"
                  r"Runner\.(Listener|Worker)|knotrel-server|knotrel-pg-feeder|softwareupdated.*install")
 #: Gate rules of PLAN 15 item 3: a unit with more than 0.5 core of external CPU is INVALID.
@@ -1672,7 +1681,7 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     try:
         with HostLock(f"window {name} ({'formal' if spec.get('formal') else 'non-formal'})", name):
             # The shared host tools run in this process (their own code, their own rules).
-            code = hp.main([str(wdir / "preflight"), f"--disk-path={camp}", f"--min-disk-gb={MIN_DISK_GB}",
+            code = hp.main([str(wdir / "preflight"), f"--disk-path={camp}", f"--min-disk-gb={min_disk_gb(spec)}",
                             f"--process-pattern={PROCESS_PATTERN()}"])
             if code:
                 failed = wdir / "preflight" / "PREFLIGHT-FAILED.txt"

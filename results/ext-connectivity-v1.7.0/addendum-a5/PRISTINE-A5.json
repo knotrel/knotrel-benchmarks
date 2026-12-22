@@ -1,0 +1,172 @@
+{
+  "addendum": "A5",
+  "built": {
+    "pg-g3/fragmented-100000": "c8c176d1e9a530d8ddb7475254901dc16d4db859c78b0b655ee5c4db1c2a996a",
+    "pg-g3/hub-1000000": "7c2218b2f6c1c81a427d6a1025637f9ec975f9bf3524dfc85d2e3491e48ee07e",
+    "pg-g3/ring-100000": "d90e4632818ff7f92e69e224773e085079ce33c2e9db1bdae3dce19ca77a8c6e",
+    "pg-g3/sparse-d16-100000": "fe880ad66b3e6e0767d790046a9b4257d2c18407ed29091d82be8e5684fd8a43",
+    "pg-g3/sparse-d4-1000000": "b868c1453d56603ac7ff8e4380b16461c067ea9cc14183171ef1df1eac631a42",
+    "neo4j-gds/fragmented-100000": "fb1049e974a2af55ff8d820f85c8aa0074b2a9063d3ccf82c382306c370dadad",
+    "neo4j-gds/hub-1000000": "5b6ed4bbec61710e3259fbf17e341856ef62b1ea95a14ad84961134ae4632bd6",
+    "neo4j-gds/ring-100000": "3f31b03a6cdf308a07d029e9bf49497ad40b140345d5cf9a97ef6b09782d74b6",
+    "neo4j-gds/sparse-d16-100000": "4e42e0185f8b9c7ce65fc00c28efbf362c62177c6b4a10c296b18d1810b235cd",
+    "neo4j-gds/sparse-d4-1000000": "79b2209f054e070098d45ff1fbd3c1ab8544a18a9c527926a3c92b2c5feef37b"
+  },
+  "cloned_unchanged": {
+    "pg-g3/hub-100000": "e342b0873216e36b28a578e14b3fdc4a8d31aa114af03d9dc680798898a9bbf3",
+    "pg-g3/sparse-d4-10000": "d1bb334e171684401cd6da08730da082c6d2d1faeb698bed9585fdab83e915cc",
+    "pg-g3/sparse-d4-100000": "4c698c7f667133efbd23b93518152492658a633855c564011419708e0764c9d2",
+    "neo4j-gds/hub-100000": "86e344d868796b7e1b0b79c5697de86d35360511919aa71a7fb761b675bda0b1",
+    "neo4j-gds/sparse-d4-10000": "0123f7d57e510a94e5e14eef1a3768b53f66e7657dbff284c68b7b881e97e687",
+    "neo4j-gds/sparse-d4-100000": "606c9d849451dad7acd8bb043492b2d9b7f2d6efdb079e3eb8d0ccf26f00d58c"
+  },
+  "files_sha256": "93cc6632712a79cf0f2e048943a3585130439ff2bdf08c0cbfb78e4fda8b6baa",
+  "builds": [
+    {
+      "kind": "neo4j-gds",
+      "dataset": "fragmented-100000",
+      "seconds": 27.1,
+      "prepared": {
+        "arm": "N4J-GDS",
+        "dataset": "fragmented-100000",
+        "import_s": 4.890185707998171,
+        "constraint_s": 2.931990417000634,
+        "stop": {
+          "neo4j": 0
+        },
+        "prepared_unix": 1797966548.463239
+      }
+    },
+    {
+      "kind": "neo4j-gds",
+      "dataset": "hub-1000000",
+      "seconds": 29.6,
+      "prepared": {
+        "arm": "N4J-GDS",
+        "dataset": "hub-1000000",
+        "import_s": 7.118461333000596,
+        "constraint_s": 3.5423098749997735,
+        "stop": {
+          "neo4j": 0
+        },
+        "prepared_unix": 1797966578.0279198
+      }
+    },
+    {
+      "kind": "neo4j-gds",
+      "dataset": "ring-100000",
+      "seconds": 25.4,
+      "prepared": {
+        "arm": "N4J-GDS",
+        "dataset": "ring-100000",
+        "import_s": 4.071219792000193,
+        "constraint_s": 2.9769587080008932,
+        "stop": {
+          "neo4j": 0
+        },
+        "prepared_unix": 1797966603.457789
+      }
+    },
+    {
+      "kind": "neo4j-gds",
+      "dataset": "sparse-d16-100000",
+      "seconds": 25.7,
+      "prepared": {
+        "arm": "N4J-GDS",
+        "dataset": "sparse-d16-100000",
+        "import_s": 4.53385574999993,
+        "constraint_s": 2.9346578330005286,
+        "stop": {
+          "neo4j": 0
+        },
+        "prepared_unix": 1797966629.181291
+      }
+    },
+    {
+      "kind": "neo4j-gds",
+      "dataset": "sparse-d4-1000000",
+      "seconds": 28.8,
+      "prepared": {
+        "arm": "N4J-GDS",
+        "dataset": "sparse-d4-1000000",
+        "import_s": 6.083226667000417,
+        "constraint_s": 3.715991875000327,
+        "stop": {
+          "neo4j": 0
+        },
+        "prepared_unix": 1797966657.990963
+      }
+    },
+    {
+      "kind": "pg-g3",
+      "dataset": "fragmented-100000",
+      "seconds": 2.9,
+      "prepared": {
+        "arm": "PGK-F",
+        "dataset": "fragmented-100000",
+        "load_s": 1.0415215829998488,
+        "stop": {
+          "postgres": 0
+        },
+        "prepared_unix": 1797966660.897907
+      }
+    },
+    {
+      "kind": "pg-g3",
+      "dataset": "hub-1000000",
+      "seconds": 31.3,
+      "prepared": {
+        "arm": "PGK-F",
+        "dataset": "hub-1000000",
+        "load_s": 28.58524758400017,
+        "stop": {
+          "postgres": 0
+        },
+        "prepared_unix": 1797966692.165747
+      }
+    },
+    {
+      "kind": "pg-g3",
+      "dataset": "ring-100000",
+      "seconds": 2.4,
+      "prepared": {
+        "arm": "PGK-F",
+        "dataset": "ring-100000",
+        "load_s": 0.7694822090015805,
+        "stop": {
+          "postgres": 0
+        },
+        "prepared_unix": 1797966694.5915892
+      }
+    },
+    {
+      "kind": "pg-g3",
+      "dataset": "sparse-d16-100000",
+      "seconds": 6.8,
+      "prepared": {
+        "arm": "PGK-F",
+        "dataset": "sparse-d16-100000",
+        "load_s": 4.943811042001471,
+        "stop": {
+          "postgres": 0
+        },
+        "prepared_unix": 1797966701.408323
+      }
+    },
+    {
+      "kind": "pg-g3",
+      "dataset": "sparse-d4-1000000",
+      "seconds": 20.1,
+      "prepared": {
+        "arm": "PGK-F",
+        "dataset": "sparse-d4-1000000",
+        "load_s": 16.496037249999063,
+        "stop": {
+          "postgres": 0
+        },
+        "prepared_unix": 1797966721.485954
+      }
+    }
+  ],
+  "repository": ""
+}
