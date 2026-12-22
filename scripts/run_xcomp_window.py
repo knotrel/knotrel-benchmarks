@@ -156,7 +156,8 @@ FIRST_QUERY_PLAN = {"stages": [{"name": "first", "trace_stage": "R1", "mode": "c
                                 "duration_s": 1}]}
 KNOTREL_ENV = {"K-CF-D": "k-cf-d.env", "K-BFS-D": "k-bfs-d.env", "K-CF-M": "k-cf-m.env", "PGK-F": "pgk-f.env"}
 #: Added for PGK-F's block I units only, on the datasets whose feeder graph image exceeds Knotrel's
-#: default import limit of 64 MiB (addendum A6, approved 2026-12-22): the limit those images need.
+#: default import limit of 64 MiB (addendum A6, approved 2026-12-22): the limit those images need,
+#: and (addendum A7) the product's default request time limit for their single-request import.
 KNOTREL_IMPORT_ENV = {"PGK-F": "pgk-f-import.env"}
 IMPORT_LIMIT_DATASETS = frozenset({"sparse-d4-1000000", "hub-1000000"})
 #: Reference arm per block (PLAN 12.1).
@@ -279,6 +280,15 @@ def clone_tree(src: Path, dst: Path) -> None:
     r = subprocess.run(["cp", "-c", "-R", str(src), str(dst)], capture_output=True, text=True)
     if r.returncode:
         shutil.copytree(src, dst, symlinks=True)
+
+
+def feeder_synced(stats: Optional[Dict[str, Any]], edges: int) -> bool:
+    """Whether Knotrel, fed by the PostgreSQL feeder, is synchronized with ``edges`` edges: every edge,
+    a source position and ``sync_status`` ``ready``, which Knotrel sets only once the feeder's barrier
+    is accepted (the condition of ``GET /ready``). Addendum A7: an import that times out may still
+    complete in Knotrel, so edges and a position alone do not show that the feeder is synchronized."""
+    return bool(stats) and stats.get("edge_count") == edges and bool(stats.get("source_position")) \
+        and stats.get("sync_status") == "ready"
 
 
 def wait_until(check: Callable[[], bool], limit_s: float, what: str, proc: Optional[subprocess.Popen] = None) -> float:
@@ -607,8 +617,7 @@ class Products:
         edges = edge_lines(dataset)
         t0 = time.monotonic()
         p = st.spawn("feeder", [self.t.feeder], self.feeder_env())
-        wait_until(lambda: (lambda s: s.get("edge_count") == edges and bool(s.get("source_position")))(http_json("/v1/stats")),
-                   600, "feeder initial sync", p)
+        wait_until(lambda: feeder_synced(http_json("/v1/stats"), edges), 600, "feeder initial sync", p)
         return time.monotonic() - t0
 
     # -- block I ---------------------------------------------------------------
