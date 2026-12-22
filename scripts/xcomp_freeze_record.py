@@ -362,7 +362,22 @@ def check_addenda(addenda: Dict[str, Any], record_sha256: str) -> List[str]:
     for entry in addenda.get("addenda", []):
         if not entry.get("id") or not entry.get("approval") or not isinstance(entry.get("files"), dict):
             problems.append(f"addenda: entry {entry.get('id')!r} lacks an id, an approval or its files")
+        extra = entry.get("campaign_files", {})
+        if not isinstance(extra, dict) or any(not isinstance(k, str) or k.startswith("/") or ".." in k.split("/")
+                                              or not isinstance(v, str) for k, v in extra.items()):
+            problems.append(f"addenda: entry {entry.get('id')!r} has malformed campaign_files")
     return problems
+
+
+def addenda_campaign_files(addenda: Optional[Dict[str, Any]]) -> Dict[str, Tuple[str, str]]:
+    """Campaign-directory files added by approved addenda (addendum A4: new window specifications,
+    their plans and run order), as ``{relative path: (sha256, addendum id)}``. A later addendum
+    naming the same path replaces the earlier hash."""
+    out: Dict[str, Tuple[str, str]] = {}
+    for entry in (addenda or {}).get("addenda", []):
+        for rel, h in entry.get("campaign_files", {}).items():
+            out[rel] = (h, entry["id"])
+    return out
 
 
 def verify(record: Dict[str, Any], camp: Path, xcomp: Path, check_inputs: bool = False,
@@ -395,6 +410,15 @@ def verify(record: Dict[str, Any], camp: Path, xcomp: Path, check_inputs: bool =
                 problems.append(f"{rel}: missing in the campaign directory")
             elif sha256_file(path) != h:
                 problems.append(f"{rel}: differs from the freeze record")
+    for rel, (h, aid) in addenda_campaign_files(addenda).items():
+        path = camp / rel
+        if rel.startswith("specs/") or path.exists():
+            if not path.is_file():
+                problems.append(f"{rel}: missing in the campaign directory (addendum {aid})")
+            elif sha256_file(path) != h:
+                problems.append(f"{rel}: differs from addendum {aid}")
+            elif applied is not None:
+                applied[rel] = [aid]
     if check_inputs:
         for ds, entry in record["inputs"]["datasets"].items():
             if tree_hash(file_lines(camp / "datasets" / ds, f"datasets/{ds}/")) != entry["dataset_tree"]:

@@ -1,0 +1,41 @@
+{
+  "stages": [
+    {
+      "clients": 16,
+      "duration_s": 15,
+      "mode": "closed",
+      "name": "warmup",
+      "trace_stage": "warmup"
+    },
+    {
+      "clients": 16,
+      "duration_s": 15,
+      "mode": "closed",
+      "name": "R16",
+      "trace_stage": "R16"
+    },
+    {
+      "duration_s": 20,
+      "markers": true,
+      "mode": "open",
+      "name": "M1",
+      "rate": 4142,
+      "trace_stage": "M1"
+    },
+    {
+      "duration_s": 20,
+      "markers": true,
+      "mode": "open",
+      "name": "M2",
+      "rate": 628,
+      "trace_stage": "M2"
+    },
+    {
+      "duration_s": 60,
+      "mode": "backlog",
+      "name": "L",
+      "rate": 4142,
+      "trace_stage": "L-queries"
+    }
+  ]
+}

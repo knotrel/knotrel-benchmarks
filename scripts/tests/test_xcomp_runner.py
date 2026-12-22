@@ -365,6 +365,73 @@ class RealDatasetOracleTests(unittest.TestCase):
             self.assertEqual(gen.oracle_dataset, [])
 
 
+
+class PairingPreflightTests(unittest.TestCase):
+    """Addendum A4: a formal window whose schedule cannot give the required paired rounds is
+    refused before it starts."""
+
+    REPO = Path(__file__).resolve().parents[2]
+
+    def spec(self, block, arms, rounds, formal=True):
+        return {"window": "w", "block": block, "arms": arms, "rounds": rounds, "seed": 7, "formal": formal}
+
+    def test_requirement_equals_the_analyzer(self):
+        import analyze_xcomp as ax
+        for block, n in rw.PAIRS_REQUIRED.items():
+            self.assertEqual(ax.PLANNED_ROUNDS[block], n)
+
+    def test_four_quartets_pass(self):
+        for block, arms in (("K", ["K-CF-D", "K-BFS-D"]), ("G2", ["K-CF-M", "PG-CTE-U"]),
+                            ("G3", ["PGK-F", "N4J-GDS"])):
+            r = rw.pairing_preflight(self.spec(block, arms, 16))
+            self.assertTrue(r["ok"], r)
+            self.assertEqual((r["observations"], r["paired_rounds"]), (16, 8))
+            self.assertAlmostEqual(r["coverage"], 0.992188)
+
+    def test_two_quartets_and_one_quartet_fail(self):
+        r = rw.pairing_preflight(self.spec("K", ["K-CF-D", "K-BFS-D"], 8))
+        self.assertFalse(r["ok"])
+        self.assertEqual((r["paired_rounds"], r["coverage"]), (4, 0.875))
+        r = rw.pairing_preflight(self.spec("G3", ["PGK-F", "N4J-GDS"], 4))
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["paired_rounds"], 2)
+
+    def test_g1_six_rounds_pass(self):
+        r = rw.pairing_preflight(self.spec("G1", ["K-CF-D", "PG-CTE", "N4J-CY"], 6))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["paired_rounds"], 6)
+
+    def test_unpaired_or_nonformal_windows_are_not_checked(self):
+        self.assertFalse(rw.pairing_preflight(self.spec("K", ["K-CF-D", "K-BFS-D"], 8, formal=False))["checked"])
+        self.assertFalse(rw.pairing_preflight({"window": "i", "block": "I", "formal": True})["checked"])
+
+    def test_a_refused_schedule_is_a_failure(self):
+        r = rw.pairing_preflight(self.spec("K", ["K-CF-D", "K-BFS-D"], 6))
+        self.assertFalse(r["ok"])
+        self.assertIn("schedule refused", r["problem"])
+
+    def test_window_refuses_before_creating_its_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            camp = Path(tmp)
+            spec = json.loads((self.REPO / "results/ext-connectivity-v1.7.0/freeze-prep/specs/"
+                               "f-k-ring-100000.json").read_text())
+            with self.assertRaises(SystemExit) as e:
+                rw.window(None, camp, spec)
+            self.assertIn("refused before it starts", str(e.exception))
+            self.assertFalse((camp / "windows").exists())
+
+    def test_addendum_specs_pass_and_are_reproducible(self):
+        a4 = self.REPO / "results/ext-connectivity-v1.7.0/addendum-a4"
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, "-I", str(a4 / "make_specs.py"), str(self.REPO), tmp], check=True,
+                           capture_output=True)
+            for f in sorted((Path(tmp) / "specs").iterdir()):
+                self.assertEqual(f.read_bytes(), (a4 / "specs" / f.name).read_bytes(), f.name)
+            self.assertEqual((Path(tmp) / "ORDER-A4.json").read_bytes(), (a4 / "ORDER-A4.json").read_bytes())
+            self.assertEqual((Path(tmp) / "SPECS-A4.sha256").read_bytes(), (a4 / "SPECS-A4.sha256").read_bytes())
+        for f in sorted((a4 / "specs").glob("f-*.json")):
+            self.assertTrue(rw.pairing_preflight(json.loads(f.read_text()))["ok"], f.name)
+
 if __name__ == "__main__":
     unittest.main()
 
