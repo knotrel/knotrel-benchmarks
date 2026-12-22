@@ -155,8 +155,10 @@ IMPORT_SYSTEMS: Dict[str, Tuple[str, str]] = {
 FIRST_QUERY_PLAN = {"stages": [{"name": "first", "trace_stage": "R1", "mode": "closed", "clients": 1,
                                 "duration_s": 1}]}
 KNOTREL_ENV = {"K-CF-D": "k-cf-d.env", "K-BFS-D": "k-bfs-d.env", "K-CF-M": "k-cf-m.env", "PGK-F": "pgk-f.env"}
-#: Added for PGK-F's block I units only (addendum A6): the import body limit its 1M graph images need.
+#: Added for PGK-F's block I units only, on the datasets whose feeder graph image exceeds Knotrel's
+#: default import limit of 64 MiB (addendum A6, approved 2026-12-22): the limit those images need.
 KNOTREL_IMPORT_ENV = {"PGK-F": "pgk-f-import.env"}
+IMPORT_LIMIT_DATASETS = frozenset({"sparse-d4-1000000", "hub-1000000"})
 #: Reference arm per block (PLAN 12.1).
 REFERENCE = {"G1": "K-CF-D", "K": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
 
@@ -490,11 +492,12 @@ class Products:
         return time.monotonic() - t0
 
     # -- Knotrel ---------------------------------------------------------------
-    def knotrel_env(self, arm: str, data: Optional[Path], block_i: bool = False) -> Dict[str, str]:
-        """Knotrel's environment: ``common.env``, the arm's file and, for a block I unit of an arm in
-        ``KNOTREL_IMPORT_ENV``, that file too (addendum A6)."""
+    def knotrel_env(self, arm: str, data: Optional[Path], import_dataset: Optional[str] = None) -> Dict[str, str]:
+        """Knotrel's environment: ``common.env``, the arm's file and, for a block I unit
+        (``import_dataset``) of an arm in ``KNOTREL_IMPORT_ENV`` on a dataset of
+        ``IMPORT_LIMIT_DATASETS``, that file too (addendum A6)."""
         env = {**clean_env(), **env_file(self.cfg / "knotrel/common.env"), **env_file(self.cfg / "knotrel" / KNOTREL_ENV[arm])}
-        if block_i and arm in KNOTREL_IMPORT_ENV:
+        if arm in KNOTREL_IMPORT_ENV and import_dataset in IMPORT_LIMIT_DATASETS:
             env.update(env_file(self.cfg / "knotrel" / KNOTREL_IMPORT_ENV[arm]))
         if data is not None:
             env["KNOTREL_DATA_DIR"] = str(data)
@@ -502,8 +505,8 @@ class Products:
             env["RUST_LOG"] = self.knotrel_log
         return env
 
-    def knotrel_start(self, st: Stack, arm: str, data: Optional[Path], block_i: bool = False) -> float:
-        p = st.spawn("knotrel", [self.t.knotrel], self.knotrel_env(arm, data, block_i))
+    def knotrel_start(self, st: Stack, arm: str, data: Optional[Path], import_dataset: Optional[str] = None) -> float:
+        p = st.spawn("knotrel", [self.t.knotrel], self.knotrel_env(arm, data, import_dataset))
         ready = wait_until(lambda: http_json("/v1/info") is not None, 120, "knotrel", p)
         st.info["knotrel_info"] = http_json("/v1/info")
         return ready
@@ -649,13 +652,13 @@ class Products:
                 rec["index_s"] = self.neo4j_constraint(home)
                 rec["ready_s"] = time.monotonic() - t0
             elif procedure == "knotrel-load":
-                rec["server_start_s"] = self.knotrel_start(st, arm, work / "knotrel" if pristine else None, block_i=True)
+                rec["server_start_s"] = self.knotrel_start(st, arm, work / "knotrel" if pristine else None, import_dataset=dataset.name)
                 t0 = time.monotonic()
                 rec["import"] = self.knotrel_import(dataset)
                 rec["load_s"] = rec["ready_s"] = time.monotonic() - t0
             elif procedure == "feeder-snapshot":
                 clone_tree(self.camp / "pristine" / pristine / dataset.name, work)
-                rec["server_start_s"] = self.pg_start(st, work / "pg") + self.knotrel_start(st, arm, None, block_i=True)
+                rec["server_start_s"] = self.pg_start(st, work / "pg") + self.knotrel_start(st, arm, None, import_dataset=dataset.name)
                 rec["load_s"] = rec["ready_s"] = self.feeder_sync(st, dataset)
             elif procedure == "gds-projection":
                 clone_tree(self.camp / "pristine" / pristine / dataset.name, work)
@@ -682,10 +685,10 @@ class Products:
             elif kind == "neo4j":
                 self.neo4j_start(new, work / "home")
             elif kind == "knotrel":
-                self.knotrel_start(new, arm, work / "knotrel" if pristine else None, block_i=True)
+                self.knotrel_start(new, arm, work / "knotrel" if pristine else None, import_dataset=dataset.name)
             else:
                 self.pg_start(new, work / "pg")
-                self.knotrel_start(new, arm, None, block_i=True)
+                self.knotrel_start(new, arm, None, import_dataset=dataset.name)
                 self.feeder_sync(new, dataset)
         except BaseException:
             new.stop()

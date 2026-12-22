@@ -15,6 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_xcomp_window as rw  # noqa: E402
 
+REPO = Path(__file__).resolve().parents[2]
+
 
 class ScheduleTests(unittest.TestCase):
     def test_g1_is_a_williams_design(self):
@@ -454,19 +456,34 @@ class BlockIAddendumA6Tests(unittest.TestCase):
     def products(self):
         return rw.Products(rw.Tools(Path("/nonexistent"), Path("/nonexistent/xcomp")), Path("/nonexistent"))
 
-    def test_pgk_f_gets_the_import_limit_in_block_i_only(self):
+    def test_pgk_f_gets_the_import_limit_only_where_its_image_needs_it(self):
         p = self.products()
-        self.assertEqual(p.knotrel_env("PGK-F", None, block_i=True)["KNOTREL_MAX_IMPORT_BODY_BYTES"], "536870912")
-        self.assertNotIn("KNOTREL_MAX_IMPORT_BODY_BYTES", p.knotrel_env("PGK-F", None))
+        limit = "KNOTREL_MAX_IMPORT_BODY_BYTES"
+        for ds in ("sparse-d4-1000000", "hub-1000000"):
+            self.assertEqual(p.knotrel_env("PGK-F", None, ds)[limit], "419430400")
+        for ds in ("sparse-d4-10000", "sparse-d4-100000", "sparse-d16-100000", "ring-100000", "hub-100000",
+                   "fragmented-100000", None):
+            self.assertNotIn(limit, p.knotrel_env("PGK-F", None, ds))
         for arm in ("K-CF-D", "K-CF-M", "K-BFS-D"):
-            self.assertNotIn("KNOTREL_MAX_IMPORT_BODY_BYTES", p.knotrel_env(arm, None, block_i=True))
-        self.assertEqual(p.knotrel_env("PGK-F", None, block_i=True)["KNOTREL_MODE"], "source_managed")
+            self.assertNotIn(limit, p.knotrel_env(arm, None, "hub-1000000"))
+        self.assertEqual(p.knotrel_env("PGK-F", None, "hub-1000000")["KNOTREL_MODE"], "source_managed")
 
-    def test_block_i_units_call_knotrel_with_the_block_i_flag(self):
+    def test_the_limit_covers_every_image_over_the_default_with_its_margin(self):
+        rows = [json.loads(ln) for ln in (REPO / "results/ext-connectivity-v1.7.0/addendum-a6/IMAGE-SIZES.jsonl")
+                .read_text().splitlines()]
+        default, value, maximum = 64 * 2**20, 419430400, 512 * 2**20
+        over = {r["dataset"] for r in rows if r["body_bytes_max"] > default}
+        self.assertEqual(over, set(rw.IMPORT_LIMIT_DATASETS))
+        self.assertGreaterEqual(value, 1.5 * max(r["body_bytes_max"] for r in rows))
+        self.assertLessEqual(value, maximum)
+
+    def test_block_i_units_pass_their_dataset_to_knotrel(self):
         source = Path(rw.__file__).read_text()
         body = source[source.index("    def import_unit("):source.index("    def edges_held(")]
         self.assertEqual(body.count("knotrel_start("), 4)
-        self.assertEqual(body.count("block_i=True"), 4)
+        self.assertEqual(body.count("import_dataset=dataset.name"), 4)
+        self.assertNotIn("import_dataset", source[:source.index("    def import_unit(")]
+                         .split("    def knotrel_start(")[1].split("    def ")[1])
 
     def test_block_i_unit_cost(self):
         spec = {"block": "I"}

@@ -1,137 +1,167 @@
 # Freeze addendum A6 of the #15 comparison (2026-12-22): block I after its smoke run
 
-Status: **proposed. It awaits the maintainer's approval** of the configuration fix below. Its
-entry in [`FREEZE-ADDENDA.json`](FREEZE-ADDENDA.json) is added, with the approval verbatim, only
-once the maintainer has approved it.
+Status: **approved by the maintainer** on 2026-12-22, after block I's non-formal smoke run and
+before any formal block I window. `FREEZE.json` is not rewritten. Entry A6 of
+[`FREEZE-ADDENDA.json`](FREEZE-ADDENDA.json) records the approval and the hashes.
 
-Until then, `verify` refuses every session directory, because the runner differs from its A5.1
-version. So no window can run with an unapproved change. `FREEZE.json` is not rewritten.
+## The maintainer's decision, verbatim
 
-`FREEZE.json` freezes block I with the status "smoke pending". Its rule: "A fix it requires is made
-by a recorded freeze addendum, with its own runner hash for the block I windows only". Addendum A2
-left block I outside its repeat-time check until the smoke run set an estimate. A6 does both:
-- it ends the "smoke pending" status;
-- it sets that estimate;
-- it adds the one fix the smoke run showed to be needed.
+As relayed by the coordinating session:
 
-## The smoke run (non-formal, 2026-12-22)
+> "alza il limite con un emendamento e riprova quel caso"
 
-The maintainer approved it on 2026-12-22 (point 4 of "approvo", entry A5.1) and launched it.
+In English: raise the limit with an addendum, and retest that case.
 
-**Window.** `smoke-i-sparse-d4` ran the 7 block I systems on sparse-d4-100000 and
-sparse-d4-1000000, 14 units, from commit `bdbdc948`.
-- Duration: 261.5 s.
+The maintainer was choosing between two options:
+- raise the limit with an addendum and retest only that case;
+- keep the frozen configuration and publish the failure.
+
+## The smoke run and its failure
+
+The non-formal smoke run (2026-12-22, window `smoke-i-sparse-d4`, commit `bdbdc948`) ran the 7
+block I systems on sparse-d4-100000 and sparse-d4-1000000: 14 units in 261.5 s.
 - Status COMPLETE, conformity CONFORMING.
-- No swap, no INVALID unit.
-- The only gate wait: 29.2 s, at the start of the window.
+- No swap, no INVALID unit, no repeat.
 
-**Units, in substance.**
-- 13 units are OK. Every first answer is correct, with 0 mismatches; N4J-GDS also answers correctly
-  after its restart.
-- Every system that keeps data kept all of its edges after a clean restart. K-M (standalone) kept
-  none, as designed.
-- **PGK-F on sparse-d4-1000000 FAILED.** The PostgreSQL feeder sends its whole graph image to
-  Knotrel in one import request. At 1M nodes and 2M edges the image is about 149 MiB. Knotrel
-  refused it with HTTP 413 `payload_too_large`, because `KNOTREL_MAX_IMPORT_BODY_BYTES` defaults
-  to 64 MiB.
-  - hub-1000000's image (about 269 MiB) would fail the same way.
-  - The 100k images (about 15 MiB) pass, so G3, which ran at 100k, was not affected.
+**13 units are OK.**
+- Every first answer is correct, with 0 mismatches. N4J-GDS also answers correctly after its
+  restart.
+- Every system that keeps data kept all of its edges after a clean restart.
+- K-M (standalone) kept none, as designed.
 
-The record, unit table and hashes are on the host, with the run's evidence
-(`smoke-i-2026-12-22/SESSION-RECORD.md`).
+**PGK-F on sparse-d4-1000000 FAILED.** The cause:
+- The PostgreSQL feeder bootstraps Knotrel with its whole graph image in one
+  `POST /v1/feeder/import`.
+- Knotrel's `KNOTREL_MAX_IMPORT_BODY_BYTES` defaults to **64 MiB** (67,108,864 bytes), and no
+  frozen configuration file set it.
+- Knotrel answered HTTP 413 `payload_too_large`, and the feeder exited with code 4: "the graph
+  image exceeds Knotrel's KNOTREL_MAX_IMPORT_BODY_BYTES".
 
-**Finding about Knotrel.** With product defaults, Knotrel's PostgreSQL feeder cannot bootstrap a
-graph of 1M nodes and 2M edges or more. The feeder's documentation says graph size is bounded by
-this limit. The finding stays in the campaign's results whatever the fix, and the failed smoke unit
-stays as evidence.
+The window's status (COMPLETE) does not show a FAILED unit. The record of the failure stays
+intact on the host (`smoke-i-2026-12-22/SESSION-RECORD.md`).
+
+**Other Knotrel arms are not affected.** K-D and K-M load through the load tool's `/v1/batch`
+requests of 1,024 operations, each well under the fixed 1 MiB body limit of every route other than
+import. The import limit does not apply to them.
+
+## Image sizes
+
+[`addendum-a6/image_size.py`](addendum-a6/image_size.py) computes the size of the import body
+byte for byte. It follows the feeder's serializer (`integrations/postgres-feeder/src/knotrel.rs`,
+`import`) at the frozen core commit:
+- compact JSON;
+- every node active, written as a string;
+- every edge enabled, written as `{"source","target"}`;
+- the nodes are the dataset's plus the trace markers, as in the G3 load.
+
+The other fields of the body are bounded by 1,024 bytes. The output is
+[`addendum-a6/IMAGE-SIZES.jsonl`](addendum-a6/IMAGE-SIZES.jsonl).
+
+| Dataset | Nodes | Edges | Image (MiB) | Over 64 MiB |
+| --- | ---: | ---: | ---: | --- |
+| sparse-d4-10000 | 10,002 | 20,000 | 1.42 | no |
+| ring-100000 | 100,002 | 100,000 | 8.17 | no |
+| fragmented-100000 | 100,002 | 149,000 | 11.15 | no |
+| sparse-d4-100000 | 100,002 | 200,000 | 14.25 | no |
+| hub-100000 | 100,002 | 400,000 | 26.40 | no |
+| sparse-d16-100000 | 100,002 | 800,000 | 50.73 | no |
+| **sparse-d4-1000000** | 1,000,002 | 2,000,000 | **142.47** | **yes** (failed in the smoke run) |
+| **hub-1000000** | 1,000,002 | 4,000,000 | **264.07** | **yes** |
+
+The smoke run agrees with these sizes: the 100k unit passed and the 1M unit failed.
+
+Every formal block I window would lose 2 of its 56 units with the default: PGK-F on
+sparse-d4-1000000 and on hub-1000000.
 
 ## The changes
 
-### 1. PGK-F's import limit in block I only
+### 1. PGK-F's import limit, only where its image needs it
 
 The new file [`config/knotrel/pgk-f-import.env`](config/knotrel/pgk-f-import.env) sets
-`KNOTREL_MAX_IMPORT_BODY_BYTES=536870912` (512 MiB). That is the documented maximum of this stable
-operator setting, and gives about 1.9 times the size of hub-1000000's image.
+**`KNOTREL_MAX_IMPORT_BODY_BYTES=419430400` (400 MiB)**.
 
-The runner adds this file for PGK-F's block I units only (`KNOTREL_IMPORT_ENV`,
-`knotrel_env(..., block_i=True)`):
-- for the snapshot import;
-- for the snapshot import's rerun after the restart.
+**Value.** The largest image is hub-1000000's: 276,902,419 bytes including the bound on the other
+fields. Times a margin of 1.5, that is 396.1 MiB, rounded up to 400 MiB. That is below the
+product's documented maximum of 512 MiB.
 
-These keep their frozen configuration:
-- G3 windows, with `pgk-f.env` as frozen;
-- every other Knotrel arm. K-D and K-M load through the load tool, not the feeder route, so the
-  limit does not apply to them.
+**Scope.** The runner adds the file only for **PGK-F's block I units on sparse-d4-1000000 and
+hub-1000000** (`IMPORT_LIMIT_DATASETS`, `knotrel_env(..., import_dataset)`). It applies at the
+first import and at the import that follows the restart.
 
-**Effect on the measurement.** A 1M PGK-F unit then times an import of 150–270 MiB in one request.
-That is how the feeder works, and it is reported as such.
+Unchanged:
+- every other unit, arm and block;
+- the G3 windows, with `pgk-f.env` as frozen;
+- every window already collected.
 
-**Alternative, if the maintainer prefers.** Keep the default limit and record the two 1M PGK-F
-units of each window as FAILED, a product limit with defaults. The three formal windows would
-then have 54 usable units of 56.
+**Effect.** A larger limit does not change the import itself: Knotrel reserves the body's declared
+length, not the limit. What changes is that these two images are accepted instead of refused. The
+units time a single import of 142 MiB and 264 MiB.
+
+**Disclosure.** A user with a graph this large must raise the limit too. Above 512 MiB, the feeder
+cannot bootstrap the graph.
+
+The final report must state, in its sections 2, 5 and 9:
+- the default limit;
+- the value used, and where;
+- the smoke failure and its cause;
+- that users must raise the limit.
+
+[`REPORT_TEMPLATE.md`](REPORT_TEMPLATE.md) now carries this requirement.
+
+**Retest.** The approved retest is non-formal: PGK-F on sparse-d4-1000000, and on hub-1000000,
+whose image also exceeds the default. It runs before any formal block I window.
 
 ### 2. Block I in the repeat-time check (A2)
 
-Block I has no stage plan, so A6 plans each unit at `BLOCK_I_UNIT_S` = 60 s, plus A2's
-`OBS_ALLOWANCE_S` of 120 s: 180 s per unit in the check.
-- The smoke run's longest unit took 35.2 s (N4J on sparse-d4-1000000).
-- hub-1000000 has twice the edges.
+Addendum A2 left block I out of its repeat-time check until the smoke run gave an estimate. The 13
+OK units give one:
+- every system on both sizes, except PGK-F at 1M;
+- the longest unit took 35.2 s (N4J on sparse-d4-1000000).
+
+A6 plans each block I unit at **`BLOCK_I_UNIT_S` = 60 s**, which leaves room for hub-1000000's
+twice larger graph, plus A2's allowance of 120 s.
 
 As in A2:
 - a repeat of an INVALID unit runs only if the time left covers it, the units still planned, the
   closing and the margin;
 - otherwise it is recorded in `skipped_repeats`.
 
-Repeats run at the end of the window, so a late repeat needs 510 s:
+Repeats run at the end of the window, so a repeat with no unit left needs 390 s. Before A6, block I
+repeats had no time check.
 
-| Part | Time |
-| --- | --- |
-| Unit | 60 s |
-| `OBS_ALLOWANCE_S` | 120 s |
-| `CLOSE_ALLOWANCE_S` | 90 s |
-| `REPEAT_MARGIN_S` | 120 s |
-| **Total** | **390 s**, with 120 s more per unit still planned |
-
-Before A6, block I repeats had no time check.
+**Limits of the estimate.** The smoke run had no hub-1000000 unit and no PGK-F unit at 1M. Their
+times are estimates until the retest and the first formal window.
 
 ### 3. Verify checks files an addendum adds
 
-The new addenda field `"new_files": {"<path in the checkout>": sha256}` lists files no frozen record
-holds. `verify` checks each one like a frozen file: missing or different is a problem. A6 lists
-`config/knotrel/pgk-f-import.env` there.
+The new addenda field `"new_files"` lists files of the checkout that no frozen record holds, with
+their SHA-256. `verify` checks each one like a frozen file. A6 lists the new configuration file
+there.
 
-## Estimate of a formal block I window (56 units)
-
-From the smoke run's unit times:
-
-| Dataset | Basis | Estimate |
-| --- | --- | ---: |
-| sparse-d4-10000, sparse-d4-100000, sparse-d16-100000, ring-100000, hub-100000, fragmented-100000 | the 100k sum, 77.9 s each | about 470 s |
-| sparse-d4-1000000 | the 1M sum, 105.5 s, plus a PGK-F unit with the 149 MiB import (about 30–60 s) | 135–165 s |
-| hub-1000000 | about twice sparse-d4-1000000 | 270–330 s |
-| **Total** | | **about 15–16 min of units** |
-
-With the window's opening and closing, a formal window takes **about 17–25 minutes**, against its
-75-minute maximum.
-
-The three windows f-i-rep1..3 fit in one session, after one settle wait: **about 1–2.5 hours** in
-all. They need no split.
-
-## Hashes (SHA-256)
+## Hashes (SHA-256), as recorded in `FREEZE-ADDENDA.json`
 
 | File | Before | After (A6) |
 | --- | --- | --- |
-| scripts/run_xcomp_window.py | `06ee0154b48c4f2fa78c2f5be45e732bce34daaab79fb4ce532bd018dc75c932` (A5.1) | `407ef46f29a4525b51ac6f38948b71aa81ddb1461eff05e4c84389af35b9ceba` |
+| scripts/run_xcomp_window.py | `06ee0154b48c4f2fa78c2f5be45e732bce34daaab79fb4ce532bd018dc75c932` (A5.1) | `6b418d0fad3e9b6c5edf867aebf688cf2ffa67076716f69f8b5505ff78fcf59e` |
 | scripts/xcomp_freeze_record.py | `c27aef5e20aca1505b40b64c309544d53dee8a1ed4ef9c123b6f7b5b99965a2d` (A5) | `795f81648ec43a9661e79c38e5128cc97d429cf9cf1552564937081e266ab3b2` |
-| config/knotrel/pgk-f-import.env | – | `575dc4d37931c9cddaaaffa41fbead05bf53f42e583b66870eab23ed3df9a97c` |
+| REPORT_TEMPLATE.md | `81f2a9353507e6b7a0a820421f3a2f567502f2c252cdb61f3c2ee9215752d9d6` (frozen) | `67f72a8f1cd3c810a6d684e91ec669373603f4b348daca14fcf3d508dc047f44` |
+| config/knotrel/pgk-f-import.env (new) | – | `1b0acbf826772b1cf9755ef5ecf9fbcedaa2cd9ae0823cc55475a898ddd7b9ae` |
+| addendum-a6/image_size.py | – | `d797bd8db90e84b2562e9122265cbdde7f6d59d245ceea98c6da5a5e5d72c9b6` |
+| addendum-a6/IMAGE-SIZES.jsonl | – | `f5c962837a5d91d235effa13c0884228bbf00f5950c564bcac6f8ee4a6dba929` |
 
 The analyzer is unchanged at A4 (`d6fc87b4…`).
 
+`verify --inputs --addenda` passes with this checkout, with 0 problems: A6 is applied to the
+runner, to verify, and to the new configuration file.
+
 ## Tests
 
-**`BlockIAddendumA6Tests`** (5 tests) checks that:
-- PGK-F gets the 512 MiB limit in block I only, and no other Knotrel arm gets it;
-- every Knotrel start of a block I unit passes the block I flag;
+**`BlockIAddendumA6Tests`** (7 tests) checks that:
+- PGK-F gets 400 MiB on the two 1M datasets only, and not on the six others; no other Knotrel arm
+  gets it;
+- the datasets over 64 MiB in `IMAGE-SIZES.jsonl` are exactly `IMPORT_LIMIT_DATASETS`, and the
+  value covers 1.5 times the largest image without exceeding 512 MiB;
+- every Knotrel start of a block I unit passes its dataset;
 - a block I unit costs 60 s in the check;
 - a late block I repeat fits and an early one does not;
 - the repeat loop no longer exempts block I.
@@ -139,4 +169,4 @@ The analyzer is unchanged at A4 (`d6fc87b4…`).
 **`test_new_file_of_an_addendum_is_checked`** checks that an added file is checked, and refused
 when it differs, is missing or has a malformed path.
 
-All 191 xcomp tests pass. No product runs in any test.
+All 192 xcomp tests pass. No product runs in any test.
