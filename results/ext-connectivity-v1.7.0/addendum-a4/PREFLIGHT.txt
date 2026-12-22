@@ -1,0 +1,38 @@
+# Addendum A4 preflight, run from the repository root:
+#   python3 scripts/run_xcomp_window.py preflight --spec <spec> ...
+# Remaining windows (planned order), then block I (no paired analysis):
+{"window": "f-g2-hub-100000-q4", "block": "G2", "checked": true, "ok": true, "observations": 16, "paired_rounds": 8, "required": 8, "coverage": 0.992188}
+{"window": "f-g3-sparse-d4-100000-q4", "block": "G3", "checked": true, "ok": true, "observations": 16, "paired_rounds": 8, "required": 8, "coverage": 0.992188}
+{"window": "f-g3-hub-100000-q4", "block": "G3", "checked": true, "ok": true, "observations": 16, "paired_rounds": 8, "required": 8, "coverage": 0.992188}
+{"window": "f-k-sparse-d4-100000-q4", "block": "K", "checked": true, "ok": true, "observations": 16, "paired_rounds": 8, "required": 8, "coverage": 0.992188}
+{"window": "f-k-ring-100000-q4", "block": "K", "checked": true, "ok": true, "observations": 16, "paired_rounds": 8, "required": 8, "coverage": 0.992188}
+{"window": "f-k-hub-100000-q4", "block": "K", "checked": true, "ok": true, "observations": 16, "paired_rounds": 8, "required": 8, "coverage": 0.992188}
+{"window": "f-g2-sparse-d4-100000-q4", "block": "G2", "checked": true, "ok": true, "observations": 16, "paired_rounds": 8, "required": 8, "coverage": 0.992188}
+{"window": "f-i-rep1", "block": "I", "checked": false, "ok": true, "reason": "not a formal window of a paired block"}
+{"window": "f-i-rep2", "block": "I", "checked": false, "ok": true, "reason": "not a formal window of a paired block"}
+{"window": "f-i-rep3", "block": "I", "checked": false, "ok": true, "reason": "not a formal window of a paired block"}
+# exit 0
+# Frozen two-arm windows of two quartets or one quartet (refused; superseded by the -q4 windows):
+{"window": "f-k-sparse-d4-100000", "block": "K", "checked": true, "ok": false, "observations": 8, "paired_rounds": 4, "required": 8, "coverage": 0.875, "problem": "4 paired rounds per arm (coverage 87.5%); the block needs 8 and at least 95% coverage (addendum A4)"}
+{"window": "f-k-ring-100000", "block": "K", "checked": true, "ok": false, "observations": 8, "paired_rounds": 4, "required": 8, "coverage": 0.875, "problem": "4 paired rounds per arm (coverage 87.5%); the block needs 8 and at least 95% coverage (addendum A4)"}
+{"window": "f-k-hub-100000", "block": "K", "checked": true, "ok": false, "observations": 8, "paired_rounds": 4, "required": 8, "coverage": 0.875, "problem": "4 paired rounds per arm (coverage 87.5%); the block needs 8 and at least 95% coverage (addendum A4)"}
+{"window": "f-g2-sparse-d4-100000", "block": "G2", "checked": true, "ok": false, "observations": 8, "paired_rounds": 4, "required": 8, "coverage": 0.875, "problem": "4 paired rounds per arm (coverage 87.5%); the block needs 8 and at least 95% coverage (addendum A4)"}
+{"window": "f-g2-hub-100000", "block": "G2", "checked": true, "ok": false, "observations": 8, "paired_rounds": 4, "required": 8, "coverage": 0.875, "problem": "4 paired rounds per arm (coverage 87.5%); the block needs 8 and at least 95% coverage (addendum A4)"}
+{"window": "f-g3-sparse-d4-100000-1", "block": "G3", "checked": true, "ok": false, "observations": 4, "paired_rounds": 2, "required": 8, "coverage": 0.5, "problem": "2 paired rounds per arm (coverage 50.0%); the block needs 8 and at least 95% coverage (addendum A4)"}
+{"window": "f-g3-sparse-d4-100000-2", "block": "G3", "checked": true, "ok": false, "observations": 4, "paired_rounds": 2, "required": 8, "coverage": 0.5, "problem": "2 paired rounds per arm (coverage 50.0%); the block needs 8 and at least 95% coverage (addendum A4)"}
+{"window": "f-g3-hub-100000-1", "block": "G3", "checked": true, "ok": false, "observations": 4, "paired_rounds": 2, "required": 8, "coverage": 0.5, "problem": "2 paired rounds per arm (coverage 50.0%); the block needs 8 and at least 95% coverage (addendum A4)"}
+{"window": "f-g3-hub-100000-2", "block": "G3", "checked": true, "ok": false, "observations": 4, "paired_rounds": 2, "required": 8, "coverage": 0.5, "problem": "2 paired rounds per arm (coverage 50.0%); the block needs 8 and at least 95% coverage (addendum A4)"}
+# exit 1
+# Frozen G1 windows (all collected in S2-S4), for completeness:
+{"window": "f-g1-fragmented-100000", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-hub-100000", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-hub-1000000", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-r-snap-amazon", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-r-snap-roadpa-1m", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-r-snap-webgoogle", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-ring-100000", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-sparse-d16-100000", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-sparse-d4-10000", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-sparse-d4-100000", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+{"window": "f-g1-sparse-d4-1000000", "block": "G1", "checked": true, "ok": true, "observations": 18, "paired_rounds": 6, "required": 6, "coverage": 0.96875}
+# exit 0

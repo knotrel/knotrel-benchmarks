@@ -1597,9 +1597,55 @@ def validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     return spec
 
 
+#: Paired rounds a formal window must give each arm (addendum A4): the analyzer's planned rounds
+#: (``analyze_xcomp.PLANNED_ROUNDS``; a test keeps the two equal), each round pairing one
+#: observation of every arm of the window. Blocks absent here (I, SMOKE) have no paired analysis.
+PAIRS_REQUIRED = {"G1": 6, "K": 8, "G2": 8, "G3": 8}
+#: Smallest coverage of the order-statistic interval ``[d(1), d(n)]`` of a median over ``n``
+#: paired rounds, ``1 - 2 * 0.5**n`` (PLAN 11.3, 12.1): 95 %.
+MIN_COVERAGE = 0.95
+
+
+def pairing_preflight(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Whether a window's schedule can meet the statistical requirement (addendum A4).
+
+    For a formal window of a paired block, the frozen schedule must give each arm at least
+    ``PAIRS_REQUIRED[block]`` rounds in which every arm of the window has an observation, and the
+    interval ``[d(1), d(n)]`` over those ``n`` rounds must cover the median with probability at
+    least ``MIN_COVERAGE``. A window that fails is refused before it starts: observations are
+    paired only inside one window (PLAN 11.2), so a short window can never be classified.
+    Non-formal windows and blocks without pairing (I, SMOKE) are reported as not checked.
+    O(observations) time."""
+    out: Dict[str, Any] = {"window": spec.get("window"), "block": spec.get("block"), "checked": False,
+                           "ok": True}
+    if not spec.get("formal") or spec.get("block") not in PAIRS_REQUIRED:
+        out["reason"] = "not a formal window of a paired block"
+        return out
+    out["checked"] = True
+    required = PAIRS_REQUIRED[spec["block"]]
+    try:
+        order = schedule(spec["block"], spec["arms"], spec["rounds"], spec["seed"])
+    except ValueError as e:
+        out.update(ok=False, problem=f"schedule refused: {e}")
+        return out
+    rounds: Dict[str, set] = {arm: set() for arm in spec["arms"]}
+    for unit in order:
+        rounds[unit["arm"]].add(unit["round"])
+    n = len(set.intersection(*rounds.values())) if rounds else 0
+    coverage = 1 - 2 * 0.5 ** n if n else 0.0
+    out.update(observations=len(order), paired_rounds=n, required=required, coverage=round(coverage, 6))
+    if n < required or coverage < MIN_COVERAGE:
+        out.update(ok=False, problem=f"{n} paired rounds per arm (coverage {coverage:.1%}); the block needs "
+                   f"{required} and at least {MIN_COVERAGE:.0%} coverage (addendum A4)")
+    return out
+
+
 def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     """Run one window (module docstring). Returns the process exit code."""
     spec = validate_spec(spec)
+    check = pairing_preflight(spec)
+    if not check["ok"]:
+        raise SystemExit(f"window {spec['window']} refused before it starts: {check['problem']}")
     max_s = 60 * float(spec.get("max_minutes", 75))
     sys.path.insert(0, str(SCRIPTS))
     import host_memory as hm  # noqa: E402
@@ -1745,12 +1791,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     o.add_argument("--retention", choices=RETENTIONS, default="all")
     o.add_argument("--knotrel-log", help="Knotrel RUST_LOG override for the non-formal logging A/B (S1)")
     o.add_argument("--dispatch-qos", choices=DISPATCH_QOS, default="default")
+    pf = sub.add_parser("preflight", help="addendum A4: refuse windows that cannot give the paired rounds required")
+    pf.add_argument("--spec", type=Path, required=True, action="append")
     s = sub.add_parser("schedule")
     s.add_argument("--block", required=True)
     s.add_argument("--arms", required=True)
     s.add_argument("--rounds", type=int, required=True)
     s.add_argument("--seed", type=int, required=True)
     a = p.parse_args(argv)
+    if a.cmd == "preflight":
+        results = [pairing_preflight(validate_spec(json.loads(confined(sp, "--spec").read_text()))) for sp in a.spec]
+        for r in results:
+            print(json.dumps(r))
+        return 0 if all(r["ok"] for r in results) else 1
     for key in ("camp", "spec", "plan", "out"):
         if getattr(a, key, None) is not None:
             setattr(a, key, (confined_directory if key == "camp" else confined)(getattr(a, key), f"--{key}"))

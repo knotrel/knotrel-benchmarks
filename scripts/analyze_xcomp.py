@@ -57,8 +57,11 @@ Selection of observations (PLAN 9.4, 10.2, 11.2, 15)
   ``snap-amazon``) is analysed, reported and given statements as block G1-R, never pooled with
   the generated datasets (the runner's specification says G1).
 * Pooling: the cells of a block and dataset collect pairs from every conforming window of
-  that block and dataset (a G3 dataset has two windows of one ABBA quartet each). A pair is
-  always two observations of the same window and round (PLAN 11.2).
+  that block and dataset (from addendum A4, one window of four ABBA quartets per dataset for
+  K, G2 and G3). A pair is always two observations of the same window and round (PLAN 11.2).
+* Addendum A4: the windows of ``SUPERSEDED_WINDOWS`` (S4's K and G2 windows of two quartets,
+  rerun with four) are analyzed per window, descriptively, with the class ``SUPERSEDED``; they
+  never join a pool or a statement.
 
 Metrics (PLAN 9.1-9.3)
 ----------------------
@@ -134,7 +137,7 @@ always favourable to X). Resources use the same rule and are named SMALLER / LAR
 SIMILAR. Then, in this order, a cell gets instead:
 
 1. the window status (``NONCONFORMING``, ``STOPPED_NONCONFORMING``, ``OVER_MAXIMUM``,
-   ``INCOMPLETE``, or ``NONFORMAL``) in a descriptive per-window analysis (values kept);
+   ``INCOMPLETE``, ``NONFORMAL`` or ``SUPERSEDED``) in a descriptive per-window analysis (values kept);
 2. ``NOT_EQUIVALENT`` if X or Y has no usable round and at least one of its rounds is not
    equivalent (PLAN 15: a mismatch in every round of a cell);
 2a. ``INSUFFICIENT_SAMPLE`` (r5, R5-4) for every metric of a negative query class (``Q-...``)
@@ -238,6 +241,10 @@ BLOCK_GROUP = {"G1": "G1", "G1-R": "G1", "K": "G1", "G2": "G2", "G3": "G3", "I":
                "SMOKE": None}
 #: Planned paired rounds per block and dataset (PLAN 11.1, 11.3).
 PLANNED_ROUNDS = {"G1": 6, "G1-R": 6, "K": 8, "G2": 8, "G3": 8, "SMOKE": 1}
+#: Formal windows of two ABBA quartets, run in S4 before addendum A4 and rerun with four quartets
+#: under new names: descriptive evidence only, reported apart from the formal collections.
+SUPERSEDED_WINDOWS = frozenset({"f-k-sparse-d4-100000", "f-k-ring-100000", "f-k-hub-100000",
+                                "f-g2-sparse-d4-100000"})
 #: Real-world graphs (r4, PLAN 11.1): a G1 window on one of them is analysed as block G1-R, never
 #: pooled with generated datasets. The runner's specification says block G1 for them.
 REAL_WORLD = {"snap-roadpa-1m", "snap-webgoogle", "snap-amazon"}
@@ -1233,6 +1240,9 @@ def analyze(run: Path, include_nonformal: bool = False) -> Dict[str, Any]:
         elif w["status"] != "CONFORMING":
             use = f"descriptive ({w['status']})"
             descriptive.append((w, w["status"]))
+        elif w["name"] in SUPERSEDED_WINDOWS:
+            use = "descriptive (SUPERSEDED, addendum A4)"
+            descriptive.append((w, "SUPERSEDED"))
         else:
             pools.setdefault((w["block"], w["dataset"]), []).append(w)
         listing.append({"window": w["name"], "block": w["block"], "dataset": w["dataset"],

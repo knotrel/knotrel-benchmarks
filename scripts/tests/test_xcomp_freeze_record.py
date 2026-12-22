@@ -219,6 +219,26 @@ class AddendaTests(unittest.TestCase):
         bad = dict(self.addenda, addenda=[{"id": "A3", "files": {}}])
         self.assertEqual(len(fr.check_addenda(bad, "r")), 1)
 
+    def test_campaign_files_of_an_addendum_are_checked(self):
+        # Addendum A4: new window specifications are verified against the addendum's hashes.
+        spec = b'{"window": "w-q4"}\n'
+        add = dict(self.addenda, addenda=self.addenda["addenda"] + [
+            {"id": "A4", "approval": "Approvo", "files": {},
+             "campaign_files": {"specs/w-q4.json": hashlib.sha256(spec).hexdigest()}}])
+        self.assertEqual(fr.check_addenda(add, "r"), [])
+        problems, _ = self.check(self.v[2], add)
+        self.assertEqual(problems, ["specs/w-q4.json: missing in the campaign directory (addendum A4)"])
+        (self.root / "specs").mkdir()
+        (self.root / "specs/w-q4.json").write_bytes(spec)
+        problems, applied = self.check(self.v[2], add)
+        self.assertEqual(problems, [])
+        self.assertEqual(applied["specs/w-q4.json"], ["A4"])
+        (self.root / "specs/w-q4.json").write_bytes(b"{}\n")
+        self.assertEqual(self.check(self.v[2], add)[0], ["specs/w-q4.json: differs from addendum A4"])
+        bad = dict(add, addenda=[{"id": "A4", "approval": "Approvo", "files": {},
+                                  "campaign_files": {"../x": "h"}}])
+        self.assertEqual(len(fr.check_addenda(bad, "r")), 1)
+
     def test_chain_ignores_an_addendum_for_another_version(self):
         self.assertEqual(fr.addenda_chain(self.h[1], "scripts/a.py", self.addenda), (self.h[2], ["A2"]))
         self.assertEqual(fr.addenda_chain("x", "scripts/a.py", self.addenda), ("x", []))

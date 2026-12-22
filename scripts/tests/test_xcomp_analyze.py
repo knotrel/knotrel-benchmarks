@@ -470,6 +470,21 @@ class RulesTest(Base):
         self.assertEqual(result["statements"], [])
         self.assertEqual(result["comparisons"]["paired_cells"], 0)
 
+    def test_superseded_window_is_descriptive_and_apart(self) -> None:
+        # Addendum A4: S4's two-quartet window stays descriptive; the four-quartet rerun is pooled alone.
+        self.fx.window("f-g2-sparse-d4-100000", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
+                       order_for("PG-CTE-U", "K-CF-M", 4), two_arm("PG-CTE-U", "K-CF-M", 2.0, rounds=4))
+        self.fx.window("f-g2-sparse-d4-100000-q4", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
+                       order_for("PG-CTE-U", "K-CF-M"), two_arm("PG-CTE-U", "K-CF-M", 2.0))
+        result = ax.analyze(self.fx.run)
+        old = find(result, "R16", "Q+s", "latency_p50_us", "PG-CTE-U", scope="window:f-g2-sparse-d4-100000")
+        self.assertEqual(old["class"], "SUPERSEDED")
+        new = find(result, "R16", "Q+s", "latency_p50_us", "PG-CTE-U")
+        self.assertEqual((new["class"], new["n"], new["planned"]), ("SLOWER", 8, 8))
+        uses = {w["window"]: w["use"] for w in result["windows"]}
+        self.assertEqual(uses["f-g2-sparse-d4-100000"], "descriptive (SUPERSEDED, addendum A4)")
+        self.assertEqual(uses["f-g2-sparse-d4-100000-q4"], "classified")
+
     def test_runner_form_conformity(self) -> None:
         self.fx.window("g2-sparse", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
                        order_for("PG-CTE-U", "K-CF-M"), two_arm("PG-CTE-U", "K-CF-M", 2.0),

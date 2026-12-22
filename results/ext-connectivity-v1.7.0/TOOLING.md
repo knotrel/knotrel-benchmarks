@@ -449,6 +449,12 @@ The r5 rules and the r4 block G1-R, from schema `xcomp-analysis-2`:
 - **Addendum A3** ([`ADDENDUM-A3.md`](ADDENDUM-A3.md), 2026-12-21) extends A1 to every stage with
   fewer than two samples, whatever its length. A record claiming two samples or more is still
   malformed input.
+- **Addendum A4** ([`ADDENDUM-A4.md`](ADDENDUM-A4.md), 2026-12-22): K, G2 and G3 windows have four
+  ABBA quartets (16 observations, 8 paired rounds); the new specifications are in `addendum-a4/`
+  and are copied into the session directory's `specs/`, with `ORDER-A4.json`. Before the settle
+  wait, every launch script runs `run_xcomp_window.py preflight --spec ...` over its windows, and
+  the runner refuses a formal window whose schedule cannot give the paired rounds required. S4's
+  K and G2 windows of two quartets are analyzed descriptively as SUPERSEDED.
 
 ## Verification without measurement
 
