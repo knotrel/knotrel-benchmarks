@@ -447,6 +447,47 @@ class BlockIDiskThresholdTests(unittest.TestCase):
         self.assertIn('f"--min-disk-gb={min_disk_gb(spec)}"', source)
         self.assertNotIn('f"--min-disk-gb={MIN_DISK_GB}"', source)
 
+
+class BlockIAddendumA6Tests(unittest.TestCase):
+    """Addendum A6: PGK-F's import limit in block I only, and block I in the A2 repeat check."""
+
+    def products(self):
+        return rw.Products(rw.Tools(Path("/nonexistent"), Path("/nonexistent/xcomp")), Path("/nonexistent"))
+
+    def test_pgk_f_gets_the_import_limit_in_block_i_only(self):
+        p = self.products()
+        self.assertEqual(p.knotrel_env("PGK-F", None, block_i=True)["KNOTREL_MAX_IMPORT_BODY_BYTES"], "536870912")
+        self.assertNotIn("KNOTREL_MAX_IMPORT_BODY_BYTES", p.knotrel_env("PGK-F", None))
+        for arm in ("K-CF-D", "K-CF-M", "K-BFS-D"):
+            self.assertNotIn("KNOTREL_MAX_IMPORT_BODY_BYTES", p.knotrel_env(arm, None, block_i=True))
+        self.assertEqual(p.knotrel_env("PGK-F", None, block_i=True)["KNOTREL_MODE"], "source_managed")
+
+    def test_block_i_units_call_knotrel_with_the_block_i_flag(self):
+        source = Path(rw.__file__).read_text()
+        body = source[source.index("    def import_unit("):source.index("    def edges_held(")]
+        self.assertEqual(body.count("knotrel_start("), 4)
+        self.assertEqual(body.count("block_i=True"), 4)
+
+    def test_block_i_unit_cost(self):
+        spec = {"block": "I"}
+        self.assertEqual(rw.unit_cost(spec, {}, {"arm": "PGK-F", "round": 1}), rw.BLOCK_I_UNIT_S)
+        self.assertEqual(rw.BLOCK_I_UNIT_S, 60.0)
+        plan = {"stages": [{"duration_s": 30}, {"duration_s": 12}]}
+        self.assertEqual(rw.unit_cost({"block": "K"}, {"K-CF-D": plan}, {"arm": "K-CF-D", "round": 1}), 42.0)
+
+    def test_a_late_block_i_repeat_fits_and_an_early_one_does_not(self):
+        cost = rw.BLOCK_I_UNIT_S
+        late = rw.repeat_decision(20 * 60, 75 * 60, cost, [])
+        self.assertTrue(late["run"])
+        self.assertEqual(late["needed_s"], cost + rw.OBS_ALLOWANCE_S + rw.CLOSE_ALLOWANCE_S + rw.REPEAT_MARGIN_S)
+        early = rw.repeat_decision(5 * 60, 75 * 60, cost, [cost] * 50)
+        self.assertFalse(early["run"])
+
+    def test_the_repeat_loop_no_longer_exempts_block_i(self):
+        source = Path(rw.__file__).read_text()
+        self.assertNotIn('if o["attempt"] and spec["block"] != "I":', source)
+        self.assertIn("return unit_cost(spec, plans, u)", source)
+
 if __name__ == "__main__":
     unittest.main()
 

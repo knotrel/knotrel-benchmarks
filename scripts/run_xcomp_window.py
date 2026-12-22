@@ -41,8 +41,8 @@ three results are kept. ``knotrel_log`` overrides Knotrel's ``RUST_LOG`` (``warn
    (addendum A2, from S3): before the repeat, the time left before the maximum must cover the
    repeat and every ordinary observation still planned (planned stage durations plus
    ``OBS_ALLOWANCE_S`` each), ``CLOSE_ALLOWANCE_S`` and ``REPEAT_MARGIN_S``. A repeat that does not
-   fit is recorded in ``skipped_repeats`` with its reason, and its round stays missing. Block I is
-   outside A2 until its smoke run sets an import estimate.
+   fit is recorded in ``skipped_repeats`` with its reason, and its round stays missing. Block I
+   (addendum A6, after its smoke run) plans each unit at ``BLOCK_I_UNIT_S``.
 5. ``host-after.txt``, ``window_conformity.py evaluate``, release the lock.
 
 **Block I** (import and cold start, PLAN 11.1, 12.3). Spec: ``{"window", "block": "I", "dataset":
@@ -155,6 +155,8 @@ IMPORT_SYSTEMS: Dict[str, Tuple[str, str]] = {
 FIRST_QUERY_PLAN = {"stages": [{"name": "first", "trace_stage": "R1", "mode": "closed", "clients": 1,
                                 "duration_s": 1}]}
 KNOTREL_ENV = {"K-CF-D": "k-cf-d.env", "K-BFS-D": "k-bfs-d.env", "K-CF-M": "k-cf-m.env", "PGK-F": "pgk-f.env"}
+#: Added for PGK-F's block I units only (addendum A6): the import body limit its 1M graph images need.
+KNOTREL_IMPORT_ENV = {"PGK-F": "pgk-f-import.env"}
 #: Reference arm per block (PLAN 12.1).
 REFERENCE = {"G1": "K-CF-D", "K": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
 
@@ -179,6 +181,10 @@ SAMPLE_S = 0.2
 #: Per observation, beyond its planned stage durations: gate wait, restore, stack start and stop,
 #: oracle checks and records (S2: at most 111 s over 90 observations of every arm).
 OBS_ALLOWANCE_S = 120.0
+#: Addendum A6: planned time of one block I unit in the A2 repeat check (block I has no stage plan).
+#: The smoke run of 2026-12-22 took at most 35 s per unit (N4J, sparse-d4-1000000); 60 s leaves room
+#: for hub-1000000's twice larger graph. With ``OBS_ALLOWANCE_S`` a unit counts 180 s.
+BLOCK_I_UNIT_S = 60.0
 #: After the last observation: stopping the monitors, ``host-after.txt`` and the conformity record
 #: (S2: at most 53 s).
 CLOSE_ALLOWANCE_S = 90.0
@@ -484,16 +490,20 @@ class Products:
         return time.monotonic() - t0
 
     # -- Knotrel ---------------------------------------------------------------
-    def knotrel_env(self, arm: str, data: Optional[Path]) -> Dict[str, str]:
+    def knotrel_env(self, arm: str, data: Optional[Path], block_i: bool = False) -> Dict[str, str]:
+        """Knotrel's environment: ``common.env``, the arm's file and, for a block I unit of an arm in
+        ``KNOTREL_IMPORT_ENV``, that file too (addendum A6)."""
         env = {**clean_env(), **env_file(self.cfg / "knotrel/common.env"), **env_file(self.cfg / "knotrel" / KNOTREL_ENV[arm])}
+        if block_i and arm in KNOTREL_IMPORT_ENV:
+            env.update(env_file(self.cfg / "knotrel" / KNOTREL_IMPORT_ENV[arm]))
         if data is not None:
             env["KNOTREL_DATA_DIR"] = str(data)
         if self.knotrel_log is not None:  # S1 logging A/B only; formal windows refuse it
             env["RUST_LOG"] = self.knotrel_log
         return env
 
-    def knotrel_start(self, st: Stack, arm: str, data: Optional[Path]) -> float:
-        p = st.spawn("knotrel", [self.t.knotrel], self.knotrel_env(arm, data))
+    def knotrel_start(self, st: Stack, arm: str, data: Optional[Path], block_i: bool = False) -> float:
+        p = st.spawn("knotrel", [self.t.knotrel], self.knotrel_env(arm, data, block_i))
         ready = wait_until(lambda: http_json("/v1/info") is not None, 120, "knotrel", p)
         st.info["knotrel_info"] = http_json("/v1/info")
         return ready
@@ -639,13 +649,13 @@ class Products:
                 rec["index_s"] = self.neo4j_constraint(home)
                 rec["ready_s"] = time.monotonic() - t0
             elif procedure == "knotrel-load":
-                rec["server_start_s"] = self.knotrel_start(st, arm, work / "knotrel" if pristine else None)
+                rec["server_start_s"] = self.knotrel_start(st, arm, work / "knotrel" if pristine else None, block_i=True)
                 t0 = time.monotonic()
                 rec["import"] = self.knotrel_import(dataset)
                 rec["load_s"] = rec["ready_s"] = time.monotonic() - t0
             elif procedure == "feeder-snapshot":
                 clone_tree(self.camp / "pristine" / pristine / dataset.name, work)
-                rec["server_start_s"] = self.pg_start(st, work / "pg") + self.knotrel_start(st, arm, None)
+                rec["server_start_s"] = self.pg_start(st, work / "pg") + self.knotrel_start(st, arm, None, block_i=True)
                 rec["load_s"] = rec["ready_s"] = self.feeder_sync(st, dataset)
             elif procedure == "gds-projection":
                 clone_tree(self.camp / "pristine" / pristine / dataset.name, work)
@@ -672,10 +682,10 @@ class Products:
             elif kind == "neo4j":
                 self.neo4j_start(new, work / "home")
             elif kind == "knotrel":
-                self.knotrel_start(new, arm, work / "knotrel" if pristine else None)
+                self.knotrel_start(new, arm, work / "knotrel" if pristine else None, block_i=True)
             else:
                 self.pg_start(new, work / "pg")
-                self.knotrel_start(new, arm, None)
+                self.knotrel_start(new, arm, None, block_i=True)
                 self.feeder_sync(new, dataset)
         except BaseException:
             new.stop()
@@ -1170,6 +1180,14 @@ def repeat_decision(elapsed_s: float, max_s: float, repeat_s: float,
     remaining = max_s - elapsed_s
     return {"run": needed <= remaining, "needed_s": round(needed, 3), "remaining_s": round(remaining, 3),
             "ordinary_pending": len(ordinary_s)}
+
+
+def unit_cost(spec: Dict[str, Any], plans: Dict[str, Any], unit: Dict[str, Any]) -> float:
+    """Planned time of one observation in the A2 repeat check: its planned stage time, or
+    ``BLOCK_I_UNIT_S`` for a block I unit (addendum A6). O(stages)."""
+    if spec["block"] == "I":
+        return BLOCK_I_UNIT_S
+    return planned_seconds(arm_plan(plans[unit["arm"]], unit["arm"], unit["round"]))
 
 
 def arm_plan(plan: Dict[str, Any], arm: str, rnd: int) -> Dict[str, Any]:
@@ -1675,7 +1693,8 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     skipped_repeats: List[Dict[str, Any]] = []
     wj["repeat_rule"] = {"addendum": "A2", "obs_allowance_s": OBS_ALLOWANCE_S,
                          "close_allowance_s": CLOSE_ALLOWANCE_S, "margin_s": REPEAT_MARGIN_S,
-                         "applies_to": "every block except I"}
+                         "applies_to": "every block; block I with block_i_unit_s per unit (addendum A6)",
+                         "block_i_unit_s": BLOCK_I_UNIT_S}
     start = time.time()
     retention = spec.get("retention", "all")
     try:
@@ -1709,11 +1728,12 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
             retried: set = set()
             while pending:
                 o = pending.pop(0)
-                if o["attempt"] and spec["block"] != "I":
+                if o["attempt"]:
                     # A2: a repeat runs only if the time left covers it, the ordinary observations
                     # still planned, the closing and the margin; otherwise it is recorded as skipped.
+                    # Block I (addendum A6): each unit is planned at BLOCK_I_UNIT_S.
                     def cost(u: Dict[str, Any]) -> float:
-                        return planned_seconds(arm_plan(plans[u["arm"]], u["arm"], u["round"]))
+                        return unit_cost(spec, plans, u)
                     decision = repeat_decision(time.time() - start, max_s, cost(o),
                                                [cost(u) for u in pending if not u["attempt"]])
                     if not decision["run"]:

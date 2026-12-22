@@ -17,7 +17,9 @@ any, 0 otherwise.
 Addendum A5: a pristine copy recorded as the tree of a missing or empty directory
 (``EMPTY_TREE``) is a difference, since every recorded copy is one a window clones. An addendum may
 set a copy's tree hash with ``"pristine": {"<kind>/<dataset>": tree hash}``; the copy must then
-match it. Addenda A4 and later may also list ``"campaign_files"``: new files of the session
+match it. Addendum A6 adds ``"new_files"``: files of the checkout (scripts, configuration) that
+no frozen record lists, with their SHA-256, checked like frozen files. Addenda A4 and later may also
+list ``"campaign_files"``: new files of the session
 directory with their SHA-256.
 
 ``--addenda`` (addendum A2) reads the approved freeze addenda: a JSON file naming the SHA-256 of
@@ -376,6 +378,10 @@ def check_addenda(addenda: Dict[str, Any], record_sha256: str) -> List[str]:
         if not isinstance(copies, dict) or any(not isinstance(k, str) or k.count("/") != 1 or ".." in k
                                                or not isinstance(v, str) for k, v in copies.items()):
             problems.append(f"addenda: entry {entry.get('id')!r} has malformed pristine hashes")
+        added = entry.get("new_files", {})
+        if not isinstance(added, dict) or any(not isinstance(k, str) or k.startswith("/") or ".." in k.split("/")
+                                              or not isinstance(v, str) for k, v in added.items()):
+            problems.append(f"addenda: entry {entry.get('id')!r} has malformed new_files")
         extra = entry.get("campaign_files", {})
         if not isinstance(extra, dict) or any(not isinstance(k, str) or k.startswith("/") or ".." in k.split("/")
                                               or not isinstance(v, str) for k, v in extra.items()):
@@ -392,6 +398,17 @@ def addenda_pristine(addenda: Optional[Dict[str, Any]]) -> Dict[Tuple[str, str],
         for key, h in entry.get("pristine", {}).items():
             kind, _, ds = key.partition("/")
             out[(ds, kind)] = (h, entry["id"])
+    return out
+
+
+def addenda_new_files(addenda: Optional[Dict[str, Any]]) -> Dict[str, Tuple[str, str]]:
+    """Files of the checkout (scripts, configuration) added by approved addenda (addendum A6: the
+    block I import configuration of PGK-F), as ``{path relative to the checkout: (sha256, addendum
+    id)}``. Verify checks each like a frozen file. A later addendum naming the same path replaces it."""
+    out: Dict[str, Tuple[str, str]] = {}
+    for entry in (addenda or {}).get("addenda", []):
+        for rel, h in entry.get("new_files", {}).items():
+            out[rel] = (h, entry["id"])
     return out
 
 
@@ -427,6 +444,14 @@ def verify(record: Dict[str, Any], camp: Path, xcomp: Path, check_inputs: bool =
                                 + (f" and its addenda ({', '.join(chain)})" if chain else ""))
             elif chain and applied is not None:
                 applied[rel] = chain
+    for rel, (h, aid) in addenda_new_files(addenda).items():
+        path = root / rel
+        if not path.is_file():
+            problems.append(f"{rel}: missing (added by addendum {aid})")
+        elif sha256_file(path) != h:
+            problems.append(f"{rel}: differs from addendum {aid}")
+        elif applied is not None:
+            applied[rel] = [aid]
     if sha256_file(xcomp) != record["load_tool"]["sha256"]:
         problems.append(f"{xcomp}: load tool differs from the freeze record")
     for rel, h in record["specifications"]["files"].items():
