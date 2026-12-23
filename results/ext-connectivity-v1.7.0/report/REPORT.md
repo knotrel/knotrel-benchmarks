@@ -566,6 +566,9 @@ cause. Three facts about these cells are established by the evidence:
 | S4 | G1 | fragmented-100000 | N4J-CY | 13,100 | 100 | 0 (none recorded) | 13,100 | 0/6 | 84.5 |
 | S4 | G1 | fragmented-100000 | PG-CTE | 13,100 | 100 | 0 (none recorded) | 13,100 | 0/6 | 98.5 |
 
+Each column is a separate median over the rounds, computed by the analyzer for that metric alone.
+The shares of one row, answered and not sent, therefore need not add up to 100 %.
+
 **Product issues.** The behaviour is tracked in two product issues, which diagnose it outside the
 campaign:
 - [knotrel/knotrel#446](https://github.com/knotrel/knotrel/issues/446): saturation under high mixed

@@ -346,6 +346,9 @@ cause. Three facts about these cells are established by the evidence:
 
 <!-- generated:mh-context -->
 
+Each column is a separate median over the rounds, computed by the analyzer for that metric alone.
+The shares of one row, answered and not sent, therefore need not add up to 100 %.
+
 **Product issues.** The behaviour is tracked in two product issues, which diagnose it outside the
 campaign:
 - [knotrel/knotrel#446](https://github.com/knotrel/knotrel/issues/446): saturation under high mixed
