@@ -8,6 +8,11 @@
 **Measurements are closed.** The maintainer closed them on 2026-12-23, after the core windows,
 without the optional extended matrix (PLAN 11.1, decision D2). Section 1.3 has the decision.
 
+**Corrected on 2026-12-23, after publication.** In section 6.1, the "CLIENT_LIMITED rounds" column
+of the high-mixed-load table showed 0 for every arm, and the text above it said that no round was
+CLIENT_LIMITED. Both were wrong; section 6.1 has the details. No other value, class or statement
+changes.
+
 `REPORT.md` is generated: `scripts/xcomp_report.py` renders it from `REPORT.src.md` and the frozen
 analyzer's outputs, which `ANALYSES.json` names by SHA-256. No number in this report was typed by
 hand. Every paired cell is in [`CELLS.md`](CELLS.md), generated the same way. The structure
@@ -528,42 +533,56 @@ cause. Three facts about these cells are established by the evidence:
   queue counts against the system. K-CF-D's MH percentiles therefore include that client-side
   backlog. They describe what a client would see at that rate, not the server's processing time
   alone.
-- **The load tool was not the limit.** No round of these stages was CLIENT_LIMITED (table below).
-  The same 64 connections, in-flight budget and dispatcher served every arm.
+- **The load tool was not the limit in these cells.** On every graph where N4J-CY or PG-CTE is
+  FASTER in MH, no round of that arm or of K-CF-D was CLIENT_LIMITED (table below). The same 64
+  connections, in-flight budget and dispatcher served every arm.
+
+**CLIENT_LIMITED rounds in MH.** Other rows of the table do have them: every PG-CTE round except on
+fragmented-100000, and every N4J-CY round on snap-amazon, snap-roadpa-1m and ring-100000. The
+recorded reason is always a send-time lateness p99 above 1 ms, never the load tool's CPU limit
+(PLAN 9.4). For those rows the throughput is a lower bound, and the latency is reported but not
+used in any ratio, class or statement. This includes N4J-CY on snap-amazon: its lower Q+s latency,
+which section 1.1 describes, is not evidence for a comparison.
+
+**Correction (2026-12-23).** The first published version of this report showed 0 in the
+"CLIENT_LIMITED rounds" column for every arm, and said here that no round of these stages was
+CLIENT_LIMITED. The report generator read the flag from a metric whose rounds do not carry it. The
+analyzer's classes used the right flag, so [`CELLS.md`](CELLS.md), every class and every statement
+of section 1.2 are unchanged.
 
 <!-- table mh-context, generated: do not edit -->
 | Session | Block | Dataset | Arm | Offered/s | Answered % | Not sent % | Correct/s | CLIENT_LIMITED rounds | Q+s p50 µs (from intended send) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | S2 | G1 | hub-1000000 | K-CF-D | 10,200 | 70.1 | 29.9 | 7,160 | 0/6 | 31,400 |
 | S2 | G1 | hub-1000000 | N4J-CY | 10,200 | 100 | 0 (none recorded) | 10,200 | 0/5 | 178 |
-| S2 | G1 | hub-1000000 | PG-CTE | 10,200 | 0.521 | 98.4 | 53.2 | 0/6 | 1,360,000 |
+| S2 | G1 | hub-1000000 | PG-CTE | 10,200 | 0.521 | 98.4 | 53.2 | 6/6 | 1,360,000 |
 | S2 | G1 | sparse-d4-1000000 | K-CF-D | 7,270 | 98.3 | 1.72 | 7,140 | 0/6 | 6,830 |
 | S2 | G1 | sparse-d4-1000000 | N4J-CY | 7,270 | 100 | 0 (none recorded) | 7,270 | 0/6 | 102 |
-| S2 | G1 | sparse-d4-1000000 | PG-CTE | 7,270 | 1.88 | 97 | 137 | 0/6 | 289,000 |
+| S2 | G1 | sparse-d4-1000000 | PG-CTE | 7,270 | 1.88 | 97 | 137 | 6/6 | 289,000 |
 | S2 | G1-R | snap-amazon | K-CF-D | 4,740 | 100 | 0 (none recorded) | 4,740 | 0/6 | 1,250 |
-| S2 | G1-R | snap-amazon | N4J-CY | 4,740 | 100 | 0 (none recorded) | 4,740 | 0/6 | 266 |
-| S2 | G1-R | snap-amazon | PG-CTE | 4,740 | 1.88 | 93.7 | 89 | 0/6 | 1,850,000 |
+| S2 | G1-R | snap-amazon | N4J-CY | 4,740 | 100 | 0 (none recorded) | 4,740 | 6/6 | 266 |
+| S2 | G1-R | snap-amazon | PG-CTE | 4,740 | 1.88 | 93.7 | 89 | 6/6 | 1,850,000 |
 | S2 | G1-R | snap-roadpa-1m | K-CF-D | 5,620 | 100 | 0.335 | 5,620 | 0/6 | 1,900 |
-| S2 | G1-R | snap-roadpa-1m | N4J-CY | 5,620 | 3.65 | 92.9 | 206 | 0/6 | 381,000 |
-| S2 | G1-R | snap-roadpa-1m | PG-CTE | 5,620 | 2.3 | 93.8 | 129 | 0/6 | 292,000 |
+| S2 | G1-R | snap-roadpa-1m | N4J-CY | 5,620 | 3.65 | 92.9 | 206 | 6/6 | 381,000 |
+| S2 | G1-R | snap-roadpa-1m | PG-CTE | 5,620 | 2.3 | 93.8 | 129 | 6/6 | 292,000 |
 | S2 | G1-R | snap-webgoogle | K-CF-D | 5,400 | 100 | 0 (none recorded) | 5,400 | 0/6 | 1,680 |
 | S2 | G1-R | snap-webgoogle | N4J-CY | 5,400 | 100 | 0 (none recorded) | 5,400 | 0/6 | 320 |
-| S2 | G1-R | snap-webgoogle | PG-CTE | 5,400 | 1.79 | 94.3 | 96.7 | 0/6 | 1,300,000 |
+| S2 | G1-R | snap-webgoogle | PG-CTE | 5,400 | 1.79 | 94.3 | 96.7 | 6/6 | 1,300,000 |
 | S3 | G1 | hub-100000 | K-CF-D | 11,700 | 62.1 | 37.8 | 7,270 | 0/6 | 32,500 |
 | S3 | G1 | hub-100000 | N4J-CY | 11,700 | 100 | 0 (none recorded) | 11,700 | 0/6 | 122 |
-| S3 | G1 | hub-100000 | PG-CTE | 11,700 | 0.895 | 98.5 | 105 | 0/6 | 1,420,000 |
+| S3 | G1 | hub-100000 | PG-CTE | 11,700 | 0.895 | 98.5 | 105 | 6/6 | 1,420,000 |
 | S3 | G1 | ring-100000 | K-CF-D | 5,580 | 100 | 4.74 | 5,580 | 0/6 | 2,060 |
-| S3 | G1 | ring-100000 | N4J-CY | 5,580 | 96.1 | 3.77 | 5,360 | 0/6 | 338 |
-| S3 | G1 | ring-100000 | PG-CTE | 5,580 | 48.9 | 49.6 | 2,730 | 0/5 | 46,700 |
+| S3 | G1 | ring-100000 | N4J-CY | 5,580 | 96.1 | 3.77 | 5,360 | 6/6 | 338 |
+| S3 | G1 | ring-100000 | PG-CTE | 5,580 | 48.9 | 49.6 | 2,730 | 5/5 | 46,700 |
 | S3 | G1 | sparse-d16-100000 | K-CF-D | 10,300 | 60.9 | 39.1 | 6,280 | 0/6 | 37,600 |
 | S3 | G1 | sparse-d16-100000 | N4J-CY | 10,300 | 97.3 | 8.87 | 10,000 | 0/6 | 128 |
-| S3 | G1 | sparse-d16-100000 | PG-CTE | 10,300 | 1.42 | 98.3 | 146 | 0/6 | 1,370,000 |
+| S3 | G1 | sparse-d16-100000 | PG-CTE | 10,300 | 1.42 | 98.3 | 146 | 6/6 | 1,370,000 |
 | S3 | G1 | sparse-d4-10000 | K-CF-D | 11,400 | 65 | 34.8 | 7,390 | 0/6 | 31,400 |
 | S3 | G1 | sparse-d4-10000 | N4J-CY | 11,400 | 100 | 0 (none recorded) | 11,400 | 0/6 | 94.5 |
-| S3 | G1 | sparse-d4-10000 | PG-CTE | 11,400 | 7.14 | 92.6 | 811 | 0/6 | 268,000 |
+| S3 | G1 | sparse-d4-10000 | PG-CTE | 11,400 | 7.14 | 92.6 | 811 | 6/6 | 268,000 |
 | S3 | G1 | sparse-d4-100000 | K-CF-D | 14,200 | 51.2 | 48.7 | 7,300 | 0/6 | 32,800 |
 | S3 | G1 | sparse-d4-100000 | N4J-CY | 14,200 | 95.6 | 4.42 | 13,600 | 0/6 | 96.5 |
-| S3 | G1 | sparse-d4-100000 | PG-CTE | 14,200 | 1.05 | 98.5 | 149 | 0/6 | 1,040,000 |
+| S3 | G1 | sparse-d4-100000 | PG-CTE | 14,200 | 1.05 | 98.5 | 149 | 6/6 | 1,040,000 |
 | S4 | G1 | fragmented-100000 | K-CF-D | 13,100 | 58.5 | 41.3 | 7,640 | 0/6 | 30,400 |
 | S4 | G1 | fragmented-100000 | N4J-CY | 13,100 | 100 | 0 (none recorded) | 13,100 | 0/6 | 84.5 |
 | S4 | G1 | fragmented-100000 | PG-CTE | 13,100 | 100 | 0 (none recorded) | 13,100 | 0/6 | 98.5 |
