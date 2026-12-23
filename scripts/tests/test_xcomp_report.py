@@ -108,6 +108,23 @@ class ReportTests(unittest.TestCase):
         self.assertIn("not measured in G1", out)
         self.assertIn("not a like-for-like comparison", out)
 
+    def test_mh_context_counts_client_limited_rounds_from_the_metric_that_carries_the_flag(self):
+        def arms(flags):
+            return {"PG-CTE": {"median": 5.0, "rounds": [
+                {"round": i, "value": 5.0, "window": "w1", **({} if f is None else {"client_limited": f})}
+                for i, f in enumerate(flags)]}}
+
+        def mh(ok_flags):
+            # As the analyzer emits them: the rounds of throughput_correct_per_s have no flag.
+            return [("S", analysis([
+                cell("G1", "d", "MH", "throughput_correct_per_s", [], arms=arms([None] * 3), qc="-"),
+                cell("G1", "d", "MH", "throughput_ok_per_s", [], arms=arms(ok_flags), qc="-")]))]
+
+        self.assertIn("| 5 | 2/3 |", xr.t_mh_context(mh([True, True, False])))
+        self.assertIn("| 5 | 0/3 |", xr.t_mh_context(mh([False] * 3)))
+        with self.assertRaises(ValueError):
+            xr.t_mh_context(mh([True, None, False]))
+
     def test_a_pair_without_an_interval_is_rendered(self):
         bare = {"x": "PG-CTE", "y": "K-CF-D", "class": "CLIENT_LIMITED",
                 "rounds": [{"round": 0, "window": "w1"}]}

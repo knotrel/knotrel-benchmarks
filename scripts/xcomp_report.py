@@ -684,7 +684,11 @@ def t_import_pivot(analyses, key: str) -> str:
 def t_mh_context(analyses) -> str:
     """MH in G1 and G1-R, per window and arm: offered rate, share answered, share not sent, correct
     answers per second, the CLIENT_LIMITED rounds and the median Q+s latency (measured from the
-    intended send time, so it includes the time a request waited in the client's queue)."""
+    intended send time, so it includes the time a request waited in the client's queue).
+
+    The analyzer puts ``client_limited`` only on the rounds of latency and ``throughput_ok_per_s``
+    metrics, so the count comes from ``throughput_ok_per_s``. A round without the flag is an error,
+    never a round that was not limited."""
     want = ("offered_per_s", "success_pct", "failures_pct.not_sent", "throughput_correct_per_s")
     by: Dict[Tuple[str, str, str, str], Dict[str, Any]] = defaultdict(dict)
     for s, a in analyses:
@@ -693,11 +697,15 @@ def t_mh_context(analyses) -> str:
                 continue
             if c["metric"] in want or (c["metric"] == "latency_p50_us" and c["query_class"] == "Q+s"):
                 for arm, v in c["arms"].items():
+                    by[(s, c["block"], c["dataset"], arm)][c["metric"]] = v.get("median")
+            elif c["metric"] == "throughput_ok_per_s":
+                for arm, v in c["arms"].items():
+                    rounds = v.get("rounds", [])
+                    if any("client_limited" not in r for r in rounds):
+                        raise ValueError(f"mh-context: {s} {c['dataset']} {arm}: a round has no client_limited flag")
                     d = by[(s, c["block"], c["dataset"], arm)]
-                    d[c["metric"]] = v.get("median")
-                    if c["metric"] == "throughput_correct_per_s":
-                        d["cl"] = sum(1 for r in v.get("rounds", []) if r.get("client_limited"))
-                        d["n"] = len(v.get("rounds", []))
+                    d["cl"] = sum(1 for r in rounds if r["client_limited"])
+                    d["n"] = len(rounds)
     rows = []
     for (s, b, d, arm), v in sorted(by.items()):
         ns = v.get("failures_pct.not_sent")

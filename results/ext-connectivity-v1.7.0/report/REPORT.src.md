@@ -8,6 +8,11 @@
 **Measurements are closed.** The maintainer closed them on 2026-12-23, after the core windows,
 without the optional extended matrix (PLAN 11.1, decision D2). Section 1.3 has the decision.
 
+**Corrected on 2026-12-23, after publication.** In section 6.1, the "CLIENT_LIMITED rounds" column
+of the high-mixed-load table showed 0 for every arm, and the text above it said that no round was
+CLIENT_LIMITED. Both were wrong; section 6.1 has the details. No other value, class or statement
+changes.
+
 `REPORT.md` is generated: `scripts/xcomp_report.py` renders it from `REPORT.src.md` and the frozen
 analyzer's outputs, which `ANALYSES.json` names by SHA-256. No number in this report was typed by
 hand. Every paired cell is in [`CELLS.md`](CELLS.md), generated the same way. The structure
@@ -343,8 +348,22 @@ cause. Three facts about these cells are established by the evidence:
   queue counts against the system. K-CF-D's MH percentiles therefore include that client-side
   backlog. They describe what a client would see at that rate, not the server's processing time
   alone.
-- **The load tool was not the limit.** No round of these stages was CLIENT_LIMITED (table below).
-  The same 64 connections, in-flight budget and dispatcher served every arm.
+- **The load tool was not the limit in these cells.** On every graph where N4J-CY or PG-CTE is
+  FASTER in MH, no round of that arm or of K-CF-D was CLIENT_LIMITED (table below). The same 64
+  connections, in-flight budget and dispatcher served every arm.
+
+**CLIENT_LIMITED rounds in MH.** Other rows of the table do have them: every PG-CTE round except on
+fragmented-100000, and every N4J-CY round on snap-amazon, snap-roadpa-1m and ring-100000. The
+recorded reason is always a send-time lateness p99 above 1 ms, never the load tool's CPU limit
+(PLAN 9.4). For those rows the throughput is a lower bound, and the latency is reported but not
+used in any ratio, class or statement. This includes N4J-CY on snap-amazon: its lower Q+s latency,
+which section 1.1 describes, is not evidence for a comparison.
+
+**Correction (2026-12-23).** The first published version of this report showed 0 in the
+"CLIENT_LIMITED rounds" column for every arm, and said here that no round of these stages was
+CLIENT_LIMITED. The report generator read the flag from a metric whose rounds do not carry it. The
+analyzer's classes used the right flag, so [`CELLS.md`](CELLS.md), every class and every statement
+of section 1.2 are unchanged.
 
 <!-- generated:mh-context -->
 
