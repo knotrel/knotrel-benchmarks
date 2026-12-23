@@ -31,6 +31,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -164,12 +165,33 @@ def iter_pairs(analyses: Sequence[Tuple[str, Dict[str, Any]]]) -> Iterator[Tuple
 
 # -- formatting -----------------------------------------------------------------------------
 def num(x: Optional[float]) -> str:
-    """A value with 3 significant digits, ``-`` when missing."""
+    """A value with 3 significant digits, ``-`` when missing. From 1,000 up it is written out with
+    thousands separators after rounding to 3 significant digits (``10,200``, not ``1.02e+04``);
+    small values keep the ``g`` format."""
     if x is None or (isinstance(x, float) and math.isnan(x)):
         return "-"
     if x == 0:
         return "0"
+    if abs(x) >= 1000:
+        return f"{float(f'{x:.3g}'):,.0f}"
     return f"{x:.3g}"
+
+
+def count(x: Optional[float]) -> str:
+    """A count as an exact integer with thousands separators (``1,070``, never ``1.07e+03``);
+    a non-integer value falls back to :func:`num`; ``-`` when missing."""
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return "-"
+    if float(x).is_integer():
+        return f"{int(x):,}"
+    return num(x)
+
+
+def ratio(x: Optional[float]) -> str:
+    """A ratio with 2 significant digits and a times sign, ``-`` when missing."""
+    if x is None:
+        return "-"
+    return f"×{x:.2g}" if x < 100 else f"×{x:,.0f}"
 
 
 def pct(x: Optional[float]) -> str:
@@ -314,23 +336,46 @@ def t_insufficient(analyses) -> str:
                   "Total"), rows)
 
 
-def t_correctness(analyses) -> str:
-    """Wrong and stale answers per block, dataset and arm: the largest round value over stages."""
-    acc: Dict[Tuple[str, str, str], Dict[str, float]] = defaultdict(lambda: {"wrong_answers": 0.0, "stale_answers": 0.0, "stages": 0})
+def correctness_totals(analyses) -> Dict[Tuple[str, str, str], Dict[str, float]]:
+    """Per block, dataset and arm: for wrong and stale answers, the largest value of one round in
+    one stage (``*_max``) and the sum over every round and stage (``*_sum``), plus the number of
+    stage cells checked. Every window counts, SUPERSEDED and OVER_MAXIMUM included: correctness
+    is reported for every observation used."""
+    acc: Dict[Tuple[str, str, str], Dict[str, float]] = defaultdict(
+        lambda: {"wrong_max": 0.0, "wrong_sum": 0.0, "stale_max": 0.0, "stale_sum": 0.0, "stages": 0})
     for _, a in analyses:
         for c in a["cells"]:
             if c["metric"] not in ("wrong_answers", "stale_answers"):
                 continue
+            key = "wrong" if c["metric"] == "wrong_answers" else "stale"
             for arm, v in c["arms"].items():
                 k = (c["block"], c["dataset"], arm)
                 vals = [r["value"] for r in v.get("rounds", []) if r.get("value") is not None]
-                acc[k][c["metric"]] = max([acc[k][c["metric"]]] + vals)
-                if c["metric"] == "wrong_answers":
+                acc[k][key + "_max"] = max([acc[k][key + "_max"]] + vals)
+                acc[k][key + "_sum"] += sum(vals)
+                if key == "wrong":
                     acc[k]["stages"] += 1
-    rows = [(b, d, arm, num(v["wrong_answers"]), num(v["stale_answers"]), int(v["stages"]))
-            for (b, d, arm), v in sorted(acc.items())]
-    return table(("Block", "Dataset", "Arm", "Wrong answers (largest round)", "Stale answers (largest round)",
-                  "Stage cells checked"), rows)
+    return acc
+
+
+def t_correctness(analyses) -> str:
+    """Wrong and stale answers per block, dataset and arm: the largest single round (in any one
+    stage) and the sum over all rounds and stages."""
+    rows = [(b, d, arm, count(v["wrong_max"]), count(v["wrong_sum"]), count(v["stale_max"]), count(v["stale_sum"]),
+             int(v["stages"])) for (b, d, arm), v in sorted(correctness_totals(analyses).items())]
+    return table(("Block", "Dataset", "Arm", "Wrong: largest single round", "Wrong: sum over all rounds and stages",
+                  "Stale: largest single round", "Stale: sum over all rounds and stages", "Stage cells checked"), rows)
+
+
+def s_correctness(analyses) -> str:
+    """One sentence on correctness, from the data: wrong answers and NOT_EQUIVALENT cells."""
+    acc = correctness_totals(analyses)
+    wrong = sum(v["wrong_sum"] for v in acc.values())
+    ne = sum(1 for *_, p, _ in iter_pairs(analyses) if p["class"] == "NOT_EQUIVALENT")
+    units = sum(len(r["repetitions"]) for _, a in analyses for r in a.get("import", []))
+    return (f"Wrong answers over every arm, round and stage: **{count(wrong)}**. NOT_EQUIVALENT cells: "
+            f"**{count(ne)}**. Block I import units: **{count(units)}**, every one with a correct first answer "
+            f"and the expected edges after restart.")
 
 
 def mechanism_for(cell: Dict[str, Any], pair: Dict[str, Any], rules: Sequence[Dict[str, Any]]) -> Tuple[str, str]:
@@ -372,11 +417,18 @@ def t_section6(analyses, rules) -> str:
 
 
 def t_section6_summary(analyses, rules) -> str:
-    """Section 6 cells counted by block, arm, stage and mechanism status."""
-    c = Counter()
+    """Section 6 cells counted by block, arm, stage and mechanism status, with the datasets and the
+    range of the paired change (the other arm against Knotrel; negative is the other arm lower)."""
+    c = defaultdict(list)
     for r in section6(analyses, rules, BETTER):
-        c[(r[0], r[1], r[4], r[8], "unexplained" if "unexplained" in r[15] else "explained")] += 1
-    return table(("Block", "Arm", "Stage", "Result", "Mechanism", "Cells"), [k + (v,) for k, v in sorted(c.items())])
+        c[(r[0], r[1], r[4], r[8], "unexplained" if "unexplained" in r[15] else "explained")].append(r)
+    rows = []
+    for k, rs in sorted(c.items()):
+        ch = sorted(float(r[9].rstrip(" %")) for r in rs if r[9] != "-")
+        rng = f"{pct(ch[0])} to {pct(ch[-1])}" if ch else "-"
+        rows.append(k + (len(rs), ", ".join(sorted({r[3] for r in rs})), rng))
+    return table(("Block", "Arm", "Stage", "Result", "Mechanism", "Cells", "Datasets",
+                  "Change range (other arm vs Knotrel; negative: lower value)"), rows)
 
 
 def t_level(analyses) -> str:
@@ -456,11 +508,11 @@ def t_g3_sensitivity(analyses) -> str:
     for s, a in analyses:
         for g in a.get("g3_sensitivity", []):
             for rule in g["rules"]:
-                rows.append((s, g["arm"], g["dataset"], g.get("stage", "-"), rule["rule"], num(rule["wrong"]),
-                             num(rule["stale"]), "yes" if rule["would_be_not_equivalent"] else "no",
+                rows.append((s, g["arm"], g["dataset"], g.get("stage", "-"), rule["rule"], count(rule["wrong"]),
+                             count(rule["stale"]), "yes" if rule["would_be_not_equivalent"] else "no",
                              num(g.get("lag_max_ms"))))
-    return table(("Session", "Arm", "Dataset", "Stage", "Rule", "Wrong", "Stale", "Would be NOT_EQUIVALENT",
-                  "Largest marker lag (ms)"), rows)
+    return table(("Session", "Arm", "Dataset", "Stage", "Rule", "Wrong: sum over rounds", "Stale: sum over rounds",
+                  "Would be NOT_EQUIVALENT", "Largest marker lag in any round (ms)"), rows)
 
 
 def g1_median(analyses, arm: str, dataset: str, stage: str, query_class: str, metric: str) -> Optional[Tuple[float, str]]:
@@ -496,6 +548,176 @@ def t_tradeoff(analyses) -> str:
                              "; ".join(parts)))
     return table(("Session", "Dataset", "Derived arm", "Stage", "Class", "Metric", "Unit",
                   "Absolute medians (different contracts: not a like-for-like comparison)"), rows)
+
+
+
+# -- readable summary (section 1) -------------------------------------------------------------
+#: Classes that put the Knotrel reference ahead of the other arm.
+WORSE = ("SLOWER", "LARGER")
+#: Margin classes: the analyzer compared the cell against the margins of PLAN 12.2.
+MARGIN_CLASSES = BETTER + WORSE + LEVEL + ("INCONCLUSIVE",)
+#: Summary topics: (label, stages, metric filter, ratio metric, what the ratio means).
+TOPICS: Tuple[Tuple[str, Tuple[str, ...], Tuple[str, ...], str, str], ...] = (
+    ("Queries only (R1, R16)", ("R1", "R16"), ("latency_", "throughput_"), "latency_p50_us",
+     "median latency, other ÷ Knotrel: above 1, Knotrel is faster"),
+    ("Updates (U)", ("U-B1", "U-B16", "U-B256", "U-bridge"), ("latency_", "throughput_", "update_ops"),
+     "latency_p50_us", "median commit latency, other ÷ Knotrel: above 1, Knotrel is faster"),
+    ("Moderate mixed load (M1–M3)", ("M1", "M2", "M3"), ("latency_", "throughput_"), "latency_p50_us",
+     "median latency, other ÷ Knotrel: above 1, Knotrel is faster"),
+    ("High mixed load (MH)", ("MH",), ("latency_", "throughput_", "success_"), "throughput_ok_per_s",
+     "answered requests per second, other ÷ Knotrel: above 1, the other arm answers more"),
+    ("Memory (whole stack, steady)", (), ("stack_total_steady_bytes",), "stack_total_steady_bytes",
+     "steady memory, other ÷ Knotrel: above 1, Knotrel uses less"),
+    ("CPU per successful request", (), ("stack_cpu_s_per_ok",), "stack_cpu_s_per_ok",
+     "CPU seconds per request, other ÷ Knotrel: above 1, Knotrel uses less"),
+)
+#: Summary columns: (block, other arm, Knotrel reference).
+SUMMARY_PAIRS = (("G1", "N4J-CY", "K-CF-D"), ("G1", "PG-CTE", "K-CF-D"), ("G1", "PG-BFS", "K-CF-D"),
+                 ("G1-R", "N4J-CY", "K-CF-D"), ("G1-R", "PG-CTE", "K-CF-D"), ("G2", "PG-CTE-U", "K-CF-M"),
+                 ("G3", "N4J-GDS", "PGK-F"))
+
+
+def summary_cell(analyses, block: str, x: str, y: str, topic) -> Optional[str]:
+    """One summary cell: counts of the topic's cells by direction, as the analyzer classed them, and
+    the median and range over those cells of the ratio of the two arms' medians on the topic's
+    ratio metric. A descriptive summary across cells (PLAN 12.3 forbids an aggregate estimate):
+    it says where the cells lie, never how large an overall effect is. SUPERSEDED and OVER_MAXIMUM
+    windows are left out, and so are cells with no margin class (they count as "no class")."""
+    _, stages, prefixes, rmetric, _ = topic
+    c = Counter()
+    ratios = []
+    for _, cell, p, sup in iter_pairs(analyses):
+        if sup or cell["block"] != block or p["x"] != x or p["y"] != y:
+            continue
+        if stages and cell["stage"] not in stages:
+            continue
+        if not any(cell["metric"].startswith(m) for m in prefixes):
+            continue
+        cls = p["class"]
+        if cls in ("SUPERSEDED", "OVER_MAXIMUM"):
+            continue
+        c["o" if cls in BETTER else "k" if cls in WORSE else "=" if cls in LEVEL else
+          "?" if cls == "INCONCLUSIVE" else "n"] += 1
+        if cell["metric"] == rmetric and cls in MARGIN_CLASSES:
+            mx, my = (cell["arms"].get(x) or {}).get("median"), (cell["arms"].get(y) or {}).get("median")
+            if mx is not None and my:
+                ratios.append(mx / my)
+    if not c:
+        return None
+    text = f"K {c['k']} · O {c['o']} · = {c['=']} · ? {c['?']} · n {c['n']}"
+    if ratios:
+        ratios.sort()
+        mid = ratios[len(ratios) // 2] if len(ratios) % 2 else (ratios[len(ratios) // 2 - 1] + ratios[len(ratios) // 2]) / 2
+        text += f"; {ratio(mid)} ({ratio(ratios[0])} to {ratio(ratios[-1])}, {len(ratios)} cells)"
+    return text
+
+
+def t_summary(analyses) -> str:
+    """Section 1 summary: one row per topic, one column per arm pair (see :func:`summary_cell`)."""
+    pairs = [pr for pr in SUMMARY_PAIRS if any(summary_cell(analyses, *pr, t) for t in TOPICS)]
+    rows = []
+    for t in TOPICS:
+        rows.append([f"**{t[0]}**<br>ratio: {t[4]}"] + [summary_cell(analyses, *pr, t) or "not measured" for pr in pairs])
+    return table(["Topic"] + [f"{b}: {x} vs {y}" for b, x, y in pairs], rows)
+
+
+def import_medians(analyses) -> Dict[Tuple[str, str], Dict[str, Optional[float]]]:
+    """Block I medians per (system, dataset)."""
+    return {(r["system"], r["dataset"]): {k: r[k]["median"] for k in ("load_s", "ready_s", "first_query_s",
+                                                                       "restart_to_ready_s")}
+            for _, a in analyses for r in a.get("import", [])}
+
+
+#: Block I systems whose timed step goes from CSV (or an empty server) to a queryable graph.
+FULL_LOADS = ("PG-L", "PG-U", "N4J", "K-D", "K-M")
+
+
+def s_kd_load(analyses) -> str:
+    """K-D's durable load against the other full loads (FULL_LOADS), from the data."""
+    m = import_medians(analyses)
+    datasets = sorted({d for _, d in m})
+    if not datasets:
+        return "_No block I results._"
+    slowest, notes = 0, []
+    for d in datasets:
+        vals = {sy: m[(sy, d)]["ready_s"] for sy in FULL_LOADS if (sy, d) in m and m[(sy, d)]["ready_s"] is not None}
+        if "K-D" not in vals:
+            continue
+        if max(vals, key=vals.get) == "K-D":
+            slowest += 1
+        others = {k: v for k, v in vals.items() if k != "K-D"}
+        if d.endswith("1000000") and others:
+            best = min(others, key=others.get)
+            notes.append(f"{d}: K-D {num(vals['K-D'])} s, fastest other full load {best} {num(others[best])} s "
+                         f"({ratio(vals['K-D'] / others[best])})")
+    return (f"K-D (Knotrel durable) has the slowest time to ready among the full loads ({', '.join(FULL_LOADS)}) on "
+            f"**{slowest} of {len(datasets)}** block I datasets. " + ("On the 1M graphs: " + "; ".join(notes) + "."
+                                                                      if notes else ""))
+
+
+def t_import_pivot(analyses, key: str) -> str:
+    """Block I median of ``key`` per dataset (rows) and system (columns), no interval."""
+    m = import_medians(analyses)
+    systems = [sy for sy in IMPORT_SCOPE if any(k[0] == sy for k in m)]
+    datasets = sorted({d for _, d in m})
+    return table(["Dataset"] + systems, [[d] + [num(m.get((sy, d), {}).get(key)) for sy in systems] for d in datasets])
+
+
+def t_mh_context(analyses) -> str:
+    """MH in G1 and G1-R, per window and arm: offered rate, share answered, share not sent, correct
+    answers per second, the CLIENT_LIMITED rounds and the median Q+s latency (measured from the
+    intended send time, so it includes the time a request waited in the client's queue)."""
+    want = ("offered_per_s", "success_pct", "failures_pct.not_sent", "throughput_correct_per_s")
+    by: Dict[Tuple[str, str, str, str], Dict[str, Any]] = defaultdict(dict)
+    for s, a in analyses:
+        for c in a["cells"]:
+            if c["stage"] != "MH" or c["block"] not in ("G1", "G1-R"):
+                continue
+            if c["metric"] in want or (c["metric"] == "latency_p50_us" and c["query_class"] == "Q+s"):
+                for arm, v in c["arms"].items():
+                    d = by[(s, c["block"], c["dataset"], arm)]
+                    d[c["metric"]] = v.get("median")
+                    if c["metric"] == "throughput_correct_per_s":
+                        d["cl"] = sum(1 for r in v.get("rounds", []) if r.get("client_limited"))
+                        d["n"] = len(v.get("rounds", []))
+    rows = []
+    for (s, b, d, arm), v in sorted(by.items()):
+        ns = v.get("failures_pct.not_sent")
+        rows.append((s, b, d, arm, num(v.get("offered_per_s")), num(v.get("success_pct")),
+                     "0 (none recorded)" if ns is None else num(ns), num(v.get("throughput_correct_per_s")),
+                     f"{v.get('cl', '-')}/{v.get('n', '-')}", num(v.get("latency_p50_us"))))
+    return table(("Session", "Block", "Dataset", "Arm", "Offered/s", "Answered %", "Not sent %", "Correct/s",
+                  "CLIENT_LIMITED rounds", "Q+s p50 µs (from intended send)"), rows)
+
+
+#: G1/G3 side-by-side metrics for the main text and for the appendix.
+G13_MAIN = (("offered_per_s", "-"), ("throughput_ok_per_s", "-"), ("latency_p50_us", "Q+s"), ("latency_p50_us", "Q+l"))
+
+
+def t_g1_g3(analyses, only: Optional[Sequence[Tuple[str, str]]] = None) -> str:
+    """PLAN 12.4: G1's and G3's absolute medians side by side, on the datasets and stages both
+    groups ran. Different contracts and different windows, and each group's open-loop rates come
+    from its own arms, so the offered rate is shown first. No ratio, no class, no pairing."""
+    g3 = defaultdict(dict)
+    g1 = defaultdict(dict)
+    for s, a in analyses:
+        for c in a["cells"]:
+            if c["block"] not in ("G1", "G3") or c.get("scope") != "pooled":
+                continue
+            if only and (c["metric"], c["query_class"]) not in only:
+                continue
+            k = (c["dataset"], c["stage"], c["query_class"], c["metric"], c["unit"])
+            for arm, v in c["arms"].items():
+                if v.get("median") is not None:
+                    (g1 if c["block"] == "G1" else g3)[k][arm] = (v["median"], s)
+    rows = []
+    for k in sorted(set(g3) & set(g1)):
+        d, st, qc, m, unit = k
+        side = lambda vals: "; ".join(f"{arm} {num(med)}" for arm, (med, _) in sorted(vals.items()))
+        sess = sorted({v[1] for v in g1[k].values()} | {v[1] for v in g3[k].values()})
+        rows.append((d, st, qc, m, unit, side(g1[k]), side(g3[k]), ", ".join(sess)))
+    return table(("Dataset", "Stage", "Class", "Metric", "Unit", "G1 medians (durable source of truth)",
+                  "G3 medians (derived service)", "Sessions"), rows)
 
 
 def cells_document(analyses) -> str:
@@ -615,23 +837,46 @@ def tables(analyses, rules, extra: Optional[Dict[str, Any]] = None) -> Dict[str,
         "import-scope": t_import_scope(analyses),
         "g3-sensitivity": t_g3_sensitivity(analyses),
         "tradeoff": t_tradeoff(analyses),
+        "summary": t_summary(analyses),
+        "correctness-sentence": s_correctness(analyses),
+        "kd-load-sentence": s_kd_load(analyses),
+        "import-ready": t_import_pivot(analyses, "ready_s"),
+        "import-restart": t_import_pivot(analyses, "restart_to_ready_s"),
+        "import-first-query": t_import_pivot(analyses, "first_query_s"),
+        "mh-context": t_mh_context(analyses),
+        "g1-g3": t_g1_g3(analyses, G13_MAIN),
+        "g1-g3-all": t_g1_g3(analyses),
     }
 
 
+#: A marker inside a line of text (a generated sentence).
+INLINE = re.compile(r"<!-- generated:([a-z0-9-]+) -->")
+
+
 def render(source: str, named: Dict[str, str]) -> str:
-    """Replace each line ``<!-- generated:NAME -->`` of ``source`` by table ``NAME``. An unknown
-    name is an error. The marker is kept as an HTML comment above the table, so the rendered file
-    can be rendered again only from its source."""
+    """Replace each line ``<!-- generated:NAME -->`` of ``source`` by table ``NAME``; the marker is
+    kept as an HTML comment above the table, so the rendered file can be rendered again only from
+    its source. A marker inside a line of text is replaced in place by ``NAME``, which must then be
+    a single line (a generated sentence). An unknown name is an error."""
+    def lookup(name: str) -> str:
+        if name not in named:
+            raise ValueError(f"report source: unknown table {name!r}")
+        return named[name]
+
+    def inline(m: "re.Match[str]") -> str:
+        text = lookup(m.group(1))
+        if "\n" in text:
+            raise ValueError(f"report source: {m.group(1)!r} has several lines and cannot be used inside a line")
+        return text
+
     out = []
     for line in source.splitlines():
         s = line.strip()
-        if s.startswith(MARKER) and s.endswith("-->"):
-            name = s[len(MARKER):-3].strip()
-            if name not in named:
-                raise ValueError(f"report source: unknown table {name!r}")
-            out += [f"<!-- table {name}, generated: do not edit -->", named[name]]
+        if s.startswith(MARKER) and s.endswith("-->") and INLINE.fullmatch(s):
+            name = INLINE.fullmatch(s).group(1)
+            out += [f"<!-- table {name}, generated: do not edit -->", lookup(name)]
         else:
-            out.append(line)
+            out.append(INLINE.sub(inline, line))
     return "\n".join(out) + "\n"
 
 

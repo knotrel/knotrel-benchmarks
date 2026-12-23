@@ -20,31 +20,89 @@ follows [`REPORT_TEMPLATE.md`](../REPORT_TEMPLATE.md); every section of the temp
 
 ## 1. Summary
 
-### 1.1 What was compared
+### 1.1 In plain words
 
-- **Knotrel 1.7.0:**
-  - K-CF-D: durable, `cluster-forest`;
-  - K-BFS-D: durable, BFS, the internal control of block K;
-  - K-CF-M: memory only;
-  - PGK-F: PostgreSQL feeding a standalone Knotrel.
-- **PostgreSQL 18:**
-  - PG-CTE: recursive CTE;
-  - PG-BFS: a BFS function, in the same observations as PG-CTE;
-  - PG-CTE-U: unlogged tables.
-- **Neo4j Community 2026.11:**
-  - N4J-CY: Cypher;
-  - N4J-GDS: Graph Data Science projection.
-- **Groups and datasets** (PLAN 11.1):
-  - G1: durable, three arms, eight generated datasets;
-  - G1-R: the G1 arms on three real-world graphs, analysed apart;
-  - K: Knotrel's internal control;
-  - G2: non-durable;
-  - G3: derived service with freshness;
-  - I: import and cold start.
-- **Host:** one Apple M3 Mac (section 2). It is not a server, and nothing here extends beyond
-  this host (section 9).
+**Who was compared.** On one Apple M3 Mac, each arm answered the same question on the same
+graphs: "are these two nodes connected?", while edges were added and removed. The arms:
+- **K-CF-D**: Knotrel 1.7.0, durable (every update is on disk before it is acknowledged). It is
+  Knotrel's arm in the main group, **G1**, against:
+  - **PG-CTE**: PostgreSQL 18 with a recursive SQL query;
+  - **PG-BFS**: PostgreSQL 18 with a breadth-first-search function, in the same runs as PG-CTE;
+  - **N4J-CY**: Neo4j Community 2026.11 with a Cypher query.
+- **G1-R** is the same three-way comparison on three real-world graphs.
+- **G2** compares the non-durable versions: **K-CF-M** (Knotrel in memory) against **PG-CTE-U**
+  (PostgreSQL with unlogged tables).
+- **G3** compares two derived services that follow a database:
+  - **PGK-F**: a Knotrel kept up to date from PostgreSQL by the feeder;
+  - **N4J-GDS**: a Neo4j Graph Data Science projection.
+- **Block K** compares two Knotrel engines (internal control). **Block I** times loading,
+  restart and the first answer.
 
-### 1.2 Conclusion
+**How to read the table.** Each cell counts, for one topic and one pair, how many paired cells the
+frozen analyzer classed in each direction (**formal** results):
+- **K**: favour Knotrel;
+- **O**: favour the other arm;
+- **=**: level (EQUIVALENT or SIMILAR);
+- **?**: INCONCLUSIVE;
+- **n**: no class, for example a tail percentile that is descriptive only, memory that could not
+  be validated, or a client-limited stage.
+
+The factor that follows is the median, and the lowest and highest, of the other arm's median
+divided by Knotrel's, over the cells that have a class. The topic row says which way is better. It
+is a **descriptive** summary of where the cells lie, never an estimate of an overall effect
+(PLAN 12.3 forbids aggregates). SUPERSEDED and OVER_MAXIMUM windows are left out. Every cell is
+in [`CELLS.md`](CELLS.md).
+
+<!-- generated:summary -->
+
+**What the table shows, in both directions:**
+- **Queries only (R1, R16).** Knotrel's arm is faster than every other system in almost every
+  classified cell. The few exceptions, mostly PG-BFS with 16 clients, are listed in section 6.
+- **Updates (U).** In G1 and G1-R, most cells are level or inconclusive, and the median factors stay
+  close to ×1. Knotrel is ahead in the rest, apart from a few PostgreSQL cells. In G2, Knotrel in
+  memory is ahead in most cells. PostgreSQL is ahead in two places (section 6): the
+  bridge-sequence latency and read-your-writes on some G1 graphs, and the CPU per single update
+  (G1 and G2).
+- **Moderate mixed load (M1–M3).** In G1 it is split. Neo4j and PostgreSQL are faster than K-CF-D
+  in many cells on some graphs, and Knotrel is faster on others; the factors span both directions.
+  Section 6 lists every cell where the other arm is ahead, with its dataset. In G1-R, G2 and G3,
+  no classified cell favours the other arm.
+- **High mixed load (MH). Neo4j is better on most G1 graphs.** At the high rate, K-CF-D answered
+  only part of the requests offered on most G1 graphs, while Neo4j answered all or nearly all.
+  The share answered per graph is in section 6. PostgreSQL's recursive query answered a small
+  share on most graphs. On the real-world graphs (G1-R) the MH cells have no class. Described only:
+  K-CF-D answered every request there, and Neo4j answered a small share on the road network.
+- **Memory.** Neo4j's whole stack used more memory than Knotrel's in every classified cell.
+  **PostgreSQL's memory could not be measured reliably** (the method failed its validation in S1),
+  so its memory cells have no class, and this report makes no memory claim about PostgreSQL. The
+  same holds in G3, where the PGK-F stack includes PostgreSQL.
+- **CPU per successful request.** Knotrel used less CPU per answered request in almost every
+  classified cell.
+- **Load, restart and first answer** (block I, **formal and descriptive**: 3 repetitions, no
+  interval). <!-- generated:kd-load-sentence --> Neo4j's times include starting its server, which
+  dominates on the smaller graphs. After loading, Knotrel's arms give the first answer fastest on
+  every graph. PostgreSQL's and Neo4j's first answers are slower, by orders of magnitude on the
+  larger graphs. Knotrel durable's restart grows with the graph's size. Each table is in section 5.1.
+  Two cautions: PGK-F and N4J-GDS time only a step on top of an already loaded database, and K-M's
+  restart is not comparable, because it keeps nothing.
+- **Correctness.** <!-- generated:correctness-sentence -->
+
+**Why "no prefer statement" does not mean "no differences".** The analyzer makes one statement per
+graph, group and arm pair, from a closed set and in a fixed order (PLAN 12.3, the CF5 rule):
+- **mixed results** comes first: at least one classified cell favours each side, whatever the
+  other cells say;
+- otherwise **insufficient evidence**, as soon as any cell of that graph has a class that carries no
+  evidence: CLIENT_LIMITED, a descriptive tail, unvalidated memory, an incomplete cell. The other
+  cells may all point one way;
+- only after these come **prefer** one side, no difference beyond the margins, or isolated
+  differences.
+
+Every graph has both directions somewhere (for example, Knotrel faster on queries and the other
+system faster under mixed load), or has a cell without evidence, so no statement reaches "prefer".
+The differences are real and often large, and the table above shows them. They do not all favour
+one system, and some cells cannot be classed.
+
+### 1.2 Statements
 
 <!-- generated:prefer-sentence -->
 
@@ -59,25 +117,27 @@ number of comparisons is given in 1.3.
 
 **Where Neo4j or PostgreSQL is better** (section 6): every such cell is listed with its effect.
 The evidence collected does not establish the mechanism of any of them, so all are marked
-**unexplained**. None is omitted.
+**unexplained**. Section 6 also gives what the evidence does establish about them. None is
+omitted.
 
 ### 1.3 Completeness
 
 <!-- generated:completeness -->
 
-**Every window of the plan's core matrix has a formal result.**
-- G1: 8 windows.
-- G1-R: 3.
-- K, G2 and G3: the four-quartet `-q4` windows of addendum A4.
-- I: 3.
+**Every window of the plan's core matrix ran, and every one but one has a formal classified
+result:**
+- G1: 8 windows, all classified.
+- G1-R: 3 windows. Two are classified. **`f-g1-r-snap-webgoogle` is descriptive only**: it ran over
+  its 75-minute maximum (OVER_MAXIMUM, addendum A1). Its cells are published in
+  [`CELLS.md`](CELLS.md) with that class and enter no statement, so web-Google has no formal result.
+- K, G2 and G3: the four-quartet `-q4` windows of addendum A4, all classified.
+- I: 3 repetitions, formal and descriptive (no interval).
 
 **Windows not run, and why.**
 - **Superseded by A4.** The S4 windows of K and of G2 sparse-d4 are analysed descriptively as
   SUPERSEDED. The one-quartet G2 hub and G3 windows were never run and were replaced.
 - **Spares not needed.** The two spare windows exist only to replace a STOPPED_NONCONFORMING
   window, and none occurred.
-- **One window over its maximum.** `f-g1-r-snap-webgoogle` ran 20 s over its 75-minute maximum.
-  It is descriptive (OVER_MAXIMUM), as addendum A1 decided.
 
 **Extended matrix (D2): not run, by the maintainer's choice.** D2 was the optional G1 windows on 1M
 ring, 1M fragmented, 1M sparse-d16 and three more 10k datasets. The maintainer decided on
@@ -102,7 +162,8 @@ evidence and pristine copies are kept as they are.
 
 ### 1.4 G1-R (real-world graphs)
 
-The real-world graphs are kept apart from the generated datasets (PLAN 11.1, r4):
+The real-world graphs are kept apart from the generated datasets (PLAN 11.1, r4). web-Google is
+descriptive only (1.3):
 
 <!-- generated:statements-g1r -->
 
@@ -159,25 +220,17 @@ retest 2 (A7, passed). Their session records are with the evidence (section 10).
 
 ## 3. Correctness
 
-The oracle and final-state checks of every arm and cell are in the analyses. The largest wrong
-and stale counts over rounds and stages are:
+<!-- generated:correctness-sentence -->
 
-<!-- generated:correctness -->
-
-G3 stale-bound sensitivity (PLAN 12.3, A1): only the 1 s bound decides. The 250 ms bound and the
-literal rule are shown for sensitivity.
-
-<!-- generated:g3-sensitivity -->
-
-**Observations not used**, with their reasons. Each INVALID observation was replaced by its
-repeat where one ran.
-
-<!-- generated:exclusions -->
-
-**INSUFFICIENT_SAMPLE cells** (R5-4). Their values and correctness are published, with no class
-and no part in any statement.
-
-<!-- generated:insufficient-sample -->
+The oracle and final-state checks of every arm, round and stage are in the analyses. Appendix C has:
+- per block, dataset and arm, the wrong and stale answers, both the largest single round in any one
+  stage and the sum over all rounds and stages;
+- the G3 stale-bound sensitivity (PLAN 12.3, A1). Only the 1 s bound decides. The 250 ms bound and
+  the literal rule are shown for sensitivity, and their counts are sums over rounds per stage;
+- the observations not used, with their reasons. Each INVALID observation was replaced by its
+  repeat where one ran;
+- the INSUFFICIENT_SAMPLE cells (R5-4). Their values and correctness are published, with no class
+  and no part in any statement.
 
 ## 4. Results by group (formal)
 
@@ -215,7 +268,21 @@ first answer, and the expected edges after restart.
 
 <!-- generated:import-scope -->
 
-<!-- generated:import -->
+**Time to ready** (`ready_s`, median seconds):
+
+<!-- generated:import-ready -->
+
+<!-- generated:kd-load-sentence -->
+
+**Restart to ready** (`restart_to_ready_s`, median seconds):
+
+<!-- generated:import-restart -->
+
+**First answer after ready** (`first_query_s`, median seconds):
+
+<!-- generated:import-first-query -->
+
+Appendix D gives every time with its range over the 3 repetitions, `load_s` and `index_s` included.
 
 **Comparing these times.**
 - **PGK-F and N4J-GDS time a derived step on top of an existing store.** Their `load_s` is not the
@@ -254,13 +321,45 @@ compares two Knotrel arms, so it has no such cell.
   are mixed read-write stages (M1–M3, MH). Profiles would need non-formal runs, and those need the
   maintainer's approval.
 
-**Count by arm, stage and result:**
+**Count by arm, stage and result.** Every cell is listed in Appendix B with its effect, interval,
+rounds, flags and session.
 
 <!-- generated:section6-summary -->
 
-**Every cell:**
+### 6.1 What the evidence does establish, apart from any mechanism
 
-<!-- generated:section6 -->
+**High mixed load (MH).** Most section 6 cells are N4J-CY in MH. "Unexplained" refers to the
+cause. Three facts about these cells are established by the evidence:
+- **K-CF-D did not answer every offered request.** MH runs open loop at a fixed rate. The load tool
+  allows at most 256 requests in flight. A request that finds 256 outstanding is recorded as
+  `not_sent`, and counts as a failure (PLAN 8.2). On most G1 graphs, K-CF-D left a large share of
+  the offered requests `not_sent`, while N4J-CY answered all or nearly all of them (table below).
+- **Latency runs from the intended send time** (PLAN 8.2). The time a request waits in the client's
+  queue counts against the system. K-CF-D's MH percentiles therefore include that client-side
+  backlog. They describe what a client would see at that rate, not the server's processing time
+  alone.
+- **The load tool was not the limit.** No round of these stages was CLIENT_LIMITED (table below).
+  The same 64 connections, in-flight budget and dispatcher served every arm.
+
+<!-- generated:mh-context -->
+
+**Product issues.** The behaviour is tracked in two product issues, which diagnose it outside the
+campaign:
+- [knotrel/knotrel#446](https://github.com/knotrel/knotrel/issues/446): saturation under high mixed
+  load in durable mode (requests not sent at `R_high`);
+- [knotrel/knotrel#445](https://github.com/knotrel/knotrel/issues/445): query latency and CPU under
+  concurrent durable updates, seen on fragmented graphs. Most of the M1–M3 cells above are on the
+  graphs where the offered rate was highest.
+
+**Hypothesis, not a finding:** durable updates hold the graph's exclusive lock through the log
+sync, so the durable write path serializes the queries behind it. This would fit the pattern: a
+ceiling on answered requests whatever the graph, and the in-memory engine (K-CF-M, G2) showing no
+such loss. **The campaign's evidence does not test it.** It is to be confirmed or refuted by the
+profiling in knotrel#446 and #445, and until then every cell stays **unexplained**.
+
+**Other section 6 cells.** PG-BFS with 16 clients (R16), PostgreSQL in single updates and the
+bridge sequence (U), and PG-CTE-U in single updates (G2) have no established context beyond their
+cells.
 
 **Cells where a PostgreSQL or Neo4j arm is EQUIVALENT or SIMILAR to Knotrel.** A dedicated
 service that gives no benefit there is a finding too. Counted per dataset here, and listed in
@@ -272,16 +371,19 @@ full in Appendix A.
 
 ## 7. Trade-off view across contracts (descriptive)
 
-These are absolute medians only: no ratio, no class, no pairing, since the values come from
-different windows (PLAN 12.4). Values from G1 are labelled with their session.
+PLAN 12.4 puts the durable source of truth (G1) and the derived services (G3) side by side, on the
+graphs and stages both groups ran. These are absolute medians only: no ratio, no class, no pairing.
+They come from different windows and different contracts.
+- **Each group's open-loop rate comes from its own arms** (PLAN 8.1), so M1 and M2 ran at very
+  different offered rates in G1 and G3. The offered rate is the first row of each stage. A latency
+  at a different rate is not a like-for-like comparison.
+- R16 is closed loop with 16 clients in both groups.
 
-The frozen analyzer emits these rows for G3's stage L only. Stage L does not exist in G1, so the
-G1 side of each row reads "not measured in G1". PLAN 12.4 also asks for query latency and
-throughput side by side. Those are the absolute medians of G1's and G3's own cells in
-[`CELLS.md`](CELLS.md), placed side by side here with no pairing. A table built from those cells
-would be a generator addition, not an analyzer change.
+<!-- generated:g1-g3 -->
 
-<!-- generated:tradeoff -->
+Appendix E has the same view for every query class and every metric both groups share. It also
+has the analyzer's own trade-off rows, which cover G3's stage L. Stage L does not exist in G1, so
+the G1 side of those rows reads "not measured in G1".
 
 ## 8. Operating ranges
 
@@ -306,6 +408,11 @@ The counts below are observations within the measured scope, never general rules
 - a general ranking.
 
 **Found during collection.**
+- **Knotrel durable under mixed load:** query latency under concurrent durable updates, and the
+  ceiling on answered requests at the high rate (section 6.1;
+  [knotrel/knotrel#445](https://github.com/knotrel/knotrel/issues/445),
+  [knotrel/knotrel#446](https://github.com/knotrel/knotrel/issues/446)). The mechanism is not
+  established.
 - **PostgreSQL memory:** the method failed validation in S1, so totals are upper bounds and
   6 GB compliance is unresolved.
 - **The disclosures of A6 and A7** (section 2.2).
@@ -331,10 +438,8 @@ toolchain. Analyzer: `scripts/analyze_xcomp.py`, SHA-256
 `d6fc87b4fd8c37bf1fcd257771a43cf78a8c606d676d32addf9d780859eb0143` (A4; no later addendum changes
 it).
 
-**Seeds.** These are the campaign seed and the per-window order seeds. A4's seeds are the first 31
-bits of SHA-256 of `"1518:<window>"`.
-
-<!-- generated:seeds -->
+**Seeds.** The campaign seed and every window's order seed are in Appendix F. A4's seeds are the
+first 31 bits of SHA-256 of `"1518:<window>"`.
 
 **Deterministic inputs.** The generated datasets and traces come from the campaign's generators
 and seeds. The real-world graphs come from `scripts/xcomp_r4_rebuild.sh`, checked against
@@ -388,9 +493,7 @@ They are bounded by:
 
 The spread over rounds is in every cell of [`CELLS.md`](CELLS.md).
 
-**Windows behind this report:**
-
-<!-- generated:windows -->
+The windows behind this report, with their status and use, are in Appendix F.
 
 ## 11. Follow-up
 
@@ -417,3 +520,53 @@ approves them. They would explain cells and change no result.
 ## Appendix A. Every EQUIVALENT or SIMILAR cell of a PostgreSQL or Neo4j arm against Knotrel
 
 <!-- generated:level-cells -->
+
+## Appendix B. Every cell where a PostgreSQL or Neo4j arm is better (section 6)
+
+<!-- generated:section6 -->
+
+## Appendix C. Correctness in full (section 3)
+
+### C.1 Wrong and stale answers
+
+<!-- generated:correctness -->
+
+### C.2 G3 stale-bound sensitivity
+
+<!-- generated:g3-sensitivity -->
+
+### C.3 Observations not used
+
+<!-- generated:exclusions -->
+
+### C.4 INSUFFICIENT_SAMPLE cells
+
+<!-- generated:insufficient-sample -->
+
+## Appendix D. Block I in full (section 5.1)
+
+Median and range of the 3 repetitions, in seconds, with no interval.
+
+<!-- generated:import -->
+
+## Appendix E. Trade-off view in full (section 7)
+
+### E.1 G1 and G3 side by side, every shared metric
+
+<!-- generated:g1-g3-all -->
+
+### E.2 The analyzer's trade-off rows (G3 stage L)
+
+Values from G1 are labelled with their session.
+
+<!-- generated:tradeoff -->
+
+## Appendix F. Seeds and windows (section 10)
+
+### F.1 Seeds
+
+<!-- generated:seeds -->
+
+### F.2 Windows
+
+<!-- generated:windows -->

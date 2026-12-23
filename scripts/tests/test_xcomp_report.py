@@ -114,6 +114,41 @@ class ReportTests(unittest.TestCase):
         doc = xr.cells_document([("S", analysis([cell("G1", "d", "M1", "latency_p50_us", [bare])]))])
         self.assertIn("| -/- | - | CLIENT_LIMITED | - |", doc)
 
+    def test_counts_are_exact_integers_and_large_values_readable(self):
+        self.assertEqual(xr.count(1070.0), "1,070")
+        self.assertEqual(xr.count(None), "-")
+        self.assertEqual(xr.num(10223.4), "10,200")
+        self.assertEqual(xr.num(1.36e6), "1,360,000")
+        self.assertEqual(xr.num(0.0676), "0.0676")
+
+    def test_correctness_reports_largest_round_and_sum(self):
+        c = {"block": "G3", "dataset": "d", "stage": "M1", "query_class": "-", "metric": "stale_answers",
+             "unit": "count", "pairs": [],
+             "arms": {"N4J-GDS": {"rounds": [{"value": 156.0}, {"value": 900.0}, {"value": 14.0}]}}}
+        w = dict(c, metric="wrong_answers", arms={"N4J-GDS": {"rounds": [{"value": 0.0}]}})
+        out = xr.t_correctness([("S", analysis([c, w]))])
+        self.assertIn("| G3 | d | N4J-GDS | 0 | 0 | 900 | 1,070 | 1 |", out)
+
+    def test_summary_counts_directions_and_ratio_of_medians(self):
+        def pc(stage, metric, cls, mx, my):
+            p = {"x": "N4J-CY", "y": "K-CF-D", "class": cls, "rounds": [{"round": 0, "window": "w1"}]}
+            c = cell("G1", "d", stage, metric, [p])
+            c["arms"] = {"N4J-CY": {"median": mx}, "K-CF-D": {"median": my}}
+            return c
+        a = analysis([pc("R1", "latency_p50_us", "SLOWER", 300.0, 100.0),
+                      pc("R16", "latency_p50_us", "FASTER", 50.0, 100.0),
+                      pc("R16", "latency_p95_us", "TAIL_DESCRIPTIVE", 1.0, 1.0)])
+        got = xr.summary_cell([("S", a)], "G1", "N4J-CY", "K-CF-D", xr.TOPICS[0])
+        self.assertEqual(got, "K 1 · O 1 · = 0 · ? 0 · n 1; ×1.8 (×0.5 to ×3, 2 cells)")
+        self.assertIsNone(xr.summary_cell([("S", a)], "G2", "PG-CTE-U", "K-CF-M", xr.TOPICS[0]))
+
+    def test_render_replaces_an_inline_sentence_and_refuses_a_table_inside_a_line(self):
+        self.assertEqual(xr.render("- a <!-- generated:s --> b", {"s": "X."}), "- a X. b\n")
+        with self.assertRaises(ValueError):
+            xr.render("- a <!-- generated:t --> b", {"t": "| h |\n| --- |"})
+        with self.assertRaises(ValueError):
+            xr.render("- a <!-- generated:nope --> b", {})
+
     def test_render_replaces_markers_and_refuses_unknown_ones(self):
         self.assertEqual(xr.render("a\n<!-- generated:x -->\nb", {"x": "T"}),
                          "a\n<!-- table x, generated: do not edit -->\nT\nb\n")

@@ -20,31 +20,97 @@ follows [`REPORT_TEMPLATE.md`](../REPORT_TEMPLATE.md); every section of the temp
 
 ## 1. Summary
 
-### 1.1 What was compared
+### 1.1 In plain words
 
-- **Knotrel 1.7.0:**
-  - K-CF-D: durable, `cluster-forest`;
-  - K-BFS-D: durable, BFS, the internal control of block K;
-  - K-CF-M: memory only;
-  - PGK-F: PostgreSQL feeding a standalone Knotrel.
-- **PostgreSQL 18:**
-  - PG-CTE: recursive CTE;
-  - PG-BFS: a BFS function, in the same observations as PG-CTE;
-  - PG-CTE-U: unlogged tables.
-- **Neo4j Community 2026.11:**
-  - N4J-CY: Cypher;
-  - N4J-GDS: Graph Data Science projection.
-- **Groups and datasets** (PLAN 11.1):
-  - G1: durable, three arms, eight generated datasets;
-  - G1-R: the G1 arms on three real-world graphs, analysed apart;
-  - K: Knotrel's internal control;
-  - G2: non-durable;
-  - G3: derived service with freshness;
-  - I: import and cold start.
-- **Host:** one Apple M3 Mac (section 2). It is not a server, and nothing here extends beyond
-  this host (section 9).
+**Who was compared.** On one Apple M3 Mac, each arm answered the same question on the same
+graphs: "are these two nodes connected?", while edges were added and removed. The arms:
+- **K-CF-D**: Knotrel 1.7.0, durable (every update is on disk before it is acknowledged). It is
+  Knotrel's arm in the main group, **G1**, against:
+  - **PG-CTE**: PostgreSQL 18 with a recursive SQL query;
+  - **PG-BFS**: PostgreSQL 18 with a breadth-first-search function, in the same runs as PG-CTE;
+  - **N4J-CY**: Neo4j Community 2026.11 with a Cypher query.
+- **G1-R** is the same three-way comparison on three real-world graphs.
+- **G2** compares the non-durable versions: **K-CF-M** (Knotrel in memory) against **PG-CTE-U**
+  (PostgreSQL with unlogged tables).
+- **G3** compares two derived services that follow a database:
+  - **PGK-F**: a Knotrel kept up to date from PostgreSQL by the feeder;
+  - **N4J-GDS**: a Neo4j Graph Data Science projection.
+- **Block K** compares two Knotrel engines (internal control). **Block I** times loading,
+  restart and the first answer.
 
-### 1.2 Conclusion
+**How to read the table.** Each cell counts, for one topic and one pair, how many paired cells the
+frozen analyzer classed in each direction (**formal** results):
+- **K**: favour Knotrel;
+- **O**: favour the other arm;
+- **=**: level (EQUIVALENT or SIMILAR);
+- **?**: INCONCLUSIVE;
+- **n**: no class, for example a tail percentile that is descriptive only, memory that could not
+  be validated, or a client-limited stage.
+
+The factor that follows is the median, and the lowest and highest, of the other arm's median
+divided by Knotrel's, over the cells that have a class. The topic row says which way is better. It
+is a **descriptive** summary of where the cells lie, never an estimate of an overall effect
+(PLAN 12.3 forbids aggregates). SUPERSEDED and OVER_MAXIMUM windows are left out. Every cell is
+in [`CELLS.md`](CELLS.md).
+
+<!-- table summary, generated: do not edit -->
+| Topic | G1: N4J-CY vs K-CF-D | G1: PG-CTE vs K-CF-D | G1: PG-BFS vs K-CF-D | G1-R: N4J-CY vs K-CF-D | G1-R: PG-CTE vs K-CF-D | G2: PG-CTE-U vs K-CF-M | G3: N4J-GDS vs PGK-F |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Queries only (R1, R16)**<br>ratio: median latency, other ÷ Knotrel: above 1, Knotrel is faster | K 147 · O 0 · = 1 · ? 2 · n 28; ×2.4 (×0.9 to ×638, 46 cells) | K 91 · O 1 · = 0 · ? 2 · n 84; ×216 (×0.63 to ×51,088, 46 cells) | K 148 · O 6 · = 2 · ? 4 · n 18; ×3.7 (×0.31 to ×1,067, 50 cells) | K 27 · O 0 · = 0 · ? 0 · n 13; ×9.9 (×1.7 to ×6,584, 12 cells) | K 14 · O 0 · = 0 · ? 0 · n 26; ×6.5 (×1.6 to ×50,496, 9 cells) | not measured | K 26 · O 0 · = 0 · ? 0 · n 0; ×2.1 (×2 to ×2.1, 8 cells) |
+| **Updates (U)**<br>ratio: median commit latency, other ÷ Knotrel: above 1, Knotrel is faster | K 24 · O 0 · = 39 · ? 70 · n 51; ×1.1 (×0.73 to ×4.6, 35 cells) | K 53 · O 1 · = 18 · ? 61 · n 51; ×1.2 (×0.62 to ×1.4, 35 cells) | not measured | K 9 · O 0 · = 20 · ? 8 · n 9; ×1 (×0.84 to ×1.6, 9 cells) | K 18 · O 0 · = 4 · ? 15 · n 9; ×1.2 (×0.88 to ×1.3, 9 cells) | K 29 · O 0 · = 8 · ? 1 · n 8; ×1.8 (×0.96 to ×3.2, 10 cells) | not measured |
+| **Moderate mixed load (M1–M3)**<br>ratio: median latency, other ÷ Knotrel: above 1, Knotrel is faster | K 55 · O 40 · = 33 · ? 35 · n 245; ×1.1 (×0.079 to ×102, 105 cells) | K 54 · O 14 · = 25 · ? 15 · n 300; ×1.9 (×0.061 to ×2,928, 77 cells) | K 21 · O 4 · = 5 · ? 6 · n 98; ×1.9 (×0.081 to ×50, 25 cells) | K 15 · O 0 · = 9 · ? 3 · n 63; ×2.6 (×0.97 to ×1,536, 20 cells) | K 12 · O 0 · = 7 · ? 4 · n 67; ×4.4 (×0.94 to ×6,448, 16 cells) | K 34 · O 0 · = 6 · ? 1 · n 70; ×4.7 (×1.1 to ×3,256, 35 cells) | K 21 · O 0 · = 5 · ? 2 · n 48; ×2.2 (×1 to ×3.6, 24 cells) |
+| **High mixed load (MH)**<br>ratio: answered requests per second, other ÷ Knotrel: above 1, the other arm answers more | K 1 · O 58 · = 1 · ? 2 · n 75; ×1.6 (×1 to ×1.9, 6 cells) | K 0 · O 5 · = 0 · ? 1 · n 131; ×1.7 (×1.7 to ×1.7, 1 cells) | not measured | K 0 · O 0 · = 0 · ? 0 · n 38 | K 0 · O 0 · = 0 · ? 0 · n 38 | K 0 · O 0 · = 0 · ? 0 · n 38 | not measured |
+| **Memory (whole stack, steady)**<br>ratio: steady memory, other ÷ Knotrel: above 1, Knotrel uses less | K 63 · O 0 · = 0 · ? 0 · n 17; ×42 (×6.4 to ×164, 63 cells) | K 0 · O 0 · = 0 · ? 0 · n 80 | K 0 · O 0 · = 0 · ? 0 · n 24 | K 18 · O 0 · = 0 · ? 0 · n 2; ×11 (×7.7 to ×17, 18 cells) | K 0 · O 0 · = 0 · ? 0 · n 20 | K 0 · O 0 · = 0 · ? 0 · n 16 | K 0 · O 0 · = 0 · ? 0 · n 8 |
+| **CPU per successful request**<br>ratio: CPU seconds per request, other ÷ Knotrel: above 1, Knotrel uses less | K 63 · O 0 · = 0 · ? 0 · n 17; ×4.4 (×1.6 to ×634, 63 cells) | K 59 · O 1 · = 2 · ? 1 · n 17; ×133 (×0.73 to ×37,628, 63 cells) | K 21 · O 0 · = 0 · ? 0 · n 3; ×35 (×6.9 to ×319, 21 cells) | K 18 · O 0 · = 0 · ? 0 · n 2; ×29 (×2 to ×2,186, 18 cells) | K 18 · O 0 · = 0 · ? 0 · n 2; ×897 (×1.4 to ×25,619, 18 cells) | K 12 · O 2 · = 0 · ? 0 · n 2; ×200 (×0.6 to ×2,289, 14 cells) | K 8 · O 0 · = 0 · ? 0 · n 0; ×18 (×4.6 to ×29, 8 cells) |
+
+**What the table shows, in both directions:**
+- **Queries only (R1, R16).** Knotrel's arm is faster than every other system in almost every
+  classified cell. The few exceptions, mostly PG-BFS with 16 clients, are listed in section 6.
+- **Updates (U).** In G1 and G1-R, most cells are level or inconclusive, and the median factors stay
+  close to ×1. Knotrel is ahead in the rest, apart from a few PostgreSQL cells. In G2, Knotrel in
+  memory is ahead in most cells. PostgreSQL is ahead in two places (section 6): the
+  bridge-sequence latency and read-your-writes on some G1 graphs, and the CPU per single update
+  (G1 and G2).
+- **Moderate mixed load (M1–M3).** In G1 it is split. Neo4j and PostgreSQL are faster than K-CF-D
+  in many cells on some graphs, and Knotrel is faster on others; the factors span both directions.
+  Section 6 lists every cell where the other arm is ahead, with its dataset. In G1-R, G2 and G3,
+  no classified cell favours the other arm.
+- **High mixed load (MH). Neo4j is better on most G1 graphs.** At the high rate, K-CF-D answered
+  only part of the requests offered on most G1 graphs, while Neo4j answered all or nearly all.
+  The share answered per graph is in section 6. PostgreSQL's recursive query answered a small
+  share on most graphs. On the real-world graphs (G1-R) the MH cells have no class. Described only:
+  K-CF-D answered every request there, and Neo4j answered a small share on the road network.
+- **Memory.** Neo4j's whole stack used more memory than Knotrel's in every classified cell.
+  **PostgreSQL's memory could not be measured reliably** (the method failed its validation in S1),
+  so its memory cells have no class, and this report makes no memory claim about PostgreSQL. The
+  same holds in G3, where the PGK-F stack includes PostgreSQL.
+- **CPU per successful request.** Knotrel used less CPU per answered request in almost every
+  classified cell.
+- **Load, restart and first answer** (block I, **formal and descriptive**: 3 repetitions, no
+  interval). K-D (Knotrel durable) has the slowest time to ready among the full loads (PG-L, PG-U, N4J, K-D, K-M) on **2 of 8** block I datasets. On the 1M graphs: hub-1000000: K-D 28.3 s, fastest other full load PG-U 3.59 s (×7.9); sparse-d4-1000000: K-D 17.2 s, fastest other full load PG-U 1.96 s (×8.8). Neo4j's times include starting its server, which
+  dominates on the smaller graphs. After loading, Knotrel's arms give the first answer fastest on
+  every graph. PostgreSQL's and Neo4j's first answers are slower, by orders of magnitude on the
+  larger graphs. Knotrel durable's restart grows with the graph's size. Each table is in section 5.1.
+  Two cautions: PGK-F and N4J-GDS time only a step on top of an already loaded database, and K-M's
+  restart is not comparable, because it keeps nothing.
+- **Correctness.** Wrong answers over every arm, round and stage: **0**. NOT_EQUIVALENT cells: **0**. Block I import units: **168**, every one with a correct first answer and the expected edges after restart.
+
+**Why "no prefer statement" does not mean "no differences".** The analyzer makes one statement per
+graph, group and arm pair, from a closed set and in a fixed order (PLAN 12.3, the CF5 rule):
+- **mixed results** comes first: at least one classified cell favours each side, whatever the
+  other cells say;
+- otherwise **insufficient evidence**, as soon as any cell of that graph has a class that carries no
+  evidence: CLIENT_LIMITED, a descriptive tail, unvalidated memory, an incomplete cell. The other
+  cells may all point one way;
+- only after these come **prefer** one side, no difference beyond the margins, or isolated
+  differences.
+
+Every graph has both directions somewhere (for example, Knotrel faster on queries and the other
+system faster under mixed load), or has a cell without evidence, so no statement reaches "prefer".
+The differences are real and often large, and the table above shows them. They do not all favour
+one system, and some cells cannot be classed.
+
+### 1.2 Statements
 
 <!-- table prefer-sentence, generated: do not edit -->
 No statement of the campaign is `prefer <arm>` or `prefer reference`: no "prefer" conclusion comes out of the formal collection.
@@ -68,7 +134,8 @@ number of comparisons is given in 1.3.
 
 **Where Neo4j or PostgreSQL is better** (section 6): every such cell is listed with its effect.
 The evidence collected does not establish the mechanism of any of them, so all are marked
-**unexplained**. None is omitted.
+**unexplained**. Section 6 also gives what the evidence does establish about them. None is
+omitted.
 
 ### 1.3 Completeness
 
@@ -87,19 +154,20 @@ The evidence collected does not establish the mechanism of any of them, so all a
 | NOT_EQUIVALENT arm observations | 0 |
 | observations not used (exclusions) | 26 |
 
-**Every window of the plan's core matrix has a formal result.**
-- G1: 8 windows.
-- G1-R: 3.
-- K, G2 and G3: the four-quartet `-q4` windows of addendum A4.
-- I: 3.
+**Every window of the plan's core matrix ran, and every one but one has a formal classified
+result:**
+- G1: 8 windows, all classified.
+- G1-R: 3 windows. Two are classified. **`f-g1-r-snap-webgoogle` is descriptive only**: it ran over
+  its 75-minute maximum (OVER_MAXIMUM, addendum A1). Its cells are published in
+  [`CELLS.md`](CELLS.md) with that class and enter no statement, so web-Google has no formal result.
+- K, G2 and G3: the four-quartet `-q4` windows of addendum A4, all classified.
+- I: 3 repetitions, formal and descriptive (no interval).
 
 **Windows not run, and why.**
 - **Superseded by A4.** The S4 windows of K and of G2 sparse-d4 are analysed descriptively as
   SUPERSEDED. The one-quartet G2 hub and G3 windows were never run and were replaced.
 - **Spares not needed.** The two spare windows exist only to replace a STOPPED_NONCONFORMING
   window, and none occurred.
-- **One window over its maximum.** `f-g1-r-snap-webgoogle` ran 20 s over its 75-minute maximum.
-  It is descriptive (OVER_MAXIMUM), as addendum A1 decided.
 
 **Extended matrix (D2): not run, by the maintainer's choice.** D2 was the optional G1 windows on 1M
 ring, 1M fragmented, 1M sparse-d16 and three more 10k datasets. The maintainer decided on
@@ -142,7 +210,8 @@ evidence and pristine copies are kept as they are.
 
 ### 1.4 G1-R (real-world graphs)
 
-The real-world graphs are kept apart from the generated datasets (PLAN 11.1, r4):
+The real-world graphs are kept apart from the generated datasets (PLAN 11.1, r4). web-Google is
+descriptive only (1.3):
 
 <!-- table statements-g1r, generated: do not edit -->
 | Session | Block | Topology | Arm | Reference | Statement | Cells | Classes | Named cells |
@@ -229,193 +298,18 @@ retest 2 (A7, passed). Their session records are with the evidence (section 10).
 
 ## 3. Correctness
 
-The oracle and final-state checks of every arm and cell are in the analyses. The largest wrong
-and stale counts over rounds and stages are:
+<!-- table correctness-sentence, generated: do not edit -->
+Wrong answers over every arm, round and stage: **0**. NOT_EQUIVALENT cells: **0**. Block I import units: **168**, every one with a correct first answer and the expected edges after restart.
 
-<!-- table correctness, generated: do not edit -->
-| Block | Dataset | Arm | Wrong answers (largest round) | Stale answers (largest round) | Stage cells checked |
-| --- | --- | --- | --- | --- | --- |
-| G1 | fragmented-100000 | K-CF-D | 0 | 0 | 10 |
-| G1 | fragmented-100000 | N4J-CY | 0 | 0 | 10 |
-| G1 | fragmented-100000 | PG-BFS | 0 | 0 | 3 |
-| G1 | fragmented-100000 | PG-CTE | 0 | 0 | 10 |
-| G1 | hub-100000 | K-CF-D | 0 | 0 | 10 |
-| G1 | hub-100000 | N4J-CY | 0 | 0 | 10 |
-| G1 | hub-100000 | PG-BFS | 0 | 0 | 3 |
-| G1 | hub-100000 | PG-CTE | 0 | 0 | 10 |
-| G1 | hub-1000000 | K-CF-D | 0 | 0 | 10 |
-| G1 | hub-1000000 | N4J-CY | 0 | 0 | 10 |
-| G1 | hub-1000000 | PG-BFS | 0 | 0 | 3 |
-| G1 | hub-1000000 | PG-CTE | 0 | 0 | 10 |
-| G1 | ring-100000 | K-CF-D | 0 | 0 | 10 |
-| G1 | ring-100000 | N4J-CY | 0 | 0 | 10 |
-| G1 | ring-100000 | PG-BFS | 0 | 0 | 3 |
-| G1 | ring-100000 | PG-CTE | 0 | 0 | 10 |
-| G1 | sparse-d16-100000 | K-CF-D | 0 | 0 | 10 |
-| G1 | sparse-d16-100000 | N4J-CY | 0 | 0 | 10 |
-| G1 | sparse-d16-100000 | PG-BFS | 0 | 0 | 3 |
-| G1 | sparse-d16-100000 | PG-CTE | 0 | 0 | 10 |
-| G1 | sparse-d4-10000 | K-CF-D | 0 | 0 | 10 |
-| G1 | sparse-d4-10000 | N4J-CY | 0 | 0 | 10 |
-| G1 | sparse-d4-10000 | PG-BFS | 0 | 0 | 3 |
-| G1 | sparse-d4-10000 | PG-CTE | 0 | 0 | 10 |
-| G1 | sparse-d4-100000 | K-CF-D | 0 | 0 | 10 |
-| G1 | sparse-d4-100000 | N4J-CY | 0 | 0 | 10 |
-| G1 | sparse-d4-100000 | PG-BFS | 0 | 0 | 3 |
-| G1 | sparse-d4-100000 | PG-CTE | 0 | 0 | 10 |
-| G1 | sparse-d4-1000000 | K-CF-D | 0 | 0 | 10 |
-| G1 | sparse-d4-1000000 | N4J-CY | 0 | 0 | 10 |
-| G1 | sparse-d4-1000000 | PG-BFS | 0 | 0 | 3 |
-| G1 | sparse-d4-1000000 | PG-CTE | 0 | 0 | 10 |
-| G1-R | snap-amazon | K-CF-D | 0 | 0 | 10 |
-| G1-R | snap-amazon | N4J-CY | 0 | 0 | 10 |
-| G1-R | snap-amazon | PG-BFS | 0 | 0 | 3 |
-| G1-R | snap-amazon | PG-CTE | 0 | 0 | 10 |
-| G1-R | snap-roadpa-1m | K-CF-D | 0 | 0 | 10 |
-| G1-R | snap-roadpa-1m | N4J-CY | 0 | 0 | 10 |
-| G1-R | snap-roadpa-1m | PG-BFS | 0 | 0 | 3 |
-| G1-R | snap-roadpa-1m | PG-CTE | 0 | 0 | 10 |
-| G1-R | snap-webgoogle | K-CF-D | 0 | 0 | 10 |
-| G1-R | snap-webgoogle | N4J-CY | 0 | 0 | 10 |
-| G1-R | snap-webgoogle | PG-BFS | 0 | 0 | 3 |
-| G1-R | snap-webgoogle | PG-CTE | 0 | 0 | 10 |
-| G2 | hub-100000 | K-CF-M | 0 | 0 | 8 |
-| G2 | hub-100000 | PG-CTE-U | 0 | 0 | 8 |
-| G2 | sparse-d4-100000 | K-CF-M | 0 | 0 | 16 |
-| G2 | sparse-d4-100000 | PG-CTE-U | 0 | 0 | 16 |
-| G3 | hub-100000 | N4J-GDS | 0 | 156 | 4 |
-| G3 | hub-100000 | PGK-F | 0 | 44 | 4 |
-| G3 | sparse-d4-100000 | N4J-GDS | 0 | 171 | 4 |
-| G3 | sparse-d4-100000 | PGK-F | 0 | 63 | 4 |
-| K | hub-100000 | K-BFS-D | 0 | 0 | 14 |
-| K | hub-100000 | K-CF-D | 0 | 0 | 14 |
-| K | ring-100000 | K-BFS-D | 0 | 0 | 14 |
-| K | ring-100000 | K-CF-D | 0 | 0 | 14 |
-| K | sparse-d4-100000 | K-BFS-D | 0 | 0 | 14 |
-| K | sparse-d4-100000 | K-CF-D | 0 | 0 | 14 |
-
-G3 stale-bound sensitivity (PLAN 12.3, A1): only the 1 s bound decides. The 250 ms bound and the
-literal rule are shown for sensitivity.
-
-<!-- table g3-sensitivity, generated: do not edit -->
-| Session | Arm | Dataset | Stage | Rule | Wrong | Stale | Would be NOT_EQUIVALENT | Largest marker lag (ms) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| S5a4 | N4J-GDS | hub-100000 | M1 | 1 s (main) | 0 | 1.07e+03 | no | 107 |
-| S5a4 | N4J-GDS | hub-100000 | M1 | 250 ms | 0 | 1.07e+03 | no | 107 |
-| S5a4 | N4J-GDS | hub-100000 | M1 | literal (largest marker lag) | 92 | 978 | yes | 107 |
-| S5a4 | N4J-GDS | hub-100000 | M2 | 1 s (main) | 0 | 70 | no | 99 |
-| S5a4 | N4J-GDS | hub-100000 | M2 | 250 ms | 0 | 70 | no | 99 |
-| S5a4 | N4J-GDS | hub-100000 | M2 | literal (largest marker lag) | 0 | 70 | no | 99 |
-| S5a4 | N4J-GDS | sparse-d4-100000 | M1 | 1 s (main) | 0 | 1.22e+03 | no | 117 |
-| S5a4 | N4J-GDS | sparse-d4-100000 | M1 | 250 ms | 0 | 1.22e+03 | no | 117 |
-| S5a4 | N4J-GDS | sparse-d4-100000 | M1 | literal (largest marker lag) | 38 | 1.18e+03 | yes | 117 |
-| S5a4 | N4J-GDS | sparse-d4-100000 | M2 | 1 s (main) | 0 | 47 | no | 126 |
-| S5a4 | N4J-GDS | sparse-d4-100000 | M2 | 250 ms | 0 | 47 | no | 126 |
-| S5a4 | N4J-GDS | sparse-d4-100000 | M2 | literal (largest marker lag) | 0 | 47 | no | 126 |
-| S5a4 | PGK-F | hub-100000 | M1 | 1 s (main) | 0 | 332 | no | 50.2 |
-| S5a4 | PGK-F | hub-100000 | M1 | 250 ms | 0 | 332 | no | 50.2 |
-| S5a4 | PGK-F | hub-100000 | M1 | literal (largest marker lag) | 0 | 332 | no | 50.2 |
-| S5a4 | PGK-F | hub-100000 | M2 | 1 s (main) | 0 | 29 | no | 57.3 |
-| S5a4 | PGK-F | hub-100000 | M2 | 250 ms | 0 | 29 | no | 57.3 |
-| S5a4 | PGK-F | hub-100000 | M2 | literal (largest marker lag) | 0 | 29 | no | 57.3 |
-| S5a4 | PGK-F | sparse-d4-100000 | M1 | 1 s (main) | 0 | 487 | no | 56.9 |
-| S5a4 | PGK-F | sparse-d4-100000 | M1 | 250 ms | 0 | 487 | no | 56.9 |
-| S5a4 | PGK-F | sparse-d4-100000 | M1 | literal (largest marker lag) | 0 | 487 | no | 56.9 |
-| S5a4 | PGK-F | sparse-d4-100000 | M2 | 1 s (main) | 0 | 23 | no | 71.6 |
-| S5a4 | PGK-F | sparse-d4-100000 | M2 | 250 ms | 0 | 23 | no | 71.6 |
-| S5a4 | PGK-F | sparse-d4-100000 | M2 | literal (largest marker lag) | 0 | 23 | no | 71.6 |
-
-**Observations not used**, with their reasons. Each INVALID observation was replaced by its
-repeat where one ran.
-
-<!-- table exclusions, generated: do not edit -->
-| Session | Window | Observation | Arm | Round | Attempt | Status | Reasons | Replaced by attempt |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| S2 | f-g1-hub-1000000 | 02-N4J-CY-r4 | N4J-CY | 4 | 0 | INVALID | external CPU 0.54 cores over 10 s > 0.5 (busiest: duetexpertd 0.90, BiomeAgent 0.01) | 1 |
-| S2 | f-g1-hub-1000000 | 00-N4J-CY-r5 | N4J-CY | 5 | 0 | INVALID | external CPU 0.51 cores over 10 s > 0.5 (busiest: amsengagementd 0.43, mds 0.29, ReportMemoryException 0.11) | None |
-| S2 | f-g1-hub-1000000 | 00-N4J-CY-r5-a1 | N4J-CY | 5 | 1 | INVALID | external CPU 0.55 cores over 10 s > 0.5 (busiest: triald 0.97, symptomsd 0.01, lsd 0.01) | None |
-| S2 | f-g1-r-snap-amazon | 00-K-CF-D-r0 | K-CF-D | 0 | 0 | INVALID | external CPU 0.58 cores over 10 s > 0.5 (busiest: duetexpertd 0.99, audioclocksyncd 0.01) | 1 |
-| S2 | f-g1-r-snap-webgoogle | 00-N4J-CY-r2 | N4J-CY | 2 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: mobileassetd 0.36, fseventsd 0.03, mds_stores 0.03) | 1 |
-| S2 | f-g1-r-snap-webgoogle | 02-PG-CTE-r2 | PG-CTE | 2 | 0 | INVALID | external CPU 0.51 cores over 10 s > 0.5 (busiest: duetexpertd 1.05, BackgroundShortcutRunner 0.26, AppPredictionIntentsHelperService 0.07) | 1 |
-| S3 | f-g1-hub-100000 | 00-PG-CTE-r1 | PG-CTE | 1 | 0 | INVALID | external CPU 0.51 cores over 10 s > 0.5 (busiest: mobileassetd 0.89, deleted 0.47, mds 0.33) | 1 |
-| S3 | f-g1-ring-100000 | 00-K-CF-D-r1 | K-CF-D | 1 | 0 | INVALID | external CPU 0.55 cores over 10 s > 0.5 (busiest: mobileassetd 1.01, fseventsd 0.01, mds_stores 0.01) | 1 |
-| S3 | f-g1-ring-100000 | 00-K-CF-D-r2 | K-CF-D | 2 | 0 | INVALID | external CPU 0.57 cores over 10 s > 0.5 (busiest: mobileassetd 0.88, deleted 0.59, cloudd 0.39) | 1 |
-| S3 | f-g1-ring-100000 | 00-PG-CTE-r4 | PG-CTE | 4 | 0 | INVALID | external CPU 0.50 cores over 10 s > 0.5 (busiest: duetexpertd 0.96, BackgroundShortcutRunner 0.10, AppPredictionIntentsHelperService 0.07) | None |
-| S3 | f-g1-sparse-d16-100000 | 02-K-CF-D-r2 | K-CF-D | 2 | 0 | INVALID | external CPU 0.62 cores over 10 s > 0.5 (busiest: mobileassetd 0.98, mds 0.40, deleted 0.30) | 1 |
-| S3 | f-g1-sparse-d16-100000 | 02-PG-CTE-r0 | PG-CTE | 0 | 0 | INVALID | external CPU 0.53 cores over 10 s > 0.5 (busiest: mobileassetd 0.42, fseventsd 0.02, mds_stores 0.02) | 1 |
-| S3 | f-g1-sparse-d4-10000 | 01-K-CF-D-r0 | K-CF-D | 0 | 0 | INVALID | external CPU 0.53 cores over 10 s > 0.5 (busiest: duetexpertd 0.89, AppPredictionIntentsHelperService 0.14, launchd 0.05) | 1 |
-| S3 | f-g1-sparse-d4-10000 | 02-N4J-CY-r3 | N4J-CY | 3 | 0 | INVALID | external CPU 0.59 cores over 10 s > 0.5 (busiest: mobileassetd 0.98, mds 0.30, locationd 0.01) | 1 |
-| S3 | f-g1-sparse-d4-100000 | 01-N4J-CY-r5 | N4J-CY | 5 | 0 | INVALID | external CPU 0.59 cores over 10 s > 0.5 (busiest: duetexpertd 1.04, AppPredictionIntentsHelperService 0.08, BackgroundShortcutRunner 0.03) | 1 |
-| S4 | f-k-hub-100000 | 06-K-BFS-D-r3 | K-BFS-D | 3 | 0 | INVALID | external CPU 0.53 cores over 10 s > 0.5 (busiest: mobileassetd 0.54, deleted 0.02, notifyd 0.01) | 1 |
-| S5a4 | f-g2-hub-100000-q4 | 12-K-CF-M-r6 | K-CF-M | 6 | 0 | INVALID | external CPU 0.53 cores over 10 s > 0.5 (busiest: duetexpertd 1.00, mds_stores 0.01) | 1 |
-| S5a4 | f-g3-hub-100000-q4 | 06-N4J-GDS-r3 | N4J-GDS | 3 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: duetexpertd 0.85, BiomeAgent 0.01, biomesyncd 0.01) | 1 |
-| S5a4 | f-g3-hub-100000-q4 | 13-N4J-GDS-r6 | N4J-GDS | 6 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: triald 0.91, TrialArchivingService 0.01) | 1 |
-| S5a4 | f-g3-hub-100000-q4 | 04-PGK-F-r2 | PGK-F | 2 | 0 | INVALID | external CPU 0.59 cores over 10 s > 0.5 (busiest: mobileassetd 0.96, installcoordinationd 0.07, cloudd 0.06) | 1 |
-| S5a4 | f-k-sparse-d4-100000-q4 | 10-K-BFS-D-r5 | K-BFS-D | 5 | 0 | INVALID | external CPU 0.54 cores over 10 s > 0.5 (busiest: mobileassetd 0.36, mds_stores 0.04, fseventsd 0.02) | 1 |
-| S5a4 | f-k-sparse-d4-100000-q4 | 03-K-CF-D-r1 | K-CF-D | 1 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: triald 0.95, launchd 0.01, TrialArchivingService 0.01) | 1 |
-| S5a4 | f-k-sparse-d4-100000-q4 | 06-K-CF-D-r3 | K-CF-D | 3 | 0 | INVALID | external CPU 0.51 cores over 10 s > 0.5 (busiest: duetexpertd 1.07, audioclocksyncd 0.01, corespotlightd 0.01) | 1 |
-| S6 | f-g2-sparse-d4-100000-q4 | 03-K-CF-M-r1 | K-CF-M | 1 | 0 | INVALID | external CPU 0.54 cores over 10 s > 0.5 (busiest: duetexpertd 1.03, spotlightknowledged.updater 0.02, airportd 0.02) | 1 |
-| S6 | f-k-hub-100000-q4 | 04-K-BFS-D-r2 | K-BFS-D | 2 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: WindowServer 0.40, spindump 0.15, corebrightnessd 0.06) | 1 |
-| S6 | f-k-hub-100000-q4 | 05-K-CF-D-r2 | K-CF-D | 2 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: mobileassetd 0.53, mds 0.03, mds_stores 0.03) | 1 |
-
-**INSUFFICIENT_SAMPLE cells** (R5-4). Their values and correctness are published, with no class
-and no part in any statement.
-
-<!-- table insufficient-sample, generated: do not edit -->
-| Session | Block | Dataset | Stage | Class | Metric | Arm | Fewest per round | Total |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_max_us | K-CF-D | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_max_us | N4J-CY | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_max_us | PG-CTE | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p50_us | K-CF-D | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p50_us | N4J-CY | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p50_us | PG-CTE | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p95_us | K-CF-D | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p95_us | N4J-CY | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p95_us | PG-CTE | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p99_us | K-CF-D | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p99_us | N4J-CY | 1 | 6 |
-| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p99_us | PG-CTE | 1 | 6 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_max_us | K-CF-D | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_max_us | N4J-CY | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_max_us | PG-CTE | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p50_us | K-CF-D | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p50_us | N4J-CY | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p50_us | PG-CTE | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p95_us | K-CF-D | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p95_us | N4J-CY | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p95_us | PG-CTE | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p99_us | K-CF-D | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p99_us | N4J-CY | 2 | 12 |
-| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p99_us | PG-CTE | 2 | 12 |
-| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_max_us | K-CF-D | 6 | 36 |
-| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_max_us | N4J-CY | 6 | 36 |
-| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p50_us | K-CF-D | 6 | 36 |
-| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p50_us | N4J-CY | 6 | 36 |
-| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p95_us | K-CF-D | 6 | 36 |
-| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p95_us | N4J-CY | 6 | 36 |
-| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p99_us | K-CF-D | 6 | 36 |
-| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p99_us | N4J-CY | 6 | 36 |
-| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_max_us | K-CF-D | 2 | 12 |
-| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_max_us | N4J-CY | 2 | 12 |
-| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p50_us | K-CF-D | 2 | 12 |
-| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p50_us | N4J-CY | 2 | 12 |
-| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p95_us | K-CF-D | 2 | 12 |
-| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p95_us | N4J-CY | 2 | 12 |
-| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p99_us | K-CF-D | 2 | 12 |
-| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p99_us | N4J-CY | 2 | 12 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_max_us | K-CF-D | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_max_us | N4J-CY | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_max_us | PG-CTE | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p50_us | K-CF-D | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p50_us | N4J-CY | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p50_us | PG-CTE | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p95_us | K-CF-D | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p95_us | N4J-CY | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p95_us | PG-CTE | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p99_us | K-CF-D | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p99_us | N4J-CY | 40 | 240 |
-| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p99_us | PG-CTE | 40 | 240 |
+The oracle and final-state checks of every arm, round and stage are in the analyses. Appendix C has:
+- per block, dataset and arm, the wrong and stale answers, both the largest single round in any one
+  stage and the sum over all rounds and stages;
+- the G3 stale-bound sensitivity (PLAN 12.3, A1). Only the 1 s bound decides. The 250 ms bound and
+  the literal rule are shown for sensitivity, and their counts are sums over rounds per stage;
+- the observations not used, with their reasons. Each INVALID observation was replaced by its
+  repeat where one ran;
+- the INSUFFICIENT_SAMPLE cells (R5-4). Their values and correctness are published, with no class
+  and no part in any statement.
 
 ## 4. Results by group (formal)
 
@@ -509,65 +403,52 @@ first answer, and the expected edges after restart.
 | PG-U | new cluster, server started, empty database (untimed) | schema, then COPY of nodes and edges from CSV (unlogged tables) | constraints, then VACUUM (ANALYZE) | load + index + creating the P2 function | server start on the loaded data directory |
 | PGK-F | PostgreSQL ALREADY LOADED (pristine copy) and started, Knotrel started empty (untimed) | only the feeder: replication slot, snapshot read, serialization, one POST /v1/feeder/import, barrier, until Knotrel reports sync_status ready | none | = load | PostgreSQL start + Knotrel start + a full feeder bootstrap again |
 
-<!-- table import, generated: do not edit -->
-| System | Dataset | Repetitions | load_s | index_s | ready_s | first_query_s | restart_to_ready_s |
+**Time to ready** (`ready_s`, median seconds):
+
+<!-- table import-ready, generated: do not edit -->
+| Dataset | PG-L | PG-U | N4J | K-D | K-M | PGK-F | N4J-GDS |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| K-D | fragmented-100000 | 3 | 1.32 (1.31–1.34) | - | 1.32 (1.31–1.34) | 0.000137 (0.000135–0.000144) | 0.063 (0.0629–0.063) |
-| K-D | hub-100000 | 3 | 2.77 (2.75–2.8) | - | 2.77 (2.75–2.8) | 0.000138 (0.000135–0.000147) | 0.184 (0.183–0.184) |
-| K-D | hub-1000000 | 3 | 28.3 (27.9–28.4) | - | 28.3 (27.9–28.4) | 0.000141 (0.00014–0.000143) | 3.12 (3.11–3.12) |
-| K-D | ring-100000 | 3 | 1.05 (1.03–1.05) | - | 1.05 (1.03–1.05) | 0.000139 (0.000139–0.000147) | 0.0628 (0.0628–0.0629) |
-| K-D | sparse-d16-100000 | 3 | 4.83 (4.76–5.06) | - | 4.83 (4.76–5.06) | 0.000138 (0.000134–0.000141) | 0.278 (0.276–0.302) |
-| K-D | sparse-d4-10000 | 3 | 0.144 (0.144–0.152) | - | 0.144 (0.144–0.152) | 0.000147 (0.000142–0.000526) | 0.0572 (0.0524–0.0575) |
-| K-D | sparse-d4-100000 | 3 | 1.52 (1.5–1.6) | - | 1.52 (1.5–1.6) | 0.000146 (0.00014–0.000167) | 0.113 (0.109–0.113) |
-| K-D | sparse-d4-1000000 | 3 | 17.2 (17.2–17.2) | - | 17.2 (17.2–17.2) | 0.000143 (0.00014–0.000145) | 1.6 (1.59–1.61) |
-| K-M | fragmented-100000 | 3 | 0.253 (0.252–0.265) | - | 0.253 (0.252–0.265) | 0.00015 (0.000131–0.000155) | 0.0629 (0.0628–0.0629) |
-| K-M | hub-100000 | 3 | 0.53 (0.528–0.55) | - | 0.53 (0.528–0.55) | 0.000136 (0.000126–0.000137) | 0.0628 (0.0627–0.0629) |
-| K-M | hub-1000000 | 3 | 6.63 (6.61–6.68) | - | 6.63 (6.61–6.68) | 0.000138 (0.000136–0.000145) | 0.0635 (0.0622–0.0637) |
-| K-M | ring-100000 | 3 | 0.209 (0.206–0.209) | - | 0.209 (0.206–0.209) | 0.000133 (0.000132–0.00014) | 0.0627 (0.0627–0.0628) |
-| K-M | sparse-d16-100000 | 3 | 1.01 (1.01–1.01) | - | 1.01 (1.01–1.01) | 0.000133 (0.000109–0.000138) | 0.0578 (0.0549–0.058) |
-| K-M | sparse-d4-10000 | 3 | 0.0439 (0.0417–0.0463) | - | 0.0439 (0.0417–0.0463) | 0.000142 (0.000137–0.000148) | 0.0572 (0.0572–0.0574) |
-| K-M | sparse-d4-100000 | 3 | 0.324 (0.322–0.327) | - | 0.324 (0.322–0.327) | 0.000145 (0.00014–0.000151) | 0.0577 (0.0573–0.0579) |
-| K-M | sparse-d4-1000000 | 3 | 3.98 (3.97–4.01) | - | 3.98 (3.97–4.01) | 0.00014 (0.000134–0.000142) | 0.0637 (0.0634–0.0637) |
-| N4J | fragmented-100000 | 3 | 3.93 (3.91–4.01) | 2.69 (2.65–2.69) | 13.6 (13.6–13.8) | 0.279 (0.261–0.279) | 4.8 (4.77–4.8) |
-| N4J | hub-100000 | 3 | 4.23 (4.17–4.24) | 2.65 (2.62–2.69) | 13.9 (13.8–13.9) | 0.264 (0.261–0.279) | 4.78 (4.76–4.79) |
-| N4J | hub-1000000 | 3 | 6.81 (6.78–6.85) | 3.05 (3.04–3.07) | 17.1 (17–17.2) | 0.276 (0.269–0.282) | 4.81 (4.78–4.86) |
-| N4J | ring-100000 | 3 | 3.97 (3.9–4.02) | 2.68 (2.64–2.69) | 13.6 (13.6–13.7) | 0.347 (0.333–0.35) | 4.79 (4.79–4.8) |
-| N4J | sparse-d16-100000 | 3 | 4.47 (4.36–4.51) | 2.66 (2.6–2.67) | 14.1 (14–14.2) | 0.289 (0.286–0.293) | 4.79 (4.75–5.09) |
-| N4J | sparse-d4-10000 | 3 | 3.37 (3.35–3.52) | 2.53 (2.52–2.55) | 12.9 (12.8–13.1) | 0.279 (0.268–0.286) | 4.8 (4.76–4.97) |
-| N4J | sparse-d4-100000 | 3 | 3.91 (3.9–3.91) | 2.64 (2.63–2.67) | 13.6 (13.5–13.6) | 0.281 (0.263–0.283) | 4.76 (4.72–4.77) |
-| N4J | sparse-d4-1000000 | 3 | 5.77 (5.64–5.81) | 3.07 (3.04–3.2) | 16.1 (16–16.1) | 0.287 (0.285–0.3) | 4.78 (4.76–5.02) |
-| N4J-GDS | fragmented-100000 | 3 | 0.925 (0.892–0.927) | - | 0.925 (0.892–0.927) | 0.00293 (0.00254–0.0039) | 6.85 (6.79–6.95) |
-| N4J-GDS | hub-100000 | 3 | 0.959 (0.947–0.984) | - | 0.959 (0.947–0.984) | 0.00331 (0.00256–0.00433) | 6.87 (6.84–6.92) |
-| N4J-GDS | hub-1000000 | 3 | 1.89 (1.88–1.9) | - | 1.89 (1.88–1.9) | 0.00405 (0.00301–0.00412) | 7.64 (7.58–7.64) |
-| N4J-GDS | ring-100000 | 3 | 0.919 (0.873–0.945) | - | 0.919 (0.873–0.945) | 0.00381 (0.00292–0.00472) | 6.77 (6.74–6.87) |
-| N4J-GDS | sparse-d16-100000 | 3 | 0.978 (0.958–0.996) | - | 0.978 (0.958–0.996) | 0.0031 (0.00243–0.00332) | 6.83 (6.82–7.03) |
-| N4J-GDS | sparse-d4-10000 | 3 | 0.756 (0.658–0.762) | - | 0.756 (0.658–0.762) | 0.00354 (0.00217–0.00455) | 6.56 (6.55–6.56) |
-| N4J-GDS | sparse-d4-100000 | 3 | 0.955 (0.842–0.995) | - | 0.955 (0.842–0.995) | 0.0036 (0.00244–0.0047) | 6.78 (6.73–6.96) |
-| N4J-GDS | sparse-d4-1000000 | 3 | 1.4 (1.39–1.89) | - | 1.4 (1.39–1.89) | 0.00335 (0.00294–0.0048) | 7.19 (7.18–7.56) |
-| PG-L | fragmented-100000 | 3 | 0.139 (0.137–0.142) | 0.151 (0.149–0.152) | 0.3 (0.297–0.301) | 0.000708 (0.000704–0.000785) | 0.105 (0.0963–0.106) |
-| PG-L | hub-100000 | 3 | 0.221 (0.215–0.222) | 0.307 (0.305–0.31) | 0.536 (0.535–0.539) | 0.113 (0.11–0.12) | 0.11 (0.101–0.11) |
-| PG-L | hub-1000000 | 3 | 1.76 (1.74–1.84) | 3.48 (3.47–3.81) | 5.24 (5.23–5.66) | 0.548 (0.538–0.604) | 0.106 (0.102–0.109) |
-| PG-L | ring-100000 | 3 | 0.0855 (0.0844–0.0913) | 0.146 (0.143–0.212) | 0.242 (0.237–0.312) | 0.114 (0.114–0.115) | 0.105 (0.103–0.106) |
-| PG-L | sparse-d16-100000 | 3 | 0.385 (0.373–0.397) | 0.534 (0.525–0.554) | 0.933 (0.918–0.95) | 0.0773 (0.077–0.0799) | 0.104 (0.0996–0.109) |
-| PG-L | sparse-d4-10000 | 3 | 0.0472 (0.0449–0.053) | 0.0571 (0.055–0.0579) | 0.115 (0.113–0.117) | 0.0045 (0.00448–0.00457) | 0.163 (0.151–0.169) |
-| PG-L | sparse-d4-100000 | 3 | 0.163 (0.158–0.167) | 0.168 (0.149–0.171) | 0.34 (0.327–0.34) | 0.0523 (0.0523–0.0532) | 0.1 (0.0997–0.102) |
-| PG-L | sparse-d4-1000000 | 3 | 1.06 (0.99–1.07) | 1.84 (1.74–1.85) | 2.91 (2.75–2.93) | 1.48 (1.46–1.5) | 0.107 (0.0941–0.109) |
-| PG-U | fragmented-100000 | 3 | 0.0769 (0.0748–0.0776) | 0.112 (0.111–0.113) | 0.196 (0.194–0.197) | 0.000705 (0.000676–0.000732) | 0.175 (0.17–0.18) |
-| PG-U | hub-100000 | 3 | 0.14 (0.138–0.141) | 0.218 (0.217–0.227) | 0.366 (0.362–0.374) | 0.11 (0.11–0.113) | 0.175 (0.173–0.178) |
-| PG-U | hub-1000000 | 3 | 1.2 (1.2–1.22) | 2.38 (2.34–2.4) | 3.59 (3.56–3.61) | 0.553 (0.545–0.558) | 0.178 (0.172–0.181) |
-| PG-U | ring-100000 | 3 | 0.0653 (0.0651–0.0669) | 0.0876 (0.0875–0.088) | 0.16 (0.16–0.161) | 0.118 (0.114–0.118) | 0.177 (0.174–0.179) |
-| PG-U | sparse-d16-100000 | 3 | 0.245 (0.243–0.248) | 0.375 (0.373–0.509) | 0.625 (0.625–0.764) | 0.0775 (0.0773–0.0847) | 0.164 (0.162–0.17) |
-| PG-U | sparse-d4-10000 | 3 | 0.0312 (0.0294–0.0336) | 0.0301 (0.0298–0.033) | 0.0676 (0.0661–0.0736) | 0.00453 (0.00451–0.00454) | 0.154 (0.147–0.161) |
-| PG-U | sparse-d4-100000 | 3 | 0.0872 (0.0866–0.0912) | 0.141 (0.135–0.145) | 0.235 (0.233–0.239) | 0.0534 (0.0504–0.0537) | 0.163 (0.159–0.163) |
-| PG-U | sparse-d4-1000000 | 3 | 0.711 (0.694–0.824) | 1.26 (1.23–1.33) | 1.96 (1.95–2.16) | 1.47 (1.44–1.48) | 0.175 (0.172–0.176) |
-| PGK-F | fragmented-100000 | 3 | 0.301 (0.299–0.301) | - | 0.301 (0.299–0.301) | 0.000118 (0.000112–0.000126) | 0.484 (0.467–0.484) |
-| PGK-F | hub-100000 | 3 | 0.536 (0.526–0.537) | - | 0.536 (0.526–0.537) | 0.000118 (0.000104–0.000129) | 0.73 (0.723–0.731) |
-| PGK-F | hub-1000000 | 3 | 5.93 (5.84–6.24) | - | 5.93 (5.84–6.24) | 0.000113 (0.000112–0.00129) | 6.13 (6.12–6.21) |
-| PGK-F | ring-100000 | 3 | 0.238 (0.236–0.239) | - | 0.238 (0.236–0.239) | 0.000111 (0.000102–0.000118) | 0.421 (0.414–0.424) |
-| PGK-F | sparse-d16-100000 | 3 | 0.927 (0.927–0.937) | - | 0.927 (0.927–0.937) | 0.000117 (0.000115–0.000121) | 1.14 (1.13–1.14) |
-| PGK-F | sparse-d4-10000 | 3 | 0.336 (0.328–0.336) | - | 0.336 (0.328–0.336) | 0.000112 (0.000111–0.000113) | 0.494 (0.491–0.505) |
-| PGK-F | sparse-d4-100000 | 3 | 0.332 (0.331–0.333) | - | 0.332 (0.331–0.333) | 0.000119 (0.000113–0.000123) | 0.678 (0.677–0.68) |
-| PGK-F | sparse-d4-1000000 | 3 | 3.43 (3.39–3.49) | - | 3.43 (3.39–3.49) | 0.000124 (0.000122–0.000124) | 3.71 (3.68–3.77) |
+| fragmented-100000 | 0.3 | 0.196 | 13.6 | 1.32 | 0.253 | 0.301 | 0.925 |
+| hub-100000 | 0.536 | 0.366 | 13.9 | 2.77 | 0.53 | 0.536 | 0.959 |
+| hub-1000000 | 5.24 | 3.59 | 17.1 | 28.3 | 6.63 | 5.93 | 1.89 |
+| ring-100000 | 0.242 | 0.16 | 13.6 | 1.05 | 0.209 | 0.238 | 0.919 |
+| sparse-d16-100000 | 0.933 | 0.625 | 14.1 | 4.83 | 1.01 | 0.927 | 0.978 |
+| sparse-d4-10000 | 0.115 | 0.0676 | 12.9 | 0.144 | 0.0439 | 0.336 | 0.756 |
+| sparse-d4-100000 | 0.34 | 0.235 | 13.6 | 1.52 | 0.324 | 0.332 | 0.955 |
+| sparse-d4-1000000 | 2.91 | 1.96 | 16.1 | 17.2 | 3.98 | 3.43 | 1.4 |
+
+<!-- table kd-load-sentence, generated: do not edit -->
+K-D (Knotrel durable) has the slowest time to ready among the full loads (PG-L, PG-U, N4J, K-D, K-M) on **2 of 8** block I datasets. On the 1M graphs: hub-1000000: K-D 28.3 s, fastest other full load PG-U 3.59 s (×7.9); sparse-d4-1000000: K-D 17.2 s, fastest other full load PG-U 1.96 s (×8.8).
+
+**Restart to ready** (`restart_to_ready_s`, median seconds):
+
+<!-- table import-restart, generated: do not edit -->
+| Dataset | PG-L | PG-U | N4J | K-D | K-M | PGK-F | N4J-GDS |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fragmented-100000 | 0.105 | 0.175 | 4.8 | 0.063 | 0.0629 | 0.484 | 6.85 |
+| hub-100000 | 0.11 | 0.175 | 4.78 | 0.184 | 0.0628 | 0.73 | 6.87 |
+| hub-1000000 | 0.106 | 0.178 | 4.81 | 3.12 | 0.0635 | 6.13 | 7.64 |
+| ring-100000 | 0.105 | 0.177 | 4.79 | 0.0628 | 0.0627 | 0.421 | 6.77 |
+| sparse-d16-100000 | 0.104 | 0.164 | 4.79 | 0.278 | 0.0578 | 1.14 | 6.83 |
+| sparse-d4-10000 | 0.163 | 0.154 | 4.8 | 0.0572 | 0.0572 | 0.494 | 6.56 |
+| sparse-d4-100000 | 0.1 | 0.163 | 4.76 | 0.113 | 0.0577 | 0.678 | 6.78 |
+| sparse-d4-1000000 | 0.107 | 0.175 | 4.78 | 1.6 | 0.0637 | 3.71 | 7.19 |
+
+**First answer after ready** (`first_query_s`, median seconds):
+
+<!-- table import-first-query, generated: do not edit -->
+| Dataset | PG-L | PG-U | N4J | K-D | K-M | PGK-F | N4J-GDS |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fragmented-100000 | 0.000708 | 0.000705 | 0.279 | 0.000137 | 0.00015 | 0.000118 | 0.00293 |
+| hub-100000 | 0.113 | 0.11 | 0.264 | 0.000138 | 0.000136 | 0.000118 | 0.00331 |
+| hub-1000000 | 0.548 | 0.553 | 0.276 | 0.000141 | 0.000138 | 0.000113 | 0.00405 |
+| ring-100000 | 0.114 | 0.118 | 0.347 | 0.000139 | 0.000133 | 0.000111 | 0.00381 |
+| sparse-d16-100000 | 0.0773 | 0.0775 | 0.289 | 0.000138 | 0.000133 | 0.000117 | 0.0031 |
+| sparse-d4-10000 | 0.0045 | 0.00453 | 0.279 | 0.000147 | 0.000142 | 0.000112 | 0.00354 |
+| sparse-d4-100000 | 0.0523 | 0.0534 | 0.281 | 0.000146 | 0.000145 | 0.000119 | 0.0036 |
+| sparse-d4-1000000 | 1.48 | 1.47 | 0.287 | 0.000143 | 0.00014 | 0.000124 | 0.00335 |
+
+Appendix D gives every time with its range over the 3 repetitions, `load_s` and `index_s` included.
 
 **Comparing these times.**
 - **PGK-F and N4J-GDS time a derived step on top of an existing store.** Their `load_s` is not the
@@ -606,176 +487,99 @@ compares two Knotrel arms, so it has no such cell.
   are mixed read-write stages (M1–M3, MH). Profiles would need non-formal runs, and those need the
   maintainer's approval.
 
-**Count by arm, stage and result:**
+**Count by arm, stage and result.** Every cell is listed in Appendix B with its effect, interval,
+rounds, flags and session.
 
 <!-- table section6-summary, generated: do not edit -->
-| Block | Arm | Stage | Result | Mechanism | Cells |
-| --- | --- | --- | --- | --- | --- |
-| G1 | N4J-CY | M1 | FASTER | unexplained | 15 |
-| G1 | N4J-CY | M2 | FASTER | unexplained | 15 |
-| G1 | N4J-CY | M3 | FASTER | unexplained | 10 |
-| G1 | N4J-CY | MH | FASTER | unexplained | 58 |
-| G1 | PG-BFS | M1 | FASTER | unexplained | 4 |
-| G1 | PG-BFS | R16 | FASTER | unexplained | 6 |
-| G1 | PG-CTE | M1 | FASTER | unexplained | 5 |
-| G1 | PG-CTE | M2 | FASTER | unexplained | 3 |
-| G1 | PG-CTE | M3 | FASTER | unexplained | 6 |
-| G1 | PG-CTE | MH | FASTER | unexplained | 5 |
-| G1 | PG-CTE | R16 | FASTER | unexplained | 1 |
-| G1 | PG-CTE | U-B1 | SMALLER | unexplained | 2 |
-| G1 | PG-CTE | U-B16 | SMALLER | unexplained | 1 |
-| G1 | PG-CTE | U-bridge | FASTER | unexplained | 4 |
-| G1-R | PG-CTE | U-bridge | FASTER | unexplained | 1 |
-| G2 | PG-CTE-U | U-B1 | SMALLER | unexplained | 4 |
-| G2 | PG-CTE-U | U-B16 | SMALLER | unexplained | 2 |
+| Block | Arm | Stage | Result | Mechanism | Cells | Datasets | Change range (other arm vs Knotrel; negative: lower value) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | N4J-CY | M1 | FASTER | unexplained | 15 | fragmented-100000, sparse-d4-10000, sparse-d4-1000000 | -97.1 % to -82.1 % |
+| G1 | N4J-CY | M2 | FASTER | unexplained | 15 | fragmented-100000, sparse-d4-10000, sparse-d4-1000000 | -96.7 % to -54.1 % |
+| G1 | N4J-CY | M3 | FASTER | unexplained | 10 | fragmented-100000, ring-100000, sparse-d4-10000, sparse-d4-1000000 | -92 % to -56.4 % |
+| G1 | N4J-CY | MH | FASTER | unexplained | 58 | fragmented-100000, hub-100000, sparse-d16-100000, sparse-d4-10000, sparse-d4-100000, sparse-d4-1000000 | -99.7 % to +86.7 % |
+| G1 | PG-BFS | M1 | FASTER | unexplained | 4 | fragmented-100000 | -91.9 % to -36.8 % |
+| G1 | PG-BFS | R16 | FASTER | unexplained | 6 | fragmented-100000, sparse-d4-10000, sparse-d4-100000, sparse-d4-1000000 | -68.8 % to -17.9 % |
+| G1 | PG-CTE | M1 | FASTER | unexplained | 5 | fragmented-100000, sparse-d4-10000 | -93.9 % to -39.9 % |
+| G1 | PG-CTE | M2 | FASTER | unexplained | 3 | fragmented-100000, sparse-d4-10000 | -46.1 % to -25.5 % |
+| G1 | PG-CTE | M3 | FASTER | unexplained | 6 | fragmented-100000, sparse-d4-10000 | -92.2 % to -29.4 % |
+| G1 | PG-CTE | MH | FASTER | unexplained | 5 | fragmented-100000 | -99.8 % to +70.9 % |
+| G1 | PG-CTE | R16 | FASTER | unexplained | 1 | fragmented-100000 | -37.2 % to -37.2 % |
+| G1 | PG-CTE | U-B1 | SMALLER | unexplained | 2 | sparse-d4-10000 | -27.5 % to -27.2 % |
+| G1 | PG-CTE | U-B16 | SMALLER | unexplained | 1 | sparse-d4-1000000 | -13.2 % to -13.2 % |
+| G1 | PG-CTE | U-bridge | FASTER | unexplained | 4 | hub-1000000, sparse-d4-10000 | -40 % to -36.9 % |
+| G1-R | PG-CTE | U-bridge | FASTER | unexplained | 1 | snap-amazon | -23.7 % to -23.7 % |
+| G2 | PG-CTE-U | U-B1 | SMALLER | unexplained | 4 | hub-100000, sparse-d4-100000 | -39.9 % to -37.7 % |
+| G2 | PG-CTE-U | U-B16 | SMALLER | unexplained | 2 | hub-100000, sparse-d4-100000 | -15.5 % to -13.4 % |
 
-**Every cell:**
+### 6.1 What the evidence does establish, apart from any mechanism
 
-<!-- table section6, generated: do not edit -->
-| Block | Arm | Knotrel arm | Dataset | Stage | Class | Metric | Unit | Result | Change | Interval | Rounds | Coverage | Flags | Session | Mechanism | Evidence |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M1 | Q+l | latency_p50_us | µs | FASTER | -90.8 % | [-91.2 %, -90.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M1 | Q+s | latency_p50_us | µs | FASTER | -91.3 % | [-91.5 %, -90.9 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M1 | Q-br | latency_p50_us | µs | FASTER | -91.4 % | [-91.9 %, -90.9 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M1 | Q-ss | latency_p50_us | µs | FASTER | -86.8 % | [-87.3 %, -86.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M2 | Q+l | latency_p50_us | µs | FASTER | -67.7 % | [-73.4 %, -64.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M2 | Q-ss | latency_p50_us | µs | FASTER | -54.1 % | [-62.9 %, -45.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M3 | Q+l | latency_p50_us | µs | FASTER | -92 % | [-93.1 %, -89.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M3 | Q+s | latency_p50_us | µs | FASTER | -89.9 % | [-90.7 %, -87.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M3 | Q-br | latency_p50_us | µs | FASTER | -91.3 % | [-92.9 %, -90.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | M3 | Q-ss | latency_p50_us | µs | FASTER | -88.7 % | [-89.5 %, -87.8 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +70.9 % | [+69.8 %, +73.1 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | Q-ss | latency_p50_us | µs | FASTER | -99.6 % | [-99.6 %, -99.5 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | hub-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +60.9 % | [+58.4 %, +65.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.6 % | [-99.6 %, -99.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.6 % | [-99.6 %, -99.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q-l>s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q-s>l | latency_p50_us | µs | FASTER | -99.7 % | [-99.8 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | hub-100000 | MH | update | latency_p50_us | µs | FASTER | -93.7 % | [-95.5 %, -93 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | ring-100000 | M3 | Q+s | latency_p50_us | µs | FASTER | -80.7 % | [-92.8 %, -75.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | ring-100000 | M3 | Q-br | latency_p50_us | µs | FASTER | -56.4 % | [-91.9 %, -53.8 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d16-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +61 % | [+29.1 %, +92.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d16-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.5 % | [-99.6 %, -99.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d16-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M1 | Q+s | latency_p99_us | µs | FASTER | -82.1 % | [-84.1 %, -79.1 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q+l | latency_p95_us | µs | FASTER | -95.7 % | [-95.8 %, -95.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q+s | latency_p50_us | µs | FASTER | -57.1 % | [-61.7 %, -47.9 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q+s | latency_p95_us | µs | FASTER | -96.2 % | [-96.3 %, -96 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q+s | latency_p99_us | µs | FASTER | -96.7 % | [-96.8 %, -96.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q-br | latency_p95_us | µs | FASTER | -96.3 % | [-96.6 %, -96.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q-l>s | latency_p95_us | µs | FASTER | -96.3 % | [-96.4 %, -96.1 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q-s>l | latency_p95_us | µs | FASTER | -96.4 % | [-96.4 %, -96 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M3 | Q+s | latency_p50_us | µs | FASTER | -66.2 % | [-83 %, -61.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M3 | Q-br | latency_p50_us | µs | FASTER | -89.6 % | [-91.8 %, -76.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M3 | Q-l>s | latency_p50_us | µs | FASTER | -83.8 % | [-86.6 %, -79.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +53.8 % | [+53.1 %, +55.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.6 % | [-99.6 %, -99.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+l | latency_p95_us | µs | FASTER | -99.5 % | [-99.5 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+l | latency_p99_us | µs | FASTER | -99.3 % | [-99.3 %, -99.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+s | latency_p95_us | µs | FASTER | -99.5 % | [-99.5 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+s | latency_p99_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.7 % | [-99.8 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-br | latency_p95_us | µs | FASTER | -99.6 % | [-99.6 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-br | latency_p99_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-l>s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-l>s | latency_p95_us | µs | FASTER | -99.5 % | [-99.5 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-l>s | latency_p99_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-s>l | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-s>l | latency_p95_us | µs | FASTER | -99.5 % | [-99.5 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-s>l | latency_p99_us | µs | FASTER | -99.4 % | [-99.4 %, -99.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | update | latency_p50_us | µs | FASTER | -86.8 % | [-95 %, -73.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | update | latency_p95_us | µs | FASTER | -83.7 % | [-97.3 %, -61.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | update | latency_p99_us | µs | FASTER | -82.1 % | [-96.8 %, -54.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +86.7 % | [+83.1 %, +89.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.3 % | [-99.3 %, -99.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q-l>s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q-s>l | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q+l | latency_p95_us | µs | FASTER | -82.6 % | [-83.2 %, -82.2 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q+l | latency_p99_us | µs | FASTER | -86.2 % | [-87.1 %, -85.1 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q+s | latency_p95_us | µs | FASTER | -96.9 % | [-97 %, -96.8 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q+s | latency_p99_us | µs | FASTER | -96.8 % | [-97.1 %, -96.5 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-br | latency_p95_us | µs | FASTER | -97 % | [-97.1 %, -96.9 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-br | latency_p99_us | µs | FASTER | -97 % | [-97.4 %, -96.6 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-l>s | latency_p95_us | µs | FASTER | -97 % | [-97.1 %, -96.9 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-l>s | latency_p99_us | µs | FASTER | -97 % | [-97.2 %, -96.5 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-s>l | latency_p95_us | µs | FASTER | -97.1 % | [-97.1 %, -97 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-s>l | latency_p99_us | µs | FASTER | -97 % | [-97.2 %, -96.8 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q+l | latency_p95_us | µs | FASTER | -78.3 % | [-79.4 %, -78 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q+s | latency_p95_us | µs | FASTER | -95.9 % | [-96.1 %, -95.7 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q+s | latency_p99_us | µs | FASTER | -96.5 % | [-97 %, -96.3 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q-br | latency_p95_us | µs | FASTER | -96.6 % | [-96.8 %, -96 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q-l>s | latency_p95_us | µs | FASTER | -95.5 % | [-95.9 %, -95.2 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q-s>l | latency_p95_us | µs | FASTER | -96.2 % | [-96.3 %, -95.8 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M3 | Q-br | latency_p50_us | µs | FASTER | -77.6 % | [-83.2 %, -18.7 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+l | latency_p50_us | µs | FASTER | -91.8 % | [-92.1 %, -90.9 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+l | latency_p95_us | µs | FASTER | -97.5 % | [-97.6 %, -97.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+l | latency_p99_us | µs | FASTER | -97.2 % | [-97.3 %, -97.1 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+s | latency_p50_us | µs | FASTER | -98.5 % | [-98.6 %, -98.3 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+s | latency_p95_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+s | latency_p99_us | µs | FASTER | -99 % | [-99.1 %, -99 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-br | latency_p50_us | µs | FASTER | -98.6 % | [-98.6 %, -98.3 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-br | latency_p95_us | µs | FASTER | -99.4 % | [-99.5 %, -99.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-br | latency_p99_us | µs | FASTER | -99.1 % | [-99.1 %, -99 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-l>s | latency_p50_us | µs | FASTER | -98.6 % | [-98.7 %, -98.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-l>s | latency_p95_us | µs | FASTER | -99.4 % | [-99.5 %, -99.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-l>s | latency_p99_us | µs | FASTER | -99 % | [-99.1 %, -99 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-s>l | latency_p50_us | µs | FASTER | -98.5 % | [-98.6 %, -98.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-s>l | latency_p95_us | µs | FASTER | -99.4 % | [-99.5 %, -99.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-s>l | latency_p99_us | µs | FASTER | -99.1 % | [-99.1 %, -99 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | update | latency_p50_us | µs | FASTER | -60.3 % | [-63.7 %, -53.9 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | update | latency_p95_us | µs | FASTER | -87.8 % | [-89 %, -86.6 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | update | latency_p99_us | µs | FASTER | -85.9 % | [-88.7 %, -84.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | fragmented-100000 | M1 | Q+l | latency_p50_us | µs | FASTER | -83.5 % | [-84 %, -83.1 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | fragmented-100000 | M1 | Q+s | latency_p50_us | µs | FASTER | -87.7 % | [-87.9 %, -87.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | fragmented-100000 | M1 | Q-br | latency_p50_us | µs | FASTER | -91.9 % | [-92.1 %, -91.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | fragmented-100000 | M1 | Q-ss | latency_p50_us | µs | FASTER | -36.8 % | [-38.4 %, -34 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | fragmented-100000 | R16 | Q+s | latency_p50_us | µs | FASTER | -32.4 % | [-33.8 %, -28.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | sparse-d4-10000 | R16 | Q+s | latency_p50_us | µs | FASTER | -17.9 % | [-20.4 %, -12 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | sparse-d4-10000 | R16 | Q-l>s | latency_p50_us | µs | FASTER | -56.2 % | [-57.1 %, -52.8 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | sparse-d4-10000 | R16 | Q-s>l | latency_p50_us | µs | FASTER | -68.8 % | [-69.3 %, -66.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | sparse-d4-100000 | R16 | Q-s>l | latency_p50_us | µs | FASTER | -29.3 % | [-30.3 %, -26.6 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-BFS | S3 | **unexplained** | - |
-| G1 | PG-BFS | K-CF-D | sparse-d4-1000000 | R16 | Q-s>l | latency_p50_us | µs | FASTER | -25.6 % | [-26.4 %, -15.4 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-BFS | S2 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M1 | Q+l | latency_p50_us | µs | FASTER | -83.3 % | [-83.9 %, -83 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M1 | Q+s | latency_p50_us | µs | FASTER | -90.6 % | [-90.8 %, -90.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M1 | Q-br | latency_p50_us | µs | FASTER | -93.9 % | [-94.1 %, -93.6 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M1 | Q-ss | latency_p50_us | µs | FASTER | -69.8 % | [-70.6 %, -68.5 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M2 | Q+l | latency_p50_us | µs | FASTER | -46.1 % | [-56.2 %, -40.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M3 | Q+l | latency_p50_us | µs | FASTER | -82.2 % | [-83.8 %, -77.6 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M3 | Q+s | latency_p50_us | µs | FASTER | -86.1 % | [-87.5 %, -83 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M3 | Q-br | latency_p50_us | µs | FASTER | -92.2 % | [-93.6 %, -91 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | M3 | Q-ss | latency_p50_us | µs | FASTER | -66.1 % | [-68.9 %, -63.8 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +70.9 % | [+69.8 %, +73.1 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.8 % | [-99.8 %, -99.8 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | Q-ss | latency_p50_us | µs | FASTER | -98.9 % | [-99 %, -98.9 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | fragmented-100000 | R16 | Q+s | latency_p50_us | µs | FASTER | -37.2 % | [-39.9 %, -34.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | hub-1000000 | U-bridge | - | rw_after_cut_us | µs | FASTER | -38.7 % | [-46 %, -17.9 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | hub-1000000 | U-bridge | - | rw_after_link_us | µs | FASTER | -36.9 % | [-41.9 %, -27.4 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | hub-1000000 | U-bridge | Q-br | latency_p50_us | µs | FASTER | -37.1 % | [-42.5 %, -23.9 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M1 | Q+s | latency_p99_us | µs | FASTER | -39.9 % | [-49.3 %, -31.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M2 | Q+s | latency_p50_us | µs | FASTER | -32.4 % | [-39.7 %, -17.9 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M2 | Q-s>l | latency_p50_us | µs | FASTER | -25.5 % | [-54 %, -12 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M3 | Q+s | latency_p50_us | µs | FASTER | -29.4 % | [-63.4 %, -18.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M3 | Q-br | latency_p50_us | µs | FASTER | -85.7 % | [-88.4 %, -66.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | U-B1 | - | stack_cores_mean | cores | SMALLER | -27.5 % | [-31.9 %, -22.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | U-B1 | - | stack_cpu_s_per_ok | CPU s/request | SMALLER | -27.2 % | [-32.1 %, -22.9 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | U-bridge | - | rw_after_link_us | µs | FASTER | -40 % | [-52.2 %, -21.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
-| G1 | PG-CTE | K-CF-D | sparse-d4-1000000 | U-B16 | - | stack_cores_mean | cores | SMALLER | -13.2 % | [-15.5 %, -10.8 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
-| G1-R | PG-CTE | K-CF-D | snap-amazon | U-bridge | - | rw_after_link_us | µs | FASTER | -23.7 % | [-39.2 %, -10.1 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
-| G2 | PG-CTE-U | K-CF-M | hub-100000 | U-B1 | - | stack_cores_mean | cores | SMALLER | -38.1 % | [-38.6 %, -37.3 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S5a4 | **unexplained** | - |
-| G2 | PG-CTE-U | K-CF-M | hub-100000 | U-B1 | - | stack_cpu_s_per_ok | CPU s/request | SMALLER | -37.7 % | [-38.3 %, -36.9 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S5a4 | **unexplained** | - |
-| G2 | PG-CTE-U | K-CF-M | hub-100000 | U-B16 | - | stack_cores_mean | cores | SMALLER | -13.4 % | [-13.8 %, -13.1 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S5a4 | **unexplained** | - |
-| G2 | PG-CTE-U | K-CF-M | sparse-d4-100000 | U-B1 | - | stack_cores_mean | cores | SMALLER | -38.7 % | [-39.2 %, -38.4 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S6 | **unexplained** | - |
-| G2 | PG-CTE-U | K-CF-M | sparse-d4-100000 | U-B1 | - | stack_cpu_s_per_ok | CPU s/request | SMALLER | -39.9 % | [-40.5 %, -39.6 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S6 | **unexplained** | - |
-| G2 | PG-CTE-U | K-CF-M | sparse-d4-100000 | U-B16 | - | stack_cores_mean | cores | SMALLER | -15.5 % | [-15.9 %, -15.1 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S6 | **unexplained** | - |
+**High mixed load (MH).** Most section 6 cells are N4J-CY in MH. "Unexplained" refers to the
+cause. Three facts about these cells are established by the evidence:
+- **K-CF-D did not answer every offered request.** MH runs open loop at a fixed rate. The load tool
+  allows at most 256 requests in flight. A request that finds 256 outstanding is recorded as
+  `not_sent`, and counts as a failure (PLAN 8.2). On most G1 graphs, K-CF-D left a large share of
+  the offered requests `not_sent`, while N4J-CY answered all or nearly all of them (table below).
+- **Latency runs from the intended send time** (PLAN 8.2). The time a request waits in the client's
+  queue counts against the system. K-CF-D's MH percentiles therefore include that client-side
+  backlog. They describe what a client would see at that rate, not the server's processing time
+  alone.
+- **The load tool was not the limit.** No round of these stages was CLIENT_LIMITED (table below).
+  The same 64 connections, in-flight budget and dispatcher served every arm.
+
+<!-- table mh-context, generated: do not edit -->
+| Session | Block | Dataset | Arm | Offered/s | Answered % | Not sent % | Correct/s | CLIENT_LIMITED rounds | Q+s p50 µs (from intended send) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S2 | G1 | hub-1000000 | K-CF-D | 10,200 | 70.1 | 29.9 | 7,160 | 0/6 | 31,400 |
+| S2 | G1 | hub-1000000 | N4J-CY | 10,200 | 100 | 0 (none recorded) | 10,200 | 0/5 | 178 |
+| S2 | G1 | hub-1000000 | PG-CTE | 10,200 | 0.521 | 98.4 | 53.2 | 0/6 | 1,360,000 |
+| S2 | G1 | sparse-d4-1000000 | K-CF-D | 7,270 | 98.3 | 1.72 | 7,140 | 0/6 | 6,830 |
+| S2 | G1 | sparse-d4-1000000 | N4J-CY | 7,270 | 100 | 0 (none recorded) | 7,270 | 0/6 | 102 |
+| S2 | G1 | sparse-d4-1000000 | PG-CTE | 7,270 | 1.88 | 97 | 137 | 0/6 | 289,000 |
+| S2 | G1-R | snap-amazon | K-CF-D | 4,740 | 100 | 0 (none recorded) | 4,740 | 0/6 | 1,250 |
+| S2 | G1-R | snap-amazon | N4J-CY | 4,740 | 100 | 0 (none recorded) | 4,740 | 0/6 | 266 |
+| S2 | G1-R | snap-amazon | PG-CTE | 4,740 | 1.88 | 93.7 | 89 | 0/6 | 1,850,000 |
+| S2 | G1-R | snap-roadpa-1m | K-CF-D | 5,620 | 100 | 0.335 | 5,620 | 0/6 | 1,900 |
+| S2 | G1-R | snap-roadpa-1m | N4J-CY | 5,620 | 3.65 | 92.9 | 206 | 0/6 | 381,000 |
+| S2 | G1-R | snap-roadpa-1m | PG-CTE | 5,620 | 2.3 | 93.8 | 129 | 0/6 | 292,000 |
+| S2 | G1-R | snap-webgoogle | K-CF-D | 5,400 | 100 | 0 (none recorded) | 5,400 | 0/6 | 1,680 |
+| S2 | G1-R | snap-webgoogle | N4J-CY | 5,400 | 100 | 0 (none recorded) | 5,400 | 0/6 | 320 |
+| S2 | G1-R | snap-webgoogle | PG-CTE | 5,400 | 1.79 | 94.3 | 96.7 | 0/6 | 1,300,000 |
+| S3 | G1 | hub-100000 | K-CF-D | 11,700 | 62.1 | 37.8 | 7,270 | 0/6 | 32,500 |
+| S3 | G1 | hub-100000 | N4J-CY | 11,700 | 100 | 0 (none recorded) | 11,700 | 0/6 | 122 |
+| S3 | G1 | hub-100000 | PG-CTE | 11,700 | 0.895 | 98.5 | 105 | 0/6 | 1,420,000 |
+| S3 | G1 | ring-100000 | K-CF-D | 5,580 | 100 | 4.74 | 5,580 | 0/6 | 2,060 |
+| S3 | G1 | ring-100000 | N4J-CY | 5,580 | 96.1 | 3.77 | 5,360 | 0/6 | 338 |
+| S3 | G1 | ring-100000 | PG-CTE | 5,580 | 48.9 | 49.6 | 2,730 | 0/5 | 46,700 |
+| S3 | G1 | sparse-d16-100000 | K-CF-D | 10,300 | 60.9 | 39.1 | 6,280 | 0/6 | 37,600 |
+| S3 | G1 | sparse-d16-100000 | N4J-CY | 10,300 | 97.3 | 8.87 | 10,000 | 0/6 | 128 |
+| S3 | G1 | sparse-d16-100000 | PG-CTE | 10,300 | 1.42 | 98.3 | 146 | 0/6 | 1,370,000 |
+| S3 | G1 | sparse-d4-10000 | K-CF-D | 11,400 | 65 | 34.8 | 7,390 | 0/6 | 31,400 |
+| S3 | G1 | sparse-d4-10000 | N4J-CY | 11,400 | 100 | 0 (none recorded) | 11,400 | 0/6 | 94.5 |
+| S3 | G1 | sparse-d4-10000 | PG-CTE | 11,400 | 7.14 | 92.6 | 811 | 0/6 | 268,000 |
+| S3 | G1 | sparse-d4-100000 | K-CF-D | 14,200 | 51.2 | 48.7 | 7,300 | 0/6 | 32,800 |
+| S3 | G1 | sparse-d4-100000 | N4J-CY | 14,200 | 95.6 | 4.42 | 13,600 | 0/6 | 96.5 |
+| S3 | G1 | sparse-d4-100000 | PG-CTE | 14,200 | 1.05 | 98.5 | 149 | 0/6 | 1,040,000 |
+| S4 | G1 | fragmented-100000 | K-CF-D | 13,100 | 58.5 | 41.3 | 7,640 | 0/6 | 30,400 |
+| S4 | G1 | fragmented-100000 | N4J-CY | 13,100 | 100 | 0 (none recorded) | 13,100 | 0/6 | 84.5 |
+| S4 | G1 | fragmented-100000 | PG-CTE | 13,100 | 100 | 0 (none recorded) | 13,100 | 0/6 | 98.5 |
+
+**Product issues.** The behaviour is tracked in two product issues, which diagnose it outside the
+campaign:
+- [knotrel/knotrel#446](https://github.com/knotrel/knotrel/issues/446): saturation under high mixed
+  load in durable mode (requests not sent at `R_high`);
+- [knotrel/knotrel#445](https://github.com/knotrel/knotrel/issues/445): query latency and CPU under
+  concurrent durable updates, seen on fragmented graphs. Most of the M1–M3 cells above are on the
+  graphs where the offered rate was highest.
+
+**Hypothesis, not a finding:** durable updates hold the graph's exclusive lock through the log
+sync, so the durable write path serializes the queries behind it. This would fit the pattern: a
+ceiling on answered requests whatever the graph, and the in-memory engine (K-CF-M, G2) showing no
+such loss. **The campaign's evidence does not test it.** It is to be confirmed or refuted by the
+profiling in knotrel#446 and #445, and until then every cell stays **unexplained**.
+
+**Other section 6 cells.** PG-BFS with 16 clients (R16), PostgreSQL in single updates and the
+bridge sequence (U), and PG-CTE-U in single updates (G2) have no established context beyond their
+cells.
 
 **Cells where a PostgreSQL or Neo4j arm is EQUIVALENT or SIMILAR to Knotrel.** A dedicated
 service that gives no benefit there is a finding too. Counted per dataset here, and listed in
@@ -822,374 +626,43 @@ full in Appendix A.
 
 ## 7. Trade-off view across contracts (descriptive)
 
-These are absolute medians only: no ratio, no class, no pairing, since the values come from
-different windows (PLAN 12.4). Values from G1 are labelled with their session.
+PLAN 12.4 puts the durable source of truth (G1) and the derived services (G3) side by side, on the
+graphs and stages both groups ran. These are absolute medians only: no ratio, no class, no pairing.
+They come from different windows and different contracts.
+- **Each group's open-loop rate comes from its own arms** (PLAN 8.1), so M1 and M2 ran at very
+  different offered rates in G1 and G3. The offered rate is the first row of each stage. A latency
+  at a different rate is not a like-for-like comparison.
+- R16 is closed loop with 16 clients in both groups.
 
-The frozen analyzer emits these rows for G3's stage L only. Stage L does not exist in G1, so the
-G1 side of each row reads "not measured in G1". PLAN 12.4 also asks for query latency and
-throughput side by side. Those are the absolute medians of G1's and G3's own cells in
-[`CELLS.md`](CELLS.md), placed side by side here with no pairing. A table built from those cells
-would be a generator addition, not an analyzer change.
-
-<!-- table tradeoff, generated: do not edit -->
-| Session | Dataset | Derived arm | Stage | Class | Metric | Unit | Absolute medians (different contracts: not a like-for-like comparison) |
+<!-- table g1-g3, generated: do not edit -->
+| Dataset | Stage | Class | Metric | Unit | G1 medians (durable source of truth) | G3 medians (derived service) | Sessions |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| S5a4 | hub-100000 | PGK-F | L | - | stack_cores_mean | cores | PG-CTE - (not measured in G1); PGK-F 0.162 |
-| S5a4 | hub-100000 | PGK-F | L | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE - (not measured in G1); PGK-F 3.9e-05 |
-| S5a4 | hub-100000 | PGK-F | L | - | stack_total_steady_bytes | bytes | PG-CTE - (not measured in G1); PGK-F 5.16e+08 |
-| S5a4 | hub-100000 | PGK-F | L | - | stale_share | % | PG-CTE - (not measured in G1); PGK-F 0 |
-| S5a4 | hub-100000 | PGK-F | L | - | throughput_ok_per_s | requests/s | PG-CTE - (not measured in G1); PGK-F 4.15e+03 |
-| S5a4 | hub-100000 | PGK-F | L | Q+l | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 67 |
-| S5a4 | hub-100000 | PGK-F | L | Q+l | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98.5 |
-| S5a4 | hub-100000 | PGK-F | L | Q+l | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
-| S5a4 | hub-100000 | PGK-F | L | Q+s | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 67 |
-| S5a4 | hub-100000 | PGK-F | L | Q+s | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 99 |
-| S5a4 | hub-100000 | PGK-F | L | Q+s | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
-| S5a4 | hub-100000 | PGK-F | L | Q-l>s | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 66 |
-| S5a4 | hub-100000 | PGK-F | L | Q-l>s | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98 |
-| S5a4 | hub-100000 | PGK-F | L | Q-l>s | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
-| S5a4 | hub-100000 | PGK-F | L | Q-s>l | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 66 |
-| S5a4 | hub-100000 | PGK-F | L | Q-s>l | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98 |
-| S5a4 | hub-100000 | PGK-F | L | Q-s>l | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | lag_max_ms | ms | PG-CTE - (not measured in G1); PGK-F 46.2 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | lag_p50_ms | ms | PG-CTE - (not measured in G1); PGK-F 15.1 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | lag_p95_ms | ms | PG-CTE - (not measured in G1); PGK-F 37.3 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | lag_p99_ms | ms | PG-CTE - (not measured in G1); PGK-F 44.5 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | stack_cores_mean | cores | PG-CTE 1.55 (G1, S3); PGK-F 0.197 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.131 (G1, S3); PGK-F 4.7e-05 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | stack_total_steady_bytes | bytes | PG-CTE 5.31e+09 (G1, S3); PGK-F 6.86e+08 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0.0532 |
-| S5a4 | hub-100000 | PGK-F | M1 | - | throughput_ok_per_s | requests/s | PG-CTE 11.8 (G1, S3); PGK-F 4.16e+03 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q+l | latency_p50_us | µs | PG-CTE 2.79e+05 (G1, S3); PGK-F 60 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q+l | latency_p95_us | µs | PG-CTE 4.12e+05 (G1, S3); PGK-F 88 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q+l | latency_p99_us | µs | PG-CTE 4.42e+05 (G1, S3); PGK-F 107 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q+s | latency_p50_us | µs | PG-CTE 2.91e+04 (G1, S3); PGK-F 60 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q+s | latency_p95_us | µs | PG-CTE 1.38e+05 (G1, S3); PGK-F 88 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q+s | latency_p99_us | µs | PG-CTE 2.14e+05 (G1, S3); PGK-F 106 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-br | latency_p50_us | µs | PG-CTE 269 (G1, S3); PGK-F 57 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-br | latency_p95_us | µs | PG-CTE 3.8e+05 (G1, S3); PGK-F 86 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-br | latency_p99_us | µs | PG-CTE 3.8e+05 (G1, S3); PGK-F 105 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-l>s | latency_p50_us | µs | PG-CTE 3.97e+05 (G1, S3); PGK-F 58.5 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-l>s | latency_p95_us | µs | PG-CTE 5.08e+05 (G1, S3); PGK-F 87 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-l>s | latency_p99_us | µs | PG-CTE 5.17e+05 (G1, S3); PGK-F 104 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-s>l | latency_p50_us | µs | PG-CTE 271 (G1, S3); PGK-F 59 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-s>l | latency_p95_us | µs | PG-CTE 608 (G1, S3); PGK-F 87.5 |
-| S5a4 | hub-100000 | PGK-F | M1 | Q-s>l | latency_p99_us | µs | PG-CTE 984 (G1, S3); PGK-F 106 |
-| S5a4 | hub-100000 | PGK-F | M1 | update | latency_p50_us | µs | PG-CTE 3.62e+03 (G1, S3); PGK-F 3.6e+03 |
-| S5a4 | hub-100000 | PGK-F | M1 | update | latency_p95_us | µs | PG-CTE 5.04e+03 (G1, S3); PGK-F 8.28e+03 |
-| S5a4 | hub-100000 | PGK-F | M1 | update | latency_p99_us | µs | PG-CTE 5.04e+03 (G1, S3); PGK-F 1.13e+04 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | lag_max_ms | ms | PG-CTE - (not measured in G1); PGK-F 55.8 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | lag_p50_ms | ms | PG-CTE - (not measured in G1); PGK-F 19.2 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | lag_p95_ms | ms | PG-CTE - (not measured in G1); PGK-F 50 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | lag_p99_ms | ms | PG-CTE - (not measured in G1); PGK-F 54 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | stack_cores_mean | cores | PG-CTE 1.15 (G1, S3); PGK-F 0.0711 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.0528 (G1, S3); PGK-F 0.000112 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | stack_total_steady_bytes | bytes | PG-CTE 4.88e+09 (G1, S3); PGK-F 7e+08 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0.0632 |
-| S5a4 | hub-100000 | PGK-F | M2 | - | throughput_ok_per_s | requests/s | PG-CTE 21.6 (G1, S3); PGK-F 629 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q+l | latency_p50_us | µs | PG-CTE 2.03e+05 (G1, S3); PGK-F 79.5 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q+l | latency_p95_us | µs | PG-CTE 3.66e+05 (G1, S3); PGK-F 108 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q+l | latency_p99_us | µs | PG-CTE 4.27e+05 (G1, S3); PGK-F 128 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q+s | latency_p50_us | µs | PG-CTE 1.61e+04 (G1, S3); PGK-F 80 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q+s | latency_p95_us | µs | PG-CTE 1.5e+05 (G1, S3); PGK-F 108 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q+s | latency_p99_us | µs | PG-CTE 2.86e+05 (G1, S3); PGK-F 128 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-br | latency_p50_us | µs | PG-CTE 436 (G1, S3); PGK-F 79 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-br | latency_p95_us | µs | PG-CTE 2.68e+05 (G1, S3); PGK-F 106 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-br | latency_p99_us | µs | PG-CTE 2.68e+05 (G1, S3); PGK-F 124 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-l>s | latency_p50_us | µs | PG-CTE 2.53e+05 (G1, S3); PGK-F 79 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-l>s | latency_p95_us | µs | PG-CTE 4.47e+05 (G1, S3); PGK-F 108 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-l>s | latency_p99_us | µs | PG-CTE 4.6e+05 (G1, S3); PGK-F 125 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-s>l | latency_p50_us | µs | PG-CTE 403 (G1, S3); PGK-F 79 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-s>l | latency_p95_us | µs | PG-CTE 604 (G1, S3); PGK-F 108 |
-| S5a4 | hub-100000 | PGK-F | M2 | Q-s>l | latency_p99_us | µs | PG-CTE 665 (G1, S3); PGK-F 130 |
-| S5a4 | hub-100000 | PGK-F | M2 | update | latency_p50_us | µs | PG-CTE 3.3e+03 (G1, S3); PGK-F 4.49e+03 |
-| S5a4 | hub-100000 | PGK-F | M2 | update | latency_p95_us | µs | PG-CTE 4.18e+03 (G1, S3); PGK-F 1.17e+04 |
-| S5a4 | hub-100000 | PGK-F | M2 | update | latency_p99_us | µs | PG-CTE 4.57e+03 (G1, S3); PGK-F 1.74e+04 |
-| S5a4 | hub-100000 | PGK-F | R16 | - | stack_cores_mean | cores | PG-CTE 7.75 (G1, S3); PGK-F 4.76 |
-| S5a4 | hub-100000 | PGK-F | R16 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.136 (G1, S3); PGK-F 4.54e-05 |
-| S5a4 | hub-100000 | PGK-F | R16 | - | stack_total_steady_bytes | bytes | PG-CTE 1.13e+09 (G1, S3); PGK-F 4.27e+08 |
-| S5a4 | hub-100000 | PGK-F | R16 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0 |
-| S5a4 | hub-100000 | PGK-F | R16 | - | throughput_ok_per_s | requests/s | PG-CTE 55.5 (G1, S3); PGK-F 1.03e+05 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q+l | latency_p50_us | µs | PG-CTE 5.4e+05 (G1, S3); PGK-F 148 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q+l | latency_p95_us | µs | PG-CTE 9.12e+05 (G1, S3); PGK-F 248 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q+l | latency_p99_us | µs | PG-CTE 9.52e+05 (G1, S3); PGK-F 312 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q+s | latency_p50_us | µs | PG-CTE 3.76e+04 (G1, S3); PGK-F 148 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q+s | latency_p95_us | µs | PG-CTE 2.48e+05 (G1, S3); PGK-F 248 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q+s | latency_p99_us | µs | PG-CTE 4.05e+05 (G1, S3); PGK-F 312 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q-l>s | latency_p50_us | µs | PG-CTE 9.31e+05 (G1, S3); PGK-F 148 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q-l>s | latency_p95_us | µs | PG-CTE 9.9e+05 (G1, S3); PGK-F 248 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q-l>s | latency_p99_us | µs | PG-CTE 1.01e+06 (G1, S3); PGK-F 312 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q-s>l | latency_p50_us | µs | PG-CTE 2.01e+03 (G1, S3); PGK-F 148 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q-s>l | latency_p95_us | µs | PG-CTE 1.6e+04 (G1, S3); PGK-F 248 |
-| S5a4 | hub-100000 | PGK-F | R16 | Q-s>l | latency_p99_us | µs | PG-CTE 2e+04 (G1, S3); PGK-F 312 |
-| S5a4 | hub-100000 | PGK-F | observation | - | stack_total_peak_bytes | bytes | PG-CTE 5.57e+09 (G1, S3); PGK-F 7.28e+08 |
-| S5a4 | hub-100000 | N4J-GDS | L | - | stack_cores_mean | cores | N4J-CY - (not measured in G1); N4J-GDS 3.74 |
-| S5a4 | hub-100000 | N4J-GDS | L | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY - (not measured in G1); N4J-GDS 0.0009 |
-| S5a4 | hub-100000 | N4J-GDS | L | - | stack_total_steady_bytes | bytes | N4J-CY - (not measured in G1); N4J-GDS 2.9e+09 |
-| S5a4 | hub-100000 | N4J-GDS | L | - | stale_share | % | N4J-CY - (not measured in G1); N4J-GDS 0 |
-| S5a4 | hub-100000 | N4J-GDS | L | - | throughput_ok_per_s | requests/s | N4J-CY - (not measured in G1); N4J-GDS 4.15e+03 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q+l | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 206 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q+l | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 322 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q+l | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 837 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q+s | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 206 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q+s | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 322 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q+s | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 836 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q-l>s | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 206 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q-l>s | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 320 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q-l>s | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 840 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q-s>l | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 206 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q-s>l | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 319 |
-| S5a4 | hub-100000 | N4J-GDS | L | Q-s>l | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 828 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | lag_max_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 88.2 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | lag_p50_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 39.5 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | lag_p95_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 73.1 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | lag_p99_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 88.2 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | stack_cores_mean | cores | N4J-CY 0.00852 (G1, S3); N4J-GDS 3.43 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000717 (G1, S3); N4J-GDS 0.000817 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | stack_total_steady_bytes | bytes | N4J-CY 2.84e+09 (G1, S3); N4J-GDS 2.88e+09 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0.17 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | - | throughput_ok_per_s | requests/s | N4J-CY 11.8 (G1, S3); N4J-GDS 4.16e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q+l | latency_p50_us | µs | N4J-CY 391 (G1, S3); N4J-GDS 202 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q+l | latency_p95_us | µs | N4J-CY 593 (G1, S3); N4J-GDS 644 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q+l | latency_p99_us | µs | N4J-CY 674 (G1, S3); N4J-GDS 2.97e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q+s | latency_p50_us | µs | N4J-CY 294 (G1, S3); N4J-GDS 202 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q+s | latency_p95_us | µs | N4J-CY 610 (G1, S3); N4J-GDS 659 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q+s | latency_p99_us | µs | N4J-CY 682 (G1, S3); N4J-GDS 2.96e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-br | latency_p50_us | µs | N4J-CY 250 (G1, S3); N4J-GDS 202 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-br | latency_p95_us | µs | N4J-CY 938 (G1, S3); N4J-GDS 643 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-br | latency_p99_us | µs | N4J-CY 938 (G1, S3); N4J-GDS 2.61e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-l>s | latency_p50_us | µs | N4J-CY 266 (G1, S3); N4J-GDS 203 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-l>s | latency_p95_us | µs | N4J-CY 498 (G1, S3); N4J-GDS 637 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-l>s | latency_p99_us | µs | N4J-CY 552 (G1, S3); N4J-GDS 2.79e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-s>l | latency_p50_us | µs | N4J-CY 252 (G1, S3); N4J-GDS 202 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-s>l | latency_p95_us | µs | N4J-CY 516 (G1, S3); N4J-GDS 640 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | Q-s>l | latency_p99_us | µs | N4J-CY 602 (G1, S3); N4J-GDS 2.7e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | update | latency_p50_us | µs | N4J-CY 3.89e+03 (G1, S3); N4J-GDS 4.38e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | update | latency_p95_us | µs | N4J-CY 5.05e+03 (G1, S3); N4J-GDS 9.86e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M1 | update | latency_p99_us | µs | N4J-CY 5.05e+03 (G1, S3); N4J-GDS 1.5e+04 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | lag_max_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 94.4 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | lag_p50_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 44.6 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | lag_p95_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 78.3 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | lag_p99_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 90.1 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | stack_cores_mean | cores | N4J-CY 0.015 (G1, S3); N4J-GDS 2.07 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000686 (G1, S3); N4J-GDS 0.00325 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | stack_total_steady_bytes | bytes | N4J-CY 2.84e+09 (G1, S3); N4J-GDS 2.9e+09 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0.142 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | - | throughput_ok_per_s | requests/s | N4J-CY 21.6 (G1, S3); N4J-GDS 629 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q+l | latency_p50_us | µs | N4J-CY 304 (G1, S3); N4J-GDS 174 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q+l | latency_p95_us | µs | N4J-CY 531 (G1, S3); N4J-GDS 359 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q+l | latency_p99_us | µs | N4J-CY 862 (G1, S3); N4J-GDS 489 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q+s | latency_p50_us | µs | N4J-CY 272 (G1, S3); N4J-GDS 172 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q+s | latency_p95_us | µs | N4J-CY 514 (G1, S3); N4J-GDS 354 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q+s | latency_p99_us | µs | N4J-CY 637 (G1, S3); N4J-GDS 494 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-br | latency_p50_us | µs | N4J-CY 218 (G1, S3); N4J-GDS 174 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-br | latency_p95_us | µs | N4J-CY 468 (G1, S3); N4J-GDS 360 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-br | latency_p99_us | µs | N4J-CY 468 (G1, S3); N4J-GDS 523 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-l>s | latency_p50_us | µs | N4J-CY 243 (G1, S3); N4J-GDS 172 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-l>s | latency_p95_us | µs | N4J-CY 519 (G1, S3); N4J-GDS 368 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-l>s | latency_p99_us | µs | N4J-CY 1.14e+03 (G1, S3); N4J-GDS 509 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-s>l | latency_p50_us | µs | N4J-CY 206 (G1, S3); N4J-GDS 170 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-s>l | latency_p95_us | µs | N4J-CY 444 (G1, S3); N4J-GDS 352 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | Q-s>l | latency_p99_us | µs | N4J-CY 478 (G1, S3); N4J-GDS 482 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | update | latency_p50_us | µs | N4J-CY 3.38e+03 (G1, S3); N4J-GDS 5.03e+03 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | update | latency_p95_us | µs | N4J-CY 4.42e+03 (G1, S3); N4J-GDS 1.33e+04 |
-| S5a4 | hub-100000 | N4J-GDS | M2 | update | latency_p99_us | µs | N4J-CY 4.8e+03 (G1, S3); N4J-GDS 1.95e+04 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | - | stack_cores_mean | cores | N4J-CY 6.31 (G1, S3); N4J-GDS 6.67 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000146 (G1, S3); N4J-GDS 0.000213 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | - | stack_total_steady_bytes | bytes | N4J-CY 2.79e+09 (G1, S3); N4J-GDS 2.84e+09 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | - | throughput_ok_per_s | requests/s | N4J-CY 4.19e+04 (G1, S3); N4J-GDS 3.1e+04 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q+l | latency_p50_us | µs | N4J-CY 328 (G1, S3); N4J-GDS 308 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q+l | latency_p95_us | µs | N4J-CY 770 (G1, S3); N4J-GDS 1.05e+03 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q+l | latency_p99_us | µs | N4J-CY 1.66e+03 (G1, S3); N4J-GDS 2.75e+03 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q+s | latency_p50_us | µs | N4J-CY 310 (G1, S3); N4J-GDS 308 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q+s | latency_p95_us | µs | N4J-CY 728 (G1, S3); N4J-GDS 1.05e+03 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q+s | latency_p99_us | µs | N4J-CY 1.62e+03 (G1, S3); N4J-GDS 2.82e+03 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q-l>s | latency_p50_us | µs | N4J-CY 278 (G1, S3); N4J-GDS 308 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q-l>s | latency_p95_us | µs | N4J-CY 638 (G1, S3); N4J-GDS 1.05e+03 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q-l>s | latency_p99_us | µs | N4J-CY 1.47e+03 (G1, S3); N4J-GDS 2.89e+03 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q-s>l | latency_p50_us | µs | N4J-CY 276 (G1, S3); N4J-GDS 308 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q-s>l | latency_p95_us | µs | N4J-CY 630 (G1, S3); N4J-GDS 1.04e+03 |
-| S5a4 | hub-100000 | N4J-GDS | R16 | Q-s>l | latency_p99_us | µs | N4J-CY 1.48e+03 (G1, S3); N4J-GDS 2.8e+03 |
-| S5a4 | hub-100000 | N4J-GDS | observation | - | stack_total_peak_bytes | bytes | N4J-CY 2.88e+09 (G1, S3); N4J-GDS 2.93e+09 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | - | stack_cores_mean | cores | PG-CTE - (not measured in G1); PGK-F 0.164 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE - (not measured in G1); PGK-F 3.95e-05 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | - | stack_total_steady_bytes | bytes | PG-CTE - (not measured in G1); PGK-F 3.39e+08 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | - | stale_share | % | PG-CTE - (not measured in G1); PGK-F 0 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | - | throughput_ok_per_s | requests/s | PG-CTE - (not measured in G1); PGK-F 4.15e+03 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q+l | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 67 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q+l | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 99 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q+l | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 117 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q+s | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 67 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q+s | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 99 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q+s | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q-l>s | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 66 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q-l>s | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q-l>s | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q-s>l | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 66 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q-s>l | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98 |
-| S5a4 | sparse-d4-100000 | PGK-F | L | Q-s>l | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | lag_max_ms | ms | PG-CTE - (not measured in G1); PGK-F 54.6 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | lag_p50_ms | ms | PG-CTE - (not measured in G1); PGK-F 15.7 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | lag_p95_ms | ms | PG-CTE - (not measured in G1); PGK-F 37.7 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | lag_p99_ms | ms | PG-CTE - (not measured in G1); PGK-F 44 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | stack_cores_mean | cores | PG-CTE 1.07 (G1, S3); PGK-F 0.195 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.0708 (G1, S3); PGK-F 4.64e-05 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | stack_total_steady_bytes | bytes | PG-CTE 3.41e+09 (G1, S3); PGK-F 5.32e+08 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0.0773 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | throughput_ok_per_s | requests/s | PG-CTE 14.9 (G1, S3); PGK-F 4.16e+03 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+l | latency_p50_us | µs | PG-CTE 1.34e+05 (G1, S3); PGK-F 60 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+l | latency_p95_us | µs | PG-CTE 2.5e+05 (G1, S3); PGK-F 88 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+l | latency_p99_us | µs | PG-CTE 2.67e+05 (G1, S3); PGK-F 108 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+s | latency_p50_us | µs | PG-CTE 451 (G1, S3); PGK-F 60 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+s | latency_p95_us | µs | PG-CTE 1.18e+03 (G1, S3); PGK-F 88 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+s | latency_p99_us | µs | PG-CTE 1.84e+03 (G1, S3); PGK-F 108 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-br | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 57 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-br | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 87 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-br | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 106 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-l>s | latency_p50_us | µs | PG-CTE 2.87e+05 (G1, S3); PGK-F 59 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-l>s | latency_p95_us | µs | PG-CTE 3.3e+05 (G1, S3); PGK-F 88 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-l>s | latency_p99_us | µs | PG-CTE 3.38e+05 (G1, S3); PGK-F 107 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-s>l | latency_p50_us | µs | PG-CTE 248 (G1, S3); PGK-F 59 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-s>l | latency_p95_us | µs | PG-CTE 538 (G1, S3); PGK-F 88 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-s>l | latency_p99_us | µs | PG-CTE 608 (G1, S3); PGK-F 108 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | update | latency_p50_us | µs | PG-CTE 3.52e+03 (G1, S3); PGK-F 3.59e+03 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | update | latency_p95_us | µs | PG-CTE 4.88e+03 (G1, S3); PGK-F 8.48e+03 |
-| S5a4 | sparse-d4-100000 | PGK-F | M1 | update | latency_p99_us | µs | PG-CTE 4.88e+03 (G1, S3); PGK-F 1.2e+04 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | lag_max_ms | ms | PG-CTE - (not measured in G1); PGK-F 58.1 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | lag_p50_ms | ms | PG-CTE - (not measured in G1); PGK-F 25.1 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | lag_p95_ms | ms | PG-CTE - (not measured in G1); PGK-F 53.5 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | lag_p99_ms | ms | PG-CTE - (not measured in G1); PGK-F 56.5 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | stack_cores_mean | cores | PG-CTE 1 (G1, S3); PGK-F 0.0679 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.0378 (G1, S3); PGK-F 0.000107 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | stack_total_steady_bytes | bytes | PG-CTE 3.52e+09 (G1, S3); PGK-F 5.22e+08 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0.0474 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | throughput_ok_per_s | requests/s | PG-CTE 26.2 (G1, S3); PGK-F 626 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+l | latency_p50_us | µs | PG-CTE 1.09e+05 (G1, S3); PGK-F 80 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+l | latency_p95_us | µs | PG-CTE 2.18e+05 (G1, S3); PGK-F 108 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+l | latency_p99_us | µs | PG-CTE 2.55e+05 (G1, S3); PGK-F 129 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+s | latency_p50_us | µs | PG-CTE 515 (G1, S3); PGK-F 80 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+s | latency_p95_us | µs | PG-CTE 1.33e+03 (G1, S3); PGK-F 108 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+s | latency_p99_us | µs | PG-CTE 2.92e+03 (G1, S3); PGK-F 129 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-br | latency_p50_us | µs | PG-CTE 596 (G1, S3); PGK-F 79 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-br | latency_p95_us | µs | PG-CTE 3.3e+05 (G1, S3); PGK-F 110 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-br | latency_p99_us | µs | PG-CTE 3.51e+05 (G1, S3); PGK-F 129 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-l>s | latency_p50_us | µs | PG-CTE 2.37e+05 (G1, S3); PGK-F 79 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-l>s | latency_p95_us | µs | PG-CTE 3.32e+05 (G1, S3); PGK-F 106 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-l>s | latency_p99_us | µs | PG-CTE 3.5e+05 (G1, S3); PGK-F 128 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-s>l | latency_p50_us | µs | PG-CTE 286 (G1, S3); PGK-F 80 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-s>l | latency_p95_us | µs | PG-CTE 504 (G1, S3); PGK-F 108 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-s>l | latency_p99_us | µs | PG-CTE 530 (G1, S3); PGK-F 128 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | update | latency_p50_us | µs | PG-CTE 3.2e+03 (G1, S3); PGK-F 4.72e+03 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | update | latency_p95_us | µs | PG-CTE 3.77e+03 (G1, S3); PGK-F 1.21e+04 |
-| S5a4 | sparse-d4-100000 | PGK-F | M2 | update | latency_p99_us | µs | PG-CTE 5.36e+03 (G1, S3); PGK-F 1.75e+04 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | stack_cores_mean | cores | PG-CTE 7.75 (G1, S3); PGK-F 4.73 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.105 (G1, S3); PGK-F 4.52e-05 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | stack_total_steady_bytes | bytes | PG-CTE 9.11e+08 (G1, S3); PGK-F 3.26e+08 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | throughput_ok_per_s | requests/s | PG-CTE 72 (G1, S3); PGK-F 1.03e+05 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+l | latency_p50_us | µs | PG-CTE 3.35e+05 (G1, S3); PGK-F 149 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+l | latency_p95_us | µs | PG-CTE 7.15e+05 (G1, S3); PGK-F 248 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+l | latency_p99_us | µs | PG-CTE 8.15e+05 (G1, S3); PGK-F 311 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+s | latency_p50_us | µs | PG-CTE 606 (G1, S3); PGK-F 149 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+s | latency_p95_us | µs | PG-CTE 1.46e+04 (G1, S3); PGK-F 248 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+s | latency_p99_us | µs | PG-CTE 2.16e+04 (G1, S3); PGK-F 310 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-l>s | latency_p50_us | µs | PG-CTE 8.14e+05 (G1, S3); PGK-F 148 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-l>s | latency_p95_us | µs | PG-CTE 8.68e+05 (G1, S3); PGK-F 248 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-l>s | latency_p99_us | µs | PG-CTE 8.85e+05 (G1, S3); PGK-F 309 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-s>l | latency_p50_us | µs | PG-CTE 123 (G1, S3); PGK-F 148 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-s>l | latency_p95_us | µs | PG-CTE 1.57e+04 (G1, S3); PGK-F 247 |
-| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-s>l | latency_p99_us | µs | PG-CTE 2.39e+04 (G1, S3); PGK-F 310 |
-| S5a4 | sparse-d4-100000 | PGK-F | observation | - | stack_total_peak_bytes | bytes | PG-CTE 4.39e+09 (G1, S3); PGK-F 5.48e+08 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | stack_cores_mean | cores | N4J-CY - (not measured in G1); N4J-GDS 3.03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY - (not measured in G1); N4J-GDS 0.000729 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | stack_total_steady_bytes | bytes | N4J-CY - (not measured in G1); N4J-GDS 2.89e+09 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | stale_share | % | N4J-CY - (not measured in G1); N4J-GDS 0 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | throughput_ok_per_s | requests/s | N4J-CY - (not measured in G1); N4J-GDS 4.15e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+l | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 178 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+l | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 306 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+l | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 807 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+s | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 178 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+s | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 307 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+s | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 802 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-l>s | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 178 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-l>s | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 306 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-l>s | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 803 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-s>l | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 177 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-s>l | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 306 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-s>l | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 787 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | lag_max_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 94.5 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | lag_p50_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 37.3 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | lag_p95_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 68.7 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | lag_p99_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 94.5 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | stack_cores_mean | cores | N4J-CY 0.0111 (G1, S3); N4J-GDS 2.77 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000733 (G1, S3); N4J-GDS 0.00066 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | stack_total_steady_bytes | bytes | N4J-CY 2.83e+09 (G1, S3); N4J-GDS 2.87e+09 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0.191 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | throughput_ok_per_s | requests/s | N4J-CY 14.9 (G1, S3); N4J-GDS 4.16e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+l | latency_p50_us | µs | N4J-CY 380 (G1, S3); N4J-GDS 154 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+l | latency_p95_us | µs | N4J-CY 668 (G1, S3); N4J-GDS 502 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+l | latency_p99_us | µs | N4J-CY 886 (G1, S3); N4J-GDS 2.15e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+s | latency_p50_us | µs | N4J-CY 236 (G1, S3); N4J-GDS 154 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+s | latency_p95_us | µs | N4J-CY 502 (G1, S3); N4J-GDS 497 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+s | latency_p99_us | µs | N4J-CY 603 (G1, S3); N4J-GDS 2.17e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-br | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 153 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-br | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 487 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-br | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 1.94e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-l>s | latency_p50_us | µs | N4J-CY 233 (G1, S3); N4J-GDS 154 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-l>s | latency_p95_us | µs | N4J-CY 510 (G1, S3); N4J-GDS 517 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-l>s | latency_p99_us | µs | N4J-CY 634 (G1, S3); N4J-GDS 2.1e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-s>l | latency_p50_us | µs | N4J-CY 310 (G1, S3); N4J-GDS 155 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-s>l | latency_p95_us | µs | N4J-CY 565 (G1, S3); N4J-GDS 498 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-s>l | latency_p99_us | µs | N4J-CY 712 (G1, S3); N4J-GDS 1.96e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | update | latency_p50_us | µs | N4J-CY 3.66e+03 (G1, S3); N4J-GDS 4.18e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | update | latency_p95_us | µs | N4J-CY 4.96e+03 (G1, S3); N4J-GDS 9.75e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | update | latency_p99_us | µs | N4J-CY 4.96e+03 (G1, S3); N4J-GDS 1.57e+04 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | lag_max_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 111 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | lag_p50_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 49.3 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | lag_p95_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 82.5 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | lag_p99_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 101 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | stack_cores_mean | cores | N4J-CY 0.0141 (G1, S3); N4J-GDS 1.57 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000531 (G1, S3); N4J-GDS 0.00248 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | stack_total_steady_bytes | bytes | N4J-CY 2.83e+09 (G1, S3); N4J-GDS 2.89e+09 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0.0869 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | throughput_ok_per_s | requests/s | N4J-CY 26.2 (G1, S3); N4J-GDS 626 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+l | latency_p50_us | µs | N4J-CY 390 (G1, S3); N4J-GDS 146 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+l | latency_p95_us | µs | N4J-CY 612 (G1, S3); N4J-GDS 328 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+l | latency_p99_us | µs | N4J-CY 763 (G1, S3); N4J-GDS 460 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+s | latency_p50_us | µs | N4J-CY 214 (G1, S3); N4J-GDS 146 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+s | latency_p95_us | µs | N4J-CY 442 (G1, S3); N4J-GDS 316 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+s | latency_p99_us | µs | N4J-CY 540 (G1, S3); N4J-GDS 446 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-br | latency_p50_us | µs | N4J-CY 218 (G1, S3); N4J-GDS 146 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-br | latency_p95_us | µs | N4J-CY 437 (G1, S3); N4J-GDS 322 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-br | latency_p99_us | µs | N4J-CY 457 (G1, S3); N4J-GDS 421 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-l>s | latency_p50_us | µs | N4J-CY 208 (G1, S3); N4J-GDS 144 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-l>s | latency_p95_us | µs | N4J-CY 432 (G1, S3); N4J-GDS 317 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-l>s | latency_p99_us | µs | N4J-CY 596 (G1, S3); N4J-GDS 438 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-s>l | latency_p50_us | µs | N4J-CY 208 (G1, S3); N4J-GDS 146 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-s>l | latency_p95_us | µs | N4J-CY 474 (G1, S3); N4J-GDS 318 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-s>l | latency_p99_us | µs | N4J-CY 508 (G1, S3); N4J-GDS 466 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | update | latency_p50_us | µs | N4J-CY 3.24e+03 (G1, S3); N4J-GDS 4.95e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | update | latency_p95_us | µs | N4J-CY 3.88e+03 (G1, S3); N4J-GDS 1.3e+04 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | update | latency_p99_us | µs | N4J-CY 5.27e+03 (G1, S3); N4J-GDS 1.93e+04 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | stack_cores_mean | cores | N4J-CY 6.34 (G1, S3); N4J-GDS 6.64 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000147 (G1, S3); N4J-GDS 0.000207 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | stack_total_steady_bytes | bytes | N4J-CY 2.79e+09 (G1, S3); N4J-GDS 2.83e+09 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | throughput_ok_per_s | requests/s | N4J-CY 4.16e+04 (G1, S3); N4J-GDS 3.16e+04 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+l | latency_p50_us | µs | N4J-CY 460 (G1, S3); N4J-GDS 302 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+l | latency_p95_us | µs | N4J-CY 934 (G1, S3); N4J-GDS 1.04e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+l | latency_p99_us | µs | N4J-CY 2.2e+03 (G1, S3); N4J-GDS 2.7e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+s | latency_p50_us | µs | N4J-CY 258 (G1, S3); N4J-GDS 302 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+s | latency_p95_us | µs | N4J-CY 652 (G1, S3); N4J-GDS 1.03e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+s | latency_p99_us | µs | N4J-CY 1.69e+03 (G1, S3); N4J-GDS 2.72e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-l>s | latency_p50_us | µs | N4J-CY 256 (G1, S3); N4J-GDS 302 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-l>s | latency_p95_us | µs | N4J-CY 641 (G1, S3); N4J-GDS 1.03e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-l>s | latency_p99_us | µs | N4J-CY 1.71e+03 (G1, S3); N4J-GDS 2.77e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-s>l | latency_p50_us | µs | N4J-CY 256 (G1, S3); N4J-GDS 300 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-s>l | latency_p95_us | µs | N4J-CY 644 (G1, S3); N4J-GDS 1.02e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-s>l | latency_p99_us | µs | N4J-CY 1.7e+03 (G1, S3); N4J-GDS 2.78e+03 |
-| S5a4 | sparse-d4-100000 | N4J-GDS | observation | - | stack_total_peak_bytes | bytes | N4J-CY 2.87e+09 (G1, S3); N4J-GDS 2.92e+09 |
+| hub-100000 | M1 | - | offered_per_s | requests/s | K-CF-D 11.8; N4J-CY 11.8; PG-BFS 11.8; PG-CTE 11.8 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| hub-100000 | M1 | - | throughput_ok_per_s | requests/s | K-CF-D 11.8; N4J-CY 11.8; PG-BFS 11.8; PG-CTE 11.8 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| hub-100000 | M1 | Q+l | latency_p50_us | µs | K-CF-D 143; N4J-CY 391; PG-BFS 2,020; PG-CTE 279,000 | N4J-GDS 202; PGK-F 60 | S3, S5a4 |
+| hub-100000 | M1 | Q+s | latency_p50_us | µs | K-CF-D 134; N4J-CY 294; PG-BFS 1,510; PG-CTE 29,100 | N4J-GDS 202; PGK-F 60 | S3, S5a4 |
+| hub-100000 | M2 | - | offered_per_s | requests/s | K-CF-D 21.6; N4J-CY 21.6; PG-CTE 21.6 | N4J-GDS 629; PGK-F 629 | S3, S5a4 |
+| hub-100000 | M2 | - | throughput_ok_per_s | requests/s | K-CF-D 21.6; N4J-CY 21.6; PG-CTE 21.6 | N4J-GDS 629; PGK-F 629 | S3, S5a4 |
+| hub-100000 | M2 | Q+l | latency_p50_us | µs | K-CF-D 130; N4J-CY 304; PG-CTE 203,000 | N4J-GDS 174; PGK-F 79.5 | S3, S5a4 |
+| hub-100000 | M2 | Q+s | latency_p50_us | µs | K-CF-D 128; N4J-CY 272; PG-CTE 16,100 | N4J-GDS 172; PGK-F 80 | S3, S5a4 |
+| hub-100000 | R16 | - | throughput_ok_per_s | requests/s | K-CF-D 107,000; N4J-CY 41,900; PG-BFS 10,700; PG-CTE 55.5 | N4J-GDS 31,000; PGK-F 103,000 | S3, S5a4 |
+| hub-100000 | R16 | Q+l | latency_p50_us | µs | K-CF-D 143; N4J-CY 328; PG-BFS 1,500; PG-CTE 540,000 | N4J-GDS 308; PGK-F 148 | S3, S5a4 |
+| hub-100000 | R16 | Q+s | latency_p50_us | µs | K-CF-D 144; N4J-CY 310; PG-BFS 874; PG-CTE 37,600 | N4J-GDS 308; PGK-F 148 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | offered_per_s | requests/s | K-CF-D 14.9; N4J-CY 14.9; PG-BFS 14.9; PG-CTE 14.9 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | throughput_ok_per_s | requests/s | K-CF-D 14.9; N4J-CY 14.9; PG-BFS 14.9; PG-CTE 14.9 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+l | latency_p50_us | µs | K-CF-D 126; N4J-CY 380; PG-BFS 5,300; PG-CTE 134,000 | N4J-GDS 154; PGK-F 60 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+s | latency_p50_us | µs | K-CF-D 131; N4J-CY 236; PG-BFS 480; PG-CTE 451 | N4J-GDS 154; PGK-F 60 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | offered_per_s | requests/s | K-CF-D 26.2; N4J-CY 26.2; PG-CTE 26.2 | N4J-GDS 626; PGK-F 626 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | throughput_ok_per_s | requests/s | K-CF-D 26.2; N4J-CY 26.2; PG-CTE 26.2 | N4J-GDS 626; PGK-F 626 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+l | latency_p50_us | µs | K-CF-D 125; N4J-CY 390; PG-CTE 109,000 | N4J-GDS 146; PGK-F 80 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+s | latency_p50_us | µs | K-CF-D 124; N4J-CY 214; PG-CTE 515 | N4J-GDS 146; PGK-F 80 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | throughput_ok_per_s | requests/s | K-CF-D 107,000; N4J-CY 41,600; PG-BFS 4,780; PG-CTE 72 | N4J-GDS 31,600; PGK-F 103,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+l | latency_p50_us | µs | K-CF-D 144; N4J-CY 460; PG-BFS 6,910; PG-CTE 335,000 | N4J-GDS 302; PGK-F 149 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+s | latency_p50_us | µs | K-CF-D 144; N4J-CY 258; PG-BFS 236; PG-CTE 606 | N4J-GDS 302; PGK-F 149 | S3, S5a4 |
+
+Appendix E has the same view for every query class and every metric both groups share. It also
+has the analyzer's own trade-off rows, which cover G3's stage L. Stage L does not exist in G1, so
+the G1 side of those rows reads "not measured in G1".
 
 ## 8. Operating ranges
 
@@ -1250,6 +723,11 @@ The counts below are observations within the measured scope, never general rules
 - a general ranking.
 
 **Found during collection.**
+- **Knotrel durable under mixed load:** query latency under concurrent durable updates, and the
+  ceiling on answered requests at the high rate (section 6.1;
+  [knotrel/knotrel#445](https://github.com/knotrel/knotrel/issues/445),
+  [knotrel/knotrel#446](https://github.com/knotrel/knotrel/issues/446)). The mechanism is not
+  established.
 - **PostgreSQL memory:** the method failed validation in S1, so totals are upper bounds and
   6 GB compliance is unresolved.
 - **The disclosures of A6 and A7** (section 2.2).
@@ -1275,42 +753,8 @@ toolchain. Analyzer: `scripts/analyze_xcomp.py`, SHA-256
 `d6fc87b4fd8c37bf1fcd257771a43cf78a8c606d676d32addf9d780859eb0143` (A4; no later addendum changes
 it).
 
-**Seeds.** These are the campaign seed and the per-window order seeds. A4's seeds are the first 31
-bits of SHA-256 of `"1518:<window>"`.
-
-<!-- table seeds, generated: do not edit -->
-| Window | Block | Dataset | Rounds | Seed | Source |
-| --- | --- | --- | --- | --- | --- |
-| f-g1-sparse-d4-10000 | G1 | sparse-d4-10000 | 6 | 1606262333 | FREEZE.json |
-| f-g1-sparse-d4-100000 | G1 | sparse-d4-100000 | 6 | 1892975732 | FREEZE.json |
-| f-g1-sparse-d16-100000 | G1 | sparse-d16-100000 | 6 | 1241032834 | FREEZE.json |
-| f-g1-ring-100000 | G1 | ring-100000 | 6 | 1726251980 | FREEZE.json |
-| f-g1-hub-100000 | G1 | hub-100000 | 6 | 1107659703 | FREEZE.json |
-| f-g1-fragmented-100000 | G1 | fragmented-100000 | 6 | 1311898352 | FREEZE.json |
-| f-g1-sparse-d4-1000000 | G1 | sparse-d4-1000000 | 6 | 2015953017 | FREEZE.json |
-| f-g1-hub-1000000 | G1 | hub-1000000 | 6 | 243875254 | FREEZE.json |
-| f-g1-r-snap-roadpa-1m | G1-R | snap-roadpa-1m | 6 | 1074217030 | FREEZE.json |
-| f-g1-r-snap-webgoogle | G1-R | snap-webgoogle | 6 | 1009018222 | FREEZE.json |
-| f-g1-r-snap-amazon | G1-R | snap-amazon | 6 | 1436972970 | FREEZE.json |
-| f-k-sparse-d4-100000 | K | sparse-d4-100000 | 8 | 896776250 | FREEZE.json |
-| f-k-ring-100000 | K | ring-100000 | 8 | 1417430504 | FREEZE.json |
-| f-k-hub-100000 | K | hub-100000 | 8 | 1938248879 | FREEZE.json |
-| f-g2-sparse-d4-100000 | G2 | sparse-d4-100000 | 8 | 1479656201 | FREEZE.json |
-| f-g2-hub-100000 | G2 | hub-100000 | 8 | 1933468820 | FREEZE.json |
-| f-g3-sparse-d4-100000-1 | G3 | sparse-d4-100000 | 4 | 434924614 | FREEZE.json |
-| f-g3-sparse-d4-100000-2 | G3 | sparse-d4-100000 | 4 | 353119537 | FREEZE.json |
-| f-g3-hub-100000-1 | G3 | hub-100000 | 4 | 1992669850 | FREEZE.json |
-| f-g3-hub-100000-2 | G3 | hub-100000 | 4 | 1659402068 | FREEZE.json |
-| f-i-rep1 | I | g1-datasets | 1 | 0 | FREEZE.json |
-| f-i-rep2 | I | g1-datasets | 1 | 1 | FREEZE.json |
-| f-i-rep3 | I | g1-datasets | 1 | 2 | FREEZE.json |
-| f-g2-hub-100000-q4 | G2 | hub-100000 | 16 | 1688166187 | ORDER-A4.json |
-| f-g3-sparse-d4-100000-q4 | G3 | sparse-d4-100000 | 16 | 532262467 | ORDER-A4.json |
-| f-g3-hub-100000-q4 | G3 | hub-100000 | 16 | 424848409 | ORDER-A4.json |
-| f-k-sparse-d4-100000-q4 | K | sparse-d4-100000 | 16 | 1267808758 | ORDER-A4.json |
-| f-k-ring-100000-q4 | K | ring-100000 | 16 | 1465566725 | ORDER-A4.json |
-| f-k-hub-100000-q4 | K | hub-100000 | 16 | 1566384614 | ORDER-A4.json |
-| f-g2-sparse-d4-100000-q4 | G2 | sparse-d4-100000 | 16 | 1283354438 | ORDER-A4.json |
+**Seeds.** The campaign seed and every window's order seed are in Appendix F. A4's seeds are the
+first 31 bits of SHA-256 of `"1518:<window>"`.
 
 **Deterministic inputs.** The generated datasets and traces come from the campaign's generators
 and seeds. The real-world graphs come from `scripts/xcomp_r4_rebuild.sh`, checked against
@@ -1364,36 +808,7 @@ They are bounded by:
 
 The spread over rounds is in every cell of [`CELLS.md`](CELLS.md).
 
-**Windows behind this report:**
-
-<!-- table windows, generated: do not edit -->
-| Session | Window | Block | Dataset | Status | Formal | Use | Observations |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| S2 | f-g1-hub-1000000 | G1 | hub-1000000 | CONFORMING | yes | classified | 20 |
-| S2 | f-g1-r-snap-amazon | G1-R | snap-amazon | CONFORMING | yes | classified | 19 |
-| S2 | f-g1-r-snap-roadpa-1m | G1-R | snap-roadpa-1m | CONFORMING | yes | classified | 18 |
-| S2 | f-g1-r-snap-webgoogle | G1-R | snap-webgoogle | OVER_MAXIMUM | yes | descriptive (OVER_MAXIMUM) | 20 |
-| S2 | f-g1-sparse-d4-1000000 | G1 | sparse-d4-1000000 | CONFORMING | yes | classified | 18 |
-| S3 | f-g1-hub-100000 | G1 | hub-100000 | CONFORMING | yes | classified | 19 |
-| S3 | f-g1-ring-100000 | G1 | ring-100000 | CONFORMING | yes | classified | 20 |
-| S3 | f-g1-sparse-d16-100000 | G1 | sparse-d16-100000 | CONFORMING | yes | classified | 20 |
-| S3 | f-g1-sparse-d4-10000 | G1 | sparse-d4-10000 | CONFORMING | yes | classified | 20 |
-| S3 | f-g1-sparse-d4-100000 | G1 | sparse-d4-100000 | CONFORMING | yes | classified | 19 |
-| S4 | f-g1-fragmented-100000 | G1 | fragmented-100000 | CONFORMING | yes | classified | 18 |
-| S4 | f-g2-sparse-d4-100000 | G2 | sparse-d4-100000 | CONFORMING | yes | descriptive (SUPERSEDED, addendum A4) | 8 |
-| S4 | f-k-hub-100000 | K | hub-100000 | CONFORMING | yes | descriptive (SUPERSEDED, addendum A4) | 9 |
-| S4 | f-k-ring-100000 | K | ring-100000 | CONFORMING | yes | descriptive (SUPERSEDED, addendum A4) | 8 |
-| S4 | f-k-sparse-d4-100000 | K | sparse-d4-100000 | CONFORMING | yes | descriptive (SUPERSEDED, addendum A4) | 8 |
-| S5a4 | f-g2-hub-100000-q4 | G2 | hub-100000 | CONFORMING | yes | classified | 17 |
-| S5a4 | f-g3-hub-100000-q4 | G3 | hub-100000 | CONFORMING | yes | classified | 19 |
-| S5a4 | f-g3-sparse-d4-100000-q4 | G3 | sparse-d4-100000 | CONFORMING | yes | classified | 16 |
-| S5a4 | f-k-ring-100000-q4 | K | ring-100000 | CONFORMING | yes | classified | 16 |
-| S5a4 | f-k-sparse-d4-100000-q4 | K | sparse-d4-100000 | CONFORMING | yes | classified | 19 |
-| S6 | f-g2-sparse-d4-100000-q4 | G2 | sparse-d4-100000 | CONFORMING | yes | classified | 17 |
-| S6 | f-k-hub-100000-q4 | K | hub-100000 | CONFORMING | yes | classified | 18 |
-| S7 | f-i-rep1 | I | g1-datasets | CONFORMING | yes | import (descriptive) | 56 |
-| S7 | f-i-rep2 | I | g1-datasets | CONFORMING | yes | import (descriptive) | 56 |
-| S7 | f-i-rep3 | I | g1-datasets | CONFORMING | yes | import (descriptive) | 56 |
+The windows behind this report, with their status and use, are in Appendix F.
 
 ## 11. Follow-up
 
@@ -1614,3 +1029,1090 @@ approves them. They would explain cells and change no result.
 | G3 | N4J-GDS | PGK-F | sparse-d4-100000 | M1 | - | throughput_ok_per_s | requests/s | EQUIVALENT | 0 % | [0 %, 0 %] | 8/8 | 99.2 % | - | S5a4 |
 | G3 | N4J-GDS | PGK-F | sparse-d4-100000 | M2 | - | throughput_ok_per_s | requests/s | EQUIVALENT | 0 % | [0 %, 0 %] | 8/8 | 99.2 % | - | S5a4 |
 | G3 | N4J-GDS | PGK-F | sparse-d4-100000 | M2 | update | latency_p50_us | µs | EQUIVALENT | +4.55 % | [+2.85 %, +9.97 %] | 8/8 | 99.2 % | - | S5a4 |
+
+## Appendix B. Every cell where a PostgreSQL or Neo4j arm is better (section 6)
+
+<!-- table section6, generated: do not edit -->
+| Block | Arm | Knotrel arm | Dataset | Stage | Class | Metric | Unit | Result | Change | Interval | Rounds | Coverage | Flags | Session | Mechanism | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M1 | Q+l | latency_p50_us | µs | FASTER | -90.8 % | [-91.2 %, -90.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M1 | Q+s | latency_p50_us | µs | FASTER | -91.3 % | [-91.5 %, -90.9 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M1 | Q-br | latency_p50_us | µs | FASTER | -91.4 % | [-91.9 %, -90.9 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M1 | Q-ss | latency_p50_us | µs | FASTER | -86.8 % | [-87.3 %, -86.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M2 | Q+l | latency_p50_us | µs | FASTER | -67.7 % | [-73.4 %, -64.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M2 | Q-ss | latency_p50_us | µs | FASTER | -54.1 % | [-62.9 %, -45.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M3 | Q+l | latency_p50_us | µs | FASTER | -92 % | [-93.1 %, -89.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M3 | Q+s | latency_p50_us | µs | FASTER | -89.9 % | [-90.7 %, -87.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M3 | Q-br | latency_p50_us | µs | FASTER | -91.3 % | [-92.9 %, -90.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | M3 | Q-ss | latency_p50_us | µs | FASTER | -88.7 % | [-89.5 %, -87.8 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +70.9 % | [+69.8 %, +73.1 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | fragmented-100000 | MH | Q-ss | latency_p50_us | µs | FASTER | -99.6 % | [-99.6 %, -99.5 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | hub-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +60.9 % | [+58.4 %, +65.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.6 % | [-99.6 %, -99.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.6 % | [-99.6 %, -99.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q-l>s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | hub-100000 | MH | Q-s>l | latency_p50_us | µs | FASTER | -99.7 % | [-99.8 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | hub-100000 | MH | update | latency_p50_us | µs | FASTER | -93.7 % | [-95.5 %, -93 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | ring-100000 | M3 | Q+s | latency_p50_us | µs | FASTER | -80.7 % | [-92.8 %, -75.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | ring-100000 | M3 | Q-br | latency_p50_us | µs | FASTER | -56.4 % | [-91.9 %, -53.8 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d16-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +61 % | [+29.1 %, +92.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d16-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.5 % | [-99.6 %, -99.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d16-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M1 | Q+s | latency_p99_us | µs | FASTER | -82.1 % | [-84.1 %, -79.1 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q+l | latency_p95_us | µs | FASTER | -95.7 % | [-95.8 %, -95.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q+s | latency_p50_us | µs | FASTER | -57.1 % | [-61.7 %, -47.9 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q+s | latency_p95_us | µs | FASTER | -96.2 % | [-96.3 %, -96 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q+s | latency_p99_us | µs | FASTER | -96.7 % | [-96.8 %, -96.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q-br | latency_p95_us | µs | FASTER | -96.3 % | [-96.6 %, -96.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q-l>s | latency_p95_us | µs | FASTER | -96.3 % | [-96.4 %, -96.1 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M2 | Q-s>l | latency_p95_us | µs | FASTER | -96.4 % | [-96.4 %, -96 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M3 | Q+s | latency_p50_us | µs | FASTER | -66.2 % | [-83 %, -61.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M3 | Q-br | latency_p50_us | µs | FASTER | -89.6 % | [-91.8 %, -76.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | M3 | Q-l>s | latency_p50_us | µs | FASTER | -83.8 % | [-86.6 %, -79.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +53.8 % | [+53.1 %, +55.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.6 % | [-99.6 %, -99.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+l | latency_p95_us | µs | FASTER | -99.5 % | [-99.5 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+l | latency_p99_us | µs | FASTER | -99.3 % | [-99.3 %, -99.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+s | latency_p95_us | µs | FASTER | -99.5 % | [-99.5 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q+s | latency_p99_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.7 % | [-99.8 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-br | latency_p95_us | µs | FASTER | -99.6 % | [-99.6 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-br | latency_p99_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-l>s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-l>s | latency_p95_us | µs | FASTER | -99.5 % | [-99.5 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-l>s | latency_p99_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-s>l | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-s>l | latency_p95_us | µs | FASTER | -99.5 % | [-99.5 %, -99.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | Q-s>l | latency_p99_us | µs | FASTER | -99.4 % | [-99.4 %, -99.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | update | latency_p50_us | µs | FASTER | -86.8 % | [-95 %, -73.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | update | latency_p95_us | µs | FASTER | -83.7 % | [-97.3 %, -61.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-10000 | MH | update | latency_p99_us | µs | FASTER | -82.1 % | [-96.8 %, -54.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +86.7 % | [+83.1 %, +89.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.3 % | [-99.3 %, -99.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q-l>s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-100000 | MH | Q-s>l | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q+l | latency_p95_us | µs | FASTER | -82.6 % | [-83.2 %, -82.2 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q+l | latency_p99_us | µs | FASTER | -86.2 % | [-87.1 %, -85.1 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q+s | latency_p95_us | µs | FASTER | -96.9 % | [-97 %, -96.8 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q+s | latency_p99_us | µs | FASTER | -96.8 % | [-97.1 %, -96.5 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-br | latency_p95_us | µs | FASTER | -97 % | [-97.1 %, -96.9 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-br | latency_p99_us | µs | FASTER | -97 % | [-97.4 %, -96.6 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-l>s | latency_p95_us | µs | FASTER | -97 % | [-97.1 %, -96.9 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-l>s | latency_p99_us | µs | FASTER | -97 % | [-97.2 %, -96.5 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-s>l | latency_p95_us | µs | FASTER | -97.1 % | [-97.1 %, -97 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M1 | Q-s>l | latency_p99_us | µs | FASTER | -97 % | [-97.2 %, -96.8 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q+l | latency_p95_us | µs | FASTER | -78.3 % | [-79.4 %, -78 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q+s | latency_p95_us | µs | FASTER | -95.9 % | [-96.1 %, -95.7 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q+s | latency_p99_us | µs | FASTER | -96.5 % | [-97 %, -96.3 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q-br | latency_p95_us | µs | FASTER | -96.6 % | [-96.8 %, -96 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q-l>s | latency_p95_us | µs | FASTER | -95.5 % | [-95.9 %, -95.2 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M2 | Q-s>l | latency_p95_us | µs | FASTER | -96.2 % | [-96.3 %, -95.8 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | M3 | Q-br | latency_p50_us | µs | FASTER | -77.6 % | [-83.2 %, -18.7 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+l | latency_p50_us | µs | FASTER | -91.8 % | [-92.1 %, -90.9 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+l | latency_p95_us | µs | FASTER | -97.5 % | [-97.6 %, -97.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+l | latency_p99_us | µs | FASTER | -97.2 % | [-97.3 %, -97.1 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+s | latency_p50_us | µs | FASTER | -98.5 % | [-98.6 %, -98.3 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+s | latency_p95_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q+s | latency_p99_us | µs | FASTER | -99 % | [-99.1 %, -99 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-br | latency_p50_us | µs | FASTER | -98.6 % | [-98.6 %, -98.3 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-br | latency_p95_us | µs | FASTER | -99.4 % | [-99.5 %, -99.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-br | latency_p99_us | µs | FASTER | -99.1 % | [-99.1 %, -99 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-l>s | latency_p50_us | µs | FASTER | -98.6 % | [-98.7 %, -98.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-l>s | latency_p95_us | µs | FASTER | -99.4 % | [-99.5 %, -99.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-l>s | latency_p99_us | µs | FASTER | -99 % | [-99.1 %, -99 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-s>l | latency_p50_us | µs | FASTER | -98.5 % | [-98.6 %, -98.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-s>l | latency_p95_us | µs | FASTER | -99.4 % | [-99.5 %, -99.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | Q-s>l | latency_p99_us | µs | FASTER | -99.1 % | [-99.1 %, -99 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | update | latency_p50_us | µs | FASTER | -60.3 % | [-63.7 %, -53.9 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | update | latency_p95_us | µs | FASTER | -87.8 % | [-89 %, -86.6 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | N4J-CY | K-CF-D | sparse-d4-1000000 | MH | update | latency_p99_us | µs | FASTER | -85.9 % | [-88.7 %, -84.4 %] | 6/6 | 96.9 % | - | S2 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | fragmented-100000 | M1 | Q+l | latency_p50_us | µs | FASTER | -83.5 % | [-84 %, -83.1 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | fragmented-100000 | M1 | Q+s | latency_p50_us | µs | FASTER | -87.7 % | [-87.9 %, -87.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | fragmented-100000 | M1 | Q-br | latency_p50_us | µs | FASTER | -91.9 % | [-92.1 %, -91.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | fragmented-100000 | M1 | Q-ss | latency_p50_us | µs | FASTER | -36.8 % | [-38.4 %, -34 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | fragmented-100000 | R16 | Q+s | latency_p50_us | µs | FASTER | -32.4 % | [-33.8 %, -28.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | sparse-d4-10000 | R16 | Q+s | latency_p50_us | µs | FASTER | -17.9 % | [-20.4 %, -12 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | sparse-d4-10000 | R16 | Q-l>s | latency_p50_us | µs | FASTER | -56.2 % | [-57.1 %, -52.8 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | sparse-d4-10000 | R16 | Q-s>l | latency_p50_us | µs | FASTER | -68.8 % | [-69.3 %, -66.2 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | sparse-d4-100000 | R16 | Q-s>l | latency_p50_us | µs | FASTER | -29.3 % | [-30.3 %, -26.6 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-BFS | S3 | **unexplained** | - |
+| G1 | PG-BFS | K-CF-D | sparse-d4-1000000 | R16 | Q-s>l | latency_p50_us | µs | FASTER | -25.6 % | [-26.4 %, -15.4 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-BFS | S2 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M1 | Q+l | latency_p50_us | µs | FASTER | -83.3 % | [-83.9 %, -83 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M1 | Q+s | latency_p50_us | µs | FASTER | -90.6 % | [-90.8 %, -90.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M1 | Q-br | latency_p50_us | µs | FASTER | -93.9 % | [-94.1 %, -93.6 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M1 | Q-ss | latency_p50_us | µs | FASTER | -69.8 % | [-70.6 %, -68.5 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M2 | Q+l | latency_p50_us | µs | FASTER | -46.1 % | [-56.2 %, -40.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M3 | Q+l | latency_p50_us | µs | FASTER | -82.2 % | [-83.8 %, -77.6 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M3 | Q+s | latency_p50_us | µs | FASTER | -86.1 % | [-87.5 %, -83 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M3 | Q-br | latency_p50_us | µs | FASTER | -92.2 % | [-93.6 %, -91 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | M3 | Q-ss | latency_p50_us | µs | FASTER | -66.1 % | [-68.9 %, -63.8 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | - | throughput_ok_per_s | requests/s | FASTER | +70.9 % | [+69.8 %, +73.1 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | Q+l | latency_p50_us | µs | FASTER | -99.4 % | [-99.4 %, -99.4 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | Q+s | latency_p50_us | µs | FASTER | -99.7 % | [-99.7 %, -99.7 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | Q-br | latency_p50_us | µs | FASTER | -99.8 % | [-99.8 %, -99.8 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | MH | Q-ss | latency_p50_us | µs | FASTER | -98.9 % | [-99 %, -98.9 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | fragmented-100000 | R16 | Q+s | latency_p50_us | µs | FASTER | -37.2 % | [-39.9 %, -34.3 %] | 6/6 | 96.9 % | - | S4 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | hub-1000000 | U-bridge | - | rw_after_cut_us | µs | FASTER | -38.7 % | [-46 %, -17.9 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | hub-1000000 | U-bridge | - | rw_after_link_us | µs | FASTER | -36.9 % | [-41.9 %, -27.4 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | hub-1000000 | U-bridge | Q-br | latency_p50_us | µs | FASTER | -37.1 % | [-42.5 %, -23.9 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M1 | Q+s | latency_p99_us | µs | FASTER | -39.9 % | [-49.3 %, -31.3 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M2 | Q+s | latency_p50_us | µs | FASTER | -32.4 % | [-39.7 %, -17.9 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M2 | Q-s>l | latency_p50_us | µs | FASTER | -25.5 % | [-54 %, -12 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M3 | Q+s | latency_p50_us | µs | FASTER | -29.4 % | [-63.4 %, -18.5 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | M3 | Q-br | latency_p50_us | µs | FASTER | -85.7 % | [-88.4 %, -66.6 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | U-B1 | - | stack_cores_mean | cores | SMALLER | -27.5 % | [-31.9 %, -22.7 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | U-B1 | - | stack_cpu_s_per_ok | CPU s/request | SMALLER | -27.2 % | [-32.1 %, -22.9 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-10000 | U-bridge | - | rw_after_link_us | µs | FASTER | -40 % | [-52.2 %, -21.4 %] | 6/6 | 96.9 % | - | S3 | **unexplained** | - |
+| G1 | PG-CTE | K-CF-D | sparse-d4-1000000 | U-B16 | - | stack_cores_mean | cores | SMALLER | -13.2 % | [-15.5 %, -10.8 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
+| G1-R | PG-CTE | K-CF-D | snap-amazon | U-bridge | - | rw_after_link_us | µs | FASTER | -23.7 % | [-39.2 %, -10.1 %] | 6/6 | 96.9 % | BUDGET_UNRESOLVED:PG-CTE | S2 | **unexplained** | - |
+| G2 | PG-CTE-U | K-CF-M | hub-100000 | U-B1 | - | stack_cores_mean | cores | SMALLER | -38.1 % | [-38.6 %, -37.3 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S5a4 | **unexplained** | - |
+| G2 | PG-CTE-U | K-CF-M | hub-100000 | U-B1 | - | stack_cpu_s_per_ok | CPU s/request | SMALLER | -37.7 % | [-38.3 %, -36.9 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S5a4 | **unexplained** | - |
+| G2 | PG-CTE-U | K-CF-M | hub-100000 | U-B16 | - | stack_cores_mean | cores | SMALLER | -13.4 % | [-13.8 %, -13.1 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S5a4 | **unexplained** | - |
+| G2 | PG-CTE-U | K-CF-M | sparse-d4-100000 | U-B1 | - | stack_cores_mean | cores | SMALLER | -38.7 % | [-39.2 %, -38.4 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S6 | **unexplained** | - |
+| G2 | PG-CTE-U | K-CF-M | sparse-d4-100000 | U-B1 | - | stack_cpu_s_per_ok | CPU s/request | SMALLER | -39.9 % | [-40.5 %, -39.6 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S6 | **unexplained** | - |
+| G2 | PG-CTE-U | K-CF-M | sparse-d4-100000 | U-B16 | - | stack_cores_mean | cores | SMALLER | -15.5 % | [-15.9 %, -15.1 %] | 8/8 | 99.2 % | BUDGET_UNRESOLVED:PG-CTE-U | S6 | **unexplained** | - |
+
+## Appendix C. Correctness in full (section 3)
+
+### C.1 Wrong and stale answers
+
+<!-- table correctness, generated: do not edit -->
+| Block | Dataset | Arm | Wrong: largest single round | Wrong: sum over all rounds and stages | Stale: largest single round | Stale: sum over all rounds and stages | Stage cells checked |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | fragmented-100000 | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1 | fragmented-100000 | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1 | fragmented-100000 | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1 | fragmented-100000 | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1 | hub-100000 | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1 | hub-100000 | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1 | hub-100000 | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1 | hub-100000 | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1 | hub-1000000 | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1 | hub-1000000 | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1 | hub-1000000 | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1 | hub-1000000 | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1 | ring-100000 | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1 | ring-100000 | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1 | ring-100000 | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1 | ring-100000 | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d16-100000 | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d16-100000 | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d16-100000 | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1 | sparse-d16-100000 | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-10000 | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-10000 | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-10000 | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1 | sparse-d4-10000 | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-100000 | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-100000 | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-100000 | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1 | sparse-d4-100000 | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-1000000 | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-1000000 | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1 | sparse-d4-1000000 | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1 | sparse-d4-1000000 | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-amazon | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-amazon | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-amazon | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1-R | snap-amazon | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-roadpa-1m | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-roadpa-1m | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-roadpa-1m | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1-R | snap-roadpa-1m | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-webgoogle | K-CF-D | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-webgoogle | N4J-CY | 0 | 0 | 0 | 0 | 10 |
+| G1-R | snap-webgoogle | PG-BFS | 0 | 0 | 0 | 0 | 3 |
+| G1-R | snap-webgoogle | PG-CTE | 0 | 0 | 0 | 0 | 10 |
+| G2 | hub-100000 | K-CF-M | 0 | 0 | 0 | 0 | 8 |
+| G2 | hub-100000 | PG-CTE-U | 0 | 0 | 0 | 0 | 8 |
+| G2 | sparse-d4-100000 | K-CF-M | 0 | 0 | 0 | 0 | 16 |
+| G2 | sparse-d4-100000 | PG-CTE-U | 0 | 0 | 0 | 0 | 16 |
+| G3 | hub-100000 | N4J-GDS | 0 | 0 | 156 | 1,140 | 4 |
+| G3 | hub-100000 | PGK-F | 0 | 0 | 44 | 361 | 4 |
+| G3 | sparse-d4-100000 | N4J-GDS | 0 | 0 | 171 | 1,267 | 4 |
+| G3 | sparse-d4-100000 | PGK-F | 0 | 0 | 63 | 510 | 4 |
+| K | hub-100000 | K-BFS-D | 0 | 0 | 0 | 0 | 14 |
+| K | hub-100000 | K-CF-D | 0 | 0 | 0 | 0 | 14 |
+| K | ring-100000 | K-BFS-D | 0 | 0 | 0 | 0 | 14 |
+| K | ring-100000 | K-CF-D | 0 | 0 | 0 | 0 | 14 |
+| K | sparse-d4-100000 | K-BFS-D | 0 | 0 | 0 | 0 | 14 |
+| K | sparse-d4-100000 | K-CF-D | 0 | 0 | 0 | 0 | 14 |
+
+### C.2 G3 stale-bound sensitivity
+
+<!-- table g3-sensitivity, generated: do not edit -->
+| Session | Arm | Dataset | Stage | Rule | Wrong: sum over rounds | Stale: sum over rounds | Would be NOT_EQUIVALENT | Largest marker lag in any round (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S5a4 | N4J-GDS | hub-100000 | M1 | 1 s (main) | 0 | 1,070 | no | 107 |
+| S5a4 | N4J-GDS | hub-100000 | M1 | 250 ms | 0 | 1,070 | no | 107 |
+| S5a4 | N4J-GDS | hub-100000 | M1 | literal (largest marker lag) | 92 | 978 | yes | 107 |
+| S5a4 | N4J-GDS | hub-100000 | M2 | 1 s (main) | 0 | 70 | no | 99 |
+| S5a4 | N4J-GDS | hub-100000 | M2 | 250 ms | 0 | 70 | no | 99 |
+| S5a4 | N4J-GDS | hub-100000 | M2 | literal (largest marker lag) | 0 | 70 | no | 99 |
+| S5a4 | N4J-GDS | sparse-d4-100000 | M1 | 1 s (main) | 0 | 1,220 | no | 117 |
+| S5a4 | N4J-GDS | sparse-d4-100000 | M1 | 250 ms | 0 | 1,220 | no | 117 |
+| S5a4 | N4J-GDS | sparse-d4-100000 | M1 | literal (largest marker lag) | 38 | 1,182 | yes | 117 |
+| S5a4 | N4J-GDS | sparse-d4-100000 | M2 | 1 s (main) | 0 | 47 | no | 126 |
+| S5a4 | N4J-GDS | sparse-d4-100000 | M2 | 250 ms | 0 | 47 | no | 126 |
+| S5a4 | N4J-GDS | sparse-d4-100000 | M2 | literal (largest marker lag) | 0 | 47 | no | 126 |
+| S5a4 | PGK-F | hub-100000 | M1 | 1 s (main) | 0 | 332 | no | 50.2 |
+| S5a4 | PGK-F | hub-100000 | M1 | 250 ms | 0 | 332 | no | 50.2 |
+| S5a4 | PGK-F | hub-100000 | M1 | literal (largest marker lag) | 0 | 332 | no | 50.2 |
+| S5a4 | PGK-F | hub-100000 | M2 | 1 s (main) | 0 | 29 | no | 57.3 |
+| S5a4 | PGK-F | hub-100000 | M2 | 250 ms | 0 | 29 | no | 57.3 |
+| S5a4 | PGK-F | hub-100000 | M2 | literal (largest marker lag) | 0 | 29 | no | 57.3 |
+| S5a4 | PGK-F | sparse-d4-100000 | M1 | 1 s (main) | 0 | 487 | no | 56.9 |
+| S5a4 | PGK-F | sparse-d4-100000 | M1 | 250 ms | 0 | 487 | no | 56.9 |
+| S5a4 | PGK-F | sparse-d4-100000 | M1 | literal (largest marker lag) | 0 | 487 | no | 56.9 |
+| S5a4 | PGK-F | sparse-d4-100000 | M2 | 1 s (main) | 0 | 23 | no | 71.6 |
+| S5a4 | PGK-F | sparse-d4-100000 | M2 | 250 ms | 0 | 23 | no | 71.6 |
+| S5a4 | PGK-F | sparse-d4-100000 | M2 | literal (largest marker lag) | 0 | 23 | no | 71.6 |
+
+### C.3 Observations not used
+
+<!-- table exclusions, generated: do not edit -->
+| Session | Window | Observation | Arm | Round | Attempt | Status | Reasons | Replaced by attempt |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S2 | f-g1-hub-1000000 | 02-N4J-CY-r4 | N4J-CY | 4 | 0 | INVALID | external CPU 0.54 cores over 10 s > 0.5 (busiest: duetexpertd 0.90, BiomeAgent 0.01) | 1 |
+| S2 | f-g1-hub-1000000 | 00-N4J-CY-r5 | N4J-CY | 5 | 0 | INVALID | external CPU 0.51 cores over 10 s > 0.5 (busiest: amsengagementd 0.43, mds 0.29, ReportMemoryException 0.11) | None |
+| S2 | f-g1-hub-1000000 | 00-N4J-CY-r5-a1 | N4J-CY | 5 | 1 | INVALID | external CPU 0.55 cores over 10 s > 0.5 (busiest: triald 0.97, symptomsd 0.01, lsd 0.01) | None |
+| S2 | f-g1-r-snap-amazon | 00-K-CF-D-r0 | K-CF-D | 0 | 0 | INVALID | external CPU 0.58 cores over 10 s > 0.5 (busiest: duetexpertd 0.99, audioclocksyncd 0.01) | 1 |
+| S2 | f-g1-r-snap-webgoogle | 00-N4J-CY-r2 | N4J-CY | 2 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: mobileassetd 0.36, fseventsd 0.03, mds_stores 0.03) | 1 |
+| S2 | f-g1-r-snap-webgoogle | 02-PG-CTE-r2 | PG-CTE | 2 | 0 | INVALID | external CPU 0.51 cores over 10 s > 0.5 (busiest: duetexpertd 1.05, BackgroundShortcutRunner 0.26, AppPredictionIntentsHelperService 0.07) | 1 |
+| S3 | f-g1-hub-100000 | 00-PG-CTE-r1 | PG-CTE | 1 | 0 | INVALID | external CPU 0.51 cores over 10 s > 0.5 (busiest: mobileassetd 0.89, deleted 0.47, mds 0.33) | 1 |
+| S3 | f-g1-ring-100000 | 00-K-CF-D-r1 | K-CF-D | 1 | 0 | INVALID | external CPU 0.55 cores over 10 s > 0.5 (busiest: mobileassetd 1.01, fseventsd 0.01, mds_stores 0.01) | 1 |
+| S3 | f-g1-ring-100000 | 00-K-CF-D-r2 | K-CF-D | 2 | 0 | INVALID | external CPU 0.57 cores over 10 s > 0.5 (busiest: mobileassetd 0.88, deleted 0.59, cloudd 0.39) | 1 |
+| S3 | f-g1-ring-100000 | 00-PG-CTE-r4 | PG-CTE | 4 | 0 | INVALID | external CPU 0.50 cores over 10 s > 0.5 (busiest: duetexpertd 0.96, BackgroundShortcutRunner 0.10, AppPredictionIntentsHelperService 0.07) | None |
+| S3 | f-g1-sparse-d16-100000 | 02-K-CF-D-r2 | K-CF-D | 2 | 0 | INVALID | external CPU 0.62 cores over 10 s > 0.5 (busiest: mobileassetd 0.98, mds 0.40, deleted 0.30) | 1 |
+| S3 | f-g1-sparse-d16-100000 | 02-PG-CTE-r0 | PG-CTE | 0 | 0 | INVALID | external CPU 0.53 cores over 10 s > 0.5 (busiest: mobileassetd 0.42, fseventsd 0.02, mds_stores 0.02) | 1 |
+| S3 | f-g1-sparse-d4-10000 | 01-K-CF-D-r0 | K-CF-D | 0 | 0 | INVALID | external CPU 0.53 cores over 10 s > 0.5 (busiest: duetexpertd 0.89, AppPredictionIntentsHelperService 0.14, launchd 0.05) | 1 |
+| S3 | f-g1-sparse-d4-10000 | 02-N4J-CY-r3 | N4J-CY | 3 | 0 | INVALID | external CPU 0.59 cores over 10 s > 0.5 (busiest: mobileassetd 0.98, mds 0.30, locationd 0.01) | 1 |
+| S3 | f-g1-sparse-d4-100000 | 01-N4J-CY-r5 | N4J-CY | 5 | 0 | INVALID | external CPU 0.59 cores over 10 s > 0.5 (busiest: duetexpertd 1.04, AppPredictionIntentsHelperService 0.08, BackgroundShortcutRunner 0.03) | 1 |
+| S4 | f-k-hub-100000 | 06-K-BFS-D-r3 | K-BFS-D | 3 | 0 | INVALID | external CPU 0.53 cores over 10 s > 0.5 (busiest: mobileassetd 0.54, deleted 0.02, notifyd 0.01) | 1 |
+| S5a4 | f-g2-hub-100000-q4 | 12-K-CF-M-r6 | K-CF-M | 6 | 0 | INVALID | external CPU 0.53 cores over 10 s > 0.5 (busiest: duetexpertd 1.00, mds_stores 0.01) | 1 |
+| S5a4 | f-g3-hub-100000-q4 | 06-N4J-GDS-r3 | N4J-GDS | 3 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: duetexpertd 0.85, BiomeAgent 0.01, biomesyncd 0.01) | 1 |
+| S5a4 | f-g3-hub-100000-q4 | 13-N4J-GDS-r6 | N4J-GDS | 6 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: triald 0.91, TrialArchivingService 0.01) | 1 |
+| S5a4 | f-g3-hub-100000-q4 | 04-PGK-F-r2 | PGK-F | 2 | 0 | INVALID | external CPU 0.59 cores over 10 s > 0.5 (busiest: mobileassetd 0.96, installcoordinationd 0.07, cloudd 0.06) | 1 |
+| S5a4 | f-k-sparse-d4-100000-q4 | 10-K-BFS-D-r5 | K-BFS-D | 5 | 0 | INVALID | external CPU 0.54 cores over 10 s > 0.5 (busiest: mobileassetd 0.36, mds_stores 0.04, fseventsd 0.02) | 1 |
+| S5a4 | f-k-sparse-d4-100000-q4 | 03-K-CF-D-r1 | K-CF-D | 1 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: triald 0.95, launchd 0.01, TrialArchivingService 0.01) | 1 |
+| S5a4 | f-k-sparse-d4-100000-q4 | 06-K-CF-D-r3 | K-CF-D | 3 | 0 | INVALID | external CPU 0.51 cores over 10 s > 0.5 (busiest: duetexpertd 1.07, audioclocksyncd 0.01, corespotlightd 0.01) | 1 |
+| S6 | f-g2-sparse-d4-100000-q4 | 03-K-CF-M-r1 | K-CF-M | 1 | 0 | INVALID | external CPU 0.54 cores over 10 s > 0.5 (busiest: duetexpertd 1.03, spotlightknowledged.updater 0.02, airportd 0.02) | 1 |
+| S6 | f-k-hub-100000-q4 | 04-K-BFS-D-r2 | K-BFS-D | 2 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: WindowServer 0.40, spindump 0.15, corebrightnessd 0.06) | 1 |
+| S6 | f-k-hub-100000-q4 | 05-K-CF-D-r2 | K-CF-D | 2 | 0 | INVALID | external CPU 0.52 cores over 10 s > 0.5 (busiest: mobileassetd 0.53, mds 0.03, mds_stores 0.03) | 1 |
+
+### C.4 INSUFFICIENT_SAMPLE cells
+
+<!-- table insufficient-sample, generated: do not edit -->
+| Session | Block | Dataset | Stage | Class | Metric | Arm | Fewest per round | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_max_us | K-CF-D | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_max_us | N4J-CY | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_max_us | PG-CTE | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p50_us | K-CF-D | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p50_us | N4J-CY | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p50_us | PG-CTE | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p95_us | K-CF-D | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p95_us | N4J-CY | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p95_us | PG-CTE | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p99_us | K-CF-D | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p99_us | N4J-CY | 1 | 6 |
+| S2 | G1-R | snap-amazon | M2 | Q-br | latency_p99_us | PG-CTE | 1 | 6 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_max_us | K-CF-D | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_max_us | N4J-CY | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_max_us | PG-CTE | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p50_us | K-CF-D | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p50_us | N4J-CY | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p50_us | PG-CTE | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p95_us | K-CF-D | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p95_us | N4J-CY | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p95_us | PG-CTE | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p99_us | K-CF-D | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p99_us | N4J-CY | 2 | 12 |
+| S2 | G1-R | snap-amazon | M3 | Q-br | latency_p99_us | PG-CTE | 2 | 12 |
+| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_max_us | K-CF-D | 6 | 36 |
+| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_max_us | N4J-CY | 6 | 36 |
+| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p50_us | K-CF-D | 6 | 36 |
+| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p50_us | N4J-CY | 6 | 36 |
+| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p95_us | K-CF-D | 6 | 36 |
+| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p95_us | N4J-CY | 6 | 36 |
+| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p99_us | K-CF-D | 6 | 36 |
+| S2 | G1-R | snap-amazon | MH | Q-l>s | latency_p99_us | N4J-CY | 6 | 36 |
+| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_max_us | K-CF-D | 2 | 12 |
+| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_max_us | N4J-CY | 2 | 12 |
+| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p50_us | K-CF-D | 2 | 12 |
+| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p50_us | N4J-CY | 2 | 12 |
+| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p95_us | K-CF-D | 2 | 12 |
+| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p95_us | N4J-CY | 2 | 12 |
+| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p99_us | K-CF-D | 2 | 12 |
+| S2 | G1-R | snap-amazon | MH | Q-s>l | latency_p99_us | N4J-CY | 2 | 12 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_max_us | K-CF-D | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_max_us | N4J-CY | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_max_us | PG-CTE | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p50_us | K-CF-D | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p50_us | N4J-CY | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p50_us | PG-CTE | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p95_us | K-CF-D | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p95_us | N4J-CY | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p95_us | PG-CTE | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p99_us | K-CF-D | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p99_us | N4J-CY | 40 | 240 |
+| S2 | G1-R | snap-amazon | U-bridge | Q-br | latency_p99_us | PG-CTE | 40 | 240 |
+
+## Appendix D. Block I in full (section 5.1)
+
+Median and range of the 3 repetitions, in seconds, with no interval.
+
+<!-- table import, generated: do not edit -->
+| System | Dataset | Repetitions | load_s | index_s | ready_s | first_query_s | restart_to_ready_s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K-D | fragmented-100000 | 3 | 1.32 (1.31–1.34) | - | 1.32 (1.31–1.34) | 0.000137 (0.000135–0.000144) | 0.063 (0.0629–0.063) |
+| K-D | hub-100000 | 3 | 2.77 (2.75–2.8) | - | 2.77 (2.75–2.8) | 0.000138 (0.000135–0.000147) | 0.184 (0.183–0.184) |
+| K-D | hub-1000000 | 3 | 28.3 (27.9–28.4) | - | 28.3 (27.9–28.4) | 0.000141 (0.00014–0.000143) | 3.12 (3.11–3.12) |
+| K-D | ring-100000 | 3 | 1.05 (1.03–1.05) | - | 1.05 (1.03–1.05) | 0.000139 (0.000139–0.000147) | 0.0628 (0.0628–0.0629) |
+| K-D | sparse-d16-100000 | 3 | 4.83 (4.76–5.06) | - | 4.83 (4.76–5.06) | 0.000138 (0.000134–0.000141) | 0.278 (0.276–0.302) |
+| K-D | sparse-d4-10000 | 3 | 0.144 (0.144–0.152) | - | 0.144 (0.144–0.152) | 0.000147 (0.000142–0.000526) | 0.0572 (0.0524–0.0575) |
+| K-D | sparse-d4-100000 | 3 | 1.52 (1.5–1.6) | - | 1.52 (1.5–1.6) | 0.000146 (0.00014–0.000167) | 0.113 (0.109–0.113) |
+| K-D | sparse-d4-1000000 | 3 | 17.2 (17.2–17.2) | - | 17.2 (17.2–17.2) | 0.000143 (0.00014–0.000145) | 1.6 (1.59–1.61) |
+| K-M | fragmented-100000 | 3 | 0.253 (0.252–0.265) | - | 0.253 (0.252–0.265) | 0.00015 (0.000131–0.000155) | 0.0629 (0.0628–0.0629) |
+| K-M | hub-100000 | 3 | 0.53 (0.528–0.55) | - | 0.53 (0.528–0.55) | 0.000136 (0.000126–0.000137) | 0.0628 (0.0627–0.0629) |
+| K-M | hub-1000000 | 3 | 6.63 (6.61–6.68) | - | 6.63 (6.61–6.68) | 0.000138 (0.000136–0.000145) | 0.0635 (0.0622–0.0637) |
+| K-M | ring-100000 | 3 | 0.209 (0.206–0.209) | - | 0.209 (0.206–0.209) | 0.000133 (0.000132–0.00014) | 0.0627 (0.0627–0.0628) |
+| K-M | sparse-d16-100000 | 3 | 1.01 (1.01–1.01) | - | 1.01 (1.01–1.01) | 0.000133 (0.000109–0.000138) | 0.0578 (0.0549–0.058) |
+| K-M | sparse-d4-10000 | 3 | 0.0439 (0.0417–0.0463) | - | 0.0439 (0.0417–0.0463) | 0.000142 (0.000137–0.000148) | 0.0572 (0.0572–0.0574) |
+| K-M | sparse-d4-100000 | 3 | 0.324 (0.322–0.327) | - | 0.324 (0.322–0.327) | 0.000145 (0.00014–0.000151) | 0.0577 (0.0573–0.0579) |
+| K-M | sparse-d4-1000000 | 3 | 3.98 (3.97–4.01) | - | 3.98 (3.97–4.01) | 0.00014 (0.000134–0.000142) | 0.0637 (0.0634–0.0637) |
+| N4J | fragmented-100000 | 3 | 3.93 (3.91–4.01) | 2.69 (2.65–2.69) | 13.6 (13.6–13.8) | 0.279 (0.261–0.279) | 4.8 (4.77–4.8) |
+| N4J | hub-100000 | 3 | 4.23 (4.17–4.24) | 2.65 (2.62–2.69) | 13.9 (13.8–13.9) | 0.264 (0.261–0.279) | 4.78 (4.76–4.79) |
+| N4J | hub-1000000 | 3 | 6.81 (6.78–6.85) | 3.05 (3.04–3.07) | 17.1 (17–17.2) | 0.276 (0.269–0.282) | 4.81 (4.78–4.86) |
+| N4J | ring-100000 | 3 | 3.97 (3.9–4.02) | 2.68 (2.64–2.69) | 13.6 (13.6–13.7) | 0.347 (0.333–0.35) | 4.79 (4.79–4.8) |
+| N4J | sparse-d16-100000 | 3 | 4.47 (4.36–4.51) | 2.66 (2.6–2.67) | 14.1 (14–14.2) | 0.289 (0.286–0.293) | 4.79 (4.75–5.09) |
+| N4J | sparse-d4-10000 | 3 | 3.37 (3.35–3.52) | 2.53 (2.52–2.55) | 12.9 (12.8–13.1) | 0.279 (0.268–0.286) | 4.8 (4.76–4.97) |
+| N4J | sparse-d4-100000 | 3 | 3.91 (3.9–3.91) | 2.64 (2.63–2.67) | 13.6 (13.5–13.6) | 0.281 (0.263–0.283) | 4.76 (4.72–4.77) |
+| N4J | sparse-d4-1000000 | 3 | 5.77 (5.64–5.81) | 3.07 (3.04–3.2) | 16.1 (16–16.1) | 0.287 (0.285–0.3) | 4.78 (4.76–5.02) |
+| N4J-GDS | fragmented-100000 | 3 | 0.925 (0.892–0.927) | - | 0.925 (0.892–0.927) | 0.00293 (0.00254–0.0039) | 6.85 (6.79–6.95) |
+| N4J-GDS | hub-100000 | 3 | 0.959 (0.947–0.984) | - | 0.959 (0.947–0.984) | 0.00331 (0.00256–0.00433) | 6.87 (6.84–6.92) |
+| N4J-GDS | hub-1000000 | 3 | 1.89 (1.88–1.9) | - | 1.89 (1.88–1.9) | 0.00405 (0.00301–0.00412) | 7.64 (7.58–7.64) |
+| N4J-GDS | ring-100000 | 3 | 0.919 (0.873–0.945) | - | 0.919 (0.873–0.945) | 0.00381 (0.00292–0.00472) | 6.77 (6.74–6.87) |
+| N4J-GDS | sparse-d16-100000 | 3 | 0.978 (0.958–0.996) | - | 0.978 (0.958–0.996) | 0.0031 (0.00243–0.00332) | 6.83 (6.82–7.03) |
+| N4J-GDS | sparse-d4-10000 | 3 | 0.756 (0.658–0.762) | - | 0.756 (0.658–0.762) | 0.00354 (0.00217–0.00455) | 6.56 (6.55–6.56) |
+| N4J-GDS | sparse-d4-100000 | 3 | 0.955 (0.842–0.995) | - | 0.955 (0.842–0.995) | 0.0036 (0.00244–0.0047) | 6.78 (6.73–6.96) |
+| N4J-GDS | sparse-d4-1000000 | 3 | 1.4 (1.39–1.89) | - | 1.4 (1.39–1.89) | 0.00335 (0.00294–0.0048) | 7.19 (7.18–7.56) |
+| PG-L | fragmented-100000 | 3 | 0.139 (0.137–0.142) | 0.151 (0.149–0.152) | 0.3 (0.297–0.301) | 0.000708 (0.000704–0.000785) | 0.105 (0.0963–0.106) |
+| PG-L | hub-100000 | 3 | 0.221 (0.215–0.222) | 0.307 (0.305–0.31) | 0.536 (0.535–0.539) | 0.113 (0.11–0.12) | 0.11 (0.101–0.11) |
+| PG-L | hub-1000000 | 3 | 1.76 (1.74–1.84) | 3.48 (3.47–3.81) | 5.24 (5.23–5.66) | 0.548 (0.538–0.604) | 0.106 (0.102–0.109) |
+| PG-L | ring-100000 | 3 | 0.0855 (0.0844–0.0913) | 0.146 (0.143–0.212) | 0.242 (0.237–0.312) | 0.114 (0.114–0.115) | 0.105 (0.103–0.106) |
+| PG-L | sparse-d16-100000 | 3 | 0.385 (0.373–0.397) | 0.534 (0.525–0.554) | 0.933 (0.918–0.95) | 0.0773 (0.077–0.0799) | 0.104 (0.0996–0.109) |
+| PG-L | sparse-d4-10000 | 3 | 0.0472 (0.0449–0.053) | 0.0571 (0.055–0.0579) | 0.115 (0.113–0.117) | 0.0045 (0.00448–0.00457) | 0.163 (0.151–0.169) |
+| PG-L | sparse-d4-100000 | 3 | 0.163 (0.158–0.167) | 0.168 (0.149–0.171) | 0.34 (0.327–0.34) | 0.0523 (0.0523–0.0532) | 0.1 (0.0997–0.102) |
+| PG-L | sparse-d4-1000000 | 3 | 1.06 (0.99–1.07) | 1.84 (1.74–1.85) | 2.91 (2.75–2.93) | 1.48 (1.46–1.5) | 0.107 (0.0941–0.109) |
+| PG-U | fragmented-100000 | 3 | 0.0769 (0.0748–0.0776) | 0.112 (0.111–0.113) | 0.196 (0.194–0.197) | 0.000705 (0.000676–0.000732) | 0.175 (0.17–0.18) |
+| PG-U | hub-100000 | 3 | 0.14 (0.138–0.141) | 0.218 (0.217–0.227) | 0.366 (0.362–0.374) | 0.11 (0.11–0.113) | 0.175 (0.173–0.178) |
+| PG-U | hub-1000000 | 3 | 1.2 (1.2–1.22) | 2.38 (2.34–2.4) | 3.59 (3.56–3.61) | 0.553 (0.545–0.558) | 0.178 (0.172–0.181) |
+| PG-U | ring-100000 | 3 | 0.0653 (0.0651–0.0669) | 0.0876 (0.0875–0.088) | 0.16 (0.16–0.161) | 0.118 (0.114–0.118) | 0.177 (0.174–0.179) |
+| PG-U | sparse-d16-100000 | 3 | 0.245 (0.243–0.248) | 0.375 (0.373–0.509) | 0.625 (0.625–0.764) | 0.0775 (0.0773–0.0847) | 0.164 (0.162–0.17) |
+| PG-U | sparse-d4-10000 | 3 | 0.0312 (0.0294–0.0336) | 0.0301 (0.0298–0.033) | 0.0676 (0.0661–0.0736) | 0.00453 (0.00451–0.00454) | 0.154 (0.147–0.161) |
+| PG-U | sparse-d4-100000 | 3 | 0.0872 (0.0866–0.0912) | 0.141 (0.135–0.145) | 0.235 (0.233–0.239) | 0.0534 (0.0504–0.0537) | 0.163 (0.159–0.163) |
+| PG-U | sparse-d4-1000000 | 3 | 0.711 (0.694–0.824) | 1.26 (1.23–1.33) | 1.96 (1.95–2.16) | 1.47 (1.44–1.48) | 0.175 (0.172–0.176) |
+| PGK-F | fragmented-100000 | 3 | 0.301 (0.299–0.301) | - | 0.301 (0.299–0.301) | 0.000118 (0.000112–0.000126) | 0.484 (0.467–0.484) |
+| PGK-F | hub-100000 | 3 | 0.536 (0.526–0.537) | - | 0.536 (0.526–0.537) | 0.000118 (0.000104–0.000129) | 0.73 (0.723–0.731) |
+| PGK-F | hub-1000000 | 3 | 5.93 (5.84–6.24) | - | 5.93 (5.84–6.24) | 0.000113 (0.000112–0.00129) | 6.13 (6.12–6.21) |
+| PGK-F | ring-100000 | 3 | 0.238 (0.236–0.239) | - | 0.238 (0.236–0.239) | 0.000111 (0.000102–0.000118) | 0.421 (0.414–0.424) |
+| PGK-F | sparse-d16-100000 | 3 | 0.927 (0.927–0.937) | - | 0.927 (0.927–0.937) | 0.000117 (0.000115–0.000121) | 1.14 (1.13–1.14) |
+| PGK-F | sparse-d4-10000 | 3 | 0.336 (0.328–0.336) | - | 0.336 (0.328–0.336) | 0.000112 (0.000111–0.000113) | 0.494 (0.491–0.505) |
+| PGK-F | sparse-d4-100000 | 3 | 0.332 (0.331–0.333) | - | 0.332 (0.331–0.333) | 0.000119 (0.000113–0.000123) | 0.678 (0.677–0.68) |
+| PGK-F | sparse-d4-1000000 | 3 | 3.43 (3.39–3.49) | - | 3.43 (3.39–3.49) | 0.000124 (0.000122–0.000124) | 3.71 (3.68–3.77) |
+
+## Appendix E. Trade-off view in full (section 7)
+
+### E.1 G1 and G3 side by side, every shared metric
+
+<!-- table g1-g3-all, generated: do not edit -->
+| Dataset | Stage | Class | Metric | Unit | G1 medians (durable source of truth) | G3 medians (derived service) | Sessions |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| hub-100000 | M1 | - | ambiguous_share | % | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0.0215; PGK-F 0.0165 | S3, S5a4 |
+| hub-100000 | M1 | - | file_cache_delta_bytes | bytes | K-CF-D 98,300; N4J-CY -28,200,000; PG-BFS 1,060,000; PG-CTE 1,100,000 | N4J-GDS -20,800,000; PGK-F 35,100,000 | S3, S5a4 |
+| hub-100000 | M1 | - | host_anon_increase_steady_bytes | bytes | K-CF-D 121,000,000; N4J-CY 2,890,000,000; PG-BFS 422,000,000; PG-CTE 1,240,000,000 | N4J-GDS 2,920,000,000; PGK-F 1,020,000,000 | S3, S5a4 |
+| hub-100000 | M1 | - | intermediate_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | M1 | - | load_cores_mean | cores | K-CF-D 0.998; N4J-CY 0.998; PG-BFS 0.999; PG-CTE 0.997 | N4J-GDS 0.917; PGK-F 1.02 | S3, S5a4 |
+| hub-100000 | M1 | - | offered_per_s | requests/s | K-CF-D 11.8; N4J-CY 11.8; PG-BFS 11.8; PG-CTE 11.8 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| hub-100000 | M1 | - | retried | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | M1 | - | stack_cores_mean | cores | K-CF-D 0.000948; N4J-CY 0.00852; PG-BFS 0.0152; PG-CTE 1.55 | N4J-GDS 3.43; PGK-F 0.197 | S3, S5a4 |
+| hub-100000 | M1 | - | stack_cpu_s_per_ok | CPU s/request | K-CF-D 7.99e-05; N4J-CY 0.000717; PG-BFS 0.00128; PG-CTE 0.131 | N4J-GDS 0.000817; PGK-F 4.7e-05 | S3, S5a4 |
+| hub-100000 | M1 | - | stack_disk_written_bytes | bytes | K-CF-D 197,000; N4J-CY 180,000; PG-BFS 238,000; PG-CTE 205,000 | N4J-GDS 62,400,000; PGK-F 94,600,000 | S3, S5a4 |
+| hub-100000 | M1 | - | stack_rss_steady_bytes | bytes | K-CF-D 87,400,000; N4J-CY 2,920,000,000; PG-BFS 2,070,000,000; PG-CTE 5,610,000,000 | N4J-GDS 2,970,000,000; PGK-F 1,290,000,000 | S3, S5a4 |
+| hub-100000 | M1 | - | stack_total_steady_bytes | bytes | K-CF-D 71,000,000; N4J-CY 2,840,000,000; PG-BFS 1,720,000,000; PG-CTE 5,310,000,000 | N4J-GDS 2,880,000,000; PGK-F 686,000,000 | S3, S5a4 |
+| hub-100000 | M1 | - | stack_total_upper_steady_bytes | bytes | K-CF-D 71,000,000; N4J-CY 2,840,000,000; PG-BFS 3,960,000,000; PG-CTE 7,560,000,000 | N4J-GDS 2,880,000,000; PGK-F 2,930,000,000 | S3, S5a4 |
+| hub-100000 | M1 | - | stale_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 134; PGK-F 42 | S3, S5a4 |
+| hub-100000 | M1 | - | stale_share | % | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0.17; PGK-F 0.0532 | S3, S5a4 |
+| hub-100000 | M1 | - | success_pct | % | K-CF-D 100; N4J-CY 100; PG-BFS 100; PG-CTE 100 | N4J-GDS 100; PGK-F 100 | S3, S5a4 |
+| hub-100000 | M1 | - | throughput_correct_per_s | requests/s | K-CF-D 11.8; N4J-CY 11.8; PG-BFS 11.8; PG-CTE 11.8 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| hub-100000 | M1 | - | throughput_ok_per_s | requests/s | K-CF-D 11.8; N4J-CY 11.8; PG-BFS 11.8; PG-CTE 11.8 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| hub-100000 | M1 | - | wrong_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | M1 | Q+l | latency_max_us | µs | K-CF-D 220; N4J-CY 674; PG-BFS 4,930; PG-CTE 442,000 | N4J-GDS 27,400; PGK-F 231 | S3, S5a4 |
+| hub-100000 | M1 | Q+l | latency_p50_us | µs | K-CF-D 143; N4J-CY 391; PG-BFS 2,020; PG-CTE 279,000 | N4J-GDS 202; PGK-F 60 | S3, S5a4 |
+| hub-100000 | M1 | Q+l | latency_p95_us | µs | K-CF-D 198; N4J-CY 593; PG-BFS 4,560; PG-CTE 412,000 | N4J-GDS 644; PGK-F 88 | S3, S5a4 |
+| hub-100000 | M1 | Q+l | latency_p99_us | µs | K-CF-D 220; N4J-CY 674; PG-BFS 4,930; PG-CTE 442,000 | N4J-GDS 2,970; PGK-F 107 | S3, S5a4 |
+| hub-100000 | M1 | Q+s | latency_max_us | µs | K-CF-D 254; N4J-CY 746; PG-BFS 4,680; PG-CTE 228,000 | N4J-GDS 28,300; PGK-F 430 | S3, S5a4 |
+| hub-100000 | M1 | Q+s | latency_p50_us | µs | K-CF-D 134; N4J-CY 294; PG-BFS 1,510; PG-CTE 29,100 | N4J-GDS 202; PGK-F 60 | S3, S5a4 |
+| hub-100000 | M1 | Q+s | latency_p95_us | µs | K-CF-D 208; N4J-CY 610; PG-BFS 3,310; PG-CTE 138,000 | N4J-GDS 659; PGK-F 88 | S3, S5a4 |
+| hub-100000 | M1 | Q+s | latency_p99_us | µs | K-CF-D 238; N4J-CY 682; PG-BFS 4,470; PG-CTE 214,000 | N4J-GDS 2,960; PGK-F 106 | S3, S5a4 |
+| hub-100000 | M1 | Q-br | latency_max_us | µs | K-CF-D 342; N4J-CY 938; PG-BFS 583; PG-CTE 380,000 | N4J-GDS 24,000; PGK-F 332 | S3, S5a4 |
+| hub-100000 | M1 | Q-br | latency_p50_us | µs | K-CF-D 146; N4J-CY 250; PG-BFS 282; PG-CTE 269 | N4J-GDS 202; PGK-F 57 | S3, S5a4 |
+| hub-100000 | M1 | Q-br | latency_p95_us | µs | K-CF-D 342; N4J-CY 938; PG-BFS 583; PG-CTE 380,000 | N4J-GDS 643; PGK-F 86 | S3, S5a4 |
+| hub-100000 | M1 | Q-br | latency_p99_us | µs | K-CF-D 342; N4J-CY 938; PG-BFS 583; PG-CTE 380,000 | N4J-GDS 2,610; PGK-F 105 | S3, S5a4 |
+| hub-100000 | M1 | Q-l>s | latency_max_us | µs | K-CF-D 230; N4J-CY 552; PG-BFS 1,800; PG-CTE 517,000 | N4J-GDS 26,800; PGK-F 347 | S3, S5a4 |
+| hub-100000 | M1 | Q-l>s | latency_p50_us | µs | K-CF-D 136; N4J-CY 266; PG-BFS 342; PG-CTE 397,000 | N4J-GDS 203; PGK-F 58.5 | S3, S5a4 |
+| hub-100000 | M1 | Q-l>s | latency_p95_us | µs | K-CF-D 211; N4J-CY 498; PG-BFS 1,500; PG-CTE 508,000 | N4J-GDS 637; PGK-F 87 | S3, S5a4 |
+| hub-100000 | M1 | Q-l>s | latency_p99_us | µs | K-CF-D 230; N4J-CY 552; PG-BFS 1,800; PG-CTE 517,000 | N4J-GDS 2,790; PGK-F 104 | S3, S5a4 |
+| hub-100000 | M1 | Q-s>l | latency_max_us | µs | K-CF-D 216; N4J-CY 602; PG-BFS 1,490; PG-CTE 984 | N4J-GDS 21,500; PGK-F 263 | S3, S5a4 |
+| hub-100000 | M1 | Q-s>l | latency_p50_us | µs | K-CF-D 135; N4J-CY 252; PG-BFS 279; PG-CTE 271 | N4J-GDS 202; PGK-F 59 | S3, S5a4 |
+| hub-100000 | M1 | Q-s>l | latency_p95_us | µs | K-CF-D 206; N4J-CY 516; PG-BFS 1,450; PG-CTE 608 | N4J-GDS 640; PGK-F 87.5 | S3, S5a4 |
+| hub-100000 | M1 | Q-s>l | latency_p99_us | µs | K-CF-D 216; N4J-CY 602; PG-BFS 1,490; PG-CTE 984 | N4J-GDS 2,700; PGK-F 106 | S3, S5a4 |
+| hub-100000 | M1 | update | latency_max_us | µs | K-CF-D 4,540; N4J-CY 5,050; PG-BFS 4,990; PG-CTE 5,040 | N4J-GDS 69,900; PGK-F 20,000 | S3, S5a4 |
+| hub-100000 | M1 | update | latency_p50_us | µs | K-CF-D 3,480; N4J-CY 3,890; PG-BFS 4,060; PG-CTE 3,620 | N4J-GDS 4,380; PGK-F 3,600 | S3, S5a4 |
+| hub-100000 | M1 | update | latency_p95_us | µs | K-CF-D 4,540; N4J-CY 5,050; PG-BFS 4,990; PG-CTE 5,040 | N4J-GDS 9,860; PGK-F 8,280 | S3, S5a4 |
+| hub-100000 | M1 | update | latency_p99_us | µs | K-CF-D 4,540; N4J-CY 5,050; PG-BFS 4,990; PG-CTE 5,040 | N4J-GDS 15,000; PGK-F 11,300 | S3, S5a4 |
+| hub-100000 | M2 | - | ambiguous_share | % | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | M2 | - | file_cache_delta_bytes | bytes | K-CF-D 81,900; N4J-CY -6,820,000; PG-CTE 1,110,000 | N4J-GDS -11,600,000; PGK-F 9,190,000 | S3, S5a4 |
+| hub-100000 | M2 | - | host_anon_increase_steady_bytes | bytes | K-CF-D 123,000,000; N4J-CY 2,890,000,000; PG-CTE 1,150,000,000 | N4J-GDS 2,940,000,000; PGK-F 1,050,000,000 | S3, S5a4 |
+| hub-100000 | M2 | - | intermediate_answers | count | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | M2 | - | load_cores_mean | cores | K-CF-D 0.998; N4J-CY 0.998; PG-CTE 0.998 | N4J-GDS 0.982; PGK-F 0.995 | S3, S5a4 |
+| hub-100000 | M2 | - | offered_per_s | requests/s | K-CF-D 21.6; N4J-CY 21.6; PG-CTE 21.6 | N4J-GDS 629; PGK-F 629 | S3, S5a4 |
+| hub-100000 | M2 | - | retried | count | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | M2 | - | stack_cores_mean | cores | K-CF-D 0.00195; N4J-CY 0.015; PG-CTE 1.15 | N4J-GDS 2.07; PGK-F 0.0711 | S3, S5a4 |
+| hub-100000 | M2 | - | stack_cpu_s_per_ok | CPU s/request | K-CF-D 8.93e-05; N4J-CY 0.000686; PG-CTE 0.0528 | N4J-GDS 0.00325; PGK-F 0.000112 | S3, S5a4 |
+| hub-100000 | M2 | - | stack_disk_written_bytes | bytes | K-CF-D 3,770,000; N4J-CY 3,830,000; PG-CTE 6,020,000 | N4J-GDS 93,400,000; PGK-F 96,100,000 | S3, S5a4 |
+| hub-100000 | M2 | - | stack_rss_steady_bytes | bytes | K-CF-D 88,100,000; N4J-CY 2,920,000,000; PG-CTE 5,180,000,000 | N4J-GDS 2,990,000,000; PGK-F 1,300,000,000 | S3, S5a4 |
+| hub-100000 | M2 | - | stack_total_steady_bytes | bytes | K-CF-D 71,800,000; N4J-CY 2,840,000,000; PG-CTE 4,880,000,000 | N4J-GDS 2,900,000,000; PGK-F 700,000,000 | S3, S5a4 |
+| hub-100000 | M2 | - | stack_total_upper_steady_bytes | bytes | K-CF-D 71,800,000; N4J-CY 2,840,000,000; PG-CTE 7,120,000,000 | N4J-GDS 2,900,000,000; PGK-F 2,940,000,000 | S3, S5a4 |
+| hub-100000 | M2 | - | stale_answers | count | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 9; PGK-F 4 | S3, S5a4 |
+| hub-100000 | M2 | - | stale_share | % | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0.142; PGK-F 0.0632 | S3, S5a4 |
+| hub-100000 | M2 | - | success_pct | % | K-CF-D 100; N4J-CY 100; PG-CTE 100 | N4J-GDS 100; PGK-F 100 | S3, S5a4 |
+| hub-100000 | M2 | - | throughput_correct_per_s | requests/s | K-CF-D 21.6; N4J-CY 21.6; PG-CTE 21.6 | N4J-GDS 629; PGK-F 629 | S3, S5a4 |
+| hub-100000 | M2 | - | throughput_ok_per_s | requests/s | K-CF-D 21.6; N4J-CY 21.6; PG-CTE 21.6 | N4J-GDS 629; PGK-F 629 | S3, S5a4 |
+| hub-100000 | M2 | - | wrong_answers | count | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | M2 | Q+l | latency_max_us | µs | K-CF-D 2,290; N4J-CY 862; PG-CTE 427,000 | N4J-GDS 6,120; PGK-F 173 | S3, S5a4 |
+| hub-100000 | M2 | Q+l | latency_p50_us | µs | K-CF-D 130; N4J-CY 304; PG-CTE 203,000 | N4J-GDS 174; PGK-F 79.5 | S3, S5a4 |
+| hub-100000 | M2 | Q+l | latency_p95_us | µs | K-CF-D 220; N4J-CY 531; PG-CTE 366,000 | N4J-GDS 359; PGK-F 108 | S3, S5a4 |
+| hub-100000 | M2 | Q+l | latency_p99_us | µs | K-CF-D 2,290; N4J-CY 862; PG-CTE 427,000 | N4J-GDS 489; PGK-F 128 | S3, S5a4 |
+| hub-100000 | M2 | Q+s | latency_max_us | µs | K-CF-D 1,860; N4J-CY 637; PG-CTE 286,000 | N4J-GDS 9,040; PGK-F 428 | S3, S5a4 |
+| hub-100000 | M2 | Q+s | latency_p50_us | µs | K-CF-D 128; N4J-CY 272; PG-CTE 16,100 | N4J-GDS 172; PGK-F 80 | S3, S5a4 |
+| hub-100000 | M2 | Q+s | latency_p95_us | µs | K-CF-D 174; N4J-CY 514; PG-CTE 150,000 | N4J-GDS 354; PGK-F 108 | S3, S5a4 |
+| hub-100000 | M2 | Q+s | latency_p99_us | µs | K-CF-D 1,860; N4J-CY 637; PG-CTE 286,000 | N4J-GDS 494; PGK-F 128 | S3, S5a4 |
+| hub-100000 | M2 | Q-br | latency_max_us | µs | K-CF-D 188; N4J-CY 468; PG-CTE 268,000 | N4J-GDS 3,100; PGK-F 164 | S3, S5a4 |
+| hub-100000 | M2 | Q-br | latency_p50_us | µs | K-CF-D 127; N4J-CY 218; PG-CTE 436 | N4J-GDS 174; PGK-F 79 | S3, S5a4 |
+| hub-100000 | M2 | Q-br | latency_p95_us | µs | K-CF-D 188; N4J-CY 468; PG-CTE 268,000 | N4J-GDS 360; PGK-F 106 | S3, S5a4 |
+| hub-100000 | M2 | Q-br | latency_p99_us | µs | K-CF-D 188; N4J-CY 468; PG-CTE 268,000 | N4J-GDS 523; PGK-F 124 | S3, S5a4 |
+| hub-100000 | M2 | Q-l>s | latency_max_us | µs | K-CF-D 3,390; N4J-CY 1,140; PG-CTE 460,000 | N4J-GDS 5,340; PGK-F 158 | S3, S5a4 |
+| hub-100000 | M2 | Q-l>s | latency_p50_us | µs | K-CF-D 128; N4J-CY 243; PG-CTE 253,000 | N4J-GDS 172; PGK-F 79 | S3, S5a4 |
+| hub-100000 | M2 | Q-l>s | latency_p95_us | µs | K-CF-D 1,170; N4J-CY 519; PG-CTE 447,000 | N4J-GDS 368; PGK-F 108 | S3, S5a4 |
+| hub-100000 | M2 | Q-l>s | latency_p99_us | µs | K-CF-D 3,390; N4J-CY 1,140; PG-CTE 460,000 | N4J-GDS 509; PGK-F 125 | S3, S5a4 |
+| hub-100000 | M2 | Q-s>l | latency_max_us | µs | K-CF-D 184; N4J-CY 478; PG-CTE 665 | N4J-GDS 6,810; PGK-F 168 | S3, S5a4 |
+| hub-100000 | M2 | Q-s>l | latency_p50_us | µs | K-CF-D 123; N4J-CY 206; PG-CTE 403 | N4J-GDS 170; PGK-F 79 | S3, S5a4 |
+| hub-100000 | M2 | Q-s>l | latency_p95_us | µs | K-CF-D 158; N4J-CY 444; PG-CTE 604 | N4J-GDS 352; PGK-F 108 | S3, S5a4 |
+| hub-100000 | M2 | Q-s>l | latency_p99_us | µs | K-CF-D 184; N4J-CY 478; PG-CTE 665 | N4J-GDS 482; PGK-F 130 | S3, S5a4 |
+| hub-100000 | M2 | update | latency_max_us | µs | K-CF-D 5,540; N4J-CY 6,150; PG-CTE 6,020 | N4J-GDS 31,700; PGK-F 30,700 | S3, S5a4 |
+| hub-100000 | M2 | update | latency_p50_us | µs | K-CF-D 3,160; N4J-CY 3,380; PG-CTE 3,300 | N4J-GDS 5,030; PGK-F 4,490 | S3, S5a4 |
+| hub-100000 | M2 | update | latency_p95_us | µs | K-CF-D 3,720; N4J-CY 4,420; PG-CTE 4,180 | N4J-GDS 13,300; PGK-F 11,700 | S3, S5a4 |
+| hub-100000 | M2 | update | latency_p99_us | µs | K-CF-D 5,400; N4J-CY 4,800; PG-CTE 4,570 | N4J-GDS 19,500; PGK-F 17,400 | S3, S5a4 |
+| hub-100000 | R16 | - | ambiguous_share | % | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | R16 | - | file_cache_delta_bytes | bytes | K-CF-D 98,300; N4J-CY 213,000; PG-BFS 287,000; PG-CTE 336,000 | N4J-GDS -811,000; PGK-F 3,880,000 | S3, S5a4 |
+| hub-100000 | R16 | - | host_anon_increase_steady_bytes | bytes | K-CF-D 64,500,000; N4J-CY 2,840,000,000; PG-BFS 251,000,000; PG-CTE 591,000,000 | N4J-GDS 2,880,000,000; PGK-F 957,000,000 | S3, S5a4 |
+| hub-100000 | R16 | - | intermediate_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | R16 | - | load_cores_mean | cores | K-CF-D 1.36; N4J-CY 0.953; PG-BFS 0.165; PG-CTE 0.00274 | N4J-GDS 0.712; PGK-F 1.36 | S3, S5a4 |
+| hub-100000 | R16 | - | retried | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | R16 | - | stack_cores_mean | cores | K-CF-D 4.8; N4J-CY 6.31; PG-BFS 7.38; PG-CTE 7.75 | N4J-GDS 6.67; PGK-F 4.76 | S3, S5a4 |
+| hub-100000 | R16 | - | stack_cpu_s_per_ok | CPU s/request | K-CF-D 4.45e-05; N4J-CY 0.000146; PG-BFS 0.00068; PG-CTE 0.136 | N4J-GDS 0.000213; PGK-F 4.54e-05 | S3, S5a4 |
+| hub-100000 | R16 | - | stack_disk_written_bytes | bytes | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 565,000 | S3, S5a4 |
+| hub-100000 | R16 | - | stack_rss_steady_bytes | bytes | K-CF-D 78,900,000; N4J-CY 2,880,000,000; PG-BFS 901,000,000; PG-CTE 1,210,000,000 | N4J-GDS 2,930,000,000; PGK-F 1,040,000,000 | S3, S5a4 |
+| hub-100000 | R16 | - | stack_total_steady_bytes | bytes | K-CF-D 58,800,000; N4J-CY 2,790,000,000; PG-BFS 800,000,000; PG-CTE 1,130,000,000 | N4J-GDS 2,840,000,000; PGK-F 427,000,000 | S3, S5a4 |
+| hub-100000 | R16 | - | stack_total_upper_steady_bytes | bytes | K-CF-D 58,800,000; N4J-CY 2,790,000,000; PG-BFS 3,040,000,000; PG-CTE 3,370,000,000 | N4J-GDS 2,840,000,000; PGK-F 2,670,000,000 | S3, S5a4 |
+| hub-100000 | R16 | - | stale_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | R16 | - | stale_share | % | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | R16 | - | success_pct | % | K-CF-D 100; N4J-CY 100; PG-BFS 100; PG-CTE 100 | N4J-GDS 100; PGK-F 100 | S3, S5a4 |
+| hub-100000 | R16 | - | throughput_correct_per_s | requests/s | K-CF-D 107,000; N4J-CY 41,900; PG-BFS 10,700; PG-CTE 55.5 | N4J-GDS 31,000; PGK-F 103,000 | S3, S5a4 |
+| hub-100000 | R16 | - | throughput_ok_per_s | requests/s | K-CF-D 107,000; N4J-CY 41,900; PG-BFS 10,700; PG-CTE 55.5 | N4J-GDS 31,000; PGK-F 103,000 | S3, S5a4 |
+| hub-100000 | R16 | - | wrong_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| hub-100000 | R16 | Q+l | latency_max_us | µs | K-CF-D 3,830; N4J-CY 116,000; PG-BFS 133,000; PG-CTE 972,000 | N4J-GDS 129,000; PGK-F 3,120 | S3, S5a4 |
+| hub-100000 | R16 | Q+l | latency_p50_us | µs | K-CF-D 143; N4J-CY 328; PG-BFS 1,500; PG-CTE 540,000 | N4J-GDS 308; PGK-F 148 | S3, S5a4 |
+| hub-100000 | R16 | Q+l | latency_p95_us | µs | K-CF-D 242; N4J-CY 770; PG-BFS 4,800; PG-CTE 912,000 | N4J-GDS 1,050; PGK-F 248 | S3, S5a4 |
+| hub-100000 | R16 | Q+l | latency_p99_us | µs | K-CF-D 306; N4J-CY 1,660; PG-BFS 11,300; PG-CTE 952,000 | N4J-GDS 2,750; PGK-F 312 | S3, S5a4 |
+| hub-100000 | R16 | Q+s | latency_max_us | µs | K-CF-D 3,180; N4J-CY 102,000; PG-BFS 129,000; PG-CTE 530,000 | N4J-GDS 142,000; PGK-F 4,040 | S3, S5a4 |
+| hub-100000 | R16 | Q+s | latency_p50_us | µs | K-CF-D 144; N4J-CY 310; PG-BFS 874; PG-CTE 37,600 | N4J-GDS 308; PGK-F 148 | S3, S5a4 |
+| hub-100000 | R16 | Q+s | latency_p95_us | µs | K-CF-D 242; N4J-CY 728; PG-BFS 3,450; PG-CTE 248,000 | N4J-GDS 1,050; PGK-F 248 | S3, S5a4 |
+| hub-100000 | R16 | Q+s | latency_p99_us | µs | K-CF-D 306; N4J-CY 1,620; PG-BFS 8,920; PG-CTE 405,000 | N4J-GDS 2,820; PGK-F 312 | S3, S5a4 |
+| hub-100000 | R16 | Q-l>s | latency_max_us | µs | K-CF-D 3,470; N4J-CY 109,000; PG-BFS 126,000; PG-CTE 1,020,000 | N4J-GDS 126,000; PGK-F 3,200 | S3, S5a4 |
+| hub-100000 | R16 | Q-l>s | latency_p50_us | µs | K-CF-D 143; N4J-CY 278; PG-BFS 182; PG-CTE 931,000 | N4J-GDS 308; PGK-F 148 | S3, S5a4 |
+| hub-100000 | R16 | Q-l>s | latency_p95_us | µs | K-CF-D 242; N4J-CY 638; PG-BFS 2,610; PG-CTE 990,000 | N4J-GDS 1,050; PGK-F 248 | S3, S5a4 |
+| hub-100000 | R16 | Q-l>s | latency_p99_us | µs | K-CF-D 305; N4J-CY 1,470; PG-BFS 7,370; PG-CTE 1,010,000 | N4J-GDS 2,890; PGK-F 312 | S3, S5a4 |
+| hub-100000 | R16 | Q-s>l | latency_max_us | µs | K-CF-D 2,900; N4J-CY 116,000; PG-BFS 126,000; PG-CTE 26,500 | N4J-GDS 130,000; PGK-F 2,940 | S3, S5a4 |
+| hub-100000 | R16 | Q-s>l | latency_p50_us | µs | K-CF-D 143; N4J-CY 276; PG-BFS 130; PG-CTE 2,010 | N4J-GDS 308; PGK-F 148 | S3, S5a4 |
+| hub-100000 | R16 | Q-s>l | latency_p95_us | µs | K-CF-D 242; N4J-CY 630; PG-BFS 2,570; PG-CTE 16,000 | N4J-GDS 1,040; PGK-F 248 | S3, S5a4 |
+| hub-100000 | R16 | Q-s>l | latency_p99_us | µs | K-CF-D 305; N4J-CY 1,480; PG-BFS 7,340; PG-CTE 20,000 | N4J-GDS 2,800; PGK-F 312 | S3, S5a4 |
+| hub-100000 | observation | - | host_anon_increase_peak_bytes | bytes | K-CF-D 180,000,000; N4J-CY 3,010,000,000; PG-CTE 2,260,000,000 | N4J-GDS 3,070,000,000; PGK-F 1,100,000,000 | S3, S5a4 |
+| hub-100000 | observation | - | jvm_heap_used_peak_bytes | bytes | N4J-CY 1,360,000,000 | N4J-GDS 1,730,000,000 | S3, S5a4 |
+| hub-100000 | observation | - | load_rss_peak_bytes | bytes | K-CF-D 617,000,000; N4J-CY 560,000,000; PG-CTE 503,000,000 | N4J-GDS 574,000,000; PGK-F 595,000,000 | S3, S5a4 |
+| hub-100000 | observation | - | stack_rss_peak_bytes | bytes | K-CF-D 104,000,000; N4J-CY 2,970,000,000; PG-CTE 5,880,000,000 | N4J-GDS 3,020,000,000; PGK-F 1,330,000,000 | S3, S5a4 |
+| hub-100000 | observation | - | stack_total_peak_bytes | bytes | K-CF-D 88,700,000; N4J-CY 2,880,000,000; PG-CTE 5,570,000,000 | N4J-GDS 2,930,000,000; PGK-F 728,000,000 | S3, S5a4 |
+| hub-100000 | observation | - | stack_total_upper_peak_bytes | bytes | K-CF-D 88,700,000; N4J-CY 2,880,000,000; PG-CTE 7,820,000,000 | N4J-GDS 2,930,000,000; PGK-F 2,970,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | ambiguous_share | % | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0.0108; PGK-F 0.00697 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | file_cache_delta_bytes | bytes | K-CF-D 90,100; N4J-CY -6,410,000; PG-BFS 1,140,000; PG-CTE 1,060,000 | N4J-GDS -32,800,000; PGK-F 26,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | host_anon_increase_steady_bytes | bytes | K-CF-D 124,000,000; N4J-CY 2,870,000,000; PG-BFS 382,000,000; PG-CTE 1,030,000,000 | N4J-GDS 2,900,000,000; PGK-F 632,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | intermediate_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | load_cores_mean | cores | K-CF-D 0.999; N4J-CY 0.998; PG-BFS 0.999; PG-CTE 0.998 | N4J-GDS 0.937; PGK-F 1.02 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | offered_per_s | requests/s | K-CF-D 14.9; N4J-CY 14.9; PG-BFS 14.9; PG-CTE 14.9 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | retried | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | stack_cores_mean | cores | K-CF-D 0.00103; N4J-CY 0.0111; PG-BFS 0.0221; PG-CTE 1.07 | N4J-GDS 2.77; PGK-F 0.195 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | stack_cpu_s_per_ok | CPU s/request | K-CF-D 6.85e-05; N4J-CY 0.000733; PG-BFS 0.00147; PG-CTE 0.0708 | N4J-GDS 0.00066; PGK-F 4.64e-05 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | stack_disk_written_bytes | bytes | K-CF-D 131,000; N4J-CY 262,000; PG-BFS 295,000; PG-CTE 270,000 | N4J-GDS 68,200,000; PGK-F 86,700,000 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | stack_rss_steady_bytes | bytes | K-CF-D 74,900,000; N4J-CY 2,920,000,000; PG-BFS 1,920,000,000; PG-CTE 3,710,000,000 | N4J-GDS 2,970,000,000; PGK-F 875,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | stack_total_steady_bytes | bytes | K-CF-D 67,700,000; N4J-CY 2,830,000,000; PG-BFS 1,570,000,000; PG-CTE 3,410,000,000 | N4J-GDS 2,870,000,000; PGK-F 532,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | stack_total_upper_steady_bytes | bytes | K-CF-D 67,700,000; N4J-CY 2,830,000,000; PG-BFS 3,810,000,000; PG-CTE 5,660,000,000 | N4J-GDS 2,870,000,000; PGK-F 2,770,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | stale_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 150; PGK-F 61 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | stale_share | % | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0.191; PGK-F 0.0773 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | success_pct | % | K-CF-D 100; N4J-CY 100; PG-BFS 100; PG-CTE 100 | N4J-GDS 100; PGK-F 100 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | throughput_correct_per_s | requests/s | K-CF-D 15; N4J-CY 15; PG-BFS 15; PG-CTE 15 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | throughput_ok_per_s | requests/s | K-CF-D 14.9; N4J-CY 14.9; PG-BFS 14.9; PG-CTE 14.9 | N4J-GDS 4,160; PGK-F 4,160 | S3, S5a4 |
+| sparse-d4-100000 | M1 | - | wrong_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+l | latency_max_us | µs | K-CF-D 292; N4J-CY 886; PG-BFS 14,100; PG-CTE 267,000 | N4J-GDS 21,700; PGK-F 879 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+l | latency_p50_us | µs | K-CF-D 126; N4J-CY 380; PG-BFS 5,300; PG-CTE 134,000 | N4J-GDS 154; PGK-F 60 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+l | latency_p95_us | µs | K-CF-D 184; N4J-CY 668; PG-BFS 11,800; PG-CTE 250,000 | N4J-GDS 502; PGK-F 88 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+l | latency_p99_us | µs | K-CF-D 292; N4J-CY 886; PG-BFS 14,100; PG-CTE 267,000 | N4J-GDS 2,150; PGK-F 108 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+s | latency_max_us | µs | K-CF-D 227; N4J-CY 674; PG-BFS 1,950; PG-CTE 2,120 | N4J-GDS 20,300; PGK-F 1,130 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+s | latency_p50_us | µs | K-CF-D 131; N4J-CY 236; PG-BFS 480; PG-CTE 451 | N4J-GDS 154; PGK-F 60 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+s | latency_p95_us | µs | K-CF-D 188; N4J-CY 502; PG-BFS 1,640; PG-CTE 1,180 | N4J-GDS 497; PGK-F 88 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q+s | latency_p99_us | µs | K-CF-D 224; N4J-CY 603; PG-BFS 1,830; PG-CTE 1,840 | N4J-GDS 2,170; PGK-F 108 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q-l>s | latency_max_us | µs | K-CF-D 207; N4J-CY 634; PG-BFS 1,560; PG-CTE 338,000 | N4J-GDS 17,200; PGK-F 886 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q-l>s | latency_p50_us | µs | K-CF-D 130; N4J-CY 233; PG-BFS 310; PG-CTE 287,000 | N4J-GDS 154; PGK-F 59 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q-l>s | latency_p95_us | µs | K-CF-D 190; N4J-CY 510; PG-BFS 1,310; PG-CTE 330,000 | N4J-GDS 517; PGK-F 88 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q-l>s | latency_p99_us | µs | K-CF-D 207; N4J-CY 634; PG-BFS 1,560; PG-CTE 338,000 | N4J-GDS 2,100; PGK-F 107 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q-s>l | latency_max_us | µs | K-CF-D 228; N4J-CY 712; PG-BFS 1,450; PG-CTE 608 | N4J-GDS 17,900; PGK-F 760 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q-s>l | latency_p50_us | µs | K-CF-D 140; N4J-CY 310; PG-BFS 260; PG-CTE 248 | N4J-GDS 155; PGK-F 59 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q-s>l | latency_p95_us | µs | K-CF-D 208; N4J-CY 565; PG-BFS 1,330; PG-CTE 538 | N4J-GDS 498; PGK-F 88 | S3, S5a4 |
+| sparse-d4-100000 | M1 | Q-s>l | latency_p99_us | µs | K-CF-D 228; N4J-CY 712; PG-BFS 1,450; PG-CTE 608 | N4J-GDS 1,960; PGK-F 108 | S3, S5a4 |
+| sparse-d4-100000 | M1 | update | latency_max_us | µs | K-CF-D 4,520; N4J-CY 4,960; PG-BFS 5,290; PG-CTE 4,880 | N4J-GDS 76,600; PGK-F 17,900 | S3, S5a4 |
+| sparse-d4-100000 | M1 | update | latency_p50_us | µs | K-CF-D 3,430; N4J-CY 3,660; PG-BFS 3,560; PG-CTE 3,520 | N4J-GDS 4,180; PGK-F 3,590 | S3, S5a4 |
+| sparse-d4-100000 | M1 | update | latency_p95_us | µs | K-CF-D 4,520; N4J-CY 4,960; PG-BFS 5,290; PG-CTE 4,880 | N4J-GDS 9,750; PGK-F 8,480 | S3, S5a4 |
+| sparse-d4-100000 | M1 | update | latency_p99_us | µs | K-CF-D 4,520; N4J-CY 4,960; PG-BFS 5,290; PG-CTE 4,880 | N4J-GDS 15,700; PGK-F 12,000 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | ambiguous_share | % | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0.0158; PGK-F 0.0158 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | file_cache_delta_bytes | bytes | K-CF-D 65,500; N4J-CY -72,500,000; PG-CTE 967,000 | N4J-GDS -19,700,000; PGK-F 3,790,000 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | host_anon_increase_steady_bytes | bytes | K-CF-D 124,000,000; N4J-CY 2,870,000,000; PG-CTE 1,090,000,000 | N4J-GDS 2,920,000,000; PGK-F 658,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | intermediate_answers | count | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | load_cores_mean | cores | K-CF-D 0.998; N4J-CY 0.998; PG-CTE 0.998 | N4J-GDS 0.981; PGK-F 0.995 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | offered_per_s | requests/s | K-CF-D 26.2; N4J-CY 26.2; PG-CTE 26.2 | N4J-GDS 626; PGK-F 626 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | retried | count | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | stack_cores_mean | cores | K-CF-D 0.00231; N4J-CY 0.0141; PG-CTE 1 | N4J-GDS 1.57; PGK-F 0.0679 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | stack_cpu_s_per_ok | CPU s/request | K-CF-D 8.7e-05; N4J-CY 0.000531; PG-CTE 0.0378 | N4J-GDS 0.00248; PGK-F 0.000107 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | stack_disk_written_bytes | bytes | K-CF-D 4,450,000; N4J-CY 4,540,000; PG-CTE 5,910,000 | N4J-GDS 86,300,000; PGK-F 89,500,000 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | stack_rss_steady_bytes | bytes | K-CF-D 75,700,000; N4J-CY 2,920,000,000; PG-CTE 3,820,000,000 | N4J-GDS 2,990,000,000; PGK-F 864,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | stack_total_steady_bytes | bytes | K-CF-D 68,600,000; N4J-CY 2,830,000,000; PG-CTE 3,520,000,000 | N4J-GDS 2,890,000,000; PGK-F 522,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | stack_total_upper_steady_bytes | bytes | K-CF-D 68,600,000; N4J-CY 2,830,000,000; PG-CTE 5,760,000,000 | N4J-GDS 2,890,000,000; PGK-F 2,760,000,000 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | stale_answers | count | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 5.5; PGK-F 3 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | stale_share | % | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0.0869; PGK-F 0.0474 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | success_pct | % | K-CF-D 100; N4J-CY 100; PG-CTE 100 | N4J-GDS 100; PGK-F 100 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | throughput_correct_per_s | requests/s | K-CF-D 26.2; N4J-CY 26.2; PG-CTE 26.2 | N4J-GDS 626; PGK-F 626 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | throughput_ok_per_s | requests/s | K-CF-D 26.2; N4J-CY 26.2; PG-CTE 26.2 | N4J-GDS 626; PGK-F 626 | S3, S5a4 |
+| sparse-d4-100000 | M2 | - | wrong_answers | count | K-CF-D 0; N4J-CY 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+l | latency_max_us | µs | K-CF-D 2,820; N4J-CY 763; PG-CTE 255,000 | N4J-GDS 5,180; PGK-F 200 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+l | latency_p50_us | µs | K-CF-D 125; N4J-CY 390; PG-CTE 109,000 | N4J-GDS 146; PGK-F 80 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+l | latency_p95_us | µs | K-CF-D 198; N4J-CY 612; PG-CTE 218,000 | N4J-GDS 328; PGK-F 108 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+l | latency_p99_us | µs | K-CF-D 2,820; N4J-CY 763; PG-CTE 255,000 | N4J-GDS 460; PGK-F 129 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+s | latency_max_us | µs | K-CF-D 2,780; N4J-CY 540; PG-CTE 2,920 | N4J-GDS 12,700; PGK-F 235 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+s | latency_p50_us | µs | K-CF-D 124; N4J-CY 214; PG-CTE 515 | N4J-GDS 146; PGK-F 80 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+s | latency_p95_us | µs | K-CF-D 178; N4J-CY 442; PG-CTE 1,330 | N4J-GDS 316; PGK-F 108 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q+s | latency_p99_us | µs | K-CF-D 2,780; N4J-CY 540; PG-CTE 2,920 | N4J-GDS 446; PGK-F 129 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-br | latency_max_us | µs | K-CF-D 183; N4J-CY 457; PG-CTE 351,000 | N4J-GDS 3,080; PGK-F 212 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-br | latency_p50_us | µs | K-CF-D 124; N4J-CY 218; PG-CTE 596 | N4J-GDS 146; PGK-F 79 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-br | latency_p95_us | µs | K-CF-D 160; N4J-CY 437; PG-CTE 330,000 | N4J-GDS 322; PGK-F 110 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-br | latency_p99_us | µs | K-CF-D 183; N4J-CY 457; PG-CTE 351,000 | N4J-GDS 421; PGK-F 129 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-l>s | latency_max_us | µs | K-CF-D 3,300; N4J-CY 596; PG-CTE 350,000 | N4J-GDS 3,830; PGK-F 200 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-l>s | latency_p50_us | µs | K-CF-D 124; N4J-CY 208; PG-CTE 237,000 | N4J-GDS 144; PGK-F 79 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-l>s | latency_p95_us | µs | K-CF-D 708; N4J-CY 432; PG-CTE 332,000 | N4J-GDS 317; PGK-F 106 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-l>s | latency_p99_us | µs | K-CF-D 3,300; N4J-CY 596; PG-CTE 350,000 | N4J-GDS 438; PGK-F 128 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-s>l | latency_max_us | µs | K-CF-D 3,220; N4J-CY 508; PG-CTE 530 | N4J-GDS 4,230; PGK-F 190 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-s>l | latency_p50_us | µs | K-CF-D 125; N4J-CY 208; PG-CTE 286 | N4J-GDS 146; PGK-F 80 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-s>l | latency_p95_us | µs | K-CF-D 1,510; N4J-CY 474; PG-CTE 504 | N4J-GDS 318; PGK-F 108 | S3, S5a4 |
+| sparse-d4-100000 | M2 | Q-s>l | latency_p99_us | µs | K-CF-D 3,220; N4J-CY 508; PG-CTE 530 | N4J-GDS 466; PGK-F 128 | S3, S5a4 |
+| sparse-d4-100000 | M2 | update | latency_max_us | µs | K-CF-D 5,910; N4J-CY 5,940; PG-CTE 6,580 | N4J-GDS 34,700; PGK-F 34,600 | S3, S5a4 |
+| sparse-d4-100000 | M2 | update | latency_p50_us | µs | K-CF-D 3,130; N4J-CY 3,240; PG-CTE 3,200 | N4J-GDS 4,950; PGK-F 4,720 | S3, S5a4 |
+| sparse-d4-100000 | M2 | update | latency_p95_us | µs | K-CF-D 3,720; N4J-CY 3,880; PG-CTE 3,770 | N4J-GDS 13,000; PGK-F 12,100 | S3, S5a4 |
+| sparse-d4-100000 | M2 | update | latency_p99_us | µs | K-CF-D 5,190; N4J-CY 5,270; PG-CTE 5,360 | N4J-GDS 19,300; PGK-F 17,500 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | ambiguous_share | % | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | file_cache_delta_bytes | bytes | K-CF-D 32,800; N4J-CY 164,000; PG-BFS 279,000; PG-CTE 295,000 | N4J-GDS 4,540,000; PGK-F 3,900,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | host_anon_increase_steady_bytes | bytes | K-CF-D 58,400,000; N4J-CY 2,820,000,000; PG-BFS 184,000,000; PG-CTE 561,000,000 | N4J-GDS 2,870,000,000; PGK-F 581,000,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | intermediate_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | load_cores_mean | cores | K-CF-D 1.36; N4J-CY 0.934; PG-BFS 0.0772; PG-CTE 0.00268 | N4J-GDS 0.738; PGK-F 1.37 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | retried | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | stack_cores_mean | cores | K-CF-D 4.81; N4J-CY 6.34; PG-BFS 7.6; PG-CTE 7.75 | N4J-GDS 6.64; PGK-F 4.73 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | stack_cpu_s_per_ok | CPU s/request | K-CF-D 4.45e-05; N4J-CY 0.000147; PG-BFS 0.00157; PG-CTE 0.105 | N4J-GDS 0.000207; PGK-F 4.52e-05 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | stack_disk_written_bytes | bytes | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 524,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | stack_rss_steady_bytes | bytes | K-CF-D 65,200,000; N4J-CY 2,870,000,000; PG-BFS 624,000,000; PG-CTE 1,000,000,000 | N4J-GDS 2,930,000,000; PGK-F 655,000,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | stack_total_steady_bytes | bytes | K-CF-D 48,700,000; N4J-CY 2,790,000,000; PG-BFS 522,000,000; PG-CTE 911,000,000 | N4J-GDS 2,830,000,000; PGK-F 326,000,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | stack_total_upper_steady_bytes | bytes | K-CF-D 48,700,000; N4J-CY 2,790,000,000; PG-BFS 2,770,000,000; PG-CTE 3,150,000,000 | N4J-GDS 2,830,000,000; PGK-F 2,570,000,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | stale_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | stale_share | % | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | success_pct | % | K-CF-D 100; N4J-CY 100; PG-BFS 100; PG-CTE 100 | N4J-GDS 100; PGK-F 100 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | throughput_correct_per_s | requests/s | K-CF-D 107,000; N4J-CY 41,600; PG-BFS 4,780; PG-CTE 72 | N4J-GDS 31,600; PGK-F 103,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | throughput_ok_per_s | requests/s | K-CF-D 107,000; N4J-CY 41,600; PG-BFS 4,780; PG-CTE 72 | N4J-GDS 31,600; PGK-F 103,000 | S3, S5a4 |
+| sparse-d4-100000 | R16 | - | wrong_answers | count | K-CF-D 0; N4J-CY 0; PG-BFS 0; PG-CTE 0 | N4J-GDS 0; PGK-F 0 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+l | latency_max_us | µs | K-CF-D 3,000; N4J-CY 102,000; PG-BFS 145,000; PG-CTE 843,000 | N4J-GDS 128,000; PGK-F 3,320 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+l | latency_p50_us | µs | K-CF-D 144; N4J-CY 460; PG-BFS 6,910; PG-CTE 335,000 | N4J-GDS 302; PGK-F 149 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+l | latency_p95_us | µs | K-CF-D 241; N4J-CY 934; PG-BFS 42,200; PG-CTE 715,000 | N4J-GDS 1,040; PGK-F 248 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+l | latency_p99_us | µs | K-CF-D 304; N4J-CY 2,200; PG-BFS 75,800; PG-CTE 815,000 | N4J-GDS 2,700; PGK-F 311 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+s | latency_max_us | µs | K-CF-D 3,630; N4J-CY 121,000; PG-BFS 117,000; PG-CTE 28,200 | N4J-GDS 129,000; PGK-F 3,450 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+s | latency_p50_us | µs | K-CF-D 144; N4J-CY 258; PG-BFS 236; PG-CTE 606 | N4J-GDS 302; PGK-F 149 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+s | latency_p95_us | µs | K-CF-D 240; N4J-CY 652; PG-BFS 4,300; PG-CTE 14,600 | N4J-GDS 1,030; PGK-F 248 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q+s | latency_p99_us | µs | K-CF-D 303; N4J-CY 1,690; PG-BFS 23,100; PG-CTE 21,600 | N4J-GDS 2,720; PGK-F 310 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q-l>s | latency_max_us | µs | K-CF-D 2,680; N4J-CY 85,600; PG-BFS 121,000; PG-CTE 898,000 | N4J-GDS 127,000; PGK-F 3,090 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q-l>s | latency_p50_us | µs | K-CF-D 144; N4J-CY 256; PG-BFS 134; PG-CTE 814,000 | N4J-GDS 302; PGK-F 148 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q-l>s | latency_p95_us | µs | K-CF-D 241; N4J-CY 641; PG-BFS 4,130; PG-CTE 868,000 | N4J-GDS 1,030; PGK-F 248 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q-l>s | latency_p99_us | µs | K-CF-D 302; N4J-CY 1,710; PG-BFS 22,400; PG-CTE 885,000 | N4J-GDS 2,770; PGK-F 309 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q-s>l | latency_max_us | µs | K-CF-D 4,170; N4J-CY 75,300; PG-BFS 114,000; PG-CTE 29,000 | N4J-GDS 128,000; PGK-F 2,780 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q-s>l | latency_p50_us | µs | K-CF-D 143; N4J-CY 256; PG-BFS 102; PG-CTE 123 | N4J-GDS 300; PGK-F 148 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q-s>l | latency_p95_us | µs | K-CF-D 241; N4J-CY 644; PG-BFS 4,210; PG-CTE 15,700 | N4J-GDS 1,020; PGK-F 247 | S3, S5a4 |
+| sparse-d4-100000 | R16 | Q-s>l | latency_p99_us | µs | K-CF-D 304; N4J-CY 1,700; PG-BFS 21,500; PG-CTE 23,900 | N4J-GDS 2,780; PGK-F 310 | S3, S5a4 |
+| sparse-d4-100000 | observation | - | host_anon_increase_peak_bytes | bytes | K-CF-D 157,000,000; N4J-CY 2,970,000,000; PG-CTE 2,000,000,000 | N4J-GDS 3,050,000,000; PGK-F 710,000,000 | S3, S5a4 |
+| sparse-d4-100000 | observation | - | jvm_heap_used_peak_bytes | bytes | N4J-CY 1,360,000,000 | N4J-GDS 1,790,000,000 | S3, S5a4 |
+| sparse-d4-100000 | observation | - | load_rss_peak_bytes | bytes | K-CF-D 610,000,000; N4J-CY 547,000,000; PG-CTE 502,000,000 | N4J-GDS 538,000,000; PGK-F 592,000,000 | S3, S5a4 |
+| sparse-d4-100000 | observation | - | stack_rss_peak_bytes | bytes | K-CF-D 91,300,000; N4J-CY 2,950,000,000; PG-CTE 4,700,000,000 | N4J-GDS 3,010,000,000; PGK-F 889,000,000 | S3, S5a4 |
+| sparse-d4-100000 | observation | - | stack_total_peak_bytes | bytes | K-CF-D 83,400,000; N4J-CY 2,870,000,000; PG-CTE 4,390,000,000 | N4J-GDS 2,920,000,000; PGK-F 548,000,000 | S3, S5a4 |
+| sparse-d4-100000 | observation | - | stack_total_upper_peak_bytes | bytes | K-CF-D 83,400,000; N4J-CY 2,870,000,000; PG-CTE 6,630,000,000 | N4J-GDS 2,920,000,000; PGK-F 2,790,000,000 | S3, S5a4 |
+
+### E.2 The analyzer's trade-off rows (G3 stage L)
+
+Values from G1 are labelled with their session.
+
+<!-- table tradeoff, generated: do not edit -->
+| Session | Dataset | Derived arm | Stage | Class | Metric | Unit | Absolute medians (different contracts: not a like-for-like comparison) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| S5a4 | hub-100000 | PGK-F | L | - | stack_cores_mean | cores | PG-CTE - (not measured in G1); PGK-F 0.162 |
+| S5a4 | hub-100000 | PGK-F | L | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE - (not measured in G1); PGK-F 3.9e-05 |
+| S5a4 | hub-100000 | PGK-F | L | - | stack_total_steady_bytes | bytes | PG-CTE - (not measured in G1); PGK-F 516,000,000 |
+| S5a4 | hub-100000 | PGK-F | L | - | stale_share | % | PG-CTE - (not measured in G1); PGK-F 0 |
+| S5a4 | hub-100000 | PGK-F | L | - | throughput_ok_per_s | requests/s | PG-CTE - (not measured in G1); PGK-F 4,150 |
+| S5a4 | hub-100000 | PGK-F | L | Q+l | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 67 |
+| S5a4 | hub-100000 | PGK-F | L | Q+l | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98.5 |
+| S5a4 | hub-100000 | PGK-F | L | Q+l | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
+| S5a4 | hub-100000 | PGK-F | L | Q+s | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 67 |
+| S5a4 | hub-100000 | PGK-F | L | Q+s | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 99 |
+| S5a4 | hub-100000 | PGK-F | L | Q+s | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
+| S5a4 | hub-100000 | PGK-F | L | Q-l>s | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 66 |
+| S5a4 | hub-100000 | PGK-F | L | Q-l>s | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98 |
+| S5a4 | hub-100000 | PGK-F | L | Q-l>s | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
+| S5a4 | hub-100000 | PGK-F | L | Q-s>l | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 66 |
+| S5a4 | hub-100000 | PGK-F | L | Q-s>l | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98 |
+| S5a4 | hub-100000 | PGK-F | L | Q-s>l | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | lag_max_ms | ms | PG-CTE - (not measured in G1); PGK-F 46.2 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | lag_p50_ms | ms | PG-CTE - (not measured in G1); PGK-F 15.1 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | lag_p95_ms | ms | PG-CTE - (not measured in G1); PGK-F 37.3 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | lag_p99_ms | ms | PG-CTE - (not measured in G1); PGK-F 44.5 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | stack_cores_mean | cores | PG-CTE 1.55 (G1, S3); PGK-F 0.197 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.131 (G1, S3); PGK-F 4.7e-05 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | stack_total_steady_bytes | bytes | PG-CTE 5,310,000,000 (G1, S3); PGK-F 686,000,000 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0.0532 |
+| S5a4 | hub-100000 | PGK-F | M1 | - | throughput_ok_per_s | requests/s | PG-CTE 11.8 (G1, S3); PGK-F 4,160 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q+l | latency_p50_us | µs | PG-CTE 279,000 (G1, S3); PGK-F 60 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q+l | latency_p95_us | µs | PG-CTE 412,000 (G1, S3); PGK-F 88 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q+l | latency_p99_us | µs | PG-CTE 442,000 (G1, S3); PGK-F 107 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q+s | latency_p50_us | µs | PG-CTE 29,100 (G1, S3); PGK-F 60 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q+s | latency_p95_us | µs | PG-CTE 138,000 (G1, S3); PGK-F 88 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q+s | latency_p99_us | µs | PG-CTE 214,000 (G1, S3); PGK-F 106 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-br | latency_p50_us | µs | PG-CTE 269 (G1, S3); PGK-F 57 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-br | latency_p95_us | µs | PG-CTE 380,000 (G1, S3); PGK-F 86 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-br | latency_p99_us | µs | PG-CTE 380,000 (G1, S3); PGK-F 105 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-l>s | latency_p50_us | µs | PG-CTE 397,000 (G1, S3); PGK-F 58.5 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-l>s | latency_p95_us | µs | PG-CTE 508,000 (G1, S3); PGK-F 87 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-l>s | latency_p99_us | µs | PG-CTE 517,000 (G1, S3); PGK-F 104 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-s>l | latency_p50_us | µs | PG-CTE 271 (G1, S3); PGK-F 59 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-s>l | latency_p95_us | µs | PG-CTE 608 (G1, S3); PGK-F 87.5 |
+| S5a4 | hub-100000 | PGK-F | M1 | Q-s>l | latency_p99_us | µs | PG-CTE 984 (G1, S3); PGK-F 106 |
+| S5a4 | hub-100000 | PGK-F | M1 | update | latency_p50_us | µs | PG-CTE 3,620 (G1, S3); PGK-F 3,600 |
+| S5a4 | hub-100000 | PGK-F | M1 | update | latency_p95_us | µs | PG-CTE 5,040 (G1, S3); PGK-F 8,280 |
+| S5a4 | hub-100000 | PGK-F | M1 | update | latency_p99_us | µs | PG-CTE 5,040 (G1, S3); PGK-F 11,300 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | lag_max_ms | ms | PG-CTE - (not measured in G1); PGK-F 55.8 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | lag_p50_ms | ms | PG-CTE - (not measured in G1); PGK-F 19.2 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | lag_p95_ms | ms | PG-CTE - (not measured in G1); PGK-F 50 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | lag_p99_ms | ms | PG-CTE - (not measured in G1); PGK-F 54 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | stack_cores_mean | cores | PG-CTE 1.15 (G1, S3); PGK-F 0.0711 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.0528 (G1, S3); PGK-F 0.000112 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | stack_total_steady_bytes | bytes | PG-CTE 4,880,000,000 (G1, S3); PGK-F 700,000,000 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0.0632 |
+| S5a4 | hub-100000 | PGK-F | M2 | - | throughput_ok_per_s | requests/s | PG-CTE 21.6 (G1, S3); PGK-F 629 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q+l | latency_p50_us | µs | PG-CTE 203,000 (G1, S3); PGK-F 79.5 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q+l | latency_p95_us | µs | PG-CTE 366,000 (G1, S3); PGK-F 108 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q+l | latency_p99_us | µs | PG-CTE 427,000 (G1, S3); PGK-F 128 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q+s | latency_p50_us | µs | PG-CTE 16,100 (G1, S3); PGK-F 80 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q+s | latency_p95_us | µs | PG-CTE 150,000 (G1, S3); PGK-F 108 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q+s | latency_p99_us | µs | PG-CTE 286,000 (G1, S3); PGK-F 128 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-br | latency_p50_us | µs | PG-CTE 436 (G1, S3); PGK-F 79 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-br | latency_p95_us | µs | PG-CTE 268,000 (G1, S3); PGK-F 106 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-br | latency_p99_us | µs | PG-CTE 268,000 (G1, S3); PGK-F 124 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-l>s | latency_p50_us | µs | PG-CTE 253,000 (G1, S3); PGK-F 79 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-l>s | latency_p95_us | µs | PG-CTE 447,000 (G1, S3); PGK-F 108 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-l>s | latency_p99_us | µs | PG-CTE 460,000 (G1, S3); PGK-F 125 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-s>l | latency_p50_us | µs | PG-CTE 403 (G1, S3); PGK-F 79 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-s>l | latency_p95_us | µs | PG-CTE 604 (G1, S3); PGK-F 108 |
+| S5a4 | hub-100000 | PGK-F | M2 | Q-s>l | latency_p99_us | µs | PG-CTE 665 (G1, S3); PGK-F 130 |
+| S5a4 | hub-100000 | PGK-F | M2 | update | latency_p50_us | µs | PG-CTE 3,300 (G1, S3); PGK-F 4,490 |
+| S5a4 | hub-100000 | PGK-F | M2 | update | latency_p95_us | µs | PG-CTE 4,180 (G1, S3); PGK-F 11,700 |
+| S5a4 | hub-100000 | PGK-F | M2 | update | latency_p99_us | µs | PG-CTE 4,570 (G1, S3); PGK-F 17,400 |
+| S5a4 | hub-100000 | PGK-F | R16 | - | stack_cores_mean | cores | PG-CTE 7.75 (G1, S3); PGK-F 4.76 |
+| S5a4 | hub-100000 | PGK-F | R16 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.136 (G1, S3); PGK-F 4.54e-05 |
+| S5a4 | hub-100000 | PGK-F | R16 | - | stack_total_steady_bytes | bytes | PG-CTE 1,130,000,000 (G1, S3); PGK-F 427,000,000 |
+| S5a4 | hub-100000 | PGK-F | R16 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0 |
+| S5a4 | hub-100000 | PGK-F | R16 | - | throughput_ok_per_s | requests/s | PG-CTE 55.5 (G1, S3); PGK-F 103,000 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q+l | latency_p50_us | µs | PG-CTE 540,000 (G1, S3); PGK-F 148 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q+l | latency_p95_us | µs | PG-CTE 912,000 (G1, S3); PGK-F 248 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q+l | latency_p99_us | µs | PG-CTE 952,000 (G1, S3); PGK-F 312 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q+s | latency_p50_us | µs | PG-CTE 37,600 (G1, S3); PGK-F 148 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q+s | latency_p95_us | µs | PG-CTE 248,000 (G1, S3); PGK-F 248 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q+s | latency_p99_us | µs | PG-CTE 405,000 (G1, S3); PGK-F 312 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q-l>s | latency_p50_us | µs | PG-CTE 931,000 (G1, S3); PGK-F 148 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q-l>s | latency_p95_us | µs | PG-CTE 990,000 (G1, S3); PGK-F 248 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q-l>s | latency_p99_us | µs | PG-CTE 1,010,000 (G1, S3); PGK-F 312 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q-s>l | latency_p50_us | µs | PG-CTE 2,010 (G1, S3); PGK-F 148 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q-s>l | latency_p95_us | µs | PG-CTE 16,000 (G1, S3); PGK-F 248 |
+| S5a4 | hub-100000 | PGK-F | R16 | Q-s>l | latency_p99_us | µs | PG-CTE 20,000 (G1, S3); PGK-F 312 |
+| S5a4 | hub-100000 | PGK-F | observation | - | stack_total_peak_bytes | bytes | PG-CTE 5,570,000,000 (G1, S3); PGK-F 728,000,000 |
+| S5a4 | hub-100000 | N4J-GDS | L | - | stack_cores_mean | cores | N4J-CY - (not measured in G1); N4J-GDS 3.74 |
+| S5a4 | hub-100000 | N4J-GDS | L | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY - (not measured in G1); N4J-GDS 0.0009 |
+| S5a4 | hub-100000 | N4J-GDS | L | - | stack_total_steady_bytes | bytes | N4J-CY - (not measured in G1); N4J-GDS 2,900,000,000 |
+| S5a4 | hub-100000 | N4J-GDS | L | - | stale_share | % | N4J-CY - (not measured in G1); N4J-GDS 0 |
+| S5a4 | hub-100000 | N4J-GDS | L | - | throughput_ok_per_s | requests/s | N4J-CY - (not measured in G1); N4J-GDS 4,150 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q+l | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 206 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q+l | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 322 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q+l | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 837 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q+s | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 206 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q+s | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 322 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q+s | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 836 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q-l>s | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 206 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q-l>s | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 320 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q-l>s | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 840 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q-s>l | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 206 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q-s>l | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 319 |
+| S5a4 | hub-100000 | N4J-GDS | L | Q-s>l | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 828 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | lag_max_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 88.2 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | lag_p50_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 39.5 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | lag_p95_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 73.1 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | lag_p99_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 88.2 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | stack_cores_mean | cores | N4J-CY 0.00852 (G1, S3); N4J-GDS 3.43 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000717 (G1, S3); N4J-GDS 0.000817 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | stack_total_steady_bytes | bytes | N4J-CY 2,840,000,000 (G1, S3); N4J-GDS 2,880,000,000 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0.17 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | - | throughput_ok_per_s | requests/s | N4J-CY 11.8 (G1, S3); N4J-GDS 4,160 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q+l | latency_p50_us | µs | N4J-CY 391 (G1, S3); N4J-GDS 202 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q+l | latency_p95_us | µs | N4J-CY 593 (G1, S3); N4J-GDS 644 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q+l | latency_p99_us | µs | N4J-CY 674 (G1, S3); N4J-GDS 2,970 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q+s | latency_p50_us | µs | N4J-CY 294 (G1, S3); N4J-GDS 202 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q+s | latency_p95_us | µs | N4J-CY 610 (G1, S3); N4J-GDS 659 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q+s | latency_p99_us | µs | N4J-CY 682 (G1, S3); N4J-GDS 2,960 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-br | latency_p50_us | µs | N4J-CY 250 (G1, S3); N4J-GDS 202 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-br | latency_p95_us | µs | N4J-CY 938 (G1, S3); N4J-GDS 643 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-br | latency_p99_us | µs | N4J-CY 938 (G1, S3); N4J-GDS 2,610 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-l>s | latency_p50_us | µs | N4J-CY 266 (G1, S3); N4J-GDS 203 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-l>s | latency_p95_us | µs | N4J-CY 498 (G1, S3); N4J-GDS 637 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-l>s | latency_p99_us | µs | N4J-CY 552 (G1, S3); N4J-GDS 2,790 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-s>l | latency_p50_us | µs | N4J-CY 252 (G1, S3); N4J-GDS 202 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-s>l | latency_p95_us | µs | N4J-CY 516 (G1, S3); N4J-GDS 640 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | Q-s>l | latency_p99_us | µs | N4J-CY 602 (G1, S3); N4J-GDS 2,700 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | update | latency_p50_us | µs | N4J-CY 3,890 (G1, S3); N4J-GDS 4,380 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | update | latency_p95_us | µs | N4J-CY 5,050 (G1, S3); N4J-GDS 9,860 |
+| S5a4 | hub-100000 | N4J-GDS | M1 | update | latency_p99_us | µs | N4J-CY 5,050 (G1, S3); N4J-GDS 15,000 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | lag_max_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 94.4 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | lag_p50_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 44.6 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | lag_p95_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 78.3 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | lag_p99_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 90.1 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | stack_cores_mean | cores | N4J-CY 0.015 (G1, S3); N4J-GDS 2.07 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000686 (G1, S3); N4J-GDS 0.00325 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | stack_total_steady_bytes | bytes | N4J-CY 2,840,000,000 (G1, S3); N4J-GDS 2,900,000,000 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0.142 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | - | throughput_ok_per_s | requests/s | N4J-CY 21.6 (G1, S3); N4J-GDS 629 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q+l | latency_p50_us | µs | N4J-CY 304 (G1, S3); N4J-GDS 174 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q+l | latency_p95_us | µs | N4J-CY 531 (G1, S3); N4J-GDS 359 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q+l | latency_p99_us | µs | N4J-CY 862 (G1, S3); N4J-GDS 489 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q+s | latency_p50_us | µs | N4J-CY 272 (G1, S3); N4J-GDS 172 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q+s | latency_p95_us | µs | N4J-CY 514 (G1, S3); N4J-GDS 354 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q+s | latency_p99_us | µs | N4J-CY 637 (G1, S3); N4J-GDS 494 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-br | latency_p50_us | µs | N4J-CY 218 (G1, S3); N4J-GDS 174 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-br | latency_p95_us | µs | N4J-CY 468 (G1, S3); N4J-GDS 360 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-br | latency_p99_us | µs | N4J-CY 468 (G1, S3); N4J-GDS 523 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-l>s | latency_p50_us | µs | N4J-CY 243 (G1, S3); N4J-GDS 172 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-l>s | latency_p95_us | µs | N4J-CY 519 (G1, S3); N4J-GDS 368 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-l>s | latency_p99_us | µs | N4J-CY 1,140 (G1, S3); N4J-GDS 509 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-s>l | latency_p50_us | µs | N4J-CY 206 (G1, S3); N4J-GDS 170 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-s>l | latency_p95_us | µs | N4J-CY 444 (G1, S3); N4J-GDS 352 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | Q-s>l | latency_p99_us | µs | N4J-CY 478 (G1, S3); N4J-GDS 482 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | update | latency_p50_us | µs | N4J-CY 3,380 (G1, S3); N4J-GDS 5,030 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | update | latency_p95_us | µs | N4J-CY 4,420 (G1, S3); N4J-GDS 13,300 |
+| S5a4 | hub-100000 | N4J-GDS | M2 | update | latency_p99_us | µs | N4J-CY 4,800 (G1, S3); N4J-GDS 19,500 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | - | stack_cores_mean | cores | N4J-CY 6.31 (G1, S3); N4J-GDS 6.67 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000146 (G1, S3); N4J-GDS 0.000213 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | - | stack_total_steady_bytes | bytes | N4J-CY 2,790,000,000 (G1, S3); N4J-GDS 2,840,000,000 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | - | throughput_ok_per_s | requests/s | N4J-CY 41,900 (G1, S3); N4J-GDS 31,000 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q+l | latency_p50_us | µs | N4J-CY 328 (G1, S3); N4J-GDS 308 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q+l | latency_p95_us | µs | N4J-CY 770 (G1, S3); N4J-GDS 1,050 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q+l | latency_p99_us | µs | N4J-CY 1,660 (G1, S3); N4J-GDS 2,750 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q+s | latency_p50_us | µs | N4J-CY 310 (G1, S3); N4J-GDS 308 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q+s | latency_p95_us | µs | N4J-CY 728 (G1, S3); N4J-GDS 1,050 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q+s | latency_p99_us | µs | N4J-CY 1,620 (G1, S3); N4J-GDS 2,820 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q-l>s | latency_p50_us | µs | N4J-CY 278 (G1, S3); N4J-GDS 308 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q-l>s | latency_p95_us | µs | N4J-CY 638 (G1, S3); N4J-GDS 1,050 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q-l>s | latency_p99_us | µs | N4J-CY 1,470 (G1, S3); N4J-GDS 2,890 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q-s>l | latency_p50_us | µs | N4J-CY 276 (G1, S3); N4J-GDS 308 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q-s>l | latency_p95_us | µs | N4J-CY 630 (G1, S3); N4J-GDS 1,040 |
+| S5a4 | hub-100000 | N4J-GDS | R16 | Q-s>l | latency_p99_us | µs | N4J-CY 1,480 (G1, S3); N4J-GDS 2,800 |
+| S5a4 | hub-100000 | N4J-GDS | observation | - | stack_total_peak_bytes | bytes | N4J-CY 2,880,000,000 (G1, S3); N4J-GDS 2,930,000,000 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | - | stack_cores_mean | cores | PG-CTE - (not measured in G1); PGK-F 0.164 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE - (not measured in G1); PGK-F 3.95e-05 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | - | stack_total_steady_bytes | bytes | PG-CTE - (not measured in G1); PGK-F 339,000,000 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | - | stale_share | % | PG-CTE - (not measured in G1); PGK-F 0 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | - | throughput_ok_per_s | requests/s | PG-CTE - (not measured in G1); PGK-F 4,150 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q+l | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 67 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q+l | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 99 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q+l | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 117 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q+s | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 67 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q+s | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 99 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q+s | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q-l>s | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 66 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q-l>s | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q-l>s | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q-s>l | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 66 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q-s>l | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 98 |
+| S5a4 | sparse-d4-100000 | PGK-F | L | Q-s>l | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 116 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | lag_max_ms | ms | PG-CTE - (not measured in G1); PGK-F 54.6 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | lag_p50_ms | ms | PG-CTE - (not measured in G1); PGK-F 15.7 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | lag_p95_ms | ms | PG-CTE - (not measured in G1); PGK-F 37.7 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | lag_p99_ms | ms | PG-CTE - (not measured in G1); PGK-F 44 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | stack_cores_mean | cores | PG-CTE 1.07 (G1, S3); PGK-F 0.195 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.0708 (G1, S3); PGK-F 4.64e-05 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | stack_total_steady_bytes | bytes | PG-CTE 3,410,000,000 (G1, S3); PGK-F 532,000,000 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0.0773 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | - | throughput_ok_per_s | requests/s | PG-CTE 14.9 (G1, S3); PGK-F 4,160 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+l | latency_p50_us | µs | PG-CTE 134,000 (G1, S3); PGK-F 60 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+l | latency_p95_us | µs | PG-CTE 250,000 (G1, S3); PGK-F 88 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+l | latency_p99_us | µs | PG-CTE 267,000 (G1, S3); PGK-F 108 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+s | latency_p50_us | µs | PG-CTE 451 (G1, S3); PGK-F 60 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+s | latency_p95_us | µs | PG-CTE 1,180 (G1, S3); PGK-F 88 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q+s | latency_p99_us | µs | PG-CTE 1,840 (G1, S3); PGK-F 108 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-br | latency_p50_us | µs | PG-CTE - (not measured in G1); PGK-F 57 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-br | latency_p95_us | µs | PG-CTE - (not measured in G1); PGK-F 87 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-br | latency_p99_us | µs | PG-CTE - (not measured in G1); PGK-F 106 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-l>s | latency_p50_us | µs | PG-CTE 287,000 (G1, S3); PGK-F 59 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-l>s | latency_p95_us | µs | PG-CTE 330,000 (G1, S3); PGK-F 88 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-l>s | latency_p99_us | µs | PG-CTE 338,000 (G1, S3); PGK-F 107 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-s>l | latency_p50_us | µs | PG-CTE 248 (G1, S3); PGK-F 59 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-s>l | latency_p95_us | µs | PG-CTE 538 (G1, S3); PGK-F 88 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | Q-s>l | latency_p99_us | µs | PG-CTE 608 (G1, S3); PGK-F 108 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | update | latency_p50_us | µs | PG-CTE 3,520 (G1, S3); PGK-F 3,590 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | update | latency_p95_us | µs | PG-CTE 4,880 (G1, S3); PGK-F 8,480 |
+| S5a4 | sparse-d4-100000 | PGK-F | M1 | update | latency_p99_us | µs | PG-CTE 4,880 (G1, S3); PGK-F 12,000 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | lag_max_ms | ms | PG-CTE - (not measured in G1); PGK-F 58.1 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | lag_p50_ms | ms | PG-CTE - (not measured in G1); PGK-F 25.1 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | lag_p95_ms | ms | PG-CTE - (not measured in G1); PGK-F 53.5 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | lag_p99_ms | ms | PG-CTE - (not measured in G1); PGK-F 56.5 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | stack_cores_mean | cores | PG-CTE 1 (G1, S3); PGK-F 0.0679 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.0378 (G1, S3); PGK-F 0.000107 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | stack_total_steady_bytes | bytes | PG-CTE 3,520,000,000 (G1, S3); PGK-F 522,000,000 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0.0474 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | - | throughput_ok_per_s | requests/s | PG-CTE 26.2 (G1, S3); PGK-F 626 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+l | latency_p50_us | µs | PG-CTE 109,000 (G1, S3); PGK-F 80 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+l | latency_p95_us | µs | PG-CTE 218,000 (G1, S3); PGK-F 108 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+l | latency_p99_us | µs | PG-CTE 255,000 (G1, S3); PGK-F 129 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+s | latency_p50_us | µs | PG-CTE 515 (G1, S3); PGK-F 80 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+s | latency_p95_us | µs | PG-CTE 1,330 (G1, S3); PGK-F 108 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q+s | latency_p99_us | µs | PG-CTE 2,920 (G1, S3); PGK-F 129 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-br | latency_p50_us | µs | PG-CTE 596 (G1, S3); PGK-F 79 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-br | latency_p95_us | µs | PG-CTE 330,000 (G1, S3); PGK-F 110 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-br | latency_p99_us | µs | PG-CTE 351,000 (G1, S3); PGK-F 129 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-l>s | latency_p50_us | µs | PG-CTE 237,000 (G1, S3); PGK-F 79 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-l>s | latency_p95_us | µs | PG-CTE 332,000 (G1, S3); PGK-F 106 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-l>s | latency_p99_us | µs | PG-CTE 350,000 (G1, S3); PGK-F 128 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-s>l | latency_p50_us | µs | PG-CTE 286 (G1, S3); PGK-F 80 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-s>l | latency_p95_us | µs | PG-CTE 504 (G1, S3); PGK-F 108 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | Q-s>l | latency_p99_us | µs | PG-CTE 530 (G1, S3); PGK-F 128 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | update | latency_p50_us | µs | PG-CTE 3,200 (G1, S3); PGK-F 4,720 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | update | latency_p95_us | µs | PG-CTE 3,770 (G1, S3); PGK-F 12,100 |
+| S5a4 | sparse-d4-100000 | PGK-F | M2 | update | latency_p99_us | µs | PG-CTE 5,360 (G1, S3); PGK-F 17,500 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | stack_cores_mean | cores | PG-CTE 7.75 (G1, S3); PGK-F 4.73 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | stack_cpu_s_per_ok | CPU s/request | PG-CTE 0.105 (G1, S3); PGK-F 4.52e-05 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | stack_total_steady_bytes | bytes | PG-CTE 911,000,000 (G1, S3); PGK-F 326,000,000 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | stale_share | % | PG-CTE 0 (G1, S3); PGK-F 0 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | - | throughput_ok_per_s | requests/s | PG-CTE 72 (G1, S3); PGK-F 103,000 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+l | latency_p50_us | µs | PG-CTE 335,000 (G1, S3); PGK-F 149 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+l | latency_p95_us | µs | PG-CTE 715,000 (G1, S3); PGK-F 248 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+l | latency_p99_us | µs | PG-CTE 815,000 (G1, S3); PGK-F 311 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+s | latency_p50_us | µs | PG-CTE 606 (G1, S3); PGK-F 149 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+s | latency_p95_us | µs | PG-CTE 14,600 (G1, S3); PGK-F 248 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q+s | latency_p99_us | µs | PG-CTE 21,600 (G1, S3); PGK-F 310 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-l>s | latency_p50_us | µs | PG-CTE 814,000 (G1, S3); PGK-F 148 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-l>s | latency_p95_us | µs | PG-CTE 868,000 (G1, S3); PGK-F 248 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-l>s | latency_p99_us | µs | PG-CTE 885,000 (G1, S3); PGK-F 309 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-s>l | latency_p50_us | µs | PG-CTE 123 (G1, S3); PGK-F 148 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-s>l | latency_p95_us | µs | PG-CTE 15,700 (G1, S3); PGK-F 247 |
+| S5a4 | sparse-d4-100000 | PGK-F | R16 | Q-s>l | latency_p99_us | µs | PG-CTE 23,900 (G1, S3); PGK-F 310 |
+| S5a4 | sparse-d4-100000 | PGK-F | observation | - | stack_total_peak_bytes | bytes | PG-CTE 4,390,000,000 (G1, S3); PGK-F 548,000,000 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | stack_cores_mean | cores | N4J-CY - (not measured in G1); N4J-GDS 3.03 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY - (not measured in G1); N4J-GDS 0.000729 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | stack_total_steady_bytes | bytes | N4J-CY - (not measured in G1); N4J-GDS 2,890,000,000 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | stale_share | % | N4J-CY - (not measured in G1); N4J-GDS 0 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | - | throughput_ok_per_s | requests/s | N4J-CY - (not measured in G1); N4J-GDS 4,150 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+l | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 178 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+l | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 306 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+l | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 807 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+s | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 178 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+s | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 307 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q+s | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 802 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-l>s | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 178 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-l>s | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 306 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-l>s | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 803 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-s>l | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 177 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-s>l | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 306 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | L | Q-s>l | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 787 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | lag_max_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 94.5 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | lag_p50_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 37.3 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | lag_p95_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 68.7 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | lag_p99_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 94.5 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | stack_cores_mean | cores | N4J-CY 0.0111 (G1, S3); N4J-GDS 2.77 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000733 (G1, S3); N4J-GDS 0.00066 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | stack_total_steady_bytes | bytes | N4J-CY 2,830,000,000 (G1, S3); N4J-GDS 2,870,000,000 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0.191 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | - | throughput_ok_per_s | requests/s | N4J-CY 14.9 (G1, S3); N4J-GDS 4,160 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+l | latency_p50_us | µs | N4J-CY 380 (G1, S3); N4J-GDS 154 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+l | latency_p95_us | µs | N4J-CY 668 (G1, S3); N4J-GDS 502 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+l | latency_p99_us | µs | N4J-CY 886 (G1, S3); N4J-GDS 2,150 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+s | latency_p50_us | µs | N4J-CY 236 (G1, S3); N4J-GDS 154 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+s | latency_p95_us | µs | N4J-CY 502 (G1, S3); N4J-GDS 497 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q+s | latency_p99_us | µs | N4J-CY 603 (G1, S3); N4J-GDS 2,170 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-br | latency_p50_us | µs | N4J-CY - (not measured in G1); N4J-GDS 153 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-br | latency_p95_us | µs | N4J-CY - (not measured in G1); N4J-GDS 487 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-br | latency_p99_us | µs | N4J-CY - (not measured in G1); N4J-GDS 1,940 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-l>s | latency_p50_us | µs | N4J-CY 233 (G1, S3); N4J-GDS 154 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-l>s | latency_p95_us | µs | N4J-CY 510 (G1, S3); N4J-GDS 517 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-l>s | latency_p99_us | µs | N4J-CY 634 (G1, S3); N4J-GDS 2,100 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-s>l | latency_p50_us | µs | N4J-CY 310 (G1, S3); N4J-GDS 155 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-s>l | latency_p95_us | µs | N4J-CY 565 (G1, S3); N4J-GDS 498 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | Q-s>l | latency_p99_us | µs | N4J-CY 712 (G1, S3); N4J-GDS 1,960 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | update | latency_p50_us | µs | N4J-CY 3,660 (G1, S3); N4J-GDS 4,180 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | update | latency_p95_us | µs | N4J-CY 4,960 (G1, S3); N4J-GDS 9,750 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M1 | update | latency_p99_us | µs | N4J-CY 4,960 (G1, S3); N4J-GDS 15,700 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | lag_max_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 111 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | lag_p50_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 49.3 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | lag_p95_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 82.5 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | lag_p99_ms | ms | N4J-CY - (not measured in G1); N4J-GDS 101 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | stack_cores_mean | cores | N4J-CY 0.0141 (G1, S3); N4J-GDS 1.57 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000531 (G1, S3); N4J-GDS 0.00248 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | stack_total_steady_bytes | bytes | N4J-CY 2,830,000,000 (G1, S3); N4J-GDS 2,890,000,000 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0.0869 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | - | throughput_ok_per_s | requests/s | N4J-CY 26.2 (G1, S3); N4J-GDS 626 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+l | latency_p50_us | µs | N4J-CY 390 (G1, S3); N4J-GDS 146 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+l | latency_p95_us | µs | N4J-CY 612 (G1, S3); N4J-GDS 328 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+l | latency_p99_us | µs | N4J-CY 763 (G1, S3); N4J-GDS 460 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+s | latency_p50_us | µs | N4J-CY 214 (G1, S3); N4J-GDS 146 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+s | latency_p95_us | µs | N4J-CY 442 (G1, S3); N4J-GDS 316 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q+s | latency_p99_us | µs | N4J-CY 540 (G1, S3); N4J-GDS 446 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-br | latency_p50_us | µs | N4J-CY 218 (G1, S3); N4J-GDS 146 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-br | latency_p95_us | µs | N4J-CY 437 (G1, S3); N4J-GDS 322 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-br | latency_p99_us | µs | N4J-CY 457 (G1, S3); N4J-GDS 421 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-l>s | latency_p50_us | µs | N4J-CY 208 (G1, S3); N4J-GDS 144 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-l>s | latency_p95_us | µs | N4J-CY 432 (G1, S3); N4J-GDS 317 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-l>s | latency_p99_us | µs | N4J-CY 596 (G1, S3); N4J-GDS 438 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-s>l | latency_p50_us | µs | N4J-CY 208 (G1, S3); N4J-GDS 146 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-s>l | latency_p95_us | µs | N4J-CY 474 (G1, S3); N4J-GDS 318 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | Q-s>l | latency_p99_us | µs | N4J-CY 508 (G1, S3); N4J-GDS 466 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | update | latency_p50_us | µs | N4J-CY 3,240 (G1, S3); N4J-GDS 4,950 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | update | latency_p95_us | µs | N4J-CY 3,880 (G1, S3); N4J-GDS 13,000 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | M2 | update | latency_p99_us | µs | N4J-CY 5,270 (G1, S3); N4J-GDS 19,300 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | stack_cores_mean | cores | N4J-CY 6.34 (G1, S3); N4J-GDS 6.64 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | stack_cpu_s_per_ok | CPU s/request | N4J-CY 0.000147 (G1, S3); N4J-GDS 0.000207 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | stack_total_steady_bytes | bytes | N4J-CY 2,790,000,000 (G1, S3); N4J-GDS 2,830,000,000 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | stale_share | % | N4J-CY 0 (G1, S3); N4J-GDS 0 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | - | throughput_ok_per_s | requests/s | N4J-CY 41,600 (G1, S3); N4J-GDS 31,600 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+l | latency_p50_us | µs | N4J-CY 460 (G1, S3); N4J-GDS 302 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+l | latency_p95_us | µs | N4J-CY 934 (G1, S3); N4J-GDS 1,040 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+l | latency_p99_us | µs | N4J-CY 2,200 (G1, S3); N4J-GDS 2,700 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+s | latency_p50_us | µs | N4J-CY 258 (G1, S3); N4J-GDS 302 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+s | latency_p95_us | µs | N4J-CY 652 (G1, S3); N4J-GDS 1,030 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q+s | latency_p99_us | µs | N4J-CY 1,690 (G1, S3); N4J-GDS 2,720 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-l>s | latency_p50_us | µs | N4J-CY 256 (G1, S3); N4J-GDS 302 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-l>s | latency_p95_us | µs | N4J-CY 641 (G1, S3); N4J-GDS 1,030 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-l>s | latency_p99_us | µs | N4J-CY 1,710 (G1, S3); N4J-GDS 2,770 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-s>l | latency_p50_us | µs | N4J-CY 256 (G1, S3); N4J-GDS 300 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-s>l | latency_p95_us | µs | N4J-CY 644 (G1, S3); N4J-GDS 1,020 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | R16 | Q-s>l | latency_p99_us | µs | N4J-CY 1,700 (G1, S3); N4J-GDS 2,780 |
+| S5a4 | sparse-d4-100000 | N4J-GDS | observation | - | stack_total_peak_bytes | bytes | N4J-CY 2,870,000,000 (G1, S3); N4J-GDS 2,920,000,000 |
+
+## Appendix F. Seeds and windows (section 10)
+
+### F.1 Seeds
+
+<!-- table seeds, generated: do not edit -->
+| Window | Block | Dataset | Rounds | Seed | Source |
+| --- | --- | --- | --- | --- | --- |
+| f-g1-sparse-d4-10000 | G1 | sparse-d4-10000 | 6 | 1606262333 | FREEZE.json |
+| f-g1-sparse-d4-100000 | G1 | sparse-d4-100000 | 6 | 1892975732 | FREEZE.json |
+| f-g1-sparse-d16-100000 | G1 | sparse-d16-100000 | 6 | 1241032834 | FREEZE.json |
+| f-g1-ring-100000 | G1 | ring-100000 | 6 | 1726251980 | FREEZE.json |
+| f-g1-hub-100000 | G1 | hub-100000 | 6 | 1107659703 | FREEZE.json |
+| f-g1-fragmented-100000 | G1 | fragmented-100000 | 6 | 1311898352 | FREEZE.json |
+| f-g1-sparse-d4-1000000 | G1 | sparse-d4-1000000 | 6 | 2015953017 | FREEZE.json |
+| f-g1-hub-1000000 | G1 | hub-1000000 | 6 | 243875254 | FREEZE.json |
+| f-g1-r-snap-roadpa-1m | G1-R | snap-roadpa-1m | 6 | 1074217030 | FREEZE.json |
+| f-g1-r-snap-webgoogle | G1-R | snap-webgoogle | 6 | 1009018222 | FREEZE.json |
+| f-g1-r-snap-amazon | G1-R | snap-amazon | 6 | 1436972970 | FREEZE.json |
+| f-k-sparse-d4-100000 | K | sparse-d4-100000 | 8 | 896776250 | FREEZE.json |
+| f-k-ring-100000 | K | ring-100000 | 8 | 1417430504 | FREEZE.json |
+| f-k-hub-100000 | K | hub-100000 | 8 | 1938248879 | FREEZE.json |
+| f-g2-sparse-d4-100000 | G2 | sparse-d4-100000 | 8 | 1479656201 | FREEZE.json |
+| f-g2-hub-100000 | G2 | hub-100000 | 8 | 1933468820 | FREEZE.json |
+| f-g3-sparse-d4-100000-1 | G3 | sparse-d4-100000 | 4 | 434924614 | FREEZE.json |
+| f-g3-sparse-d4-100000-2 | G3 | sparse-d4-100000 | 4 | 353119537 | FREEZE.json |
+| f-g3-hub-100000-1 | G3 | hub-100000 | 4 | 1992669850 | FREEZE.json |
+| f-g3-hub-100000-2 | G3 | hub-100000 | 4 | 1659402068 | FREEZE.json |
+| f-i-rep1 | I | g1-datasets | 1 | 0 | FREEZE.json |
+| f-i-rep2 | I | g1-datasets | 1 | 1 | FREEZE.json |
+| f-i-rep3 | I | g1-datasets | 1 | 2 | FREEZE.json |
+| f-g2-hub-100000-q4 | G2 | hub-100000 | 16 | 1688166187 | ORDER-A4.json |
+| f-g3-sparse-d4-100000-q4 | G3 | sparse-d4-100000 | 16 | 532262467 | ORDER-A4.json |
+| f-g3-hub-100000-q4 | G3 | hub-100000 | 16 | 424848409 | ORDER-A4.json |
+| f-k-sparse-d4-100000-q4 | K | sparse-d4-100000 | 16 | 1267808758 | ORDER-A4.json |
+| f-k-ring-100000-q4 | K | ring-100000 | 16 | 1465566725 | ORDER-A4.json |
+| f-k-hub-100000-q4 | K | hub-100000 | 16 | 1566384614 | ORDER-A4.json |
+| f-g2-sparse-d4-100000-q4 | G2 | sparse-d4-100000 | 16 | 1283354438 | ORDER-A4.json |
+
+### F.2 Windows
+
+<!-- table windows, generated: do not edit -->
+| Session | Window | Block | Dataset | Status | Formal | Use | Observations |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| S2 | f-g1-hub-1000000 | G1 | hub-1000000 | CONFORMING | yes | classified | 20 |
+| S2 | f-g1-r-snap-amazon | G1-R | snap-amazon | CONFORMING | yes | classified | 19 |
+| S2 | f-g1-r-snap-roadpa-1m | G1-R | snap-roadpa-1m | CONFORMING | yes | classified | 18 |
+| S2 | f-g1-r-snap-webgoogle | G1-R | snap-webgoogle | OVER_MAXIMUM | yes | descriptive (OVER_MAXIMUM) | 20 |
+| S2 | f-g1-sparse-d4-1000000 | G1 | sparse-d4-1000000 | CONFORMING | yes | classified | 18 |
+| S3 | f-g1-hub-100000 | G1 | hub-100000 | CONFORMING | yes | classified | 19 |
+| S3 | f-g1-ring-100000 | G1 | ring-100000 | CONFORMING | yes | classified | 20 |
+| S3 | f-g1-sparse-d16-100000 | G1 | sparse-d16-100000 | CONFORMING | yes | classified | 20 |
+| S3 | f-g1-sparse-d4-10000 | G1 | sparse-d4-10000 | CONFORMING | yes | classified | 20 |
+| S3 | f-g1-sparse-d4-100000 | G1 | sparse-d4-100000 | CONFORMING | yes | classified | 19 |
+| S4 | f-g1-fragmented-100000 | G1 | fragmented-100000 | CONFORMING | yes | classified | 18 |
+| S4 | f-g2-sparse-d4-100000 | G2 | sparse-d4-100000 | CONFORMING | yes | descriptive (SUPERSEDED, addendum A4) | 8 |
+| S4 | f-k-hub-100000 | K | hub-100000 | CONFORMING | yes | descriptive (SUPERSEDED, addendum A4) | 9 |
+| S4 | f-k-ring-100000 | K | ring-100000 | CONFORMING | yes | descriptive (SUPERSEDED, addendum A4) | 8 |
+| S4 | f-k-sparse-d4-100000 | K | sparse-d4-100000 | CONFORMING | yes | descriptive (SUPERSEDED, addendum A4) | 8 |
+| S5a4 | f-g2-hub-100000-q4 | G2 | hub-100000 | CONFORMING | yes | classified | 17 |
+| S5a4 | f-g3-hub-100000-q4 | G3 | hub-100000 | CONFORMING | yes | classified | 19 |
+| S5a4 | f-g3-sparse-d4-100000-q4 | G3 | sparse-d4-100000 | CONFORMING | yes | classified | 16 |
+| S5a4 | f-k-ring-100000-q4 | K | ring-100000 | CONFORMING | yes | classified | 16 |
+| S5a4 | f-k-sparse-d4-100000-q4 | K | sparse-d4-100000 | CONFORMING | yes | classified | 19 |
+| S6 | f-g2-sparse-d4-100000-q4 | G2 | sparse-d4-100000 | CONFORMING | yes | classified | 17 |
+| S6 | f-k-hub-100000-q4 | K | hub-100000 | CONFORMING | yes | classified | 18 |
+| S7 | f-i-rep1 | I | g1-datasets | CONFORMING | yes | import (descriptive) | 56 |
+| S7 | f-i-rep2 | I | g1-datasets | CONFORMING | yes | import (descriptive) | 56 |
+| S7 | f-i-rep3 | I | g1-datasets | CONFORMING | yes | import (descriptive) | 56 |
