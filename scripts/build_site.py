@@ -739,38 +739,54 @@ def validate_external_results(c):
     assert r['cautions'] and all(nonempty(x) for x in r['cautions']), 'Cautions required'
 
 
-def external_table(caption, head, rows):
-    """A wrapping table: one header row, cells escaped."""
-    return ('<div class="table-wrap" role="region" aria-label="Scrollable table"><table class="wrap">'
+def external_table(caption, head, rows, stack=False):
+    """A wrapping table: one header row, cells escaped. With ``stack``, each row becomes a block on a narrow screen,
+    every cell labelled with its column, so no column has to be scrolled into view."""
+    cls = 'wrap stack' if stack else 'wrap'
+    return (f'<div class="table-wrap" role="region" aria-label="Scrollable table"><table class="{cls}">'
             f'<caption>{esc(caption)}</caption><thead><tr>' + ''.join(f'<th scope="col">{esc(h)}</th>' for h in head)
             + '</tr></thead><tbody>' + ''.join('<tr><th scope="row">' + esc(r[0]) + '</th>'
-                                               + ''.join(f'<td>{esc(x)}</td>' for x in r[1:]) + '</tr>' for r in rows)
+                                               + ''.join(f'<td data-label="{esc(h)}">{esc(x)}</td>'
+                                                         for h, x in zip(head[1:], r[1:])) + '</tr>' for r in rows)
             + '</tbody></table></div>')
 
 
 def external_page(c):
-    """Overview of one external comparison: status, systems, groups and links; no value before its report."""
+    """Overview of one external comparison: status, systems, groups and links; no value before its report.
+
+    Before the report, the dated progress notes are the page's summary. Once the campaign is reported, the results
+    and their cautions come right after the header, and the same notes, unchanged and in order, move to a collapsed
+    "Campaign history" at the end: they describe the campaign as it was on each date, not its outcome."""
     systems = external_table('Systems under test, pinned at freeze.', ('System', 'Version', 'Role', 'Deployment'),
                              [(s['name'], s['version'], s['role'], s['deployment']) for s in c['systems']])
     groups = external_table('Arms are compared only inside their equivalence group.',
                             ('Group', 'Contract', 'Arms'),
                             [(f'{g["id"]} · {g["name"]}', g['contract'], ', '.join(g['arms'])) for g in c['groups']])
-    summary = ''.join(f'<li>{esc(x)}</li>' for x in c['summary'])
-    return page(c['title'],
-                f'<p class="eyebrow">EXTERNAL COMPARISON / {esc(c["status"]).upper()} / NOT A RELEASE COMPARISON</p>'
-                f'<h1>{esc(c["title"])}</h1><p class="lead">{esc(c["scope"])}</p>'
-                f'<p><span class="badge">{esc(c["status"])}</span> {esc(c["approval"])} · '
-                f'<a href="{esc(c["issue_url"])}">Tracking issue ↗</a></p>'
-                f'<p><a class="icon-link" href="{esc(c["id"])}-protocol.html">{icon("measure")}Protocol at a glance '
-                f'{icon("arrow")}</a></p>'
-                f'<h2>Summary</h2><ul>{summary}</ul><h2>Systems</h2>{systems}<h2>Equivalence groups</h2>{groups}'
-                f'<h2>Protocol documents</h2><p>{doc_links(c["protocol"])}</p>'
-                + (f'<p>{doc_links(c["related"])}</p>' if c.get('related') else '')
-                + (f'<div class="empty"><span class="badge">No results</span><h2>No measurements published.</h2>'
-                   f'<p>{esc(c["no_results"])}</p></div>' if c['status'] != 'reported' else external_results(c))
-                + f'<p class="note">Host: {esc(c["host"])}. This page summarizes; the linked protocol is canonical. '
-                'External comparisons are kept apart from release qualification and do not change any release '
-                'verdict.</p>', '../', 'Competitors')
+    notes = ''.join(f'<li>{esc(x)}</li>' for x in c['summary'])
+    reported = c['status'] == 'reported'
+    header = (f'<p class="eyebrow">EXTERNAL COMPARISON / {esc(c["status"]).upper()} / NOT A RELEASE COMPARISON</p>'
+              f'<h1>{esc(c["title"])}</h1><p class="lead">{esc(c["scope"])}</p>'
+              f'<p><span class="badge">{esc(c["status"])}</span> {esc(c["approval"])} · '
+              f'<a href="{esc(c["issue_url"])}">Tracking issue ↗</a></p>'
+              f'<p><a class="icon-link" href="{esc(c["id"])}-protocol.html">{icon("measure")}Protocol at a glance '
+              f'{icon("arrow")}</a></p>')
+    reference = (f'<h2>Systems</h2>{systems}<h2>Equivalence groups</h2>{groups}'
+                 f'<h2>Protocol documents</h2><p>{doc_links(c["protocol"])}</p>'
+                 + (f'<p>{doc_links(c["related"])}</p>' if c.get('related') else ''))
+    if reported:
+        body = (header + external_results(c) + reference
+                + '<details class="history"><summary>Campaign history: dated progress notes</summary>'
+                '<p class="note">Kept as written on each date, in order. They describe the campaign as it was then, '
+                'and some say that nothing was frozen or measured yet; the results above supersede them.</p>'
+                f'<ul>{notes}</ul></details>')
+    else:
+        body = (header + f'<h2>Summary</h2><ul>{notes}</ul>' + reference
+                + f'<div class="empty"><span class="badge">No results</span><h2>No measurements published.</h2>'
+                f'<p>{esc(c["no_results"])}</p></div>')
+    note = (f'<p class="note">Host: {esc(c["host"])}. This page summarizes; the linked '
+            + ('report' if reported else 'protocol') + ' is canonical. External comparisons are kept apart from '
+            'release qualification and do not change any release verdict.</p>')
+    return page(c['title'], body + note, '../', 'Competitors')
 
 
 def external_results(c):
@@ -778,7 +794,7 @@ def external_results(c):
     r = c['results']
     findings = external_table('Both directions, side by side. Every value, interval and class is in the report.',
                               ('Topic', 'Where Knotrel is ahead', 'Where Neo4j or PostgreSQL is ahead'),
-                              [(f['topic'], f['knotrel_ahead'], f['other_ahead']) for f in r['findings']])
+                              [(f['topic'], f['knotrel_ahead'], f['other_ahead']) for f in r['findings']], stack=True)
     cautions = ''.join(f'<li>{esc(x)}</li>' for x in r['cautions'])
     return (f'<h2>Results</h2><p><span class="badge">reported</span> {esc(r["approval"])}</p>'
             f'<p class="lead">{esc(r["statement"])}</p>{findings}<h3>Read with these cautions</h3><ul>{cautions}</ul>'
