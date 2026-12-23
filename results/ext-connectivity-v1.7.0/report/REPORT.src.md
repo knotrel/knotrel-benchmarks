@@ -1,7 +1,9 @@
-# External comparison report: Knotrel 1.7.0, Neo4j and PostgreSQL for dynamic connectivity (DRAFT)
+# External comparison report: Knotrel 1.7.0, Neo4j and PostgreSQL for dynamic connectivity
 
-**Draft, not published, not approved.** This draft lives on a local branch. Publishing any result
-of this campaign needs the maintainer's approval.
+**Publication approved by the maintainer on 2026-12-23.** Relayed verbatim:
+- Question: "Approvi la pubblicazione del rapporto, dopo i tre ritocchi, nel repository dei
+  benchmark e sul sito pubblico?"
+- Reply: "Approvo la pubblicazione del rapporto" ("I approve the publication of the report").
 
 **Measurements are closed.** The maintainer closed them on 2026-12-23, after the core windows,
 without the optional extended matrix (PLAN 11.1, decision D2). Section 1.3 has the decision.
@@ -480,14 +482,36 @@ was produced twice, byte-identical. S2's and S3's are byte-identical to their ea
         --out-report results/ext-connectivity-v1.7.0/report/REPORT.md \
         --out-cells results/ext-connectivity-v1.7.0/report/CELLS.md [--check]
 
-**Evidence.** The raw evidence is on the qualification host, under
+**Evidence.** The raw evidence is kept on the qualification host, under
 `evidence/ext-connectivity-v1.7.0-formal.noindex/`, one directory per session, each with its
-session record and checksums. It will be archived in the private repository
-`knotrel/knotrel-qualification-evidence` as
-`ext-connectivity-v1.7.0/<campaign>/<campaign>.tar.zst`, split above 95 MB. The archive comes with
-its `.tar.zst.sha256` and `.FILES.sha256`, and is verified from a fresh clone before any local
-copy is removed. Removal needs the maintainer's confirmation. *Archive pending: its size and
-destination are reported to the maintainer before upload.*
+session record and checksums. It is **not archived yet**, and no date is set. When it is archived,
+it goes to `knotrel/knotrel-qualification-evidence`, a **private** repository, so the raw records
+will not be public either. What is public is this repository: the plan, the freeze record and its
+addenda with every hash, the specifications and seeds, the scripts, the analyses' checksums, this
+report and [`CELLS.md`](CELLS.md).
+
+**What a third party can rebuild from what is public:**
+- the generated datasets and traces, from the generators and seeds, checked against the hashes in
+  FREEZE.json;
+- the real-world graphs, from the original SNAP downloads with `scripts/xcomp_r4_rebuild.sh`,
+  checked against [`r4/SHA256SUMS`](../r4/SHA256SUMS);
+- the load tool and the feeder, from the recorded commits and toolchain. Their recorded SHA-256
+  identify the measured binaries; a rebuild matches them only where the build is reproducible;
+- a new run of any window on their own host, with the same specifications, and its analysis with
+  the same analyzer.
+
+**What a third party cannot rebuild or check:**
+- **the raw records of this campaign** (per-request records, resource samples, logs, final
+  states) and the analyses behind this report. They are on the host, not public. The analyses'
+  SHA-256 are in [`ANALYSES.json`](ANALYSES.json), so a later archive can be matched to this report,
+  but the values cannot be re-derived without the records;
+- **the pristine copies, byte for byte** (PostgreSQL data directories, Neo4j stores, Knotrel durable
+  data). They can be rebuilt from the datasets with the recorded procedure, but those files carry
+  timestamps, identifiers and page layouts, so their hashes would not match the recorded ones;
+- **the product binaries, if a vendor withdraws them**: Neo4j Community 2026.11.0 and its GDS
+  plugin, Postgres.app 2.9.7-18, Temurin 21.0.13.1 and the Knotrel v1.7.0 release. Their hashes are
+  in FREEZE.json; the files come from the vendors;
+- **the exact timings**, which no rerun reproduces (below).
 
 **What is not reproduced exactly.** Timings on another run or host are not reproduced exactly.
 They are bounded by:
