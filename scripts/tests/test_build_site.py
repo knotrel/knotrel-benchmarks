@@ -353,11 +353,21 @@ class ExternalComparisonTests(unittest.TestCase):
     def pages(self, external=None):
         return site.generate(self.releases, None, None, external or self.external)
 
-    def test_section_pages_and_no_results(self):
-        pages = self.pages()
+    def planned(self):
+        """The campaign as it was before its report: no results, a reason instead."""
+        external = copy.deepcopy(self.external)
+        c = external['campaigns'][0]
+        c['status'] = 'collecting'
+        c.pop('results', None)
+        c['no_results'] = 'Formal measurements are running; no value is shown before the report.'
+        return external
+
+    def test_section_pages_and_no_results_before_the_report(self):
+        pages = self.pages(self.planned())
         index = pages['competitors.html']
         self.assertIn(f'external/{self.c["id"]}.html', index)
         self.assertIn('These pages do not compare Knotrel releases', index)
+        self.assertIn('No measurements published.', index)
         overview = pages[f'external/{self.c["id"]}.html']
         self.assertIn('NOT A RELEASE COMPARISON', overview)
         self.assertIn('No measurements published.', overview)
@@ -365,7 +375,33 @@ class ExternalComparisonTests(unittest.TestCase):
         protocol = pages[f'external/{self.c["id"]}-protocol.html']
         self.assertIn('Protocol at a glance', protocol)
         self.assertIn('Neo4j or PostgreSQL is better', protocol)
-        self.assertNotIn('results', self.c)
+
+    def test_reported_page_shows_both_directions_and_links_the_report(self):
+        self.assertEqual(self.c['status'], 'reported')
+        pages = self.pages()
+        self.assertIn('Report published.', pages['competitors.html'])
+        overview = pages[f'external/{self.c["id"]}.html']
+        self.assertNotIn('No measurements published.', overview)
+        self.assertIn('Where Knotrel is ahead', overview)
+        self.assertIn('Where Neo4j or PostgreSQL is ahead', overview)
+        r = self.c['results']
+        for f in r['findings']:
+            self.assertIn(site.esc(f['other_ahead']), overview)
+            self.assertIn(site.esc(f['knotrel_ahead']), overview)
+        self.assertIn(r['report']['url'], overview)
+        self.assertIn(r['cells']['url'], overview)
+
+    def test_refusals_of_a_reported_campaign(self):
+        for mutate in (lambda c: c.pop('results'),
+                       lambda c: c.update(no_results='none'),
+                       lambda c: c['results']['findings'][0].update(other_ahead=''),
+                       lambda c: c['results'].update(findings=[]),
+                       lambda c: c['results'].update(cautions=[]),
+                       lambda c: c['results']['report'].update(url='https://github.com/knotrel/knotrel-benchmarks/blob/main/R.md')):
+            external = copy.deepcopy(self.external)
+            mutate(external['campaigns'][0])
+            with self.assertRaises((AssertionError, KeyError)):
+                self.pages(external)
 
     def test_every_arm_is_in_one_durability_class_group(self):
         durability = {a['id']: a['durability'] for a in self.c['arms']}
@@ -373,7 +409,7 @@ class ExternalComparisonTests(unittest.TestCase):
             self.assertEqual(len({durability[a] for a in g['arms']}), 1, g['id'])
 
     def test_refusals(self):
-        for mutate in (lambda c: c.update(results=[]),
+        for mutate in (lambda c: c.update(results={}),
                        lambda c: c.pop('no_results'),
                        lambda c: c['protocol'][0].update(url='https://github.com/knotrel/knotrel-benchmarks/blob/main/x.md'),
                        lambda c: c.update(status='done'),
@@ -381,7 +417,7 @@ class ExternalComparisonTests(unittest.TestCase):
                                                                     if a['durability'] != 'durable')),
                        lambda c: c['groups'].pop(),
                        lambda c: c['arms'][0].update(durability='mostly durable')):
-            external = copy.deepcopy(self.external)
+            external = self.planned()
             mutate(external['campaigns'][0])
             with self.assertRaises((AssertionError, KeyError, StopIteration)):
                 self.pages(external)

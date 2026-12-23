@@ -4,10 +4,10 @@
     {
       "id": "ext-connectivity-v1.7.0",
       "title": "Knotrel 1.7.0, Neo4j and PostgreSQL: dynamic connectivity",
-      "status": "approved",
+      "status": "reported",
       "scope": "Pairwise connectivity with edge insertions and deletions: Knotrel 1.7.0 (cluster-forest, compact-bfs as control) against PostgreSQL 18 and Neo4j Community 2026.11, on the same generated datasets and traces, compared only within equal durability and consistency contracts.",
       "issue_url": "https://github.com/knotrel/knotrel-benchmarks/issues/15",
-      "approval": "Protocol approved by the maintainer on 2026-12-18 (D1–D10). Downloads, tooling, exploration and independent review are authorized; formal measurements await the maintainer's confirmation after the pre-freeze package.",
+      "approval": "Protocol approved by the maintainer on 2026-12-18 (D1–D10); measurements closed on 2026-12-23 without the optional extended matrix; publication of the report approved on 2026-12-23.",
       "host": "qualification Mac, Apple M3, 8 cores, 16 GB, internal SSD; every system native on macOS, one stack at a time",
       "summary": [
         "Approved on 2026-12-18: PostgreSQL 18, Neo4j Community, core matrix first, at most 26 h of formal windows in sessions agreed with the maintainer. Exploration, configurations, disk space and a calendar go to the maintainer before the freeze; formal measurements start only after the maintainer's confirmation.",
@@ -37,7 +37,8 @@
         "On 2026-12-21 the maintainer approved freeze addendum A2, from session S3 onward. Before each repeat of an INVALID observation, the runner checks that the time left before the 75-minute maximum covers the repeat, every ordinary observation still planned, closing and a margin. The estimate uses only the frozen stage durations and fixed allowances, never a measured timing. A repeat that does not fit is recorded with its reason and its round stays missing, which affects only the comparisons of that arm. The 75-minute maximum, the 20 s stages and the 30 h cap are unchanged, and windows already collected are not changed. The approved replacements of frozen files are listed with their hashes next to the freeze record, which is not rewritten.",
         "Session S3 ran on 2026-12-21 with the maintainer's approval: five G1 windows at 10k and 100k, all conforming, with every answer correct. Nine observations were INVALID because of macOS background activity. Eight were repeated; one PostgreSQL repeat on ring-100k was skipped under addendum A2, so that comparison has insufficient evidence. The maintainer approved addendum A3 the same day: it extends A1 to every stage with fewer than two resource samples, after a 0.34 s stage in S3 held only one. The analysis of S2 is unchanged by it. No formal result is published yet.",
         "Session S4 ran on 2026-12-21: G1 on the fragmented 100k graph, block K on three 100k graphs and G2 on sparse-d4 100k, all conforming. Its analysis showed that the two-arm windows gave 4 paired rounds per arm where the plan's 99.2 % interval needs 8: the plan, the frozen specifications and the analyzer disagreed. The maintainer approved addendum A4 on 2026-12-22: four ABBA quartets per K, G2 and G3 window, a preflight check that refuses a window unable to give the pairs required, and reruns of S4's K and G2 windows. The original K and G2 windows stay as descriptive evidence, reported apart. The 30 h cap still holds.",
-        "Sessions S5 and S6 ran the seven four-quartet windows on 2026-12-22, all conforming, with every answer correct. Preparing block I showed that the feeder and GDS copies it starts from were never built for five of its eight datasets, while the freeze record listed them as empty directories and verification passed. The maintainer approved addendum A5 the same day: verification now refuses an empty copy, and a recorded procedure builds the ten missing copies before block I. The copies were built the same day, and their hashes recorded (entry A5.1), with a 30 GB free-space start threshold for block I only, which runs no container. Block I's non-formal smoke run then found that Knotrel's PostgreSQL feeder cannot bootstrap a 1M-node graph with the product's default 64 MiB import limit. The maintainer approved addendum A6: the limit is raised to 400 MiB for that feeder's block I units on the two 1M datasets only, the case is retested, and the final report must disclose the default limit. The retest passed on sparse-d4-1M, but on hub-1M the import ran into the campaign's 2-second request limit, set for the measured queries, and the runner's readiness check reported the feeder ready although it had not caught up. The maintainer approved addendum A7: the product's default 30-second request limit for that feeder's block I units on the two 1M datasets only, a readiness check that waits for Knotrel to confirm synchronization, and a new non-formal retest of all seven systems on hub-1M. No formal result is published yet."
+        "Sessions S5 and S6 ran the seven four-quartet windows on 2026-12-22, all conforming, with every answer correct. Preparing block I showed that the feeder and GDS copies it starts from were never built for five of its eight datasets, while the freeze record listed them as empty directories and verification passed. The maintainer approved addendum A5 the same day: verification now refuses an empty copy, and a recorded procedure builds the ten missing copies before block I. The copies were built the same day, and their hashes recorded (entry A5.1), with a 30 GB free-space start threshold for block I only, which runs no container. Block I's non-formal smoke run then found that Knotrel's PostgreSQL feeder cannot bootstrap a 1M-node graph with the product's default 64 MiB import limit. The maintainer approved addendum A6: the limit is raised to 400 MiB for that feeder's block I units on the two 1M datasets only, the case is retested, and the final report must disclose the default limit. The retest passed on sparse-d4-1M, but on hub-1M the import ran into the campaign's 2-second request limit, set for the measured queries, and the runner's readiness check reported the feeder ready although it had not caught up. The maintainer approved addendum A7: the product's default 30-second request limit for that feeder's block I units on the two 1M datasets only, a readiness check that waits for Knotrel to confirm synchronization, and a new non-formal retest of all seven systems on hub-1M. No formal result is published yet.",
+        "On 2026-12-23 the maintainer closed the measurements after the core windows, without the optional extended matrix: \"we can measure again once the problems found are fixed\". The final report, generated from the frozen analyzer's outputs with no number typed by hand, was approved for publication the same day. Raw evidence is kept on the qualification host and is not archived yet; the archive repository is private."
       ],
       "protocol": [
         {
@@ -419,11 +420,72 @@
       ],
       "budget": {
         "windows": "19 formal windows (G1 8, K 2, G2 2, G3 4, import 3), 2 smoke windows, 2 spare windows; at most 75 minutes each",
-        "host_hours": "at most 26 h of formal windows (approved cap), in sessions agreed with the maintainer; about 24 h planned for the core matrix; smoke windows and about 6 h of non-formal exploration and tuning outside the cap",
+        "host_hours": "at most 30 h of formal windows (cap raised from 26 h by revision r4), in sessions agreed with the maintainer; the time used is in the report; smoke windows, retests and non-formal exploration and tuning outside the cap",
         "fits_host": "datasets up to 1M nodes and 8M edges, one stack at a time within about 5 GB",
         "needs_more": "10M nodes, a separate load machine with network, and a decisive durable comparison on Linux with equal flush semantics"
       },
-      "no_results": "The protocol is approved, not frozen. Formal measurements have not started and await the maintainer's confirmation; no value will be shown here before the frozen campaign's report."
+      "results": {
+        "approval": "Publication approved by the maintainer on 2026-12-23. Formal results from the frozen analyzer; block I is descriptive (3 repetitions, no interval).",
+        "statement": "No statement prefers a system. Every graph has differences in both directions, or a cell the analyzer cannot class, so the statements are \"mixed results\" or \"insufficient evidence\". The differences are real and often large; they do not all favour one system.",
+        "findings": [
+          {
+            "topic": "Queries only, with 1 or 16 clients",
+            "knotrel_ahead": "Faster than every other system in almost every classified cell.",
+            "other_ahead": "A few cells, mostly PostgreSQL's breadth-first-search function with 16 clients."
+          },
+          {
+            "topic": "Updates",
+            "knotrel_ahead": "Ahead in the classified cells that are not level; in memory only, ahead in most cells.",
+            "other_ahead": "PostgreSQL in a few cells: the bridge-sequence latency and read-your-writes on some graphs, and the CPU per single update. Most durable update cells are level or inconclusive."
+          },
+          {
+            "topic": "Moderate mixed load (light writes to update-heavy, same offered rate for every system)",
+            "knotrel_ahead": "Ahead on some generated graphs, and in every classified cell of the real-world graphs, the in-memory group and the derived services.",
+            "other_ahead": "Neo4j and PostgreSQL are faster than Knotrel durable in many cells on some generated graphs (fragmented, small sparse, 1M sparse). The cause is not established."
+          },
+          {
+            "topic": "High mixed load (near or past saturation)",
+            "knotrel_ahead": "On the real-world graphs (described only, no class): all or nearly all requests answered; Neo4j answered a small share on the road network.",
+            "other_ahead": "Neo4j on most generated graphs: Knotrel durable answered only part of the offered requests, Neo4j all or nearly all (knotrel#446). On Amazon and web-Google (described only), Neo4j also answered every request, with lower latency."
+          },
+          {
+            "topic": "Memory of the whole stack",
+            "knotrel_ahead": "Less than Neo4j's in every classified cell.",
+            "other_ahead": "None classified. PostgreSQL's memory method failed its validation, so the report makes no memory claim about PostgreSQL in either direction."
+          },
+          {
+            "topic": "CPU per successful request",
+            "knotrel_ahead": "Less in almost every classified cell.",
+            "other_ahead": "A few cells, mostly single updates."
+          },
+          {
+            "topic": "Load, restart and first answer (descriptive)",
+            "knotrel_ahead": "The fastest first answer after loading, on every graph.",
+            "other_ahead": "Knotrel durable's load is slower than both PostgreSQL arms on every graph and the slowest full load on the 1M graphs (knotrel#455); its restart grows with the graph's size."
+          },
+          {
+            "topic": "Correctness",
+            "knotrel_ahead": "No wrong answer and no non-equivalent result.",
+            "other_ahead": "The same for every other system: no wrong answer, no non-equivalent result."
+          }
+        ],
+        "cautions": [
+          "One Apple M3 Mac, every system native on macOS: nothing here extends to Linux, servers, networks or clusters.",
+          "Systems are compared only within the same durability and consistency contract.",
+          "Under high load, latency runs from the intended send time, so it includes the time a request waited in the client's queue.",
+          "The feeder and GDS load times cover only a step on top of an already loaded database; the in-memory restart is not comparable.",
+          "The web-Google window ran over its maximum and is descriptive only. The optional extended matrix was not run.",
+          "Where Neo4j or PostgreSQL is better, no mechanism is established yet: every such cell is listed as unexplained, with what the evidence does show (knotrel#445, knotrel#446)."
+        ],
+        "report": {
+          "label": "Final report (canonical: every value, interval, class and limitation)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b928f271ba3ce439f3bd2f4a656dc619fd3bea25/results/ext-connectivity-v1.7.0/report/REPORT.md"
+        },
+        "cells": {
+          "label": "Every paired cell (CELLS.md)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/b928f271ba3ce439f3bd2f4a656dc619fd3bea25/results/ext-connectivity-v1.7.0/report/CELLS.md"
+        }
+      }
     }
   ]
 }

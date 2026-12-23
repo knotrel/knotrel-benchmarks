@@ -717,7 +717,26 @@ def validate_external(data):
         if c['status'] != 'reported':
             assert 'results' not in c, 'No result before the campaign is reported'
             assert nonempty(c.get('no_results')), 'Say why no result is published'
+        else:
+            validate_external_results(c)
     return seen
+
+
+def validate_external_results(c):
+    """A reported campaign: a summary in plain words with both directions side by side, cautions, and the
+    canonical report and cell list by commit permalink. Every finding names where Knotrel is ahead AND where
+    the other systems are ahead (or says plainly that they are nowhere ahead), so an unfavourable result is
+    never dropped from the page. The page holds no measured value: numbers stay in the linked report."""
+    assert 'no_results' not in c, 'A reported campaign does not say that no result is published'
+    r = c['results']
+    for key in ('report', 'cells'):
+        assert nonempty(r[key]['label']) and PERMALINK.fullmatch(r[key]['url']), f'Results {key} must be a permalink'
+    assert nonempty(r['statement']) and nonempty(r['approval']), 'Results need a statement and their approval'
+    assert r['findings'], 'Findings required'
+    for f in r['findings']:
+        for key in ('topic', 'knotrel_ahead', 'other_ahead'):
+            assert nonempty(f.get(key)), f'Every finding needs {key}'
+    assert r['cautions'] and all(nonempty(x) for x in r['cautions']), 'Cautions required'
 
 
 def external_table(caption, head, rows):
@@ -748,10 +767,23 @@ def external_page(c):
                 f'<h2>Protocol documents</h2><p>{doc_links(c["protocol"])}</p>'
                 + (f'<p>{doc_links(c["related"])}</p>' if c.get('related') else '')
                 + (f'<div class="empty"><span class="badge">No results</span><h2>No measurements published.</h2>'
-                   f'<p>{esc(c["no_results"])}</p></div>' if c['status'] != 'reported' else '')
+                   f'<p>{esc(c["no_results"])}</p></div>' if c['status'] != 'reported' else external_results(c))
                 + f'<p class="note">Host: {esc(c["host"])}. This page summarizes; the linked protocol is canonical. '
                 'External comparisons are kept apart from release qualification and do not change any release '
                 'verdict.</p>', '../', 'Competitors')
+
+
+def external_results(c):
+    """Results of a reported campaign: the statement, both directions side by side, cautions, the report link."""
+    r = c['results']
+    findings = external_table('Both directions, side by side. Every value, interval and class is in the report.',
+                              ('Topic', 'Where Knotrel is ahead', 'Where Neo4j or PostgreSQL is ahead'),
+                              [(f['topic'], f['knotrel_ahead'], f['other_ahead']) for f in r['findings']])
+    cautions = ''.join(f'<li>{esc(x)}</li>' for x in r['cautions'])
+    return (f'<h2>Results</h2><p><span class="badge">reported</span> {esc(r["approval"])}</p>'
+            f'<p class="lead">{esc(r["statement"])}</p>{findings}<h3>Read with these cautions</h3><ul>{cautions}</ul>'
+            f'<p><a class="icon-link" href="{esc(r["report"]["url"])}">{icon("chart")}{esc(r["report"]["label"])} '
+            f'{icon("arrow")}</a></p><p><a href="{esc(r["cells"]["url"])}">{esc(r["cells"]["label"])} ↗</a></p>')
 
 
 def external_protocol_page(c):
@@ -788,7 +820,8 @@ def external_index(campaigns):
         body = '<div class="grid">' + ''.join(
             f'<a class="card release" href="external/{c["id"]}.html"><span class="badge">{esc(c["status"])}</span>'
             f'<h3>{esc(c["title"])} <span>{icon("arrow")}</span></h3><p>{esc(c["scope"])}</p>'
-            + ('<p class="note">No measurements published.</p>' if c['status'] != 'reported' else '') + '</a>'
+            + ('<p class="note">No measurements published.</p>' if c['status'] != 'reported'
+               else '<p class="note">Report published.</p>') + '</a>'
             for c in campaigns) + '</div>'
     return page('External comparisons',
                 '<p class="eyebrow">EXTERNAL COMPARISONS</p><h1>Compare the service.<br>Account for the contract.</h1>'
