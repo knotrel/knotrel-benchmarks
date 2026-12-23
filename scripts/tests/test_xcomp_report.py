@@ -149,6 +149,22 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             xr.render("- a <!-- generated:nope --> b", {})
 
+    def test_metric_family_keeps_directions_apart(self):
+        self.assertEqual(xr.metric_family("latency_p99_us"), "latency")
+        self.assertEqual(xr.metric_family("throughput_ok_per_s"), "throughput")
+        self.assertEqual(xr.metric_family("stack_cores_mean"), "stack_cores_mean")
+
+    def test_kd_load_sentence_counts_datasets_slower_than_both_postgresql_arms(self):
+        def r(system, d, v):
+            x = imp(system, d)
+            x["ready_s"] = {"median": v, "n": 3, "range": [v, v]}
+            return x
+        a = analysis([], imports=[r("K-D", "a", 2.0), r("PG-L", "a", 1.0), r("PG-U", "a", 0.5),
+                                  r("K-D", "b", 1.0), r("PG-L", "b", 1.5), r("PG-U", "b", 0.5)])
+        out = xr.s_kd_load([("S", a)])
+        self.assertIn("on **1 of 2** block I datasets", out)
+        self.assertIn("(PG-L, PG-U) on **1 of 2**", out)
+
     def test_render_replaces_markers_and_refuses_unknown_ones(self):
         self.assertEqual(xr.render("a\n<!-- generated:x -->\nb", {"x": "T"}),
                          "a\n<!-- table x, generated: do not edit -->\nT\nb\n")

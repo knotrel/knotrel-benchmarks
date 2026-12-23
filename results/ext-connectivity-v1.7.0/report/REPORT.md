@@ -78,8 +78,11 @@ in [`CELLS.md`](CELLS.md).
 - **High mixed load (MH). Neo4j is better on most G1 graphs.** At the high rate, K-CF-D answered
   only part of the requests offered on most G1 graphs, while Neo4j answered all or nearly all.
   The share answered per graph is in section 6. PostgreSQL's recursive query answered a small
-  share on most graphs. On the real-world graphs (G1-R) the MH cells have no class. Described only:
-  K-CF-D answered every request there, and Neo4j answered a small share on the road network.
+  share on most graphs. On the real-world graphs (G1-R) the MH cells have no class, and web-Google is
+  descriptive only anyway (1.3). Described only, both ways: K-CF-D answered every request on all
+  three. On the road network, Neo4j answered a small share. On Amazon and web-Google, Neo4j also
+  answered every request, with a much lower median latency for short positive queries (Q+s) than
+  K-CF-D. Section 6.1 has the values.
 - **Memory.** Neo4j's whole stack used more memory than Knotrel's in every classified cell.
   **PostgreSQL's memory could not be measured reliably** (the method failed its validation in S1),
   so its memory cells have no class, and this report makes no memory claim about PostgreSQL. The
@@ -87,7 +90,7 @@ in [`CELLS.md`](CELLS.md).
 - **CPU per successful request.** Knotrel used less CPU per answered request in almost every
   classified cell.
 - **Load, restart and first answer** (block I, **formal and descriptive**: 3 repetitions, no
-  interval). K-D (Knotrel durable) has the slowest time to ready among the full loads (PG-L, PG-U, N4J, K-D, K-M) on **2 of 8** block I datasets. On the 1M graphs: hub-1000000: K-D 28.3 s, fastest other full load PG-U 3.59 s (×7.9); sparse-d4-1000000: K-D 17.2 s, fastest other full load PG-U 1.96 s (×8.8). Neo4j's times include starting its server, which
+  interval). K-D (Knotrel durable) has the slowest time to ready among the full loads (PG-L, PG-U, N4J, K-D, K-M) on **2 of 8** block I datasets, and is slower than both PostgreSQL arms (PG-L, PG-U) on **8 of 8**. On the 1M graphs: hub-1000000: K-D 28.3 s, fastest other full load PG-U 3.59 s (×7.9); sparse-d4-1000000: K-D 17.2 s, fastest other full load PG-U 1.96 s (×8.8). Neo4j's times include starting its server, which
   dominates on the smaller graphs. After loading, Knotrel's arms give the first answer fastest on
   every graph. PostgreSQL's and Neo4j's first answers are slower, by orders of magnitude on the
   larger graphs. Knotrel durable's restart grows with the graph's size. Each table is in section 5.1.
@@ -418,7 +421,7 @@ first answer, and the expected edges after restart.
 | sparse-d4-1000000 | 2.91 | 1.96 | 16.1 | 17.2 | 3.98 | 3.43 | 1.4 |
 
 <!-- table kd-load-sentence, generated: do not edit -->
-K-D (Knotrel durable) has the slowest time to ready among the full loads (PG-L, PG-U, N4J, K-D, K-M) on **2 of 8** block I datasets. On the 1M graphs: hub-1000000: K-D 28.3 s, fastest other full load PG-U 3.59 s (×7.9); sparse-d4-1000000: K-D 17.2 s, fastest other full load PG-U 1.96 s (×8.8).
+K-D (Knotrel durable) has the slowest time to ready among the full loads (PG-L, PG-U, N4J, K-D, K-M) on **2 of 8** block I datasets, and is slower than both PostgreSQL arms (PG-L, PG-U) on **8 of 8**. On the 1M graphs: hub-1000000: K-D 28.3 s, fastest other full load PG-U 3.59 s (×7.9); sparse-d4-1000000: K-D 17.2 s, fastest other full load PG-U 1.96 s (×8.8).
 
 **Restart to ready** (`restart_to_ready_s`, median seconds):
 
@@ -491,25 +494,25 @@ compares two Knotrel arms, so it has no such cell.
 rounds, flags and session.
 
 <!-- table section6-summary, generated: do not edit -->
-| Block | Arm | Stage | Result | Mechanism | Cells | Datasets | Change range (other arm vs Knotrel; negative: lower value) |
+| Block | Arm | Stage | Result | Mechanism | Cells | Datasets | Change range per metric (other arm vs Knotrel; latency, CPU, cores: negative is better; throughput: positive is better) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| G1 | N4J-CY | M1 | FASTER | unexplained | 15 | fragmented-100000, sparse-d4-10000, sparse-d4-1000000 | -97.1 % to -82.1 % |
-| G1 | N4J-CY | M2 | FASTER | unexplained | 15 | fragmented-100000, sparse-d4-10000, sparse-d4-1000000 | -96.7 % to -54.1 % |
-| G1 | N4J-CY | M3 | FASTER | unexplained | 10 | fragmented-100000, ring-100000, sparse-d4-10000, sparse-d4-1000000 | -92 % to -56.4 % |
-| G1 | N4J-CY | MH | FASTER | unexplained | 58 | fragmented-100000, hub-100000, sparse-d16-100000, sparse-d4-10000, sparse-d4-100000, sparse-d4-1000000 | -99.7 % to +86.7 % |
-| G1 | PG-BFS | M1 | FASTER | unexplained | 4 | fragmented-100000 | -91.9 % to -36.8 % |
-| G1 | PG-BFS | R16 | FASTER | unexplained | 6 | fragmented-100000, sparse-d4-10000, sparse-d4-100000, sparse-d4-1000000 | -68.8 % to -17.9 % |
-| G1 | PG-CTE | M1 | FASTER | unexplained | 5 | fragmented-100000, sparse-d4-10000 | -93.9 % to -39.9 % |
-| G1 | PG-CTE | M2 | FASTER | unexplained | 3 | fragmented-100000, sparse-d4-10000 | -46.1 % to -25.5 % |
-| G1 | PG-CTE | M3 | FASTER | unexplained | 6 | fragmented-100000, sparse-d4-10000 | -92.2 % to -29.4 % |
-| G1 | PG-CTE | MH | FASTER | unexplained | 5 | fragmented-100000 | -99.8 % to +70.9 % |
-| G1 | PG-CTE | R16 | FASTER | unexplained | 1 | fragmented-100000 | -37.2 % to -37.2 % |
-| G1 | PG-CTE | U-B1 | SMALLER | unexplained | 2 | sparse-d4-10000 | -27.5 % to -27.2 % |
-| G1 | PG-CTE | U-B16 | SMALLER | unexplained | 1 | sparse-d4-1000000 | -13.2 % to -13.2 % |
-| G1 | PG-CTE | U-bridge | FASTER | unexplained | 4 | hub-1000000, sparse-d4-10000 | -40 % to -36.9 % |
-| G1-R | PG-CTE | U-bridge | FASTER | unexplained | 1 | snap-amazon | -23.7 % to -23.7 % |
-| G2 | PG-CTE-U | U-B1 | SMALLER | unexplained | 4 | hub-100000, sparse-d4-100000 | -39.9 % to -37.7 % |
-| G2 | PG-CTE-U | U-B16 | SMALLER | unexplained | 2 | hub-100000, sparse-d4-100000 | -15.5 % to -13.4 % |
+| G1 | N4J-CY | M1 | FASTER | unexplained | 15 | fragmented-100000, sparse-d4-10000, sparse-d4-1000000 | latency: -97.1 % to -82.1 % |
+| G1 | N4J-CY | M2 | FASTER | unexplained | 15 | fragmented-100000, sparse-d4-10000, sparse-d4-1000000 | latency: -96.7 % to -54.1 % |
+| G1 | N4J-CY | M3 | FASTER | unexplained | 10 | fragmented-100000, ring-100000, sparse-d4-10000, sparse-d4-1000000 | latency: -92 % to -56.4 % |
+| G1 | N4J-CY | MH | FASTER | unexplained | 58 | fragmented-100000, hub-100000, sparse-d16-100000, sparse-d4-10000, sparse-d4-100000, sparse-d4-1000000 | latency: -99.7 % to -60.3 %; throughput: +53.8 % to +86.7 % |
+| G1 | PG-BFS | M1 | FASTER | unexplained | 4 | fragmented-100000 | latency: -91.9 % to -36.8 % |
+| G1 | PG-BFS | R16 | FASTER | unexplained | 6 | fragmented-100000, sparse-d4-10000, sparse-d4-100000, sparse-d4-1000000 | latency: -68.8 % to -17.9 % |
+| G1 | PG-CTE | M1 | FASTER | unexplained | 5 | fragmented-100000, sparse-d4-10000 | latency: -93.9 % to -39.9 % |
+| G1 | PG-CTE | M2 | FASTER | unexplained | 3 | fragmented-100000, sparse-d4-10000 | latency: -46.1 % to -25.5 % |
+| G1 | PG-CTE | M3 | FASTER | unexplained | 6 | fragmented-100000, sparse-d4-10000 | latency: -92.2 % to -29.4 % |
+| G1 | PG-CTE | MH | FASTER | unexplained | 5 | fragmented-100000 | latency: -99.8 % to -98.9 %; throughput: +70.9 % |
+| G1 | PG-CTE | R16 | FASTER | unexplained | 1 | fragmented-100000 | latency: -37.2 % |
+| G1 | PG-CTE | U-B1 | SMALLER | unexplained | 2 | sparse-d4-10000 | stack_cores_mean: -27.5 %; stack_cpu_s_per_ok: -27.2 % |
+| G1 | PG-CTE | U-B16 | SMALLER | unexplained | 1 | sparse-d4-1000000 | stack_cores_mean: -13.2 % |
+| G1 | PG-CTE | U-bridge | FASTER | unexplained | 4 | hub-1000000, sparse-d4-10000 | latency: -37.1 %; rw_after_cut_us: -38.7 %; rw_after_link_us: -40 % to -36.9 % |
+| G1-R | PG-CTE | U-bridge | FASTER | unexplained | 1 | snap-amazon | rw_after_link_us: -23.7 % |
+| G2 | PG-CTE-U | U-B1 | SMALLER | unexplained | 4 | hub-100000, sparse-d4-100000 | stack_cores_mean: -38.7 % to -38.1 %; stack_cpu_s_per_ok: -39.9 % to -37.7 % |
+| G2 | PG-CTE-U | U-B16 | SMALLER | unexplained | 2 | hub-100000, sparse-d4-100000 | stack_cores_mean: -15.5 % to -13.4 % |
 
 ### 6.1 What the evidence does establish, apart from any mechanism
 

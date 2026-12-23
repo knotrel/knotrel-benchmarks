@@ -424,11 +424,25 @@ def t_section6_summary(analyses, rules) -> str:
         c[(r[0], r[1], r[4], r[8], "unexplained" if "unexplained" in r[15] else "explained")].append(r)
     rows = []
     for k, rs in sorted(c.items()):
-        ch = sorted(float(r[9].rstrip(" %")) for r in rs if r[9] != "-")
-        rng = f"{pct(ch[0])} to {pct(ch[-1])}" if ch else "-"
+        by_family = defaultdict(list)
+        for r in rs:
+            if r[9] != "-":
+                by_family[metric_family(r[6])].append(float(r[9].rstrip(" %")))
+        rng = "; ".join(f"{fam}: {pct(min(v))}" + ("" if min(v) == max(v) else f" to {pct(max(v))}")
+                        for fam, v in sorted(by_family.items())) or "-"
         rows.append(k + (len(rs), ", ".join(sorted({r[3] for r in rs})), rng))
     return table(("Block", "Arm", "Stage", "Result", "Mechanism", "Cells", "Datasets",
-                  "Change range (other arm vs Knotrel; negative: lower value)"), rows)
+                  "Change range per metric (other arm vs Knotrel; latency, CPU, cores: negative is better; "
+                  "throughput: positive is better)"), rows)
+
+
+def metric_family(metric: str) -> str:
+    """``latency`` for every latency percentile, ``throughput`` for every throughput, else the
+    metric itself: one change range never mixes a lower-is-better and a higher-is-better metric."""
+    for fam in ("latency", "throughput"):
+        if metric.startswith(fam + "_"):
+            return fam
+    return metric
 
 
 def t_level(analyses) -> str:
@@ -638,21 +652,25 @@ def s_kd_load(analyses) -> str:
     datasets = sorted({d for _, d in m})
     if not datasets:
         return "_No block I results._"
-    slowest, notes = 0, []
+    slowest, above_pg, with_pg, notes = 0, 0, 0, []
     for d in datasets:
         vals = {sy: m[(sy, d)]["ready_s"] for sy in FULL_LOADS if (sy, d) in m and m[(sy, d)]["ready_s"] is not None}
         if "K-D" not in vals:
             continue
         if max(vals, key=vals.get) == "K-D":
             slowest += 1
+        if "PG-L" in vals and "PG-U" in vals:
+            with_pg += 1
+            above_pg += vals["K-D"] > max(vals["PG-L"], vals["PG-U"])
         others = {k: v for k, v in vals.items() if k != "K-D"}
         if d.endswith("1000000") and others:
             best = min(others, key=others.get)
             notes.append(f"{d}: K-D {num(vals['K-D'])} s, fastest other full load {best} {num(others[best])} s "
                          f"({ratio(vals['K-D'] / others[best])})")
     return (f"K-D (Knotrel durable) has the slowest time to ready among the full loads ({', '.join(FULL_LOADS)}) on "
-            f"**{slowest} of {len(datasets)}** block I datasets. " + ("On the 1M graphs: " + "; ".join(notes) + "."
-                                                                      if notes else ""))
+            f"**{slowest} of {len(datasets)}** block I datasets, and is slower than both PostgreSQL arms "
+            f"(PG-L, PG-U) on **{above_pg} of {with_pg}**. " + ("On the 1M graphs: " + "; ".join(notes) + "."
+                                                              if notes else ""))
 
 
 def t_import_pivot(analyses, key: str) -> str:
