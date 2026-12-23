@@ -553,6 +553,14 @@ def t_formal_time(times: Optional[Dict[str, Any]], cap_h: float = 30.0) -> str:
     return table(("Session", "Formal windows", "Minutes"), rows)
 
 
+def s_formal_total(times: Optional[Dict[str, Any]], cap_h: float = 30.0) -> str:
+    """One line: formal hours used against the cap, from ``WINDOW-TIMES.json``."""
+    if not times:
+        return "_No window times given._"
+    total = sum(w["end_unix"] - w["start_unix"] for w in times["windows"] if w["formal"]) / 3600
+    return f"Formal time used when the measurements closed: **{total:.2f} h of the {cap_h:g} h cap**."
+
+
 def t_identities(freeze: Optional[Dict[str, Any]], addenda: Optional[Dict[str, Any]]) -> str:
     """Frozen identities (FREEZE.json) and the approved addenda chain (FREEZE-ADDENDA.json)."""
     if not freeze:
@@ -584,6 +592,7 @@ def tables(analyses, rules, extra: Optional[Dict[str, Any]] = None) -> Dict[str,
     extra = extra or {}
     return {
         "formal-time": t_formal_time(extra.get("times")),
+        "formal-total": s_formal_total(extra.get("times")),
         "identities": t_identities(extra.get("freeze"), extra.get("addenda")),
         "seeds": t_seeds(extra.get("freeze"), extra.get("order_a4")),
         "windows": t_windows(analyses),

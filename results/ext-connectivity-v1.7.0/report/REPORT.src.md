@@ -1,9 +1,10 @@
 # External comparison report: Knotrel 1.7.0, Neo4j and PostgreSQL for dynamic connectivity (DRAFT)
 
 **Draft, not published, not approved.** This draft lives on a local branch. Publishing any result
-of this campaign needs the maintainer's approval. The maintainer is also deciding whether to run
-the optional extended matrix (PLAN 11.1, decision D2) or to close the measurements with the core
-matrix. Section 1.3 is written so that either answer fits.
+of this campaign needs the maintainer's approval.
+
+**Measurements are closed.** The maintainer closed them on 2026-12-23, after the core windows,
+without the optional extended matrix (PLAN 11.1, decision D2). Section 1.3 has the decision.
 
 `REPORT.md` is generated: `scripts/xcomp_report.py` renders it from `REPORT.src.md` and the frozen
 analyzer's outputs, which `ANALYSES.json` names by SHA-256. No number in this report was typed by
@@ -78,13 +79,18 @@ The evidence collected does not establish the mechanism of any of them, so all a
 - **One window over its maximum.** `f-g1-r-snap-webgoogle` ran 20 s over its 75-minute maximum.
   It is descriptive (OVER_MAXIMUM), as addendum A1 decided.
 
-**Extended matrix (D2).** These are optional G1 windows on 1M ring, 1M fragmented, 1M sparse-d16
-and three more 10k datasets.
-- If the maintainer closes the measurements here, this report is final for the core matrix, and
-  the extended windows are listed in section 9 as not measured.
-- If the maintainer runs them, they become a recorded revision of this report. New windows are
-  analysed with the same frozen analyzer and added as their own rows. No existing cell changes,
-  because a comparison never spans windows (PLAN 11.2).
+**Extended matrix (D2): not run, by the maintainer's choice.** D2 was the optional G1 windows on 1M
+ring, 1M fragmented, 1M sparse-d16 and three more 10k datasets. The maintainer decided on
+2026-12-23, after the core windows. Relayed verbatim:
+- Question: "Chiudiamo qui le misure della campagna, senza la parte facoltativa?"
+- Reply: "Sì, chiudiamo qui le misure. Potremo misurare di nuovo quando saranno risolti i problemi trovati." ("Yes, we close the measurements here. We can measure again once the problems found
+  are fixed.")
+
+<!-- generated:formal-total -->
+
+No further measurement belongs to this campaign. This report covers the core matrix, and the
+extended windows are listed in section 9 as not measured. The frozen binaries, configuration,
+evidence and pristine copies are kept as they are.
 
 **Formal time** (PLAN 14: host time from each window's start to its last record):
 
@@ -310,7 +316,8 @@ The counts below are observations within the measured scope, never general rules
   non-formal retest, not in a formal window.
 - **Durable bulk load:** Knotrel's durable bulk load is the slowest block I load on the 1M graphs
   ([knotrel/knotrel#455](https://github.com/knotrel/knotrel/issues/455)).
-- **The extended matrix is not measured,** unless the maintainer decides to run it (section 1.3).
+- **The extended matrix (D2) is not measured,** by the maintainer's choice (section 1.3). G1 on 1M
+  ring, 1M fragmented and 1M sparse-d16, and on 10k ring, hub and fragmented, has no result.
 - **G1-R:** a result holds for that graph, not its family. The road network has an artificial
   boundary. The churn rule (restore) is the campaign's own choice.
 - **Section 6 mechanisms are unexplained.**
@@ -387,13 +394,25 @@ The spread over rounds is in every cell of [`CELLS.md`](CELLS.md).
 
 ## 11. Follow-up
 
-- [knotrel/knotrel#447](https://github.com/knotrel/knotrel/issues/447): replication slots left by
-  failed feeder bootstraps.
-- [knotrel/knotrel#455](https://github.com/knotrel/knotrel/issues/455): durable bulk load.
-- Section 6 mechanisms: profiling runs of the cells concerned, non-formal, if the maintainer
-  approves them.
-- Refresh conditions: a relevant Knotrel minor release, or the quarterly review. The extended
-  matrix is pending the maintainer's decision.
+**Product issues opened from this campaign:**
+- [knotrel/knotrel#445](https://github.com/knotrel/knotrel/issues/445): query latency and CPU
+  under concurrent durable updates (seen on fragmented graphs).
+- [knotrel/knotrel#446](https://github.com/knotrel/knotrel/issues/446): saturation under high
+  mixed load in durable mode (requests not sent at `R_high`).
+- [knotrel/knotrel#447](https://github.com/knotrel/knotrel/issues/447): failed feeder snapshot
+  imports leave replication slots behind until none are free.
+- [knotrel/knotrel#455](https://github.com/knotrel/knotrel/issues/455): slow initial load of
+  durable graphs.
+
+**Refresh conditions:**
+- **Measure again once the problems found are fixed**, as the maintainer said on closing the
+  measurements: knotrel#445, #446, #447 and #455. A new measurement is a new campaign with its own
+  plan and freeze, compared with this one only as AGENTS.md allows (same host class and contract,
+  historical values descriptive).
+- A relevant Knotrel minor release, or the quarterly review.
+
+**Section 6 mechanisms.** Non-formal profiling runs of the cells concerned, if the maintainer
+approves them. They would explain cells and change no result.
 
 ## Appendix A. Every EQUIVALENT or SIMILAR cell of a PostgreSQL or Neo4j arm against Knotrel
 

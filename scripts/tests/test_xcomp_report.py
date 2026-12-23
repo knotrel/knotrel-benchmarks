@@ -163,6 +163,7 @@ class ReportTests(unittest.TestCase):
             {"session": "S3", "window": "f-b", "formal": True, "start_unix": 0, "end_unix": 1800}]}
         out = xr.t_formal_time(times)
         self.assertIn("1.50 h of the 30 h cap; 28.50 h left", out)
+        self.assertIn("**1.50 h of the 30 h cap**", xr.s_formal_total(times))
         with tempfile.TemporaryDirectory() as d:
             w = Path(d) / "S" / "windows" / "f-x"
             w.mkdir(parents=True)
