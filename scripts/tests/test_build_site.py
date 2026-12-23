@@ -391,6 +391,21 @@ class ExternalComparisonTests(unittest.TestCase):
         self.assertIn(r['report']['url'], overview)
         self.assertIn(r['cells']['url'], overview)
 
+    def test_reported_page_puts_results_first_and_keeps_every_note_as_history(self):
+        overview = self.pages()[f'external/{self.c["id"]}.html']
+        results, cautions = overview.index('<h2>Results</h2>'), overview.index('Read with these cautions')
+        history = overview.index('<details class="history">')
+        self.assertLess(results, overview.index('<h2>Systems</h2>'))
+        self.assertLess(cautions, overview.index('<h2>Systems</h2>'))
+        self.assertLess(overview.index('<h2>Protocol documents</h2>'), history)
+        self.assertNotIn('<h2>Summary</h2>', overview)
+        tail = overview[history:]
+        positions = [tail.index(f'<li>{site.esc(x)}</li>') for x in self.c['summary']]
+        self.assertEqual(positions, sorted(positions), 'notes keep their order')
+        self.assertIn('the linked report is canonical', overview)
+        self.assertIn('<table class="wrap stack">', overview)
+        self.assertIn('<td data-label="Where Neo4j or PostgreSQL is ahead">', overview)
+
     def test_refusals_of_a_reported_campaign(self):
         for mutate in (lambda c: c.pop('results'),
                        lambda c: c.update(no_results='none'),
