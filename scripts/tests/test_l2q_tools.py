@@ -230,6 +230,65 @@ class F10Plan(unittest.TestCase):
                          [{"fault": "import-kill", "node": "n2", "start_ns": 10, "end_ns": 20}])
 
 
+
+class F11Driver(unittest.TestCase):
+    def test_served_calls_map_the_graph_and_node_indexes(self):
+        # Header and lines as cluster-probe writes them (F7 on 4c8fae8, load-main): the
+        # graph column is the index in --graphs, the node column the index in --nodes.
+        log = ("kind,graph,t_start_ns,lat_ns,status,class,node,hops,moving,moving_wait_ns,"
+               "unavailable,resends,unreachable,version,measured,target\n"
+               "read,4,1798142421711235000,1479584,200,200,1,0,0,0,0,0,0,2993,1,1\n"
+               "read,5,1798142421711235000,1719292,200,200,2,0,0,0,0,0,0,2993,1,2\n"
+               "write,4,1798142421800000000,1000,503,graph_moving,0,0,1,0,0,0,0,,1,0\n")
+        graphs = ["g0", "g1", "g2", "g3", "gA", "gB"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requests.csv"
+            path.write_text(log)
+            got = l4.served_calls(path, ["n1", "n2", "n3"], graphs, "gA")
+            self.assertEqual(got, [{"kind": "read", "node": "n2",
+                                    "t_start_ns": 1798142421711235000,
+                                    "t_end_ns": 1798142421711235000 + 1479584}])
+            # The extra segment names only the moved graph: index 0.
+            extra = "kind,graph,t_start_ns,lat_ns,status,class,node\nread,0,5,2,200,200,0\n"
+            path.write_text(extra)
+            self.assertEqual(l4.served_calls(path, ["n1"], ["gA"], "gA")[0]["node"], "n1")
+            self.assertEqual(l4.served_calls(path, ["n1"], ["gA"], "gB"), [])
+
+    def test_f11_schedules(self):
+        for scenario, case in (("F11-S", "S"), ("F11-D", "D")):
+            plan = l4.fault_plan(scenario, 1801)
+            self.assertEqual([s["action"] for s in plan], ["cutover-kill"])
+            self.assertEqual(plan[0]["case"], case)
+            self.assertEqual(len(plan[0]["picks"]), l4.F11_TRIES)
+            self.assertEqual(plan, l4.fault_plan(scenario, 1801))
+
+    def test_watch_events_drop_the_token(self):
+        import base64
+        import json
+        value = {"v": 1, "kind": "migration", "token": "cd" * 32,
+                 "record": {"v": 1, "graph": "g1", "source": "n1", "destination": "n2",
+                            "epoch": 4, "state": "cutover", "position": 77}}
+        b64 = lambda raw: base64.b64encode(raw.encode()).decode()  # noqa: E731
+        line = json.dumps({"Header": {"revision": 9}, "Events": [
+            {"kv": {"key": b64("/knotrel/n/n1/migrations/g1"), "mod_revision": 9,
+                    "value": b64(json.dumps(value))}},
+            {"type": 1, "kv": {"key": b64("/knotrel/n/n1/migrations/g1"),
+                               "mod_revision": 10}}]})
+        events = l4.watch_events(line)
+        self.assertEqual([e["state"] for e in events], ["cutover", None])
+        self.assertEqual(events[0]["revision"], 9)
+        self.assertNotIn("cd" * 32, json.dumps(events))
+        self.assertEqual(l4.watch_events("not json"), [])
+
+    def test_cutover_kill_windows(self):
+        faults = [{"action": "cutover-kill", "t_end_ns": 99, "tries": [
+            {"killed": "n1", "t_kill_ns": 10, "t_window_end_ns": 20},
+            {"killed": "n2"},
+            {"killed": "n3", "t_kill_ns": 30}]}]
+        self.assertEqual(l4.fault_windows(faults), [
+            {"fault": "cutover-kill", "node": "n1", "start_ns": 10, "end_ns": 20},
+            {"fault": "cutover-kill", "node": "n3", "start_ns": 30, "end_ns": 99}])
+
 if __name__ == "__main__":
     unittest.main()
 

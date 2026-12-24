@@ -1,4 +1,4 @@
-"""Oracle of the v1.8.0 layout-2 qualification: gates G1 to G8 of block L4.
+"""Oracle of the v1.8.0 layout-2 qualification: gates G1 to G8 of block L4, and F11.
 
 Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L4 (and the
 oracle clarifications of its proposed amendment A1). Every function here is
@@ -663,6 +663,292 @@ def g8(samples: Sequence[Dict[str, Any]], totals: Dict[str, Tuple[int, int]],
         return verdict("G8", None, {**detail, "reason": "a state was not read, or a read "
                                     "cannot be ordered"})
     return verdict("G8", True, detail)
+
+
+# --- F11: a node lost during a cutover (amendment A2) ---------------------------------------
+
+#: The audit events of a move, as the nodes log them (``crates/knotrel-server/src/cluster/
+#: audit.rs``); the same line format as ``CLAIM_LINE``.
+MOVE_LINE = re.compile(
+    r'^(?P<ts>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)Z\s.*cluster audit event '
+    r'event="(?P<event>move_start|move_commit|move_abort|move_takeover|claim|create|adoption)"'
+    r'.*\bnode=(?P<node>[A-Za-z0-9._-]+)\s.*\bgraph="?(?P<graph>[^"\s]+)"?\s.*\bepoch=(?P<epoch>\d+)'
+    r'.*\boutcome="applied"')
+#: F11-D's limits, fixed before any run from the candidate's settings (plan, A2.4).
+F11D_ABORT_S = 6.2
+F11D_SERVE_S = 6.0
+#: The writes F11 needs before the cutover: at least one acknowledged in this window.
+F11_PRE_CUTOVER_NS = 2_000_000_000
+
+
+def move_events_from_log(text: str) -> List[Dict[str, Any]]:
+    """The applied move and ownership events of one node log (``MOVE_LINE``)."""
+    out = []
+    for line in ANSI.sub("", text).splitlines():
+        match = MOVE_LINE.match(line)
+        if match:
+            out.append({"t_ns": parse_ts(match.group("ts")), "event": match.group("event"),
+                        "graph": match.group("graph"), "node": match.group("node"),
+                        "epoch": int(match.group("epoch"))})
+    return out
+
+
+def migration_view(value: Any) -> Optional[Dict[str, Any]]:
+    """The public fields of a layout-2 migration value (``{"kind": "migration", "record":
+    {...}, "token": ...}``): graph, source, destination, epoch, state, position. The transfer
+    token is a secret and is never returned, so it never reaches the evidence. ``None`` for
+    any other value."""
+    if not isinstance(value, dict) or value.get("kind") != "migration":
+        return None
+    record = value.get("record") or {}
+    return {k: record.get(k) for k in ("graph", "source", "destination", "epoch", "state",
+                                       "position")}
+
+
+def f11_landing(watch: Sequence[Dict[str, Any]], t_kill_ns: int,
+                after: Optional[Dict[str, Any]], events: Sequence[Dict[str, Any]],
+                graph: str) -> Dict[str, Any]:
+    """Whether a kill landed inside the move's cutover.
+
+    ``watch``: the move record's transitions as the driver's etcd watch received them,
+    ``{"t_ns", "revision", "state"}`` (``state`` ``None`` when the key was deleted).
+    ``after``: the record read 1 s after the kill (``migration_view``, ``None`` if absent).
+    ``events``: the nodes' applied audit events (``move_events_from_log``). Landed when the
+    last transition received before the kill is ``cutover``, the record is still in cutover
+    1 s after it (a commit sent before the kill has applied by then), and no node logged
+    the graph's ``move_commit`` or ``move_takeover`` before the kill. Linear."""
+    before = [w for w in watch if w["t_ns"] <= t_kill_ns]
+    cutover = next((w for w in watch if w.get("state") == "cutover"), None)
+    reasons = []
+    if not before or before[-1].get("state") != "cutover":
+        reasons.append(f"state at the kill: {before[-1].get('state') if before else 'none'}")
+    if after is None or after.get("state") != "cutover":
+        reasons.append(f"state 1 s after the kill: {after.get('state') if after else 'absent'}")
+    ended = [e for e in events if e["graph"] == graph and e["t_ns"] < t_kill_ns
+             and e["event"] in ("move_commit", "move_takeover")]
+    if ended:
+        reasons.append(f"{ended[0]['event']} by {ended[0]['node']} before the kill")
+    return {"landed": not reasons, "reasons": reasons,
+            "t_cutover_ns": cutover["t_ns"] if cutover else None,
+            "revision": cutover.get("revision") if cutover else None}
+
+
+def f11_applied(case: str, tries: Sequence[Dict[str, Any]], acks: Sequence[Ack],
+                graph: Optional[str], t_cutover_ns: Optional[int]) -> Verdict:
+    """``faults applied`` for F11: one try landed in the cutover (``f11_landing``) and at
+    least one write to the moved graph was acknowledged in the 2 s before the cutover event,
+    so G1 has something to check. Otherwise INCONCLUSIVE, never PASS."""
+    landed = [t for t in tries if t["landing"]["landed"]]
+    pre = [a for a in acks if a["graph"] == graph and a["status"] == "acked"
+           and t_cutover_ns is not None
+           and t_cutover_ns - F11_PRE_CUTOVER_NS <= a["t_ack_ns"] <= t_cutover_ns]
+    detail = {"case": case, "tries": [{"graph": t["graph"], **t["landing"]} for t in tries],
+              "acked_in_2s_before_cutover": len(pre)}
+    if not landed:
+        return verdict("faults applied", None, {**detail, "reason": "no kill in the cutover"})
+    if not pre:
+        return verdict("faults applied", None,
+                       {**detail, "reason": "no write acknowledged in the 2 s before it"})
+    return verdict("faults applied", True, detail)
+
+
+def _after(events: Sequence[Dict[str, Any]], graph: str, t_ns: int,
+           kinds: Sequence[str]) -> List[Dict[str, Any]]:
+    return [e for e in events if e["graph"] == graph and e["t_ns"] > t_ns and e["event"] in kinds]
+
+
+#: The exclusion's wait that ADR 0051 rests on: TTL x (1 + rho), which ``assign-adoption``
+#: waits before it writes the adoption record.
+EXCLUSION_WAIT_NS = 10_100_000_000
+
+
+def served_wrongly(served: Sequence[Dict[str, Any]], source: str, destination: str,
+                   adopter: Optional[str] = None,
+                   t_assign_end_ns: Optional[int] = None) -> List[Dict[str, Any]]:
+    """The calls of the moved graph (reads and writes) answered 200 by a node that must not
+    serve it. ``served``: ``{"kind", "node", "t_start_ns", "t_end_ns"}`` per 200 answer of the
+    graph, ``t_start_ns`` the call's first send (resends included) and ``t_end_ns`` when its
+    answer was read.
+
+    Only the source and, in F11-S (``adopter`` given), the adopter may answer: never the
+    destination (the move never commits), never any other node, and the adopter only for an
+    answer read at or after the end of the assignment, since it may serve only once adopted,
+    which the driver asks after the assignment. The adopter is judged by when its answer was
+    read, not by the first send, so a call sent before the kill and answered afterwards by
+    the adopter too early is caught; a 200 from any other node fails whatever its times.
+
+    What stays ambiguous: an answer of the adopter served just before the assignment's end
+    but read after it, within the client's read delay, is not caught; an answer of the
+    source read after the kill is accepted, as an answer in transit (the source is dead)."""
+    out = []
+    for call in served:
+        node = call["node"]
+        if node == source:
+            continue
+        if adopter is not None and node == adopter and t_assign_end_ns is not None \
+                and call["t_end_ns"] >= t_assign_end_ns:
+            continue
+        out.append(call)
+    return out
+
+
+def g7_source_lost(c: Dict[str, Any]) -> Verdict:
+    """G7 for F11-S: the source was killed in the cutover; ``n4``, started on its data, is
+    the only node that may serve the graph afterwards, and only after ``assign-adoption``.
+
+    ``c``: ``graph``, ``source``, ``destination``, ``adopter``, ``epoch_move`` (the move
+    record's epoch), ``t_kill_ns``; ``early_adopt`` (``{"status", "code"}`` of the adopt sent
+    before any assignment); ``assign`` (``{"exit", "lines"}``); ``adopt``; ``second_adopt``
+    (the adopt sent afterwards to the destination); ``final`` (the catalog: ``owner``,
+    ``claim``, ``epoch``, ``move``); ``destination_stats`` (status of a stats read of the
+    graph on the destination at the end); ``events`` (applied audit events, all nodes);
+    ``served`` (the load's 200 answers of the graph, ``served_wrongly``).
+
+    FAIL if the early adopt was not refused with 409; if ``assign-adoption`` did not exit 0
+    naming the source as lost owner with ``excluded: complete``; if the adopt did not answer
+    200; if the second adopt was not refused with 409; if the catalog does not name the
+    adopter as owner and claim holder at an epoch above the move's, or still shows the move;
+    if any node but the adopter took the graph after the kill (a claim, a creation, an
+    adoption or the destination's takeover: a second owner), or the adopter took it before
+    the assignment; if the destination still serves the graph, or a call (a read included)
+    was answered by a node that must not serve it (``served_wrongly``); if
+    ``assign-adoption`` returned in less than the exclusion's wait (10.1 s), on which ADR 0051
+    rests. The adopter's ownership events and answers are compared with the end of the
+    assignment. INCONCLUSIVE if a field is missing, or no answered call of the graph was
+    found at all (an empty input never passes). Linear."""
+    need = ("early_adopt", "assign", "adopt", "second_adopt", "final", "destination_stats")
+    missing = [k for k in need if c.get(k) is None]
+    if not c.get("served"):
+        missing.append("served (no answered call of the graph was found)")
+    if missing:
+        return verdict("G7", None, {"case": "F11-S", "missing": missing})
+    fails = []
+    if c["early_adopt"]["status"] != 409:
+        fails.append({"rule": "adopt before the assignment refused with 409",
+                      "got": c["early_adopt"]})
+    lines = c["assign"].get("lines") or {}
+    if c["assign"]["exit"] != 0 or lines.get("excluded") != "complete" \
+            or lines.get("lost_owner") != c["source"]:
+        fails.append({"rule": "assign-adoption exits 0, lost_owner = source, excluded: complete",
+                      "got": c["assign"]})
+    took = c["assign"].get("t_end_ns", 0) - c["assign"].get("t_start_ns", 0)
+    if took < EXCLUSION_WAIT_NS:
+        fails.append({"rule": "assign-adoption waits the exclusion (10.1 s) before it returns",
+                      "took_s": took / 1e9})
+    if c["adopt"]["status"] != 200:
+        fails.append({"rule": "adopt answers 200", "got": c["adopt"]})
+    if c["second_adopt"]["status"] != 409:
+        fails.append({"rule": "a second adopt is refused with 409", "got": c["second_adopt"]})
+    final = c["final"]
+    if final.get("owner") != c["adopter"] or final.get("claim") != c["adopter"] \
+            or final.get("epoch") is None or int(final["epoch"]) <= int(c["epoch_move"]) \
+            or final.get("move"):
+        fails.append({"rule": "the adopter owns and holds the graph above the move's epoch, "
+                              "with no move left", "got": final})
+    taken = _after(c["events"], c["graph"], c["t_kill_ns"], OWNERSHIP_EVENTS)
+    others = [e for e in taken if e["node"] != c["adopter"]]
+    if others:
+        fails.append({"rule": "no other node takes the graph after the kill", "got": others[:5]})
+    t_assign = c["assign"].get("t_end_ns")
+    early = [e for e in taken if e["node"] == c["adopter"]
+             and (t_assign is None or e["t_ns"] < t_assign)]
+    if early:
+        fails.append({"rule": "the adopter takes the graph only after the assignment",
+                      "got": early[:5]})
+    if c["destination_stats"] == 200:
+        fails.append({"rule": "the destination no longer serves the graph",
+                      "got": c["destination_stats"]})
+    wrong = served_wrongly(c["served"], c["source"], c["destination"], c["adopter"], t_assign)
+    if wrong:
+        fails.append({"rule": "only the adopter serves the graph after the kill, and only "
+                              "after the assignment", "count": len(wrong), "got": wrong[:5]})
+    return verdict("G7", not fails, {"case": "F11-S", "graph": c["graph"], "violations": fails})
+
+
+def g7_destination_lost(c: Dict[str, Any]) -> Verdict:
+    """G7 for F11-D: the destination was killed in the cutover; no operator acts. The source
+    must abort within ``F11D_ABORT_S`` of the cutover event, keep the graph at the move's
+    epoch, and acknowledge a write within ``F11D_SERVE_S`` of the abort.
+
+    ``c``: ``graph``, ``source``, ``destination``, ``epoch_move``, ``t_cutover_ns`` (the
+    watch's receipt of the cutover; the bound started earlier, so this is lenient only by
+    the watch's delivery delay), ``t_kill_ns``, ``watch`` (the record's transitions),
+    ``events`` (applied audit events), ``final`` (catalog), ``acks`` (the load's
+    acknowledgment log for this graph, ``node_name`` included), ``t_load_end_ns`` (when the
+    load that writes the graph stopped), ``served`` (the load's 200 answers of the graph).
+
+    FAIL if the move committed (a commit event, or the record ``committed``); if the source
+    logged no applied ``move_abort`` within the limit; if any node took the graph after the
+    kill (no new claim is allowed: the epoch stays); if the catalog does not name the source
+    as owner and claim holder at the move's epoch with no move left; if the destination
+    acknowledged a write after the cutover; if a node other than the source answered a call
+    of the graph; if the source's first write acknowledged after the cutover (counting only
+    a write sent after the cutover event, or first refused with ``graph_moving``) came later
+    than the limit after the abort, or none came although the load kept writing past the
+    limit. INCONCLUSIVE if no such write was acknowledged and the load stopped before the
+    limit, or no answered call of the graph was found at all. Linear."""
+    fails = []
+    g, t_cut = c["graph"], c["t_cutover_ns"]
+    commits = [e for e in c["events"] if e["graph"] == g and e["event"] == "move_commit"
+               and e["t_ns"] >= t_cut]
+    if commits or any(w.get("state") == "committed" for w in c["watch"]):
+        fails.append({"rule": "the move does not commit", "got": commits[:3]})
+    aborts = sorted((e for e in c["events"] if e["graph"] == g and e["event"] == "move_abort"
+                     and e["node"] == c["source"] and e["t_ns"] >= t_cut),
+                    key=lambda e: e["t_ns"])
+    t_abort = aborts[0]["t_ns"] if aborts else None
+    abort_s = (t_abort - t_cut) / 1e9 if t_abort is not None else None
+    if abort_s is None or abort_s > F11D_ABORT_S:
+        fails.append({"rule": f"the source aborts within {F11D_ABORT_S} s of the cutover",
+                      "abort_s": abort_s})
+    taken = _after(c["events"], g, c["t_kill_ns"], OWNERSHIP_EVENTS)
+    if taken:
+        fails.append({"rule": "no node takes the graph after the kill", "got": taken[:5]})
+    final = c["final"]
+    if final.get("owner") != c["source"] or final.get("claim") != c["source"] \
+            or final.get("epoch") is None or int(final["epoch"]) != int(c["epoch_move"]) \
+            or final.get("move"):
+        fails.append({"rule": "the source owns and holds the graph at the move's epoch, "
+                              "no move left", "got": final})
+    acked = [a for a in c["acks"] if a["graph"] == g and a["status"] == "acked"]
+    by_destination = [a for a in acked if a.get("node_name") == c["destination"]
+                      and a["t_ack_ns"] > t_cut]
+    if by_destination:
+        fails.append({"rule": "the destination acknowledges nothing after the cutover",
+                      "count": len(by_destination)})
+    wrong = served_wrongly(c.get("served") or [], c["source"], c["destination"])
+    if wrong:
+        fails.append({"rule": "only the source serves calls of the graph",
+                      "count": len(wrong), "got": wrong[:5]})
+    serve_s = None
+    inconclusive = None if c.get("served") else "no answered call of the graph was found"
+    if t_abort is not None:
+        # The source admits writes again when it reads the abort, just before it clears the
+        # record and logs ``move_abort``: its first write acknowledged after the cutover
+        # event counts, also one a little before that log line. Only a write sent after the
+        # cutover event, or refused with ``graph_moving`` first (``moving`` > 0), shows that
+        # the source serves again: one admitted before the cutover and answered just after
+        # the watch's receipt does not.
+        after = sorted(a["t_ack_ns"] for a in acked if a.get("node_name") == c["source"]
+                       and a["t_ack_ns"] > t_cut
+                       and (a["t_send_ns"] > t_cut or int(a.get("moving") or 0) > 0))
+        serve_s = (after[0] - t_abort) / 1e9 if after else None
+        limit_ns = t_abort + int(F11D_SERVE_S * 1e9)
+        if serve_s is not None and serve_s > F11D_SERVE_S:
+            fails.append({"rule": f"a write acknowledged within {F11D_SERVE_S} s of the abort",
+                          "serve_s": serve_s})
+        elif serve_s is None and c["t_load_end_ns"] > limit_ns:
+            fails.append({"rule": f"a write acknowledged within {F11D_SERVE_S} s of the abort",
+                          "serve_s": None})
+        elif serve_s is None:
+            inconclusive = "the load stopped before the serve limit"
+    detail = {"case": "F11-D", "graph": g, "abort_s": abort_s, "serve_s": serve_s,
+              "violations": fails}
+    if fails:
+        return verdict("G7", False, detail)
+    if inconclusive:
+        return verdict("G7", None, {**detail, "reason": inconclusive})
+    return verdict("G7", True, detail)
 
 
 def summary(verdicts: Sequence[Verdict]) -> Dict[str, Any]:

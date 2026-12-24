@@ -3,7 +3,7 @@
 **Status: APPROVED, 2026-12-24, not frozen.** Drafted 2026-12-20 for
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
 approved as written by the maintainer on 2026-12-24 (section 10), then amended by
-amendment A1 of 2026-12-24 (section 11). Nothing has been collected. The smoke, the freeze and each collection window still need their own
+amendment A1 of 2026-12-24 (section 11) and amendment A2 of 2026-12-24 (section 12). Nothing has been collected. The smoke, the freeze and each collection window still need their own
 go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
 labelled with its source; none is a result.
 
@@ -19,7 +19,8 @@ consistency contract.
   three-member etcd **3.5 and 3.6**, with fault injection, under client load, and
   through the upgrade from layout 1 written by v1.7.0.
 - Ten blocks, L0 to L9. Every gate is declared below before any collection.
-- About **8.2 h of collection** with amendment A1's scenario F10, cap **9.5 h** (unchanged), in **six windows of at most 90 min**,
+- About **9.0 h of collection** with amendment A1's scenario F10 and amendment A2's
+  scenario F11, cap **9.5 h** (unchanged), in **eight windows of at most 80 min** (A2.3),
   on any days before the gate deadline of 2027-01-21 (section 7).
 - About **14 GB peak** extra disk, start threshold **30 GB free**, stop floor **15 GB**
   (section 8).
@@ -294,10 +295,11 @@ Estimates; sources in brackets.
 | L8 | 10 min | 20 min |
 | L9 and setup between blocks | | 20 min |
 | L4 F10 (amendment A1), 2 seeds × 5 min | 10 min | 20 min |
-| **Collection** | | **about 8.2 h** (490 min) |
+| L4 F11 (amendment A2), 2 cases × 2 seeds × 6 min | 24 min | 48 min |
+| **Collection** | | **about 9.0 h** (538 min) |
 
-Six windows of at most 90 min (W1: L1; W2: L2 and L3; W3 and W4: L4, one version each;
-W5: L6; W6: L5, L7, L8 and any repetition). **Cap: 9.5 h.** If the projected total passes the cap,
+Eight windows of at most 80 min, as amendment A2 sets them (A2.3; before A2: six windows
+of at most 90 min). **Cap: 9.5 h.** If the projected total passes the cap,
 collection stops and the maintainer decides. Windows yield to the benchmark campaign's
 scheduled windows (knotrel-benchmarks#15) through the host lock.
 
@@ -456,6 +458,16 @@ change any of them before the freeze.
   that could not be read, or a read without its send or answer time, makes G8
   INCONCLUSIVE, even if a later read succeeds. A step that did not test its case is
   INCONCLUSIVE; a G8 FAIL is never lowered by it.
+- **F11 (amendment A2):** the adopter of F11-S is `n4`, started on a copy of the source's
+  data, as in F8, because ADR 0051 adopts the lost owner's own data; `assign-adoption`
+  itself excludes the source, so the check before the exclusion is an `adopt` before any
+  assignment (409). F11-S also adopts the source's other graphs to `n4`, so every graph has
+  an owner to verify. F11-D restarts the destination 15 s after the kill, so its other
+  graphs serve again. The cutover's time is the watch's receipt of the transition, later
+  than etcd's commit of it by the watch's delivery delay on the same host, so L-abort is
+  lenient by that delay. A node killed outside the cutover is restarted as in F5 and its
+  try is judged by G1 to G6 only. G7 also fails a read of the moved graph answered by a
+  node that must not serve it (the request log's answering node), not only a write.
 - **A fault that did not apply** (a move or drain refused, a drain not finished, a move with
   no takeover by its destination) makes the observation INCONCLUSIVE.
 - **L5:** `backup_digest` of `upgrade-layout status` covers the layout-1 keys only, so it
@@ -472,3 +484,126 @@ change any of them before the freeze.
   `admin/layout` and the stage of `admin/upgrade`), makes the run INCONCLUSIVE, to be
   repeated. The early node must also leave every key under `/knotrel/` unchanged.
 
+## 12. Amendment A2 (2026-12-24)
+
+**Approved by the maintainer on 2026-12-24**, in the release session for 1.8.0. The
+question asked was "Approvi il testo della ADR 0051, la firma del nodo per gli spostamenti
+e l'aggiunta della nuova prova con le 8 finestre al piano della 1.8.0?" ("Do you approve
+the text of ADR 0051, the node's signature for moves, and adding the new test with the 8
+windows to the 1.8.0 plan?"). Answer: "approvo". What the coordinator described with it:
+scenario F11 with two repetitions per case, eight windows of at most 80 minutes each, about
+9 hours in total within the unchanged 9.5-hour cap, and that the approval starts no
+measurement. It does not cover the smoke, the freeze or any collection window.
+
+The approval covers the scenario with its two cases, two seeds per case and etcd version,
+the eight windows and the time total. The detailed rules below (how the kill is aimed, the
+checks of each case, the limits of A2.2) are written from the proposal that went with the
+question; like the clarifications of A1.3, they are shown again with the freeze request,
+and the maintainer may change any of them before the freeze.
+
+### A2.1 Scenario F11: a node lost during a move's cutover (approved; details shown again)
+
+F8 and F9 adopt graphs whose owner was lost while it served. F11 loses a node while a move
+of one of its graphs is in its **cutover**, the state that
+[ADR 0051](https://github.com/knotrel/knotrel/blob/4c8fae8808c74e5f30ae549de2e346b8509cc81c/docs/architecture/0051-adoption-over-an-excluded-holders-cutover.md)
+(adoption over an excluded holder's cutover) covers. L4's setup and load, plus `n4`. One
+graph is moved from its owner (the source) to another node (the destination), while a
+second load segment writes to it (2 clients, 20 % reads).
+
+**Aiming the kill.** An etcd watch, as root, on the source's migration records records every
+transition of the moved graph's record with its revision and its receipt time
+(`move-watch.jsonl`; the record's transfer token is never stored). The node is killed
+(`SIGKILL`) as soon as the watch reports the record in `cutover`. The kill counts only if it
+landed in the cutover: the last transition received before the kill is `cutover`, the
+record is still in `cutover` 1 s after the kill, and no node logged the graph's
+`move_commit` or `move_takeover` before it. Otherwise the killed node is restarted and
+another graph is tried, at most 3 times; with no try in the cutover the observation is
+INCONCLUSIVE, never PASS. At least one write to the moved graph must also be acknowledged in
+the 2 s before the cutover event, otherwise INCONCLUSIVE.
+
+**F11-S, the source is lost** (ADR 0051's adoption):
+1. The source is killed in the cutover. `n4` is started on a copy of its data.
+2. `POST .../adopt` on `n4` before any assignment must be refused with 409.
+3. `cluster assign-adoption <graph> n4 --yes` (which excludes the source, waits 10.1 s and
+   writes the adoption record, per the final ADR 0051) must exit 0 with `lost_owner` the
+   source and `excluded: complete`, and must take at least the 10.1 s wait on which ADR
+   0051's safety rests; `adopt` on `n4` must answer 200; a second `adopt`, on
+   the destination, must be refused with 409. The source's other graphs are adopted by `n4`
+   as in F8.
+
+Expected: **G1** on the adopted copy (every acknowledged write, including those of the 2 s
+before the cutover and after the adoption); **G7**: `n4` alone owns and holds the graph, at
+an epoch above the move's, with no move left in the catalog; no other node takes the graph
+after the kill (no takeover by the destination); `n4` takes it only after the assignment
+has ended; only the source (before the kill) and `n4` answer calls of the graph, reads
+included, and `n4` only with an answer read after the assignment ended (judged by when the
+answer was read, so a call first sent before the kill is covered too); no answered call of
+the graph at all is INCONCLUSIVE; **G2, G3, G5, G6** as in L4,
+G5's window for the source from the kill to the end of the load segment that still sends to
+it.
+
+**F11-D, the destination is lost** (no operator command): the destination is killed in the
+cutover and restarted 15 s later. Expected: the source ends the move without a commit,
+within **L-abort**, keeps the graph **at the move's epoch** (no new claim by any node), and
+acknowledges a write within **L-serve** (A2.2); the destination acknowledges nothing and
+answers no call of the graph; the catalog names the source as owner and claim holder with
+no move left; no answered call of the graph at all is INCONCLUSIVE; **G1** on the
+source; **G2, G3, G5, G6** as in L4, G5's window for the destination from the kill to its
+first `/health` 200 after the restart.
+
+**Seeds:** 1801 and 1802 for each case and each etcd version (D1), 8 observations.
+
+### A2.2 F11-D's limits and where they come from (shown again with the freeze request)
+
+Fixed now from the candidate's declared settings, read on `4c8fae8` (PR 467's head of
+2026-12-24), never from a run. A value that changes on the frozen candidate changes the
+limit before the freeze, never after a run.
+
+| Term | Value | Source |
+| --- | --- | --- |
+| B, the cutover bound | 5.0 s | `KNOTREL_CLUSTER_CUTOVER_TIMEOUT_MS`, default 5000 (`ClusterSettings::DEFAULT_CUTOVER_TIMEOUT`); F11 does not set it. It starts when the source stops admitting writes, before the record reaches `cutover` ([ADR 0028](https://github.com/knotrel/knotrel/blob/4c8fae8808c74e5f30ae549de2e346b8509cc81c/docs/architecture/0028-planned-migration-and-bounded-cutover.md) decision 5) |
+| The source's next read of the record after the bound | ≤ 0.2 s | `FOLLOW_EVERY` (200 ms), `migration/source.rs` |
+| The abort and the clearing of the record on etcd, then the `move_abort` audit line | ≤ 1.0 s | Declared allowance: F11 runs no etcd fault, and each is one transaction |
+| **L-abort** = B + 0.2 + 1.0 | **6.2 s** | from the watch's receipt of `cutover` to the source's applied `move_abort` |
+| `Retry-After` of a write refused during the cutover | 5 s | `retry_after(bound)`: B rounded up to whole seconds, at least 1 (`cluster.rs`); cluster-probe waits exactly that long before resending |
+| One write after the resend | ≤ 1.0 s | Declared allowance, as above |
+| **L-serve** = 5 + 1.0 | **6.0 s** | from the `move_abort` line to the source's first write acknowledged after the cutover event that was sent after that event or first refused with `graph_moving`; a write admitted before the cutover and answered just after it does not count |
+
+A commit, no abort, a later abort or a later first write fails F11-D. If no write was
+acknowledged and the load had already stopped by then, F11-D is INCONCLUSIVE.
+
+### A2.3 Time and the eight windows (approved)
+
+About 6 min per observation (a move under load, the landing check, then the adoption or the
+cutover bound): **48 min** for the 8 observations. Total collection about **9.0 h**
+(538 min), within the unchanged **cap of 9.5 h** (570 min). L4 is split in two windows per
+etcd version, so no window passes 80 min; each window holds whole scenarios for one etcd
+version (or whole blocks), so it can be repeated on its own. Times are this plan's
+estimates (section 7), not results.
+
+| Window | Content | etcd | Time |
+| --- | --- | --- | --- |
+| W1 | L1: 3 × layout-2 suite + 3 × stall suite | both | 80 min |
+| W2 | L2 model gate; L3 replay of 1,000 seeds per version | both | 70 min |
+| W3a | L4 F1–F5 (2 seeds each, 4.5 min) and F10 (2 seeds, 5 min) | 3.6.5 | 55 min |
+| W3b | L4 F6–F9 (2 seeds each, 4.5 min) and F11-S, F11-D (2 seeds each, 6 min) | 3.6.5 | 60 min |
+| W4a | as W3a | 3.5.21 | 55 min |
+| W4b | as W3b | 3.5.21 | 60 min |
+| W5 | L6: 3.6.5 full, 3.5.21 short | both | 80 min |
+| W6 | L5 (both versions), L7, L8, L9 host checks | both | 75 min |
+| **Sum** | | | **535 min (8.9 h)** |
+
+- Section 7's total of 538 min keeps its rounding of L4 (165 min for 162).
+- Against the cap this leaves about 32 min for repetitions; a repetition is a whole window
+  or goes into W6's remaining time.
+- The builds and tooling check (45 min) stay outside the windows, as in section 7.
+- F7 to F9 and F11 need `n4` and share W3b and W4b; F10 needs no adoption node and sits
+  with F1 to F5.
+
+### A2.4 Commands
+
+`run_l2q_l4.py --scenario F11-S` and `--scenario F11-D`
+([TOOLS.md](TOOLS.md#f11-a-node-lost-during-a-cutover-amendment-a2)), gates in
+`l2q_oracle.py` (`f11_landing`, `f11_applied`, `g7_source_lost`, `g7_destination_lost`).
+They are checked by a development run on the release candidate before the freeze; until
+then F11 cannot be collected.
