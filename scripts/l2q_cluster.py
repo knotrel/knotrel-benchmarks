@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cli_paths  # noqa: E402
 import run_v130q_snapshot as n1  # noqa: E402  (frozen: only imported)
 
 ROOT_PASSWORD = "root-test-password"   # fixed by the hooks of etcd-layout2-check.sh
@@ -63,7 +64,13 @@ class Evidence:
     """The evidence directory of one block run."""
 
     def __init__(self, root: Path) -> None:
-        self.root = root
+        # The drivers confine --out at parsing (cli_paths.confined); it is checked again here,
+        # where the directory is created, so no caller can write outside the allowed roots.
+        resolved = os.path.realpath(root)
+        if not any(resolved == r or resolved.startswith(r + os.sep)
+                   for r in cli_paths.allowed_roots()):
+            raise InfrastructureFailure(f"evidence directory {root} is outside the allowed roots")
+        self.root = Path(resolved)
         self.root.mkdir(parents=True, exist_ok=True)
         self.secrets = root / "secrets"
         self.secrets.mkdir(exist_ok=True)

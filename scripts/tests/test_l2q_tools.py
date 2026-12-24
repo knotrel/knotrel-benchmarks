@@ -8,6 +8,7 @@ import random
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -73,11 +74,18 @@ class Harness(unittest.TestCase):
                                                  'knotrel_cluster_x{node="n1"}': 2.5})
 
     def test_evidence_keeps_secrets_apart(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": tmp}):
             ev = h.Evidence(Path(tmp) / "ev")
             secret = ev.secret("n1-etcd-password")
             self.assertEqual(oct(os.stat(secret).st_mode & 0o777), "0o600")
             self.assertEqual(len(secret.read_text()), 48)
+
+    def test_evidence_outside_the_allowed_roots_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": ""}):
+            with self.assertRaises(h.InfrastructureFailure):
+                h.Evidence(Path(tmp) / "ev")
             ev.command(["knotrel-server", "cluster", "provision", "n1"],
                        {"KNOTREL_OPERATOR_ETCD_PASSWORD_FILE": str(secret)}, note="op")
             ev.seed("load", 7)
