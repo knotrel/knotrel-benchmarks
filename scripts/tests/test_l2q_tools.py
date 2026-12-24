@@ -230,6 +230,43 @@ class F10Plan(unittest.TestCase):
                          [{"fault": "import-kill", "node": "n2", "start_ns": 10, "end_ns": 20}])
 
 
+
+class F11Driver(unittest.TestCase):
+    def test_f11_schedules(self):
+        for scenario, case in (("F11-S", "S"), ("F11-D", "D")):
+            plan = l4.fault_plan(scenario, 1801)
+            self.assertEqual([s["action"] for s in plan], ["cutover-kill"])
+            self.assertEqual(plan[0]["case"], case)
+            self.assertEqual(len(plan[0]["picks"]), l4.F11_TRIES)
+            self.assertEqual(plan, l4.fault_plan(scenario, 1801))
+
+    def test_watch_events_drop_the_token(self):
+        import base64
+        import json
+        value = {"v": 1, "kind": "migration", "token": "cd" * 32,
+                 "record": {"v": 1, "graph": "g1", "source": "n1", "destination": "n2",
+                            "epoch": 4, "state": "cutover", "position": 77}}
+        b64 = lambda raw: base64.b64encode(raw.encode()).decode()  # noqa: E731
+        line = json.dumps({"Header": {"revision": 9}, "Events": [
+            {"kv": {"key": b64("/knotrel/n/n1/migrations/g1"), "mod_revision": 9,
+                    "value": b64(json.dumps(value))}},
+            {"type": 1, "kv": {"key": b64("/knotrel/n/n1/migrations/g1"),
+                               "mod_revision": 10}}]})
+        events = l4.watch_events(line)
+        self.assertEqual([e["state"] for e in events], ["cutover", None])
+        self.assertEqual(events[0]["revision"], 9)
+        self.assertNotIn("cd" * 32, json.dumps(events))
+        self.assertEqual(l4.watch_events("not json"), [])
+
+    def test_cutover_kill_windows(self):
+        faults = [{"action": "cutover-kill", "t_end_ns": 99, "tries": [
+            {"killed": "n1", "t_kill_ns": 10, "t_window_end_ns": 20},
+            {"killed": "n2"},
+            {"killed": "n3", "t_kill_ns": 30}]}]
+        self.assertEqual(l4.fault_windows(faults), [
+            {"fault": "cutover-kill", "node": "n1", "start_ns": 10, "end_ns": 20},
+            {"fault": "cutover-kill", "node": "n3", "start_ns": 30, "end_ns": 99}])
+
 if __name__ == "__main__":
     unittest.main()
 

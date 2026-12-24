@@ -2,12 +2,13 @@
 """Block L4 of the v1.8.0 layout-2 qualification: three nodes under load, with faults.
 
     run_l2q_l4.py --server-bin BIN --cluster-probe-bin BIN --knotrel-dir DIR --out DIR
-        --etcd v3.6.5|v3.5.21 --scenario F1..F10 --seed S [--profile full|smoke]
+        --etcd v3.6.5|v3.5.21 --scenario F1..F10|F11-S|F11-D --seed S [--profile full|smoke]
         [--base-port 25940] [--g5-amendment A1|none]
     run_l2q_l4.py --print-plan --scenario F3 --seed S
 
 Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L4, and amendment A1
-(section 11: G5 windows, scenario F10); gates G1 to G8 in ``l2q_oracle.py``. One invocation is one observation: one scenario, one seed, one etcd
+(section 11: G5 windows, scenario F10) and A2 (section 12: scenario F11); gates G1 to G8
+in ``l2q_oracle.py``. One invocation is one observation: one scenario, one seed, one etcd
 version, on a fresh cluster. Outputs in ``--out``: ``COMMANDS.txt``, ``SEEDS.txt``,
 ``record.json`` (provenance, timeline, fault times), ``faults.json`` (the seeded schedule),
 ``load-*/`` (cluster-probe ack and request logs and summary), ``polls.jsonl``,
@@ -35,6 +36,17 @@ import to an excluded node (``n4``, which owns the sixth graph). A sampler reads
 their owner every 100 ms (``import-samples.jsonl``) for G8, all or nothing; ``imports.json``
 records every step.
 
+**F11** (amendment A2, a node lost during a move's cutover): one graph is moved from its
+owner (the source) to another node (the destination) while a second load segment writes to
+it. An etcd watch on the source's migration record (``move-watch.jsonl``, transfer token
+dropped) triggers a SIGKILL as soon as the record enters ``cutover``: of the source in
+F11-S, of the destination in F11-D. The kill counts only if it landed in the cutover
+(``l2q_oracle.f11_landing``); otherwise the node is restarted and another graph is tried, at
+most 3 times. F11-S then starts ``n4`` on the source's data, checks that ``adopt`` is refused
+before any assignment, runs ``assign-adoption`` and ``adopt`` on ``n4`` (and for every other
+graph of the source, as F8 does), and checks that a second ``adopt`` on the destination is
+refused. F11-D runs no operator command and restarts the destination 15 s after the kill.
+
 **Timeline**: warm-up, the fault schedule (``fault_plan``), healing, then the load stops,
 G6 is checked, and every graph is verified on its owner. The poller (``l2q_cluster.Poller``)
 runs from the end of the build to the end of verification.
@@ -47,6 +59,7 @@ seed; ``COMMANDS.txt`` lists every command with its variables.
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import json
 import random
@@ -65,7 +78,7 @@ import l2q_import as imp  # noqa: E402
 import l2q_oracle as o  # noqa: E402
 from cli_paths import confined, confined_directory, confined_executable  # noqa: E402
 
-SCENARIOS = ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10")
+SCENARIOS = ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11-S", "F11-D")
 GRAPH_SEED = 5_000_001
 NODES = ("n1", "n2", "n3")
 PROFILES = {
@@ -87,6 +100,13 @@ MIN_FREE_GB = 15
 IMPORT_SLOTS = 6
 #: F10: how long after a restart the driver waits for the imported graph to be readable.
 IMPORT_READ_S = 60.0
+#: F11: tries to land a kill in a cutover, each on another graph.
+F11_TRIES = 3
+#: F11-D: the destination is restarted this long after its kill (above the 12.2 s that the
+#: abort and serve limits add up to).
+F11D_RESTART_S = 15.0
+#: F11: the extra load segment on the moved graph: clients and read share.
+F11_EXTRA_CLIENTS, F11_EXTRA_READ_PCT = 2, 20
 
 
 # --- Fault schedules (pure) -----------------------------------------------------------------
@@ -136,6 +156,9 @@ def fault_plan(scenario: str, seed: int, nodes: Sequence[str] = NODES) -> List[D
     if scenario == "F9":
         return [{"at_s": jitter, "action": "adoption-race", "pick": rng.randrange(1 << 30),
                  "candidates": ["n4", "n5"]}]
+    if scenario in ("F11-S", "F11-D"):
+        return [{"at_s": jitter, "action": "cutover-kill", "case": scenario[-1],
+                 "picks": [rng.randrange(1 << 30) for _ in range(F11_TRIES)]}]
     if scenario == "F10":
         return [{"at_s": jitter, "action": "import", "slot": 0},
                 {"at_s": jitter + 10, "action": "import-moving", "slot": 1},
@@ -153,7 +176,9 @@ class Load:
     """One segment of ``cluster-probe load``, stopped with its stop file."""
 
     def __init__(self, ev: h.Evidence, probe: Path, tag: str, nodes: Sequence[h.Node],
-                 graphs: Sequence[str], n: int, seed: int, clients: int) -> None:
+                 graphs: Sequence[str], n: int, seed: int, clients: int,
+                 read_pct: int = 90, extra: bool = False) -> None:
+        self.extra = extra
         self.dir = ev.root / f"load-{tag}"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.ack, self.requests = self.dir / "ack.jsonl", self.dir / "requests.csv"
@@ -163,7 +188,7 @@ class Load:
                 "--graphs", ",".join(graphs), "--n", str(n), "--seed", str(seed),
                 "--duration-s", "3600", "--ack-log", str(self.ack),
                 "--request-log", str(self.requests), "--stop-file", str(self.stop_file),
-                "--mixed", str(clients), "--read-pct", "90", "--batch", "64",
+                "--mixed", str(clients), "--read-pct", str(read_pct), "--batch", "64",
                 "--read-batch", "8", "--graph-seed", str(GRAPH_SEED), "--start", "random"]
         ev.command(argv, note=f"load segment {tag}")
         self.stderr = (self.dir / "stderr.txt").open("w")
@@ -215,6 +240,23 @@ def transport_calls(path: Path, names: Sequence[str]) -> List[Dict[str, Any]]:
     return out
 
 
+def served_calls(path: Path, names: Sequence[str], graph: str) -> List[Dict[str, Any]]:
+    """F11: the calls of one segment's request log for ``graph`` answered 200 (reads and
+    writes), with the answering node by name."""
+    if not path.exists():
+        return []
+    out = []
+    with path.open() as handle:
+        for row in csv.DictReader(handle):
+            node = int(row.get("node") or -1)
+            if row["graph"] != graph or row["status"] != "200" or not 0 <= node < len(names):
+                continue
+            start = int(row["t_start_ns"])
+            out.append({"kind": row["kind"], "node": names[node], "t_start_ns": start,
+                        "t_end_ns": start + int(row["lat_ns"])})
+    return out
+
+
 def fault_windows(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Amendment A1's windows, from recorded events: the node a fault took away and the
     interval during which a call to it may end without an HTTP answer.
@@ -225,6 +267,9 @@ def fault_windows(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
       segment that still sent to the node (later segments leave it out).
     * ``adoption-race`` (F9): from the SIGKILL to the end of that load segment.
     * ``import-kill`` (F10): from the SIGKILL of the owner to its first ``/health`` 200.
+    * ``cutover-kill`` (F11), per try: from the SIGKILL to the restarted node's first
+      ``/health`` 200, or, for the source of F11-S, to the end of the load segment that still
+      sent to it.
     """
     out = []
     for f in faults:
@@ -242,6 +287,12 @@ def fault_windows(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
         elif a == "adoption-race":
             out.append({"fault": a, "node": f["node"], "start_ns": f["t_kill_ns"],
                         "end_ns": f["t_segment_end_ns"]})
+        elif a == "cutover-kill":
+            for t in f.get("tries", []):
+                if t.get("t_kill_ns") is not None:
+                    end = t.get("t_window_end_ns") or f["t_end_ns"]
+                    out.append({"fault": a, "node": t["killed"], "start_ns": t["t_kill_ns"],
+                                "end_ns": end})
     return out
 
 
@@ -255,6 +306,84 @@ def merge_counts(tables: Sequence[Dict[str, Any]]) -> Dict[str, int]:
 
 
 # --- One observation ------------------------------------------------------------------------
+
+def watch_events(line: str) -> List[Dict[str, Any]]:
+    """The migration transitions in one line of ``etcdctl watch -w json``: ``{"revision",
+    "key", "state", "graph", "source", "destination", "epoch", "position"}`` per event,
+    ``state`` ``None`` for a deletion. The value goes through ``l2q_oracle.migration_view``,
+    so the transfer token is never kept. Lines that are not JSON give nothing."""
+    try:
+        doc = json.loads(line)
+    except ValueError:
+        return []
+    out = []
+    for event in doc.get("Events") or doc.get("events") or []:
+        kv = event.get("kv") or {}
+        key = base64.b64decode(kv.get("key", "")).decode("utf-8", "replace")
+        revision = kv.get("mod_revision")
+        if event.get("type") in (1, "DELETE"):
+            out.append({"revision": revision, "key": key, "state": None})
+            continue
+        try:
+            value = json.loads(base64.b64decode(kv.get("value", "")))
+        except ValueError:
+            value = None
+        view = o.migration_view(value)
+        if view is not None:
+            out.append({"revision": revision, "key": key, **view})
+    return out
+
+
+class MoveWatch(threading.Thread):
+    """F11: ``etcdctl watch`` as root on the source's migration records, from the revision
+    read just before the move. Every transition of the moved graph's record is appended to
+    ``move-watch.jsonl`` with its receipt time; ``on_cutover()`` runs once, in this thread,
+    as soon as the record reaches ``cutover``."""
+
+    def __init__(self, etcd: h.Etcd, out: Path, source: str, graph: str,
+                 on_cutover: Callable[[], None]) -> None:
+        super().__init__(daemon=True)
+        prefix = f"/knotrel/n/{source}/migrations/"
+        done = etcd.ctl("get", prefix, "--prefix", "--keys-only", "-w", "json")
+        head = json.loads(done.stdout or "{}")
+        revision = int((head.get("header") or head.get("Header") or {}).get("revision", 0))
+        argv = etcd.ctl_argv("watch", prefix, "--prefix", "--rev", str(revision + 1),
+                             "-w", "json")
+        etcd.ev.command(argv, note="F11 move watch")
+        self.proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     text=True)
+        self.graph, self.on_cutover, self.file = graph, on_cutover, out.open("a")
+        self.events: List[Dict[str, Any]] = []
+        self.fired = threading.Event()
+        self.ended = threading.Event()
+
+    def run(self) -> None:
+        assert self.proc.stdout is not None
+        for line in self.proc.stdout:
+            t = time.time_ns()
+            for e in watch_events(line):
+                if e.get("graph") not in (None, self.graph) or \
+                        (e["state"] is None and not e["key"].endswith(self.graph)):
+                    continue
+                record = {"t_ns": t, **e}
+                self.events.append(record)
+                self.file.write(json.dumps(record) + "\n")
+                self.file.flush()
+                if e["state"] == "cutover" and not self.fired.is_set():
+                    self.fired.set()
+                    self.on_cutover()
+                if e["state"] in ("committed", "aborted", None):
+                    self.ended.set()
+
+    def stop(self) -> None:
+        self.proc.terminate()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        self.join(timeout=10)
+        self.file.close()
+
 
 class ImportSampler(threading.Thread):
     """F10: reads the stats of every imported graph on its owner every ``period`` (G8). The
@@ -417,8 +546,24 @@ class Observation:
                                self.p["n"], seed, self.p["clients"]))
 
     def stop_load(self) -> None:
-        if self.loads and self.loads[-1].proc.poll() is None:
-            self.summaries.append(self.loads[-1].finish())
+        """Stops the last segment of the main load (an F11 extra segment is left alone)."""
+        main = [load for load in self.loads if not load.extra]
+        if main and main[-1].proc.poll() is None:
+            self.summaries.append(main[-1].finish())
+
+    def start_extra(self, tag: str, gid: str, nodes: Sequence[h.Node]) -> None:
+        """F11: a write-heavy segment on the moved graph alone, so writes are acknowledged
+        just before the cutover and refused writes wait during it."""
+        seed = self.args.seed * 100 + len(self.loads)
+        self.ev.seed(f"load-{tag}", seed)
+        self.loads.append(Load(self.ev, self.args.cluster_probe_bin, tag, nodes, [gid],
+                               self.p["n"], seed, F11_EXTRA_CLIENTS, F11_EXTRA_READ_PCT,
+                               extra=True))
+
+    def stop_extra(self) -> None:
+        for load in self.loads:
+            if load.extra and load.proc.poll() is None:
+                self.summaries.append(load.finish())
 
     # Faults.
     def step(self, s: Dict[str, Any]) -> None:
@@ -477,6 +622,8 @@ class Observation:
             self.adoption_race(s, record)
         elif action.startswith("import"):
             self.import_step(s, record)
+        elif action == "cutover-kill":
+            self.cutover_kill(s, record)
         else:
             raise ValueError(action)
         record["t_end_ns"] = time.time_ns()
@@ -786,6 +933,169 @@ class Observation:
                                       "steps": self.import_steps})
         return out
 
+    # F11: a node lost during a cutover (amendment A2).
+    def migration_record(self, source: str, gid: str) -> Optional[Dict[str, Any]]:
+        """The source's migration record of ``gid`` read as root (``migration_view``: no
+        token), or None when absent."""
+        done = self.etcd.ctl("get", f"/knotrel/n/{source}/migrations/{gid}", "-w", "json")
+        kvs = json.loads(done.stdout or "{}").get("kvs") or []
+        if not kvs:
+            return None
+        try:
+            return o.migration_view(json.loads(base64.b64decode(kvs[0]["value"])))
+        except ValueError:
+            return None
+
+    def node_events(self) -> List[Dict[str, Any]]:
+        return [e for node in self.nodes.values() if node.log.exists()
+                for e in o.move_events_from_log(node.log.read_text(errors="replace"))]
+
+    def restart(self, node: h.Node, t: Dict[str, Any]) -> None:
+        node.stop(signal.SIGKILL)
+        time.sleep(5.0)
+        node.spawn()
+        t["t_window_end_ns"] = node.wait("/health", 200)
+        node.wait("/ready/cluster", 200)
+
+    def cutover_kill(self, s: Dict[str, Any], record: Dict[str, Any]) -> None:
+        case = s["case"]
+        record.update({"case": case, "tries": []})
+        tried: List[str] = []
+        for pick in s["picks"]:
+            owners = {g: self.owner(g) for g in self.graphs}
+            free = [g for g in self.graphs if g not in tried]
+            gid = free[pick % len(free)]
+            tried.append(gid)
+            source = owners[gid]
+            others = [n for n in NODES if n != source]
+            destination = others[(pick >> 8) % len(others)]
+            killed = self.nodes[source if case == "S" else destination]
+            t: Dict[str, Any] = {"graph": gid, "source": source, "destination": destination,
+                                 "killed": killed.name,
+                                 "epoch_move": int(self.detail(gid)["epoch"]),
+                                 "source_graphs": [g for g, o_ in owners.items()
+                                                   if o_ == source]}
+            record["tries"].append(t)
+            self.start_extra(f"extra-{len(record['tries'])}", gid, self.running())
+            time.sleep(2.0)
+
+            def kill(node: h.Node = killed, t: Dict[str, Any] = t) -> None:
+                t["t_kill_ns"] = node.send(signal.SIGKILL)
+
+            watch = MoveWatch(self.etcd, self.ev.root / "move-watch.jsonl", source, gid, kill)
+            watch.start()
+            status, _, reply = self.nodes[source].try_req(
+                "POST", f"/v1/cluster/graphs/{gid}/move",
+                json.dumps({"destination": destination}).encode())
+            t["move"] = {"status": status, "code": reply.get("code")
+                         if isinstance(reply, dict) else None, "t_ns": time.time_ns()}
+            # A refused move never reaches the cutover: the try ends at once.
+            deadline = time.monotonic() + (60 if status == 202 else 0)
+            while time.monotonic() < deadline and not watch.fired.is_set() \
+                    and not watch.ended.is_set():
+                time.sleep(0.01)
+            if "t_kill_ns" in t:
+                killed.stop(signal.SIGKILL)
+                time.sleep(1.0)
+                t["after"] = self.migration_record(source, gid)
+            watch.stop()
+            t["watch"] = watch.events
+            t["landing"] = o.f11_landing(watch.events, t.get("t_kill_ns", 0), t.get("after"),
+                                         self.node_events(), gid) if "t_kill_ns" in t else \
+                {"landed": False, "reasons": ["the record never reached cutover"],
+                 "t_cutover_ns": None, "revision": None}
+            if t["landing"]["landed"]:
+                record["graph"], record["landed"] = gid, t
+                if case == "S":
+                    self.source_lost(t)
+                else:
+                    self.destination_lost(t)
+                return
+            # Not in the cutover: the node comes back, the move ends, and another graph is
+            # tried (the observation stays INCONCLUSIVE if no try lands).
+            self.stop_extra()
+            if "t_kill_ns" in t:
+                self.restart(killed, t)
+            self.settled(gid, lambda d: not d.get("move"))
+
+    def source_lost(self, t: Dict[str, Any]) -> None:
+        """F11-S after a kill in the cutover: ``n4`` on the source's data; ``adopt`` before
+        any assignment must be refused; then ``assign-adoption`` and ``adopt``; a second
+        ``adopt`` on the destination must be refused; the source's other graphs follow."""
+        source, gid = self.nodes[t["source"]], t["graph"]
+        n4 = self.nodes["n4"]
+        self.ev.command(["cp", "-R", str(source.data), str(n4.data)], note="F11-S copy")
+        shutil.rmtree(n4.data, ignore_errors=True)
+        shutil.copytree(source.data, n4.data, ignore=shutil.ignore_patterns("*.lock", "LOCK"))
+        n4.spawn().wait("/health", 200)
+        status, _, reply = n4.try_req("POST", f"/v1/cluster/graphs/{gid}/adopt")
+        t["early_adopt"] = {"status": status, "t_ns": time.time_ns(),
+                            "code": reply.get("code") if isinstance(reply, dict) else None}
+        self.stop_extra()
+        self.stop_load()
+        t["t_window_end_ns"] = time.time_ns()
+        self.extra["excluded"] = source.name
+        t_start = time.time_ns()
+        code, lines, err = self.op.run("assign-adoption", gid, "n4", "--yes", expect=None)
+        t["assign"] = {"exit": code, "lines": lines, "stderr": err[-500:],
+                       "t_start_ns": t_start, "t_end_ns": time.time_ns()}
+        status, _, reply = n4.try_req("POST", f"/v1/cluster/graphs/{gid}/adopt")
+        t["adopt"] = {"status": status, "t_ns": time.time_ns(),
+                      "code": reply.get("code") if isinstance(reply, dict) else None}
+        status, _, reply = self.nodes[t["destination"]].try_req(
+            "POST", f"/v1/cluster/graphs/{gid}/adopt")
+        t["second_adopt"] = {"status": status, "node": t["destination"],
+                             "code": reply.get("code") if isinstance(reply, dict) else None}
+        rest: Dict[str, Any] = {}
+        self.adopt_all([g for g in t["source_graphs"] if g != gid], "n4", source.name, rest)
+        t["other_adoptions"] = rest.get("adoptions", [])
+        survivors = self.running(exclude=[source.name])
+        self.start_load("after-adoption", survivors)
+        self.start_extra("extra-after-adoption", gid, survivors)
+
+    def destination_lost(self, t: Dict[str, Any]) -> None:
+        """F11-D after a kill in the cutover: no operator command; the destination is
+        restarted ``F11D_RESTART_S`` after the kill, once the abort and serve limits passed."""
+        time.sleep(max(0.0, F11D_RESTART_S - (time.time_ns() - t["t_kill_ns"]) / 1e9))
+        destination = self.nodes[t["destination"]]
+        destination.spawn()
+        t["t_window_end_ns"] = destination.wait("/health", 200)
+        destination.wait("/ready/cluster", 200)
+
+    def f11_verdicts(self, acks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """``faults applied`` (a try landed, writes just before the cutover) and G7 for the
+        landed try, F11-S or F11-D (``l2q_oracle``)."""
+        f = next(f for f in self.faults if f["action"] == "cutover-kill")
+        t = f.get("landed")
+        out = [o.f11_applied(f"F11-{f['case']}", f["tries"], acks,
+                             t["graph"] if t else None,
+                             t["landing"]["t_cutover_ns"] if t else None)]
+        if t is None:
+            return out
+        gid = t["graph"]
+        events = self.node_events()
+        detail = self.settled(gid, lambda d: not d.get("move"))
+        final = {"owner": detail.get("owner"), "claim": (detail.get("claim") or {}).get("node"),
+                 "epoch": detail.get("epoch"), "move": detail.get("move")}
+        served = [c for load in self.loads for c in served_calls(load.requests, load.names, gid)]
+        base = {"graph": gid, "source": t["source"], "destination": t["destination"],
+                "epoch_move": t["epoch_move"], "t_kill_ns": t["t_kill_ns"], "events": events,
+                "final": final, "served": served}
+        if f["case"] == "S":
+            status, _, _ = self.nodes[t["destination"]].try_req("GET", f"/v1/graphs/{gid}/stats")
+            out.append(o.g7_source_lost({**base, "adopter": "n4",
+                                         "early_adopt": t.get("early_adopt"),
+                                         "assign": t.get("assign"), "adopt": t.get("adopt"),
+                                         "second_adopt": t.get("second_adopt"),
+                                         "destination_stats": status}))
+        else:
+            out.append(o.g7_destination_lost({
+                **base, "t_cutover_ns": t["landing"]["t_cutover_ns"], "watch": t["watch"],
+                "acks": [a for a in acks if a["graph"] == gid],
+                "t_load_end_ns": self.timeline.get("load_stopped", time.time_ns())}))
+        self.ev.json("f11.json", {"case": f["case"], "tries": f["tries"], "final": final})
+        return out
+
     # Run.
     def run(self) -> str:
         if h.free_gb(self.ev.root) < MIN_FREE_GB:
@@ -821,6 +1131,7 @@ class Observation:
             watcher.start()
             time.sleep(self.p["heal_s"])
             watcher.join(timeout=60)
+            self.stop_extra()
             self.stop_load()
             self.mark("load_stopped")
             verification = self.verify()
@@ -950,6 +1261,8 @@ class Observation:
             verdicts.append(o.verdict("faults applied", None, {"not_applied": not_applied}))
         if self.args.scenario == "F10":
             verdicts.extend(self.import_verdicts(rows))
+        if self.args.scenario in ("F11-S", "F11-D"):
+            verdicts.extend(self.f11_verdicts(acks))
         result = o.summary(verdicts)
         self.ev.json("gates.json", {"summary": result, "verdicts": verdicts,
                                     "g5_amendment": self.args.g5_amendment})

@@ -199,13 +199,17 @@ class Etcd:
     def ctl(self, *args: str, member: int = 1, user: bool = True, check: bool = True,
             timeout: float = 60) -> subprocess.CompletedProcess:
         """``etcdctl`` inside a member, as root once authentication is on."""
+        return self.run(self.ctl_argv(*args, member=member, user=user), check=check,
+                        timeout=timeout, note="etcdctl")
+
+    def ctl_argv(self, *args: str, member: int = 1, user: bool = True) -> List[str]:
+        """The command line of ``ctl``, for a long-running command such as a watch."""
         flags = ["--endpoints=https://e1:2379,https://e2:2379,https://e3:2379",
                  "--cacert", "/tls/ca.pem", "--cert", "/tls/client.pem",
                  "--key", "/tls/client-key.pem"]
         if user:
             flags += ["--user", f"root:{ROOT_PASSWORD}"]
-        argv = ["docker", "exec", f"{self.id}-e{member}", "etcdctl", *flags, *args]
-        return self.run(argv, check=check, timeout=timeout, note="etcdctl")
+        return ["docker", "exec", f"{self.id}-e{member}", "etcdctl", *flags, *args]
 
     def enable_auth(self) -> Path:
         """Creates ``root`` and turns authentication on; returns root's password file."""
@@ -381,16 +385,19 @@ class Node:
             return None
 
     def send(self, sig: int) -> int:
-        """Sends ``sig`` to the process; returns the time, Unix ns."""
+        """Sends ``sig`` to the process; returns the time, Unix ns, taken right after the
+        signal (the command is logged afterwards, so F11's kill follows its trigger with no
+        file write in between)."""
         assert self.proc is not None
-        self.ev.command(["kill", f"-{signal.Signals(sig).name}", str(self.pid)],
-                        note=f"node {self.name}")
         self.proc.send_signal(sig)
+        t = time.time_ns()
         if sig == signal.SIGSTOP:
             self.paused = True
         elif sig in (signal.SIGCONT, signal.SIGKILL):
             self.paused = False
-        return time.time_ns()
+        self.ev.command(["kill", f"-{signal.Signals(sig).name}", str(self.pid)],
+                        note=f"node {self.name}")
+        return t
 
     def tail(self, size: int = 1500) -> str:
         try:

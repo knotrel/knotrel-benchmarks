@@ -457,5 +457,233 @@ class G8(unittest.TestCase):
         read = {k: v for k, v in self.state(*self.COMPLETE).items() if k != "t_answer_ns"}
         self.assertEqual(self.judge([read], self.step()), "INCONCLUSIVE")
 
+
+S = 1_000_000_000  # one second in nanoseconds
+
+
+def ev(event: str, node: str, t_s: float, graph: str = "g", epoch: int = 5) -> dict:
+    return {"event": event, "node": node, "graph": graph, "epoch": epoch, "t_ns": int(t_s * S)}
+
+
+class F11Landing(unittest.TestCase):
+    WATCH = [{"t_ns": 1 * S, "revision": 10, "state": "copying"},
+             {"t_ns": 2 * S, "revision": 11, "state": "cutover"}]
+    AFTER = {"state": "cutover"}
+
+    def land(self, watch=None, t_kill=2.01, after=None, events=()):
+        return o.f11_landing(self.WATCH if watch is None else watch, int(t_kill * S),
+                             self.AFTER if after is None else after, list(events), "g")
+
+    def test_kill_in_cutover_lands(self):
+        landing = self.land()
+        self.assertTrue(landing["landed"], landing)
+        self.assertEqual(landing["t_cutover_ns"], 2 * S)
+
+    def test_kill_before_cutover_does_not_land(self):
+        self.assertFalse(self.land(t_kill=1.5, after={"state": "copying"})["landed"])
+
+    def test_kill_after_commit_does_not_land(self):
+        watch = self.WATCH + [{"t_ns": int(2.005 * S), "revision": 12, "state": "committed"}]
+        self.assertFalse(self.land(watch=watch, after={"state": "committed"})["landed"])
+
+    def test_commit_in_flight_at_the_kill_does_not_land(self):
+        # The last transition before the kill is the cutover, but a commit sent before the
+        # kill applied afterwards: the record is committed 1 s later.
+        self.assertFalse(self.land(after={"state": "committed"})["landed"])
+        # Or the record is gone 1 s later.
+        self.assertFalse(o.f11_landing(self.WATCH, int(2.01 * S), None, [], "g")["landed"])
+
+    def test_takeover_logged_before_the_kill_does_not_land(self):
+        events = [ev("move_takeover", "n2", 2.005)]
+        self.assertFalse(self.land(events=events)["landed"])
+        self.assertTrue(self.land(events=[ev("move_takeover", "n2", 2.005, graph="h")])["landed"])
+
+    def test_migration_view_drops_the_token(self):
+        value = {"v": 1, "kind": "migration", "token": "ab" * 32,
+                 "record": {"v": 1, "graph": "g", "source": "n1", "destination": "n2",
+                            "epoch": 5, "state": "cutover", "position": 99}}
+        view = o.migration_view(value)
+        self.assertNotIn("token", view)
+        self.assertNotIn("ab" * 32, str(view))
+        self.assertEqual(view["state"], "cutover")
+        self.assertIsNone(o.migration_view({"kind": "claim"}))
+
+    def test_applied_needs_a_landed_try_and_a_write_just_before(self):
+        landed = {"graph": "g", "landing": {"landed": True, "reasons": []}}
+        missed = {"graph": "h", "landing": {"landed": False, "reasons": ["x"]}}
+        ack = {"graph": "g", "status": "acked", "t_ack_ns": int(1.5 * S)}
+        self.assertEqual(o.f11_applied("F11-S", [missed], [ack], "g", 2 * S)["verdict"],
+                         "INCONCLUSIVE")
+        self.assertEqual(o.f11_applied("F11-S", [landed], [], "g", 2 * S)["verdict"],
+                         "INCONCLUSIVE")
+        old = {**ack, "t_ack_ns": int(-0.5 * S)}
+        self.assertEqual(o.f11_applied("F11-S", [landed], [old], "g", 2 * S)["verdict"],
+                         "INCONCLUSIVE")
+        other = {**ack, "graph": "h"}
+        self.assertEqual(o.f11_applied("F11-S", [landed], [other], "g", 2 * S)["verdict"],
+                         "INCONCLUSIVE")
+        self.assertEqual(o.f11_applied("F11-S", [missed, landed], [ack], "g", 2 * S)["verdict"],
+                         "PASS")
+
+
+class G7SourceLost(unittest.TestCase):
+    def case(self, **kw) -> dict:
+        base = {"graph": "g", "source": "n1", "destination": "n2", "adopter": "n4",
+                "epoch_move": 5, "t_kill_ns": 10 * S,
+                "early_adopt": {"status": 409, "code": "adoption_not_assigned"},
+                "assign": {"exit": 0, "lines": {"lost_owner": "n1", "excluded": "complete"},
+                           "t_start_ns": 20 * S, "t_end_ns": 31 * S},
+                "adopt": {"status": 200}, "second_adopt": {"status": 409},
+                "final": {"owner": "n4", "claim": "n4", "epoch": 6, "move": None},
+                "destination_stats": 421,
+                "events": [ev("claim", "n1", 1), ev("adoption", "n4", 32, epoch=6)]}
+        return {**base, **kw}
+
+    def verdict(self, **kw) -> str:
+        return o.g7_source_lost(self.case(**kw))["verdict"]
+
+    def test_expected_case_passes(self):
+        self.assertEqual(self.verdict(), "PASS")
+
+    def test_adoption_before_the_exclusion_fails(self):
+        self.assertEqual(self.verdict(early_adopt={"status": 200}), "FAIL")
+
+    def test_assignment_without_complete_exclusion_fails(self):
+        self.assertEqual(self.verdict(assign={"exit": 0, "lines": {"lost_owner": "n1"}}), "FAIL")
+        self.assertEqual(self.verdict(assign={"exit": 1, "lines": {
+            "lost_owner": "n1", "excluded": "complete"}}), "FAIL")
+        self.assertEqual(self.verdict(assign={"exit": 0, "lines": {
+            "lost_owner": "n2", "excluded": "complete"}}), "FAIL")
+
+    def test_failed_adopt_fails(self):
+        self.assertEqual(self.verdict(adopt={"status": 409}), "FAIL")
+
+    def test_destination_taking_over_after_the_kill_fails(self):
+        events = self.case()["events"] + [ev("move_takeover", "n2", 11, epoch=6)]
+        self.assertEqual(self.verdict(events=events), "FAIL")
+
+    def test_any_other_claim_after_the_kill_fails(self):
+        events = self.case()["events"] + [ev("claim", "n3", 40, epoch=7)]
+        self.assertEqual(self.verdict(events=events), "FAIL")
+
+    def test_adopter_taking_the_graph_before_the_assignment_fails(self):
+        events = self.case()["events"] + [ev("claim", "n4", 15, epoch=6)]
+        self.assertEqual(self.verdict(events=events), "FAIL")
+
+    def test_second_adopt_accepted_fails(self):
+        self.assertEqual(self.verdict(second_adopt={"status": 200}), "FAIL")
+
+    def test_epoch_not_above_the_move_fails(self):
+        self.assertEqual(self.verdict(final={"owner": "n4", "claim": "n4", "epoch": 5,
+                                             "move": None}), "FAIL")
+
+    def test_catalog_still_showing_the_move_fails(self):
+        self.assertEqual(self.verdict(final={"owner": "n4", "claim": "n4", "epoch": 6,
+                                             "move": {"destination": "n2"}}), "FAIL")
+
+    def test_wrong_owner_or_claim_fails(self):
+        self.assertEqual(self.verdict(final={"owner": "n4", "claim": None, "epoch": 6,
+                                             "move": None}), "FAIL")
+
+    def test_destination_still_serving_fails(self):
+        self.assertEqual(self.verdict(destination_stats=200), "FAIL")
+
+    def test_missing_field_is_inconclusive(self):
+        self.assertEqual(self.verdict(second_adopt=None), "INCONCLUSIVE")
+
+    @staticmethod
+    def call(node: str, t_s: float, kind: str = "read") -> dict:
+        return {"kind": kind, "node": node, "t_start_ns": int(t_s * S),
+                "t_end_ns": int(t_s * S) + 1000}
+
+    def test_reads_served_by_the_source_before_the_kill_pass(self):
+        served = [self.call("n1", 9), self.call("n4", 33)]
+        self.assertEqual(self.verdict(served=served), "PASS")
+
+    def test_read_served_by_the_destination_fails(self):
+        self.assertEqual(self.verdict(served=[self.call("n2", 9.5)]), "FAIL")
+
+    def test_read_served_by_another_node_after_the_kill_fails(self):
+        self.assertEqual(self.verdict(served=[self.call("n3", 12)]), "FAIL")
+
+    def test_read_served_by_the_adopter_before_the_assignment_fails(self):
+        self.assertEqual(self.verdict(served=[self.call("n4", 15)]), "FAIL")
+
+
+class G7DestinationLost(unittest.TestCase):
+    def case(self, **kw) -> dict:
+        base = {"graph": "g", "source": "n1", "destination": "n2", "epoch_move": 5,
+                "t_cutover_ns": 10 * S, "t_kill_ns": int(10.01 * S),
+                "watch": [{"t_ns": 10 * S, "state": "cutover"},
+                          {"t_ns": int(15.3 * S), "state": "aborted"}],
+                "events": [ev("move_abort", "n1", 15.4)],
+                "final": {"owner": "n1", "claim": "n1", "epoch": 5, "move": None},
+                "acks": [{"graph": "g", "status": "acked", "node_name": "n1",
+                          "t_ack_ns": int(9.5 * S)},
+                         {"graph": "g", "status": "acked", "node_name": "n1",
+                          "t_ack_ns": int(20.2 * S)}],
+                "t_load_end_ns": 60 * S}
+        return {**base, **kw}
+
+    def verdict(self, **kw) -> str:
+        return o.g7_destination_lost(self.case(**kw))["verdict"]
+
+    def test_expected_case_passes(self):
+        self.assertEqual(self.verdict(), "PASS")
+
+    def test_commit_fails(self):
+        self.assertEqual(self.verdict(events=[ev("move_abort", "n1", 15.4),
+                                              ev("move_commit", "n1", 10.5)]), "FAIL")
+        watch = [{"t_ns": 10 * S, "state": "cutover"}, {"t_ns": 11 * S, "state": "committed"}]
+        self.assertEqual(self.verdict(watch=watch), "FAIL")
+
+    def test_no_abort_fails(self):
+        self.assertEqual(self.verdict(events=[]), "FAIL")
+
+    def test_late_abort_fails(self):
+        self.assertEqual(self.verdict(events=[ev("move_abort", "n1", 16.3)]), "FAIL")
+
+    def test_abort_by_another_node_does_not_count(self):
+        self.assertEqual(self.verdict(events=[ev("move_abort", "n2", 15.4)]), "FAIL")
+
+    def test_new_claim_after_the_kill_fails(self):
+        events = [ev("move_abort", "n1", 15.4), ev("claim", "n1", 15.5, epoch=6)]
+        self.assertEqual(self.verdict(events=events), "FAIL")
+
+    def test_epoch_changed_or_wrong_owner_fails(self):
+        self.assertEqual(self.verdict(final={"owner": "n1", "epoch": 6, "move": None}), "FAIL")
+        self.assertEqual(self.verdict(final={"owner": "n2", "epoch": 5, "move": None}), "FAIL")
+        self.assertEqual(self.verdict(final={"owner": "n1", "epoch": 5,
+                                             "move": {"state": "cutover"}}), "FAIL")
+
+    def test_destination_acknowledging_after_the_cutover_fails(self):
+        acks = self.case()["acks"] + [{"graph": "g", "status": "acked", "node_name": "n2",
+                                       "t_ack_ns": int(10.2 * S)}]
+        self.assertEqual(self.verdict(acks=acks), "FAIL")
+
+    def test_late_first_write_fails(self):
+        acks = [{"graph": "g", "status": "acked", "node_name": "n1", "t_ack_ns": int(21.6 * S)}]
+        self.assertEqual(self.verdict(acks=acks), "FAIL")
+
+    def test_no_write_while_the_load_kept_writing_fails(self):
+        self.assertEqual(self.verdict(acks=[]), "FAIL")
+
+    def test_no_write_because_the_load_stopped_is_inconclusive(self):
+        self.assertEqual(self.verdict(acks=[], t_load_end_ns=18 * S), "INCONCLUSIVE")
+
+    def test_read_served_by_the_destination_fails(self):
+        served = [{"kind": "read", "node": "n2", "t_start_ns": int(9.9 * S),
+                   "t_end_ns": int(9.91 * S)}]
+        self.assertEqual(self.verdict(served=served), "FAIL")
+
+    def test_reads_served_by_the_source_in_the_cutover_pass(self):
+        served = [{"kind": "read", "node": "n1", "t_start_ns": int(12 * S),
+                   "t_end_ns": int(12.01 * S)}]
+        self.assertEqual(self.verdict(served=served), "PASS")
+
+    def test_write_resumed_just_before_the_abort_line_passes(self):
+        acks = [{"graph": "g", "status": "acked", "node_name": "n1", "t_ack_ns": int(15.35 * S)}]
+        self.assertEqual(self.verdict(acks=acks), "PASS")
+
 if __name__ == "__main__":
     unittest.main()
