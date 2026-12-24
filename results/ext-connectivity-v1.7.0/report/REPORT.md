@@ -11,7 +11,8 @@ without the optional extended matrix (PLAN 11.1, decision D2). Section 1.3 has t
 **Corrected on 2026-12-23, after publication.** In section 6.1, the "CLIENT_LIMITED rounds" column
 of the high-mixed-load table showed 0 for every arm, and the text above it said that no round was
 CLIENT_LIMITED. Both were wrong; section 6.1 has the details. No other value, class or statement
-changes.
+changes. On 2026-12-24, section 1.1 gained a CLIENT_LIMITED caveat for the Neo4j results on
+Amazon and the road network.
 
 `REPORT.md` is generated: `scripts/xcomp_report.py` renders it from `REPORT.src.md` and the frozen
 analyzer's outputs, which `ANALYSES.json` names by SHA-256. No number in this report was typed by
@@ -89,7 +90,9 @@ in [`CELLS.md`](CELLS.md).
   descriptive only anyway (1.3). Described only, both ways: K-CF-D answered all or nearly all
   requests on all three. On the road network, Neo4j answered a small share. On Amazon and web-Google, Neo4j also
   answered every request, with a much lower median latency for short positive queries (Q+s) than
-  K-CF-D. Section 6.1 has the values.
+  K-CF-D. In every Neo4j round on Amazon and on the road network, the load tool sent its requests late
+  (CLIENT_LIMITED). Those two results are descriptive and are not evidence for a comparison, in either
+  direction. Section 6.1 has the values.
 - **Memory.** Neo4j's whole stack used more memory than Knotrel's in every classified cell.
   **PostgreSQL's memory could not be measured reliably** (the method failed its validation in S1),
   so its memory cells have no class, and this report makes no memory claim about PostgreSQL. The
