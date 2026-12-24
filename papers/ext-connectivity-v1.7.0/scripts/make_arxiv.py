@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Build build/arxiv/: the sources arXiv needs, comments stripped, with the .bbl, and test them.
 
-Usage: make_arxiv.py [main file without .tex] [--final]
+Usage: make_arxiv.py [--final]
 The .bbl must carry the name of the main file. --final refuses to build while a TODO is visible.
 Nothing is uploaded.
 """
 import pathlib, re, shutil, subprocess, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-args = [a for a in sys.argv[1:] if not a.startswith("--")]
-main = args[0] if args else "main"
+main = "main"
 out, test = root / "build/arxiv", root / "build/arxiv-test"
 for d in (out, test):
     shutil.rmtree(d, ignore_errors=True)
@@ -30,7 +29,7 @@ shutil.copytree(out, test)                                 # built without the .
 for _ in range(3):
     r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", main], cwd=test, capture_output=True)
 log = (test / f"{main}.log").read_text(errors="replace")
-bad = re.findall(r"(?m)^!.*|.*undefined.*|Overfull.*", log)
+bad = [x for x in log.splitlines() if x.startswith(("!", "Overfull")) or "undefined" in x]
 print(f"{len(files) + 1} files; exit {r.returncode}; problems: {bad or 'none'}; {len(todo)} placeholder(s) left")
 print(re.search(r"Output written.*\n?.*", log)[0])
 sys.exit(1 if r.returncode or bad else 0)

@@ -28,7 +28,7 @@ the report at commit `186959c2`, so the clone needs its full history.
 ```sh
 python3 scripts/generate.py --check
 latexmk -pdf -outdir=build main.tex
-python3 scripts/make_arxiv.py main --final    # the sources for arXiv, in build/arxiv/
+python3 scripts/make_arxiv.py --final         # the sources for arXiv, in build/arxiv/
 ```
 
 After a change, copy `build/main.pdf` over the PDF in `docs/external/`.

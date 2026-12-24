@@ -5,7 +5,9 @@ Reads the K-CF-D observations of the G1 and G1-R windows in the package archives
 each archive against the package's SHA256SUMS, and writes scripts/mh-updates.json. As in the frozen
 analyzer, a unit uses its one attempt with status OK. Nothing is written into the package.
 
-    python3 -I scripts/mh_counts.py <package directory>
+Run it from the package directory:
+
+    python3 -I <paper directory>/scripts/mh_counts.py
 """
 import hashlib
 import json
@@ -15,7 +17,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-pkg = Path(sys.argv[1])
+pkg = Path.cwd()
 sums = dict(reversed(line.split()) for line in (pkg / "SHA256SUMS").read_text().splitlines())
 NAMES = ("formal-s2-2026-12-20.tar.zst", "formal-s3-2026-12-21.tar.zst", "formal-s4-2026-12-21.tar.zst")
 WANT = re.compile(r"windows/f-g1-(?:r-)?([\w-]+)/obs/\d+-K-CF-D-r(\d)(?:-a(\d))?/(observation|load/MH\.summary|load/U-B1\.summary)\.json$")
@@ -24,7 +26,7 @@ for name in NAMES:
     path = pkg / "data" / name
     if hashlib.sha256(path.read_bytes()).hexdigest() != sums[f"data/{name}"]:
         sys.exit(f"{name}: checksum differs")
-    with subprocess.Popen(["zstd", "-dc", str(path)], stdout=subprocess.PIPE) as p, tarfile.open(fileobj=p.stdout, mode="r|") as tar:
+    with path.open("rb") as archive, subprocess.Popen(["zstd", "-dc"], stdin=archive, stdout=subprocess.PIPE) as p, tarfile.open(fileobj=p.stdout, mode="r|") as tar:
         for member in tar:
             m = WANT.search(member.name)
             if m and member.isfile():
