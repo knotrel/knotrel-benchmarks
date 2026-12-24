@@ -184,6 +184,7 @@ class Load:
         self.ack, self.requests = self.dir / "ack.jsonl", self.dir / "requests.csv"
         self.stop_file = self.dir / "stop"
         self.names = [node.name for node in nodes]
+        self.graphs = list(graphs)
         argv = [str(probe), "load", "--nodes", ",".join(node.url for node in nodes),
                 "--graphs", ",".join(graphs), "--n", str(n), "--seed", str(seed),
                 "--duration-s", "3600", "--ack-log", str(self.ack),
@@ -240,16 +241,21 @@ def transport_calls(path: Path, names: Sequence[str]) -> List[Dict[str, Any]]:
     return out
 
 
-def served_calls(path: Path, names: Sequence[str], graph: str) -> List[Dict[str, Any]]:
+def served_calls(path: Path, names: Sequence[str], graphs: Sequence[str],
+                 graph: str) -> List[Dict[str, Any]]:
     """F11: the calls of one segment's request log for ``graph`` answered 200 (reads and
-    writes), with the answering node by name."""
-    if not path.exists():
+    writes), with the answering node by name. The log names a graph by its index in the
+    segment's ``--graphs`` and a node by its index in ``--nodes``, so both are mapped through
+    the segment's own lists; ``t_start_ns`` is the call's first send, ``t_end_ns`` when its
+    answer was read."""
+    if not path.exists() or graph not in graphs:
         return []
+    index = str(list(graphs).index(graph))
     out = []
     with path.open() as handle:
         for row in csv.DictReader(handle):
             node = int(row.get("node") or -1)
-            if row["graph"] != graph or row["status"] != "200" or not 0 <= node < len(names):
+            if row["graph"] != index or row["status"] != "200" or not 0 <= node < len(names):
                 continue
             start = int(row["t_start_ns"])
             out.append({"kind": row["kind"], "node": names[node], "t_start_ns": start,
@@ -1077,7 +1083,7 @@ class Observation:
         detail = self.settled(gid, lambda d: not d.get("move"))
         final = {"owner": detail.get("owner"), "claim": (detail.get("claim") or {}).get("node"),
                  "epoch": detail.get("epoch"), "move": detail.get("move")}
-        served = [c for load in self.loads for c in served_calls(load.requests, load.names, gid)]
+        served = [c for load in self.loads for c in served_calls(load.requests, load.names, load.graphs, gid)]
         base = {"graph": gid, "source": t["source"], "destination": t["destination"],
                 "epoch_move": t["epoch_move"], "t_kill_ns": t["t_kill_ns"], "events": events,
                 "final": final, "served": served}

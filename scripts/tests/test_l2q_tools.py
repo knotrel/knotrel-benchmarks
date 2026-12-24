@@ -232,6 +232,28 @@ class F10Plan(unittest.TestCase):
 
 
 class F11Driver(unittest.TestCase):
+    def test_served_calls_map_the_graph_and_node_indexes(self):
+        # Header and lines as cluster-probe writes them (F7 on 4c8fae8, load-main): the
+        # graph column is the index in --graphs, the node column the index in --nodes.
+        log = ("kind,graph,t_start_ns,lat_ns,status,class,node,hops,moving,moving_wait_ns,"
+               "unavailable,resends,unreachable,version,measured,target\n"
+               "read,4,1798142421711235000,1479584,200,200,1,0,0,0,0,0,0,2993,1,1\n"
+               "read,5,1798142421711235000,1719292,200,200,2,0,0,0,0,0,0,2993,1,2\n"
+               "write,4,1798142421800000000,1000,503,graph_moving,0,0,1,0,0,0,0,,1,0\n")
+        graphs = ["g0", "g1", "g2", "g3", "gA", "gB"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requests.csv"
+            path.write_text(log)
+            got = l4.served_calls(path, ["n1", "n2", "n3"], graphs, "gA")
+            self.assertEqual(got, [{"kind": "read", "node": "n2",
+                                    "t_start_ns": 1798142421711235000,
+                                    "t_end_ns": 1798142421711235000 + 1479584}])
+            # The extra segment names only the moved graph: index 0.
+            extra = "kind,graph,t_start_ns,lat_ns,status,class,node\nread,0,5,2,200,200,0\n"
+            path.write_text(extra)
+            self.assertEqual(l4.served_calls(path, ["n1"], ["gA"], "gA")[0]["node"], "n1")
+            self.assertEqual(l4.served_calls(path, ["n1"], ["gA"], "gB"), [])
+
     def test_f11_schedules(self):
         for scenario, case in (("F11-S", "S"), ("F11-D", "D")):
             plan = l4.fault_plan(scenario, 1801)

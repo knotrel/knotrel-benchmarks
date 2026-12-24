@@ -465,6 +465,56 @@ def ev(event: str, node: str, t_s: float, graph: str = "g", epoch: int = 5) -> d
     return {"event": event, "node": node, "graph": graph, "epoch": epoch, "t_ns": int(t_s * S)}
 
 
+def acked(node: str, t_ack_ns: int, t_send_ns: int = None, moving: int = 0) -> dict:
+    """An acknowledged write of graph ``g``, sent 10 ms before its answer unless given."""
+    return {"graph": "g", "status": "acked", "node_name": node, "t_ack_ns": int(t_ack_ns),
+            "t_send_ns": int(t_ack_ns - 0.01 * S if t_send_ns is None else t_send_ns),
+            "moving": moving}
+
+
+def answer(node: str, t_start_s: float, t_end_s: float = None, kind: str = "read") -> dict:
+    """A 200 answer of graph ``g`` by ``node``, read 1 ms after its first send unless given."""
+    end = t_start_s + 0.001 if t_end_s is None else t_end_s
+    return {"kind": kind, "node": node, "t_start_ns": int(t_start_s * S),
+            "t_end_ns": int(end * S)}
+
+
+# Real audit lines. The adoption line is copied from an F8 development run's node log
+# (2026-12-24); the move_start line from F7's on 4c8fae8. No run has logged move_abort yet:
+# its line is the move_start line with the event and reason of source.rs (4c8fae8, lines
+# 650-656), which logs it through the same builder with a graph and an epoch and no revision.
+REAL_ADOPTION = ('\x1b[2m2026-12-24T15:10:37.878281Z\x1b[0m \x1b[32m INFO\x1b[0m '
+                 '\x1b[2mknotrel::audit::cluster\x1b[0m\x1b[2m:\x1b[0m cluster audit event '
+                 '\x1b[3mevent\x1b[0m\x1b[2m=\x1b[0m"adoption" \x1b[3mnode\x1b[0m\x1b[2m=\x1b[0mn4 '
+                 '\x1b[3mgraph\x1b[0m\x1b[2m=\x1b[0m"g_d371fb98-e2df-4c81-a8b1-0531474cab16" '
+                 '\x1b[3mepoch\x1b[0m\x1b[2m=\x1b[0m2 \x1b[3mrevision\x1b[0m\x1b[2m=\x1b[0m37 '
+                 '\x1b[3moutcome\x1b[0m\x1b[2m=\x1b[0m"applied" \x1b[3mreason\x1b[0m\x1b[2m=\x1b[0m'
+                 '"adopted a copy of a lost owner\'s graph"')
+REAL_MOVE_START = ('\x1b[2m2026-12-24T20:00:35.628659Z\x1b[0m \x1b[32m INFO\x1b[0m '
+                   '\x1b[2mknotrel::audit::cluster\x1b[0m\x1b[2m:\x1b[0m cluster audit event '
+                   '\x1b[3mevent\x1b[0m\x1b[2m=\x1b[0m"move_start" \x1b[3mnode\x1b[0m\x1b[2m=\x1b[0mn2 '
+                   '\x1b[3mgraph\x1b[0m\x1b[2m=\x1b[0m"g_12c9fc10-5e4d-438e-b8f0-f045095aec60" '
+                   '\x1b[3mepoch\x1b[0m\x1b[2m=\x1b[0m1 \x1b[3moutcome\x1b[0m\x1b[2m=\x1b[0m"applied" '
+                   '\x1b[3mreason\x1b[0m\x1b[2m=\x1b[0m"migration record opened by the source for the '
+                   'destination"')
+MOVE_ABORT = REAL_MOVE_START.replace('"move_start"', '"move_abort"').replace(
+    "migration record opened by the source for the destination",
+    "the move ended without a commit; the source keeps or lost the graph")
+
+
+class MoveEventsFromLog(unittest.TestCase):
+    def test_real_lines_parse(self):
+        got = o.move_events_from_log("\n".join([REAL_ADOPTION, REAL_MOVE_START, MOVE_ABORT]))
+        self.assertEqual([(e["event"], e["node"], e["epoch"]) for e in got],
+                         [("adoption", "n4", 2), ("move_start", "n2", 1),
+                          ("move_abort", "n2", 1)])
+        self.assertEqual(got[0]["graph"], "g_d371fb98-e2df-4c81-a8b1-0531474cab16")
+
+    def test_refused_events_are_not_parsed(self):
+        refused = REAL_ADOPTION.replace('"applied"', '"refused"')
+        self.assertEqual(o.move_events_from_log(refused), [])
+
+
 class F11Landing(unittest.TestCase):
     WATCH = [{"t_ns": 1 * S, "revision": 10, "state": "copying"},
              {"t_ns": 2 * S, "revision": 11, "state": "cutover"}]
@@ -536,7 +586,8 @@ class G7SourceLost(unittest.TestCase):
                 "adopt": {"status": 200}, "second_adopt": {"status": 409},
                 "final": {"owner": "n4", "claim": "n4", "epoch": 6, "move": None},
                 "destination_stats": 421,
-                "events": [ev("claim", "n1", 1), ev("adoption", "n4", 32, epoch=6)]}
+                "events": [ev("claim", "n1", 1), ev("adoption", "n4", 32, epoch=6)],
+                "served": [answer("n1", 9), answer("n4", 33)]}
         return {**base, **kw}
 
     def verdict(self, **kw) -> str:
@@ -591,23 +642,44 @@ class G7SourceLost(unittest.TestCase):
     def test_missing_field_is_inconclusive(self):
         self.assertEqual(self.verdict(second_adopt=None), "INCONCLUSIVE")
 
-    @staticmethod
-    def call(node: str, t_s: float, kind: str = "read") -> dict:
-        return {"kind": kind, "node": node, "t_start_ns": int(t_s * S),
-                "t_end_ns": int(t_s * S) + 1000}
-
     def test_reads_served_by_the_source_before_the_kill_pass(self):
-        served = [self.call("n1", 9), self.call("n4", 33)]
+        served = [answer("n1", 9), answer("n4", 33)]
         self.assertEqual(self.verdict(served=served), "PASS")
 
     def test_read_served_by_the_destination_fails(self):
-        self.assertEqual(self.verdict(served=[self.call("n2", 9.5)]), "FAIL")
+        self.assertEqual(self.verdict(served=[answer("n2", 9.5)]), "FAIL")
 
     def test_read_served_by_another_node_after_the_kill_fails(self):
-        self.assertEqual(self.verdict(served=[self.call("n3", 12)]), "FAIL")
+        self.assertEqual(self.verdict(served=[answer("n3", 12)]), "FAIL")
 
     def test_read_served_by_the_adopter_before_the_assignment_fails(self):
-        self.assertEqual(self.verdict(served=[self.call("n4", 15)]), "FAIL")
+        self.assertEqual(self.verdict(served=[answer("n4", 15)]), "FAIL")
+
+    def test_call_sent_before_the_kill_answered_early_by_the_adopter_fails(self):
+        # First send before the kill (a resend reached n4), answer read before the end of
+        # the assignment: judged by the answer, not by the first send.
+        self.assertEqual(self.verdict(served=[answer("n4", 9, 25)]), "FAIL")
+
+    def test_call_sent_before_the_kill_answered_by_another_node_fails(self):
+        self.assertEqual(self.verdict(served=[answer("n3", 9, 9.5)]), "FAIL")
+
+    def test_answer_in_transit_from_the_source_passes(self):
+        self.assertEqual(self.verdict(served=[answer("n1", 9.99, 10.02), answer("n4", 33)]),
+                         "PASS")
+
+    def test_no_answered_call_is_inconclusive(self):
+        self.assertEqual(self.verdict(served=[]), "INCONCLUSIVE")
+
+    def test_assignment_shorter_than_the_exclusion_wait_fails(self):
+        assign = {"exit": 0, "lines": {"lost_owner": "n1", "excluded": "complete"},
+                  "t_start_ns": 20 * S, "t_end_ns": 25 * S}
+        self.assertEqual(self.verdict(assign=assign, served=[answer("n1", 9)],
+                                      events=[ev("claim", "n1", 1),
+                                              ev("adoption", "n4", 26, epoch=6)]), "FAIL")
+
+    def test_adopter_taking_the_graph_during_the_assignment_fails(self):
+        events = self.case()["events"] + [ev("adoption", "n4", 25, epoch=6)]
+        self.assertEqual(self.verdict(events=events), "FAIL")
 
 
 class G7DestinationLost(unittest.TestCase):
@@ -618,11 +690,10 @@ class G7DestinationLost(unittest.TestCase):
                           {"t_ns": int(15.3 * S), "state": "aborted"}],
                 "events": [ev("move_abort", "n1", 15.4)],
                 "final": {"owner": "n1", "claim": "n1", "epoch": 5, "move": None},
-                "acks": [{"graph": "g", "status": "acked", "node_name": "n1",
-                          "t_ack_ns": int(9.5 * S)},
-                         {"graph": "g", "status": "acked", "node_name": "n1",
-                          "t_ack_ns": int(20.2 * S)}],
-                "t_load_end_ns": 60 * S}
+                "acks": [acked("n1", int(9.5 * S)),
+                         acked("n1", int(20.2 * S))],
+                "t_load_end_ns": 60 * S,
+                "served": [answer("n1", 9), answer("n1", 20)]}
         return {**base, **kw}
 
     def verdict(self, **kw) -> str:
@@ -657,12 +728,11 @@ class G7DestinationLost(unittest.TestCase):
                                              "move": {"state": "cutover"}}), "FAIL")
 
     def test_destination_acknowledging_after_the_cutover_fails(self):
-        acks = self.case()["acks"] + [{"graph": "g", "status": "acked", "node_name": "n2",
-                                       "t_ack_ns": int(10.2 * S)}]
+        acks = self.case()["acks"] + [acked("n2", int(10.2 * S))]
         self.assertEqual(self.verdict(acks=acks), "FAIL")
 
     def test_late_first_write_fails(self):
-        acks = [{"graph": "g", "status": "acked", "node_name": "n1", "t_ack_ns": int(21.6 * S)}]
+        acks = [acked("n1", int(21.6 * S))]
         self.assertEqual(self.verdict(acks=acks), "FAIL")
 
     def test_no_write_while_the_load_kept_writing_fails(self):
@@ -681,8 +751,25 @@ class G7DestinationLost(unittest.TestCase):
                    "t_end_ns": int(12.01 * S)}]
         self.assertEqual(self.verdict(served=served), "PASS")
 
+    def test_late_answer_of_a_write_admitted_before_the_cutover_fails(self):
+        # Sent at 9.9 s (admitted before the cutover), answer read at 10.3 s: it does not
+        # show that the source serves again, and nothing follows while the load writes.
+        acks = [acked("n1", 9.5 * S), acked("n1", 10.3 * S, t_send_ns=9.9 * S)]
+        self.assertEqual(self.verdict(acks=acks), "FAIL")
+
+    def test_write_refused_with_graph_moving_then_acknowledged_passes(self):
+        acks = [acked("n1", 9.5 * S), acked("n1", 15.5 * S, t_send_ns=9.9 * S, moving=1)]
+        self.assertEqual(self.verdict(acks=acks), "PASS")
+
+    def test_claim_held_by_another_node_fails(self):
+        self.assertEqual(self.verdict(final={"owner": "n1", "claim": "n2", "epoch": 5,
+                                             "move": None}), "FAIL")
+
+    def test_no_answered_call_is_inconclusive(self):
+        self.assertEqual(self.verdict(served=[]), "INCONCLUSIVE")
+
     def test_write_resumed_just_before_the_abort_line_passes(self):
-        acks = [{"graph": "g", "status": "acked", "node_name": "n1", "t_ack_ns": int(15.35 * S)}]
+        acks = [acked("n1", int(15.35 * S))]
         self.assertEqual(self.verdict(acks=acks), "PASS")
 
 if __name__ == "__main__":

@@ -526,16 +526,19 @@ the 2 s before the cutover event, otherwise INCONCLUSIVE.
 2. `POST .../adopt` on `n4` before any assignment must be refused with 409.
 3. `cluster assign-adoption <graph> n4 --yes` (which excludes the source, waits 10.1 s and
    writes the adoption record, per the final ADR 0051) must exit 0 with `lost_owner` the
-   source and `excluded: complete`; `adopt` on `n4` must answer 200; a second `adopt`, on
+   source and `excluded: complete`, and must take at least the 10.1 s wait on which ADR
+   0051's safety rests; `adopt` on `n4` must answer 200; a second `adopt`, on
    the destination, must be refused with 409. The source's other graphs are adopted by `n4`
    as in F8.
 
 Expected: **G1** on the adopted copy (every acknowledged write, including those of the 2 s
 before the cutover and after the adoption); **G7**: `n4` alone owns and holds the graph, at
 an epoch above the move's, with no move left in the catalog; no other node takes the graph
-after the kill (no takeover by the destination); `n4` takes it only after the assignment;
-no node but `n4` answers a call of the graph (reads included) after the kill, and `n4` only
-after the assignment; the destination answers none at any time; **G2, G3, G5, G6** as in L4,
+after the kill (no takeover by the destination); `n4` takes it only after the assignment
+has ended; only the source (before the kill) and `n4` answer calls of the graph, reads
+included, and `n4` only with an answer read after the assignment ended (judged by when the
+answer was read, so a call first sent before the kill is covered too); no answered call of
+the graph at all is INCONCLUSIVE; **G2, G3, G5, G6** as in L4,
 G5's window for the source from the kill to the end of the load segment that still sends to
 it.
 
@@ -543,7 +546,8 @@ it.
 cutover and restarted 15 s later. Expected: the source ends the move without a commit,
 within **L-abort**, keeps the graph **at the move's epoch** (no new claim by any node), and
 acknowledges a write within **L-serve** (A2.2); the destination acknowledges nothing and
-answers no call of the graph; the catalog names the source with no move left; **G1** on the
+answers no call of the graph; the catalog names the source as owner and claim holder with
+no move left; no answered call of the graph at all is INCONCLUSIVE; **G1** on the
 source; **G2, G3, G5, G6** as in L4, G5's window for the destination from the kill to its
 first `/health` 200 after the restart.
 
@@ -563,7 +567,7 @@ limit before the freeze, never after a run.
 | **L-abort** = B + 0.2 + 1.0 | **6.2 s** | from the watch's receipt of `cutover` to the source's applied `move_abort` |
 | `Retry-After` of a write refused during the cutover | 5 s | `retry_after(bound)`: B rounded up to whole seconds, at least 1 (`cluster.rs`); cluster-probe waits exactly that long before resending |
 | One write after the resend | ≤ 1.0 s | Declared allowance, as above |
-| **L-serve** = 5 + 1.0 | **6.0 s** | from the `move_abort` line to the source's first write acknowledged after the cutover event |
+| **L-serve** = 5 + 1.0 | **6.0 s** | from the `move_abort` line to the source's first write acknowledged after the cutover event that was sent after that event or first refused with `graph_moving`; a write admitted before the cutover and answered just after it does not count |
 
 A commit, no abort, a later abort or a later first write fails F11-D. If no write was
 acknowledged and the load had already stopped by then, F11-D is INCONCLUSIVE.

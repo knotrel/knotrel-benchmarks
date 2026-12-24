@@ -167,20 +167,26 @@ reads) writes to it.
   to the graph acknowledged in the 2 s before the cutover.
 - **F11-S** (`g7_source_lost`): `n4` starts on a copy of the source's data; `adopt` on `n4`
   before any assignment must answer 409; `assign-adoption <graph> n4 --yes` must exit 0 with
-  `lost_owner: <source>` and `excluded: complete`; `adopt` on `n4` must answer 200; `adopt`
+  `lost_owner: <source>` and `excluded: complete` after at least 10.1 s (the exclusion's
+  wait); `adopt` on `n4` must answer 200; `adopt`
   on the destination must answer 409. The catalog must name `n4` as owner and claim holder
   at an epoch above the move's, with no move. No node but `n4` may take the graph after the
   kill (a takeover by the destination is a second owner), and `n4` only after the
-  assignment. No call of the graph, reads included, may be answered 200 by a node other
-  than `n4` once the kill is past, or by `n4` before the assignment, or by the destination
-  at any time (from the request logs' answering node). The source's other graphs are
+  assignment has ended. Only the source and `n4` may answer 200 to a call of the graph,
+  reads included, and `n4` only with an answer read after the assignment ended (from the
+  request logs, which name the graph by its index in the segment's `--graphs` and the
+  answering node by its index in `--nodes`). The adopter is judged by when its answer was
+  read, since a call's start time is its first send, resends included; an answer of `n4`
+  served just before the assignment's end and read just after it is not caught. No
+  answered call of the graph at all is inconclusive. The source's other graphs are
   adopted by `n4` as in F8.
 - **F11-D** (`g7_destination_lost`): no operator command; the destination is restarted 15 s
   after the kill. The source's applied `move_abort` must come within 6.2 s of the cutover
   event, and its first write acknowledged after the cutover within 6.0 s of that abort
-  (plan A2.2). No commit; no ownership event for the graph after the kill (the epoch stays
-  the move's); the catalog names the source with no move; the destination acknowledges no
-  write and answers no call of the graph. No write acknowledged while the load had already
+  (plan A2.2), counting only a write sent after the cutover event or first refused with
+  `graph_moving` (a late answer to a write admitted before the cutover does not count). No commit; no ownership event for the graph after the kill (the epoch stays
+  the move's); the catalog names the source as owner and claim holder with no move; only
+  the source answers calls of the graph, and no answered call at all is inconclusive. No write acknowledged while the load had already
   stopped is inconclusive; while it kept writing, a fail.
 - **G1 to G6** as in L4, over both load segments. G5's window for a killed node runs from
   the kill to its first `/health` 200 after a restart, or, for F11-S's source, to the end
