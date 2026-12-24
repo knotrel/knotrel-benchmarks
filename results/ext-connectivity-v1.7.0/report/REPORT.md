@@ -12,7 +12,7 @@ without the optional extended matrix (PLAN 11.1, decision D2). Section 1.3 has t
 of the high-mixed-load table showed 0 for every arm, and the text above it said that no round was
 CLIENT_LIMITED. Both were wrong; section 6.1 has the details. No other value, class or statement
 changes. On 2026-12-24, section 1.1 gained a CLIENT_LIMITED caveat for the Neo4j results on
-Amazon and the road network.
+Amazon and the road network, and for PostgreSQL's share of requests answered.
 
 `REPORT.md` is generated: `scripts/xcomp_report.py` renders it from `REPORT.src.md` and the frozen
 analyzer's outputs, which `ANALYSES.json` names by SHA-256. No number in this report was typed by
@@ -86,7 +86,8 @@ in [`CELLS.md`](CELLS.md).
 - **High mixed load (MH). Neo4j is better on most G1 graphs.** At the high rate, K-CF-D answered
   only part of the requests offered on most G1 graphs, while Neo4j answered all or nearly all.
   The share answered per graph is in section 6. PostgreSQL's recursive query answered a small
-  share on most graphs. On the real-world graphs (G1-R) the MH cells have no class, and web-Google is
+  share on most graphs; in all of those rounds the load tool sent its requests late (CLIENT_LIMITED),
+  so this is descriptive too and is not evidence for a comparison. On the real-world graphs (G1-R) the MH cells have no class, and web-Google is
   descriptive only anyway (1.3). Described only, both ways: K-CF-D answered all or nearly all
   requests on all three. On the road network, Neo4j answered a small share. On Amazon and web-Google, Neo4j also
   answered every request, with a much lower median latency for short positive queries (Q+s) than
