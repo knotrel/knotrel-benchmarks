@@ -81,11 +81,6 @@ class Harness(unittest.TestCase):
             self.assertEqual(oct(os.stat(secret).st_mode & 0o777), "0o600")
             self.assertEqual(len(secret.read_text()), 48)
 
-    def test_evidence_outside_the_allowed_roots_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
-                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": ""}):
-            with self.assertRaises(h.InfrastructureFailure):
-                h.Evidence(Path(tmp) / "ev")
             ev.command(["knotrel-server", "cluster", "provision", "n1"],
                        {"KNOTREL_OPERATOR_ETCD_PASSWORD_FILE": str(secret)}, note="op")
             ev.seed("load", 7)
@@ -100,6 +95,11 @@ class Harness(unittest.TestCase):
             self.assertIn("KNOTREL_OPERATOR_ETCD_PASSWORD_FILE=", commands)
             self.assertNotIn(secret.read_text(), commands)
 
+    def test_evidence_outside_the_allowed_roots_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": ""}):
+            with self.assertRaises(h.InfrastructureFailure):
+                h.Evidence(Path(tmp) / "ev")
     def test_unknown_etcd_version_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(h.InfrastructureFailure):
