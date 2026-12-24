@@ -284,9 +284,11 @@ class ImportSampler(threading.Thread):
         for name in order:
             t = time.time_ns()
             status, body = self.get(name, f"/v1/graphs/{graph}/stats")
+            t_answer = time.time_ns()
             if status == 200 and isinstance(body, dict):
                 self.owner[graph] = name
-                sample = {"t_ns": t, "graph": graph, "node": name,
+                sample = {"t_ns": t, "t_send_ns": t, "t_answer_ns": t_answer, "graph": graph,
+                          "node": name,
                           "state_version": int(body["state_version"]),
                           "node_count": body.get("node_count"),
                           "edge_count": body.get("edge_count")}
@@ -604,9 +606,12 @@ class Observation:
             except (h.InfrastructureFailure, KeyError, TypeError):
                 time.sleep(0.2)
                 continue
+            t_send = time.time_ns()
             status, _, stats = owner.try_req("GET", f"/v1/graphs/{gid}/stats")
+            t_answer = time.time_ns()
             if status == 200 and isinstance(stats, dict):
-                return {"t_ns": time.time_ns(), "graph": gid, "node": owner.name,
+                return {"t_ns": t_send, "t_send_ns": t_send, "t_answer_ns": t_answer,
+                        "graph": gid, "node": owner.name,
                         "state_version": int(stats["state_version"]),
                         "node_count": stats.get("node_count"),
                         "edge_count": stats.get("edge_count")}
@@ -699,10 +704,14 @@ class Observation:
                     self.kill_restart(node, record)
                 step["applied"] = a["status"] == 201
             step["answers"].append({**self.import_answer(a), "node": owner})
-            after = self.read_imported(gid)
-            step["after_restart"] = after
-            if after is not None and after["state_version"] == 0 and phase != "after-swap":
+            after = self.read_imported(gid) if "t_kill_ns" in record else None
+            if "t_kill_ns" in record:
+                # Judged by G8 against the phase (l2q_oracle.after_restart_expect); None, when
+                # it could not be read, is inconclusive whatever a later read shows.
+                step["after_restart"] = after
+            if after is not None and after["state_version"] == 0 and a["status"] != 201:
                 # The client got no answer and reads position 0: it sends the import again.
+                # After a 201 it never does: an empty graph then is a lost import (G8).
                 again = self.nodes[after["node"]]
                 if [201, None] not in step["allowed"]:
                     step["allowed"].append([201, None])
@@ -764,8 +773,8 @@ class Observation:
                      "t_ack_ns": a["t_answer_ns"]}
                     for i, a in enumerate(step["answers"]) if a["status"] == 201]
             out.append(o.g2_graph(gid, acks, rows.get(gid, []), self.names))
+        # The oracle adds each step's after-restart and final reads itself.
         samples = list(self.sampler.samples) if self.sampler else []
-        samples += [x for st in self.import_steps for x in (st.get("after_restart"),) if x]
         totals = {g: self.import_total for g in self.import_graphs}
         steps = [{**st, "allowed": st["allowed"]} for st in self.import_steps]
         out.append(o.g8(samples, totals, steps))

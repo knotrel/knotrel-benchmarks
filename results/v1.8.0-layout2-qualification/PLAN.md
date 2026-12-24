@@ -446,6 +446,16 @@ change any of them before the freeze.
   holds the assignment" is judged by the adopts: exactly one answers 200, the other 409
   `adoption_not_assigned`, and the catalog names the winner (a second `assign-adoption` may
   re-assign rather than refuse).
+- **G8 (F10):** besides "no read other than 0 or the complete one", read with its counts:
+  (a) the first read after a restart must be empty after a cut upload, complete after a 201
+  (staging or after the swap), and either after a staging kill that got no answer; a 201
+  followed by an empty graph is a lost acknowledged import and FAILS, whatever a later
+  resend shows, and the driver never resends after a 201; (b) once a 201 or a complete read
+  was answered, a read sent later at position 0 FAILS (reads are ordered by their send and
+  answer times, so two overlapping reads are not compared); (c) a state after a restart
+  that could not be read, or a read without its send or answer time, makes G8
+  INCONCLUSIVE, even if a later read succeeds. A step that did not test its case is
+  INCONCLUSIVE; a G8 FAIL is never lowered by it.
 - **A fault that did not apply** (a move or drain refused, a drain not finished, a move with
   no takeover by its destination) makes the observation INCONCLUSIVE.
 - **L5:** `backup_digest` of `upgrade-layout status` covers the layout-1 keys only, so it
