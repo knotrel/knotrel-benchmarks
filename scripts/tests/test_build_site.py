@@ -359,6 +359,7 @@ class ExternalComparisonTests(unittest.TestCase):
         c = external['campaigns'][0]
         c['status'] = 'collecting'
         c.pop('results', None)
+        c.pop('paper', None)
         c['no_results'] = 'Formal measurements are running; no value is shown before the report.'
         return external
 
@@ -390,6 +391,39 @@ class ExternalComparisonTests(unittest.TestCase):
             self.assertIn(site.esc(f['knotrel_ahead']), overview)
         self.assertIn(r['report']['url'], overview)
         self.assertIn(r['cells']['url'], overview)
+
+    def test_paper_page_shows_both_directions_with_the_numbers_of_the_paper(self):
+        pages = self.pages()
+        name = f'{self.c["id"]}-paper.html'
+        paper, p = pages[f'external/{name}'], self.c['paper']
+        self.assertIn('Knotrel ahead', paper)
+        self.assertIn('Another system ahead', paper)
+        self.assertIn(p['disclosure'], paper)
+        self.assertIn(f'https://doi.org/{p["data_doi"]}', paper)
+        self.assertIn(f'href="{p["pdf"]}"', paper)
+        self.assertNotRegex(paper, r'\{\w+\}', 'every number is filled in')
+        self.assertNotIn('arxiv.org', paper)
+        for h in p['highlights']:
+            self.assertIn(site.esc(site.with_numbers(h['text'], site.paper_numbers(self.c['id']))), paper)
+        self.assertIn(name, pages['competitors.html'])
+        self.assertIn(name, pages['index.html'])
+        self.assertIn(name, pages[f'external/{self.c["id"]}.html'])
+        self.assertNotIn('no results are published', pages['index.html'])
+        p['arxiv'] = '2612.01234'
+        self.assertIn('https://arxiv.org/abs/2612.01234', self.pages()[f'external/{name}'])
+
+    def test_paper_refusals(self):
+        def one_direction(p): p['highlights'] = [h for h in p['highlights'] if h['side'] != 'other']
+        def unknown_number(p): p['highlights'][0]['text'] = 'Median {notInThePaper} µs.'
+        def typed_number(p): p['highlights'][0]['text'] = 'Median 1 µs.'
+        def missing_pdf(p): p['pdf'] = 'missing.pdf'
+        def no_disclosure(p): p['disclosure'] = ''
+        for change in (one_direction, unknown_number, typed_number, missing_pdf, no_disclosure):
+            with self.subTest(change.__name__):
+                external = copy.deepcopy(self.external)
+                change(external['campaigns'][0]['paper'])
+                with self.assertRaises(AssertionError):
+                    self.pages(external)
 
     def test_reported_page_puts_results_first_and_keeps_every_note_as_history(self):
         overview = self.pages()[f'external/{self.c["id"]}.html']

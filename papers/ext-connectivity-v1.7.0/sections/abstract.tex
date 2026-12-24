@@ -1,0 +1,17 @@
+Many applications ask one question of a changing graph: are these two nodes
+connected right now? They can ask a general database, which searches the graph
+for every query, or add a service that maintains the answer. We first review, for non-specialists, the algorithms and tools
+that address the question. We then describe
+Knotrel, a source-available single-purpose service for exact connectivity under
+edge insertions and deletions, and compare version 1.7.0 with PostgreSQL~18
+and Neo4j Community 2026.11. Systems are compared only under the same durability and
+consistency contract, an independent oracle checks the answers, and
+inputs, rates and decision rules come from a protocol frozen before the formal
+runs. On one Apple M3 machine the result is mixed. Knotrel answers read-only
+queries faster in almost every classified cell. Under a high mixed load its
+durable mode answered a median of only \mhShareLo--\mhShareHiSix\,\% of the requests on six of
+eight generated graphs, where Neo4j answered at least \mhShareNeoLo\,\%, and it
+loads durable graphs more slowly than PostgreSQL. A diagnosis made after the campaign, on one graph, traces the first loss to
+log syncs that carry about one write each while queries wait. In \nFavourOther{} cells another
+system is better. Of \nStatements{} summary statements, none prefers a system:
+\nMixed{} are ``mixed results'' and \nInsufficient{} ``insufficient evidence''.

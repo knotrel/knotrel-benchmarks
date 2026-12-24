@@ -1,0 +1,26 @@
+\section{Conclusion}
+A dedicated connectivity service answered read-only questions faster than two
+general databases almost everywhere we could classify a result, and much faster where a traversal must
+read a large component. It did not win overall. Under a high mixed load with durable
+writes Neo4j served requests that Knotrel could not on most of the generated graphs; on the one graph we examined afterwards, we traced the loss to a commit path that rarely grouped writes. On graphs with small components plain SQL was often enough,
+and PostgreSQL loaded data faster. No statement of the campaign prefers a system. On this evidence, the
+service is worth testing when reads dominate and components are large; with
+frequent durable writes, measure first.
+
+\section*{Availability}
+Knotrel 1.7.0 (Elastic License 2.0) and the benchmark repository (Apache License 2.0), with protocol, addenda,
+configurations, seeds, analyzer, report and every cell, are public:
+\url{https://github.com/knotrel/knotrel} and \url{https://github.com/knotrel/knotrel-benchmarks}. The documentation is at \url{https://knotrel.github.io/knotrel/}, the benchmark results at
+\url{https://knotrel.github.io/knotrel-benchmarks/}.
+The raw records (the evidence package) are on Zenodo under CC BY 4.0, except for scripts and source patches, which keep their own licenses: \url{https://doi.org/10.5281/zenodo.25598809}. With them, others can
+recompute our numbers.
+A separate part of the package holds the diagnostic runs of \S\ref{sec:diagnosis}, with a script that recomputes Table~\ref{tab:diag}
+and the prototype's 2.8\,\%. Two
+things cannot be recomputed from it: the latencies of single requests, whose records were not kept and which we do not cite; and the runs themselves without a
+rebuild, since the measured binaries were deleted and only their hashes, commits and build commands remain. PostgreSQL is a trademark of the PostgreSQL Community Association of Canada and Neo4j of
+Neo4j, Inc.; neither sponsored nor endorsed this work.
+
+\section*{Use of AI tools}
+Generative AI was used throughout this work. Claude (Anthropic), DeepSeek and Gemini (Google) were used to develop the software, and OpenAI models for
+discussion and research. Claude also helped to design, run and review the benchmark protocol and to draft this text. The human author
+is responsible for all content.

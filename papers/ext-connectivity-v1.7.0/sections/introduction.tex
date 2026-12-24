@@ -1,0 +1,39 @@
+\section{Introduction}
+Given an undirected graph whose edges come and go, is $u$ connected to $v$?
+Network operators ask this when a link fails, and access or dependency checks
+reduce to it when only the existence of a path matters. A
+general database can answer it with a traversal: a recursive common table
+expression in SQL, or a shortest-path pattern in
+Cypher. A traversal costs nothing until a query arrives, but
+a negative answer may have to read a whole component. The alternative is to maintain a
+structure that answers directly. Algorithms for this are well
+studied; whether a separate service built on them
+pays off against a database that already holds the graph is a different, practical
+question.
+
+This paper makes four contributions.
+\begin{itemize}
+\item \textbf{A guided review} of the algorithms (\S\ref{sec:algorithms}) and of the tools (\S\ref{sec:tools}) that address the
+  question, written for readers who know databases but not dynamic graph algorithms.
+\item \textbf{A system.} Knotrel keeps a cluster forest behind an HTTP interface,
+  with an in-memory mode, a durable mode and a mode that follows a PostgreSQL source
+  (\S\ref{sec:design}).
+\item \textbf{A comparison method.} Contract-based groups,
+  an oracle, paired runs and a closed vocabulary of conclusions,
+  all fixed before the formal runs (\S\ref{sec:method}). We report every direction of
+  the result (\S\ref{sec:results}).
+\item \textbf{A diagnosis} of Knotrel's largest group of losses, made after the campaign and kept apart from it (\S\ref{sec:diagnosis}).
+\end{itemize}
+
+\textbf{Disclosure.} The author develops Knotrel.
+
+\textbf{Safeguards.} Five can be checked in the public repository. (1)~The protocol, configurations and
+analyzer were frozen by hash before the formal measurements (\texttt{PLAN.md}, \texttt{FREEZE.json}); every
+later change is in a dated addendum (A1--A7). (2)~The SQL, the Cypher and the
+configurations were reviewed before the freeze by AI agents separate from their authors; each finding and its
+resolution is listed (\texttt{REVIEW.md}, \texttt{REVIEW-updates-g3.md}). (3)~One oracle, sharing no code with the compared systems, checks the
+answers of every system. (4)~Within a group, all systems follow the same rules, traces and paired windows. (5)~Every cell is published
+(\texttt{CELLS.md}), including the \nFavourOther{} in which another system is ahead.
+
+\textbf{Scope.} All measurements come from \emph{one} Apple M3 machine with 16\,GB running
+macOS; nothing was measured on Linux, on server hardware or over a network.
