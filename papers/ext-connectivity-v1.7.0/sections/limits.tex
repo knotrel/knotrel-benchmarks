@@ -1,0 +1,15 @@
+\section{Limits}
+\textbf{One machine.} The load generator shares eight cores and 16\,GB with the system under test, on an
+operating system that Neo4j supports for development only. The laptop is passively cooled, so long loads may lower its clock speed; we checked the thermal level before each window, not its effect on the results. Flush costs and
+scheduling will differ on servers.
+\textbf{One question.} PostgreSQL and Neo4j answer
+countless other queries; Knotrel answers this one. Operating a second system
+has costs we did not measure.
+\textbf{Configuration.} Knotrel ran with its non-default engine. For loading the 1M-node graphs in the
+derived arm, two of its import limits were raised after a trial run (A6, A7). Neo4j Enterprise and its parallel runtime were not tested.
+\textbf{Coverage.} No graph exceeds 1M nodes. web-Google overran its time limit and is
+descriptive only. An optional extension was not run. A SNAP result holds for that graph, not for its family.
+\textbf{Version.} All results are for 1.7.0. The diagnosis of \S\ref{sec:diagnosis} rests on short runs outside the protocol, on one
+graph; only a new campaign can show how a later version compares.
+\textbf{Missing competitors.} We compared no streaming graph engine, no incremental view system and no other implementation of dynamic
+connectivity (\S\ref{sec:tools}). \textbf{Review.} The background sections are selective, and for several cited papers we relied on the abstract or on a later description.

@@ -1,0 +1,88 @@
+\section{Why Knotrel Falls Behind under High Mixed Load}\label{sec:diagnosis}
+The campaign alone does not establish the cause of any of the \nFavourOther{} cells in which another
+system is better, and its report marks each one unexplained. For the largest group, the high mixed load, we looked
+for the cause \emph{after} the campaign. What follows is a diagnosis. It changes no class and
+no number of \S\ref{sec:results}.
+
+\textbf{What the campaign data show.} In durable mode every update needs a synced log, and a sync takes about
+3\,ms on this machine: across the graphs, a single writer completed \capOneLo--\capOneHi{} updates per second. The high mixed load has 5\,\% updates. On \capUnder{} of the eleven graphs it asked for fewer updates
+than one writer can commit, and in the median round Knotrel answered everything. On the other \capOver{} it asked for more, and
+Knotrel fell behind in every round (Figure~\ref{fig:cap}). There it completed \capDoneLo--\capDoneHi{} updates per second at the
+median, counted in the evidence package. In each of the \capRounds{} rounds that was only \capRatioLo{} to \capRatioHi{} times the
+rate of a single writer in the same round, although four writers send updates in parallel. A limit set by the commit rate would look like this; the size and the shape of the graphs, which
+differ widely, would not explain it. In memory, without a log, the same engine answered \memMH{} requests per second on the
+100k-node sparse graph under the same mix.
+
+Two rounds on the \capUnder{} other graphs did lose requests: one of six on the ring (\ringLost\,\%) and one of six on the road
+network (\roadLost\,\%). In the ring round a single writer had also been slower, at \ringOne{} updates per second against
+\ringOff{} offered, which fits the pattern but proves nothing. We did not diagnose either round.
+
+\begin{figure}
+\centering
+\begin{tikzpicture}[x=0.86cm,y=0.72cm,font=\footnotesize]
+\newcommand{\cappoint}[3]{\csname cap#1\endcsname{#2}{#3}}
+\newcommand{\capover}[2]{\fill (#1,#2) circle (2pt);}
+\newcommand{\capunder}[2]{\draw[thick] (#1,#2) circle (2pt);}
+\fill[black!12] (2,2.80) rectangle (7.6,3.31);
+\draw[->] (2,2) -- (7.7,2);
+\draw[->] (2,2) -- (2,6.3);
+\foreach \t in {2,3,4,5,6,7} \draw (\t,2) -- (\t,1.9) node[below] {\t00};
+\foreach \t in {2,3,4,5,6} \draw (2,\t) -- (1.9,\t) node[left] {\t00};
+\draw[dashed] (2,2) -- (6.2,6.2);
+\node[anchor=west] at (3.1,5.6) {all answered};
+\node[anchor=east] at (7.6,2.5) {one writer};
+\input{generated/figure-cap}
+\node at (4.8,0.75) {updates offered per second};
+\node[rotate=90] at (0.75,4.1) {updates completed per second};
+\end{tikzpicture}
+\caption{Durable Knotrel 1.7.0 under high mixed load, one point per graph, medians of six rounds. Filled: requests were
+lost in every round. Hollow: the median round answered all; one round on the ring and one on the road network did not. Grey band: median commit rate of a single writer
+over the same graphs. Update requests are counted in the evidence package.}
+\label{fig:cap}
+\end{figure}
+
+\textbf{Mechanism in 1.7.0.} Knotrel is meant to commit queued writes together
+(\S\ref{sec:design}), but in 1.7.0 this seldom happened. A writer queues its batch and waits for the graph lock;
+the holder runs the whole queue and syncs once. A writer whose batch had been
+committed by another still took its turn, found only the one or two batches that had just arrived,
+and paid a full sync for them. Groups therefore stayed at about one write~\cite{kn457}. Meanwhile the exclusive lock
+is held through the sync, so queries wait too; the load tool's limit of \inflight{} requests in
+flight fills, and further requests are not sent.
+
+\textbf{Test by intervention.} We replayed the campaign's own graph and request
+trace for the 100k-node sparse graph at the same rate (Table~\ref{tab:diag}). The first build is not 1.7.0 itself but a later development version (commit \texttt{2a1c4fa}), whose commit code is that of 1.7.0 and
+whose other code differs. It reproduced the loss: 7,041 to 7,238 correct requests per second in three
+runs, against a campaign median of \spMH{} (\spMHLo{} to \spMHHi{} over the rounds). An instrumented run of it counted 1.08 writes
+per sync, 330 syncs per second and the lock held 97\,\% of the time.
+Removing the needless turn, and nothing else, raised this to 1.97 writes at the same sync rate. Two writes per sync has its own cause:
+writers that wait for their answer return just after the next group has started, so four of them split into two halves
+that alternate. A second change lets the next group wait for them, holding no lock, for at most a tenth
+of the last commit's duration and never more than 1\,ms~\cite{adr50}. With it all offered requests were answered, although an early prototype with
+a fixed limit of 0.3\,ms had left 2.8\,\% unsent in one of three rounds, for a reason not established~\cite{adr50}.
+
+\begin{table}
+\caption{Diagnostic runs after the campaign, \emph{not campaign results}: one graph (sparse-4, 100k), one rate, 20\,s stages,
+ranges over runs. ``Writes per sync'' comes from one separate instrumented run.}
+\label{tab:diag}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Commit code & Runs & Writes & Updates/s & Not sent\\
+ & & per sync & (720 offered) & (\%)\\
+\midrule
+as in 1.7.0$^{a}$ & 3 & 1.08 & 359--363 & 49.2--50.5\\
+no needless turn$^{a}$ & 3 & 1.97 & 645--658 & 8.7--9.9\\
+the same, later build$^{b}$ & 6 & -- & 653--658 & 8.4--8.9\\
+and a brief wait$^{b}$ & 6 & -- & 719.5 & 0\\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}\raggedright\scriptsize $^{a}$ Raw data: evidence package, part ``diagnosis'', separate from the campaign data (see Availability).
+$^{b}$ The same; a summary is already public~\cite{adr50}.
+\end{table}
+
+\textbf{How far this goes.} The runs used one Mac, one graph and one rate. That the same ceiling appears on all \capOver{}
+graphs of Figure~\ref{fig:cap} fits the mechanism, but we did not repeat the intervention on the others. Nor did we test
+whether it explains the losses under moderate load or those to PostgreSQL. Both changes are planned for
+version 1.8.0. No comparison of that version with Neo4j or PostgreSQL exists, so the results
+of \S\ref{sec:results} stand as they are.

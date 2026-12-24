@@ -1,0 +1,99 @@
+\section{Background: Algorithms}\label{sec:algorithms}
+The problem has a long history. This section explains the main ideas for readers who have not met them, and is
+selective: Hanauer et al.~\cite{hanauer22} survey fully dynamic graph algorithms broadly. Let $n$ be the number of
+vertices and $m$ the number of edges. An \emph{incremental} algorithm supports insertions only, a \emph{fully dynamic} one
+also deletions. An \emph{amortized} bound holds on average over a sequence of operations, so a single operation may
+cost much more; a \emph{worst-case} bound holds for each one.
+
+\textbf{Search at every query.} The simplest method keeps only the graph and runs a breadth-first search (BFS) from $u$ until
+it finds $v$ or exhausts the component. Updates are cheap. A query costs $O(n+m)$ in the worst case, which is typical of negative answers in
+large components. Searching from both ends helps when the vertices are near or one component is small.
+
+\textbf{Insertions only: union-find.} If edges are never deleted, each component can be a tree of
+pointers to a representative. A query compares two representatives, and an insertion joins two trees. Galler and
+Fischer~\cite{galler64} introduced the tree representation. Tarjan~\cite{tarjan75} showed that the classical algorithm
+takes almost constant amortized time, through a function that grows
+extremely slowly. The method forgets \emph{why} two vertices are connected: its pointers are not
+edges of the graph. When an edge is deleted, nothing says whether another path
+remains~\cite{zhang24}.
+
+\begin{figure*}
+\centering
+\begin{tikzpicture}[font=\footnotesize,v/.style={circle,draw,inner sep=0pt,minimum size=11pt},
+ t/.style={very thick},n/.style={dashed,thick},c/.style={draw,rounded corners=2pt,inner sep=3pt,minimum height=12pt}]
+\newcommand{\sixnodes}{\node[v] (a) at (0,1.5) {a};\node[v] (b) at (1.1,1.5) {b};\node[v] (c) at (0.55,0.5) {c};
+ \node[v] (d) at (2.75,0.5) {d};\node[v] (e) at (3.3,1.5) {e};\node[v] (f) at (2.2,1.5) {f};}
+\begin{scope}
+\sixnodes
+\draw[t] (a)--(b) (b)--(c) (c)--(d) (d)--(e) (e)--(f);\draw[n] (b)--(f);
+\node at (1.65,-0.35) {(a) spanning tree and one non-tree edge};
+\end{scope}
+\begin{scope}[xshift=5.2cm]
+\sixnodes
+\draw[t] (a)--(b) (b)--(c) (d)--(e) (e)--(f);\draw[t,densely dotted] (b)--(f);
+\draw[black!45] (c)--(d) node[midway,black] {$\times$};
+\node at (1.65,-0.35) {(b) $cd$ deleted, $bf$ replaces it};
+\end{scope}
+\begin{scope}[xshift=10.6cm]
+\node[c] (r) at (2.7,2.15) {$\{a,\dots,f\}$: level 3 ($cd$, $bf$)};
+\node[c] (l) at (1.15,1.35) {level 2 ($bc$)};\node[c] (q) at (4.25,1.35) {level 2 ($de$)};
+\node[c] (l1) at (0.75,0.6) {level 1 ($ab$)};\node[c] (q1) at (4.65,0.6) {level 1 ($ef$)};
+\node[v] (va) at (0.4,0) {a};\node[v] (vb) at (1.1,0) {b};\node[v] (vc) at (2.1,0.35) {c};
+\node[v] (vd) at (3.3,0.35) {d};\node[v] (ve) at (4.3,0) {e};\node[v] (vf) at (5.0,0) {f};
+\draw (r)--(l) (r)--(q) (l)--(l1) (q)--(q1) (l1)--(va) (l1)--(vb) (l)--(vc) (q)--(vd) (q1)--(ve) (q1)--(vf);
+\node at (2.7,-0.5) {(c) a cluster forest of the same graph};
+\end{scope}
+\end{tikzpicture}
+\caption{A six-vertex example. (a)~Thick edges form a spanning tree. (b)~Deleting the tree edge $cd$ splits the tree; the
+non-tree edge $bf$ reconnects the parts, so $a$ and $e$ stay connected. Deleting $bf$ as well would separate them. (c)~Clusters
+nested by edge level, with the edges of each level in brackets. Two vertices are connected exactly when they have the same root.}
+\label{fig:example}
+\end{figure*}
+
+\textbf{Deletions: spanning forests and replacement edges.} Fully dynamic algorithms usually maintain a \emph{spanning
+forest}: one tree per component, made of graph edges (Figure~\ref{fig:example}a). Inserting an edge between two trees joins them;
+any other edge is kept aside as a \emph{non-tree} edge. Deleting a non-tree edge changes no answer. Deleting a tree edge
+splits a tree, and the algorithm must find a non-tree edge that reconnects the two parts, or prove that none exists
+(Figure~\ref{fig:example}b). This \emph{replacement-edge} search is the main difficulty~\cite{huang23,acar19}.
+
+Two ingredients come first. The trees themselves must support joining, splitting and ``same tree?'' quickly. The dynamic
+trees of Sleator and Tarjan~\cite{sleator83}, also called link-cut trees, and \emph{Euler tour trees}~\cite{hk99} do this. An
+Euler tour tree writes the walk around a tree as a sequence and keeps the sequence in a balanced search tree. Joining or splitting trees then becomes
+joining or splitting sequences, in $O(\log n)$ time. These structures solve the problem on forests. The second ingredient limits the
+search in general graphs. Frederickson~\cite{frederickson85} obtained $O(\sqrt m)$ per update, and
+sparsification~\cite{eppstein97} lowered this to $O(\sqrt n)$.
+
+\textbf{Polylogarithmic updates: levels.} Henzinger and King~\cite{hk99} reached polylogarithmic expected amortized time with
+randomization. Holm, de~Lichtenberg and Thorup~\cite{hdt01} (HDT) gave a
+deterministic algorithm with $O(\log^2 n)$ amortized time per update. Its idea is to charge each failed search to progress that cannot be repeated.
+Every edge has one of about $\log n$ levels, and the components of successive levels at least
+halve in size. After a deletion, the algorithm searches from the \emph{smaller} part. A non-tree edge that does
+not reconnect the parts is moved one level towards the smaller components. An edge can move only $\log n$ times in its life, and each move costs
+$O(\log n)$, so all searches together cost $O(\log^2 n)$ per inserted edge (explained, for example, by Acar et al.~\cite{acar19}). One
+deletion may still move many edges.
+
+\textbf{Cluster forests.} The same levels can be kept as one hierarchy of nested components instead of many spanning forests. The idea goes back to
+Thorup~\cite{thorup00} and was simplified by Wulff-Nilsen~\cite{wn13}. For each level, a \emph{cluster} is a component of the graph
+formed by the edges up to that level, and each cluster is the child of the next larger one (Figure~\ref{fig:example}c). A query walks from both vertices to
+their roots and compares them. A deletion runs two searches in alternation, one from each endpoint, among the children of the cluster that held the
+edge. If they meet, the vertices stay connected; if one runs out of edges, the cluster splits, and the search
+continues one cluster higher. The explored edges of the smaller side move down a level and pay for the search. In the example, deleting $cd$ makes
+the searches meet through $bf$; deleting $bf$ next would leave none, and the root would split in two. The simple version takes $O(\log^2 n)$ amortized time per
+update and $O(\log n)$ per query; a refinement improves both by a factor of $\log\log n$~\cite{wn13}.
+
+\textbf{Limits and recent theory.} P\u{a}tra\c{s}cu and Demaine~\cite{patrascu06} proved that updates and queries cannot both be faster than
+logarithmic. Allowing randomization, Huang et al.~\cite{huang23} came close, with
+$O(\log n (\log\log n)^2)$ expected amortized updates. A separate line of work seeks worst-case bounds: polylogarithmic with a small probability of
+a wrong ``no''~\cite{kapron13}, deterministic but only subpolynomial~\cite{chuzhoy20}, and, recently, polylogarithmic in expectation without
+errors~\cite{meierhans26}.
+
+\textbf{From theory to practice.} Early experiments compared Henzinger--King, sparsification, HDT and simpler
+methods~\cite{alberts97,iyer01}. D-trees~\cite{chen22} drop the
+worst-case guarantee and keep spanning trees shallow with heuristics, for good average behaviour on large real graphs. In a later study of eight
+structures, the same group found none that is robust on every graph~\cite{chen25}. Xu et al.~\cite{xu24} pair a
+spanning tree with a disjoint-set tree for constant-time queries. Other work uses many cores: batches of
+updates processed in parallel~\cite{acar19,tseng19}, and a concurrent HDT with non-blocking
+queries~\cite{fedorov21}. De~Man et al.~\cite{deman25} gave a parallel batch algorithm on cluster forests, and measured \emph{sequential}
+implementations. Their \emph{path compression} omits a cluster that has no edge of its own level, so that space is linear. Against
+their HDT, their cluster forests used \mbox{5.7--19.7} times less memory and updated \mbox{1.4--6.2} times faster, depending on the graph and the variant. These studies measure data structures inside one process. None of
+those we read includes the cost of a network protocol together with durable writes.

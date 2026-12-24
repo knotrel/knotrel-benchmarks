@@ -1,0 +1,60 @@
+\section{Method}\label{sec:method}
+Database comparisons have well-known pitfalls~\cite{raasveldt18}, and Georges et al.~\cite{georges07} and Hoefler and
+Belli~\cite{hoefler15} argue for intervals over independent runs. The LDBC graph benchmarks~\cite{ldbcsnb,ldbcbi} cover far richer queries than ours. What we add is
+the contract as the unit of comparison and a conclusion rule fixed in advance. We wrote down what could be concluded, and how, before
+collecting formal data.
+
+\textbf{Groups by contract.} Arms are compared only inside a group.
+\emph{G1, durable:} an acknowledged update is on stable storage and visible to every later
+query. Its arms are Knotrel durable; PostgreSQL with a recursive CTE (\textsf{PG-CTE})
+or a bidirectional breadth-first search in PL/pgSQL (\textsf{PG-BFS}); and Neo4j with
+\texttt{SHORTEST~1}. A separate, informal system-call trace showed about one full
+drive-cache flush per commit in all three products.
+\emph{G2, non-durable:} Knotrel in memory against PostgreSQL unlogged tables.
+\emph{G3, derived:} PostgreSQL feeding Knotrel against component labels
+from Neo4j Graph Data Science (GDS)~\cite{gdswcc}, refreshed continuously. A ratio never
+crosses groups.
+
+\textbf{Setup.} All runs used one 13-inch MacBook Air (Mac15,12): Apple M3 with four performance and four efficiency cores, 16\,GB of
+memory, internal SSD (APFS), macOS 26.5.2, on AC power. It has no fan. Each measurement window started only if the system's thermal level was ``Great'' or ``OK'',
+no swap was in use and no other heavy process ran; the machine was rebooted before each session. Everything ran natively, one
+arm at a time, with the load generator on the same machine over the loopback interface. PostgreSQL had 2\,GB of shared buffers;
+Neo4j had a 2\,GB heap and a 2\,GB page cache.
+
+\textbf{Graphs.} Five generators (uniform random with mean degree 4 and 16, ring, power-law hub,
+and many small fragments) with 10k to 1M nodes, plus three SNAP
+graphs~\cite{snap,leskovec09,yang12}: com-Amazon, web-Google and a 1M-node subgraph of
+roadNet-PA. Update rules keep each generated topology stationary.
+
+\textbf{Load.} One run is a fresh process on a pristine copy of the data. It goes through
+read-only stages with 1 and 16 closed-loop clients, single and batched
+updates, three moderate mixes (5, 50 and 90\,\% updates), and a high mixed load
+with 5\,\% updates. Mixed stages are open loop~\cite{schroeder06}; four sequential writers send the updates. The moderate rate is half
+the saturation rate of the slowest arm, or a lower equivalent for updates; the high rate is 80\,\%
+of that of the fastest. Latency counts from the
+\emph{intended} send time. At most \inflight{} requests are in flight; one that finds no
+slot is recorded as not sent and counts as a failure, as does any answer after 2\,s.
+
+\textbf{Correctness.} An oracle that shares no code with Knotrel, PostgreSQL or Neo4j labels the expected
+answers and checks final states. Under concurrency, an answer is accepted
+only if some valid ordering of the overlapping updates gives it.
+
+\textbf{Pairs and classes.} The three G1 arms run in all six orders, once each;
+two-arm groups run eight paired rounds in balanced ABBA order. For each
+\emph{cell} (graph, stage, query class, metric) we take the per-round log ratio, its median and its
+full range, which covers the true median with \covSix\,\% (six rounds) or \covEight\,\% (eight)
+confidence. A cell is \emph{better} for one side only if the whole
+interval lies beyond a 10\,\% margin (25\,\% for p99), \emph{level} if it lies inside, and
+otherwise \emph{inconclusive}. Some cells get \emph{no class} by rule: too few samples for a
+tail, a load generator at its limit, a missing round, or a memory
+method that failed validation. For each graph and pair, a fixed rule then emits one
+statement: \emph{mixed results} if both sides win a cell; else \emph{insufficient
+evidence} if any cell carries none; only then can it \emph{prefer} a side.
+We do not correct for multiple comparisons, and we compute no overall score.
+
+\textbf{What the freeze did and did not fix.} Versions, configurations, inputs, rates, orders
+and the analyzer were frozen by hash. Seven addenda followed, all dated and
+public. The largest came after we had seen data: the two-arm windows had been given half the
+planned rounds, so we ran the affected ones again in full and kept the first windows as descriptive.
+The pre-freeze review by AI agents was not a review by an outside person. It changed queries or settings of all
+three products: for example, a faster \textsf{PG-BFS}, one set-based statement per PostgreSQL batch, and a longer Knotrel job queue.

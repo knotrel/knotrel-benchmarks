@@ -432,6 +432,12 @@ validated JSON by `scripts/build_site.py`, never written by hand.
   [report](results/v1.1.0-cf5/REPORT.md)), exported by
   `scripts/export_cf5_site.py`.
 
+- **Paper.** *Is a Dedicated Connectivity Service Worth It?* describes the
+  comparison of Knotrel 1.7.0 with PostgreSQL and Neo4j
+  ([PDF](docs/external/ext-connectivity-v1.7.0-paper.pdf),
+  [LaTeX sources](papers/ext-connectivity-v1.7.0/),
+  [data](https://doi.org/10.5281/zenodo.25598809)).
+
 See [site maintenance and GitHub Pages setup](docs/SITE.md).
 
 ```sh

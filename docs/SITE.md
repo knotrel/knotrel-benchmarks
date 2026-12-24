@@ -320,6 +320,14 @@ Schema 1 (`schema_version: 1`), checked by `validate_external`:
 - until `status` is `reported`, the entry has **no `results` key** and states
   why in `no_results`. The result schema is added by the revision that
   publishes the first report.
+- optional `paper`, only for a `reported` campaign: a paper about it. The
+  generator then renders `external/<id>-paper.html`, linked from the home page,
+  **Competitors** and the campaign page. `pdf` is a file in `docs/external/`;
+  `data_doi` is the Zenodo DOI; `arxiv` is the identifier, or `null` until the
+  paper is on arXiv. `highlights` have a `side` (`knotrel`, `other`, `split`,
+  `level`) and must include both `knotrel` and `other`. Write results as
+  `{macro}`: the generator fills them from
+  `papers/<id>/generated/numbers.tex`, the file that the paper itself uses.
 
 The first entry, `ext-connectivity-v1.7.0`, is the protocol of
 [#15](https://github.com/knotrel/knotrel-benchmarks/issues/15) under review.

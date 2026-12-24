@@ -1,0 +1,17 @@
+% Macros shared by every template. The text uses only these and standard LaTeX.
+\input{generated/numbers}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\cnt}[5]{\textbf{#1}\,/\,\textbf{#2}\,/\,#3\,/\,#4\,/\,#5}
+\newcommand{\nocell}[1]{--\,/\,--\,/\,--\,/\,--\,/\,#1}
+\newcommand{\notrun}{not run}
+\newcommand{\kbetter}{\,$\triangledown$}
+\newcommand{\obetter}{\,$\blacktriangle$}
+\newcommand{\level}{\,$=$}
+\newcommand{\unclear}{\,?}
+\newcommand{\noclass}{\,$\circ$}
+\newcommand{\countfont}{\scriptsize}
+\newcommand{\paperbody}{%
+  \input{sections/introduction}\input{sections/algorithms}\input{sections/tools}\input{sections/design}\input{sections/method}%
+  \input{sections/results}\input{sections/diagnosis}\input{sections/limits}\input{sections/conclusion}}
+% \input adds material that breaks a following \bottomrule; the primitive does not.
+\makeatletter\newcommand{\tablerows}[1]{\@@input generated/#1.tex }\makeatother

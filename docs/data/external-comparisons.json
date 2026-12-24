@@ -486,6 +486,56 @@
           "label": "Every paired cell (CELLS.md)",
           "url": "https://github.com/knotrel/knotrel-benchmarks/blob/186959c2dae2cb93f0f5207e4037d5077a350793/results/ext-connectivity-v1.7.0/report/CELLS.md"
         }
+      },
+      "paper": {
+        "title": "Is a Dedicated Connectivity Service Worth It? Knotrel, PostgreSQL and Neo4j under a Frozen Protocol",
+        "author": "Roberto Trunfio",
+        "disclosure": "The author develops Knotrel.",
+        "pdf": "ext-connectivity-v1.7.0-paper.pdf",
+        "data_doi": "10.5281/zenodo.25598809",
+        "arxiv": null,
+        "question": "Is a dedicated connectivity service worth it?",
+        "answer": "It depends on the workload. Knotrel 1.7.0 was usually faster on read-only queries, but fell behind Neo4j under a high mixed load with durable writes and loaded data more slowly than PostgreSQL. Of {nStatements} summary statements, none prefers a system: {nMixed} are mixed results and {nInsufficient} insufficient evidence.",
+        "highlights": [
+          {
+            "topic": "Read-only queries",
+            "side": "knotrel",
+            "text": "One client, nearby nodes, sparse graph of 100,000 nodes: median {roneK} µs in Knotrel, {roneNeo} µs in Neo4j, {roneCte} µs in PostgreSQL with a recursive query. On graphs with small components PostgreSQL can be faster: {fragRsCte} µs against {fragRsK} µs with 16 clients."
+          },
+          {
+            "topic": "High mixed load, durable",
+            "side": "other",
+            "text": "On six of eight generated graphs Knotrel answered only {mhShareLo} to {mhShareHiSix} % of the requests offered (medians per graph). Neo4j answered at least {mhShareNeoLo} % on the same six."
+          },
+          {
+            "topic": "Loading a graph",
+            "side": "other",
+            "text": "A hub graph of 1M nodes was ready in {loadHubL} s in PostgreSQL and {loadHubK} s in durable Knotrel, which has no bulk import. Descriptive: three repetitions."
+          },
+          {
+            "topic": "Moderate mixed load",
+            "side": "split",
+            "text": "Against Neo4j, {mixNeoK} cells favour Knotrel and {mixNeoO} favour Neo4j; against PostgreSQL with a recursive query, {mixCteK} and {mixCteO}. Cells are correlated: the counts are not a score."
+          },
+          {
+            "topic": "Single durable updates",
+            "side": "level",
+            "text": "On the sparse graph of 100,000 nodes: {updK} ms in Knotrel, {updNeo} ms in Neo4j, {updCte} ms in PostgreSQL. Every system waits for the disk."
+          },
+          {
+            "topic": "Memory",
+            "side": "knotrel",
+            "text": "Neo4j's stack used {memNeoMed} times Knotrel's steady memory at the median (range {memNeoLo} to {memNeoHi}), with a 2 GB heap and a 2 GB page cache configured. No statement on PostgreSQL: the method failed its validation."
+          }
+        ],
+        "diagnosis": "After the campaign we looked for the cause on one graph. In 1.7.0 almost every durable write had its own log sync, while queries waited. Two later changes to the commit path removed the loss in short test runs on that graph. This is a diagnosis, not a campaign result: only a new campaign can show how a later version compares.",
+        "advice": "A dedicated service is worth testing when reads dominate and components are large. When components are small, plain SQL is often enough. With frequent durable writes, measure first. PostgreSQL and Neo4j also answer many other questions; Knotrel answers this one.",
+        "limits": [
+          "One 13-inch MacBook Air (Apple M3, 16 GB, no fan), with the load generator on the same machine. Nothing was measured on Linux, on server hardware or over a network.",
+          "Knotrel ran with cluster-forest, which is not its default engine.",
+          "No graph has more than 1M nodes, and no other dynamic-connectivity system or streaming graph engine was compared.",
+          "Where the load generator sent requests late, the paper draws no comparison."
+        ]
       }
     }
   ]

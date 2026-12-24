@@ -1,0 +1,72 @@
+\section{Background: Tools}\label{sec:tools}
+Most users will meet the question inside a tool that already holds their data. We ask three questions of
+each family: does it search at every query or maintain the answer; what does it do when an edge is deleted; and does the answer
+survive a crash? Table~\ref{tab:tools} sums up. The selection is ours and relies on published papers and
+documentation; we measured only PostgreSQL and Neo4j.
+
+\begin{table*}
+\caption{Ways to answer ``is $u$ connected to $v$?'' on a changing graph, by family. Examples and statements follow the sources cited in \S\ref{sec:tools}.}
+\label{tab:tools}
+\footnotesize\setlength{\tabcolsep}{4pt}\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{tabular}{@{}L{4.2cm}L{3.7cm}L{4.6cm}L{4.1cm}@{}}
+\toprule
+Family (examples) & How a query is answered & Edge deletion & Durability\\
+\midrule
+Recursive SQL (PostgreSQL) & search at each query & ordinary delete; the next query searches again & of the graph, by the database\\
+Graph database (Neo4j) & search at each query & ordinary delete; the next query searches again & of the graph, by the database\\
+Graph analytics (GraphX, Neo4j GDS) & look up labels computed by a run & new run; labels are stale until then & labels can be written back\\
+Streaming graph engine (STINGER, RisGraph) & look up a maintained result & handled as the edge or batch arrives & STINGER: in memory; RisGraph: optional log\\
+Incremental views (Materialize, Feldera) & look up a maintained recursive view & handled incrementally & depends on the product\\
+Dynamic-connectivity library & maintained structure (\S\ref{sec:algorithms}) & replacement-edge search & none found in those we read\\
+Knotrel, durable mode & maintained structure & replacement-edge search & synced write-ahead log\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Recursion in SQL.} How to evaluate recursive queries was already a research topic in the 1980s~\cite{bancilhon86}. Recursive queries entered the SQL standard
+as an optional feature in SQL:1999~\cite{t131}, and PostgreSQL has had them since version 8.4 in 2009~\cite{pg84}. A recursive common table
+expression (CTE) applies a step to the rows found so far until no new row appears; on a graph with cycles, the
+query must avoid visiting rows again~\cite{pgwith}. The work is done afresh for each query. In 2023 the standard gained property-graph queries,
+SQL/PGQ~\cite{sqlpgq}, whose path patterns are shared with the graph query language GQL~\cite{gql,deutsch22}. They change how the
+question is written, not who must search. PostgreSQL~19 was released without them: the feature was reverted during the beta phase~\cite{pgqrevert}.
+The extension pgRouting computes connected components, taking the edges from a query~\cite{pgrouting}.
+
+\textbf{Graph databases.} Graph databases store vertices and edges as first-class data, and languages such as Cypher~\cite{cypher}
+describe paths directly. Besta et al.~\cite{besta23} survey their designs. Neo4j can answer our question with a shortest-path pattern. When both ends are known, its planner can search from both
+sides and stop at the first path~\cite{neo4jsp}. Transactions are durable through a log~\cite{neo4jacid}. We found no maintained connectivity
+state in the documentation we read, so a negative answer must exhaust a component.
+
+\textbf{Graph analytics.} Systems such as Pregel~\cite{pregel} and GraphX~\cite{graphx} process a whole graph in bulk. Connected
+components are a standard example: a run labels every vertex, and a query compares two labels. Labels
+age as soon as the graph changes. Neo4j's Graph Data Science library (GDS) runs on an in-memory projection of the graph. A new run can start from the previous
+labels, but only if no component was split by a deletion~\cite{gdswcc}. ConnectIt~\cite{connectit} handles streams of insertions very fast and, by
+design, no deletions. That is the union-find limit of \S\ref{sec:algorithms} again.
+
+\textbf{Streaming graph engines.} These systems keep results up to date as edges arrive. STINGER~\cite{stinger} is an in-memory graph
+server with an HTTP query interface; its component tracking~\cite{mccoll13} also processes deletions. RisGraph~\cite{risgraph}
+is close to our setting: remote clients insert and delete single edges, weakly connected components are maintained
+after each update, and an optional write-ahead log makes updates durable. It is a general engine for monotonic
+algorithms such as shortest paths. It records which vertex each result depends on, and a deletion may invalidate a whole subtree of
+results. GraphZeppelin~\cite{graphzeppelin} keeps compact random sketches instead of the graph, and accepts a small
+probability of error.
+
+\textbf{Incremental view maintenance.} A database can also store the result of a query and update it from the changes.
+For recursive queries this is hard, since a deleted fact may still hold for another reason. Differential
+dataflow~\cite{differential} and Naiad~\cite{naiad} made iterative computations incremental, and DBSP~\cite{dbsp} gives a general
+theory that includes recursion. Products followed. Materialize documents recursive views~\cite{mzrecursive} and stores the results of materialized views
+durably~\cite{mzviews}; Feldera documents recursive views that also process deletions incrementally~\cite{feldera}. For PostgreSQL, the extension pg\_ivm
+does not allow recursive queries~\cite{pgivm}, while the younger pg\_trickle, not yet at version 1.0, does~\cite{pgtrickle}. The natural view here holds every connected
+\emph{pair}, which can grow with the square of a component; labelling each vertex with its component avoids this. We did not measure any of these systems, and they are the
+most important gap in our comparison.
+
+\textbf{Libraries.} Implementations of HDT and of related structures are available as libraries, for example in
+C++~\cite{hdtcpp} and Java~\cite{hdtjava}, and as code published with papers~\cite{chen22,deman25}. The ones we read
+describe neither a network service nor durable state, which are left to the user.
+
+\textbf{A different problem.} Reachability \emph{indexes} answer whether a directed path exists~\cite{zhang23}. Direction removes the
+symmetry on which spanning forests rely, and we do not consider it.
+
+\textbf{Where Knotrel fits.} Knotrel takes the last family's structure and gives it what the first two families have: a network interface,
+concurrent clients, a durable log and recovery. No single part is new. Among the systems we read about, we did not find another one that combines a dedicated
+fully dynamic connectivity structure with durable state behind a service. Our search was limited, and RisGraph and the incremental view systems reach
+similar guarantees by other means.
