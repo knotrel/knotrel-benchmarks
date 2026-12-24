@@ -86,9 +86,16 @@ What the oracle reads, and how it decides:
   0 and prints `excluded: complete`, the node acknowledges nothing after that, and reports
   `excluded`; the node is then stopped and its data copied to `n4`.
 - **G5**: every answer of the whole load, intermediate ones included, is in the plan's
-  list. `deadline after <answer>` counts as that answer; a call that ended with no HTTP
-  answer (`transport…`, `unreachable…`) is `transport`. With `--g5-amendment A1`,
-  `503 commit_unconfirmed` and `transport` are accepted and listed apart.
+  list. `deadline after <answer>` counts as that answer. Amendment A1 (plan section 11,
+  approved 2026-12-24, the default; `--g5-amendment none` judges the plan as first approved)
+  also accepts `503 commit_unconfirmed`, and a call that ended with no HTTP answer
+  (`transport…`, `unreachable…`) only when its last attempt went to the node the scenario
+  killed, paused or excluded and the call meets that fault's window. The windows come from
+  the recorded fault events (F5: kill to the restarted node's first `/health` 200; F6:
+  `SIGSTOP` to `SIGCONT`; F8: start of `cluster exclude` to the end of the load segment
+  that still sends to the node; F9: kill to the end of that segment). The calls are read one
+  by one from the request log, whose `target` column names the node of each call's last
+  attempt; both accepted classes are listed apart in `gates.json`.
 - **G6**: sampled while the load still runs after the last fault heals.
 - **G7** (F8): for every graph of the excluded node, `assign-adoption` exits 0, `adopt`
   answers 200, the catalog names `n4` as owner and claim holder at a higher epoch, and the

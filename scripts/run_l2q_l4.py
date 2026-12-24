@@ -3,7 +3,7 @@
 
     run_l2q_l4.py --server-bin BIN --cluster-probe-bin BIN --knotrel-dir DIR --out DIR
         --etcd v3.6.5|v3.5.21 --scenario F1..F9 --seed S [--profile full|smoke]
-        [--base-port 25940] [--g5-amendment none|A1]
+        [--base-port 25940] [--g5-amendment A1|none]
     run_l2q_l4.py --print-plan --scenario F3 --seed S
 
 Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L4; gates G1 to G7 in
@@ -38,6 +38,7 @@ seed; ``COMMANDS.txt`` lists every command with its variables.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import random
 import shutil
@@ -173,6 +174,54 @@ class Load:
         return out
 
 
+def transport_calls(path: Path, names: Sequence[str]) -> List[Dict[str, Any]]:
+    """The calls of one segment's request log that ended without an HTTP answer, with the
+    node of their last attempt by name (``target`` column; None when the probe recorded no
+    attempt)."""
+    if not path.exists():
+        return []
+    out = []
+    with path.open() as handle:
+        for row in csv.DictReader(handle):
+            if o.answer_class(row["class"]) != "transport":
+                continue
+            target = int(row.get("target") or -1)
+            start = int(row["t_start_ns"])
+            out.append({"class": row["class"], "kind": row["kind"], "t_start_ns": start,
+                        "t_end_ns": start + int(row["lat_ns"]),
+                        "node": names[target] if 0 <= target < len(names) else None})
+    return out
+
+
+def fault_windows(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Amendment A1's windows, from recorded events: the node a fault took away and the
+    interval during which a call to it may end without an HTTP answer.
+
+    * ``kill-node`` (F5): from the SIGKILL to the restarted node's first ``/health`` 200.
+    * ``pause-node`` (F6): from SIGSTOP to SIGCONT.
+    * ``exclude-and-adopt`` (F8): from the start of ``cluster exclude`` to the end of the load
+      segment that still sent to the node (later segments leave it out).
+    * ``adoption-race`` (F9): from the SIGKILL to the end of that load segment.
+    """
+    out = []
+    for f in faults:
+        a = f["action"]
+        if a == "kill-node":
+            end = f.get("t_back_ns")
+            out.append({"fault": a, "node": f["node"], "start_ns": f["t_kill_ns"],
+                        "end_ns": end if end is not None else f["t_end_ns"]})
+        elif a == "pause-node":
+            out.append({"fault": a, "node": f["node"], "start_ns": f["t_pause_ns"],
+                        "end_ns": f["t_resume_ns"]})
+        elif a == "exclude-and-adopt":
+            out.append({"fault": a, "node": f["node"], "start_ns": f["t_exclude_start_ns"],
+                        "end_ns": f["t_segment_end_ns"]})
+        elif a == "adoption-race":
+            out.append({"fault": a, "node": f["node"], "start_ns": f["t_kill_ns"],
+                        "end_ns": f["t_segment_end_ns"]})
+    return out
+
+
 def merge_counts(tables: Sequence[Dict[str, Any]]) -> Dict[str, int]:
     out: Dict[str, int] = {}
     for table in tables:
@@ -295,6 +344,7 @@ class Observation:
             time.sleep(s["restart_after_s"])
             node.spawn()
             record["t_restart_ns"] = node.t_spawn_ns
+            record["t_back_ns"] = node.wait("/health", 200)
         elif action == "pause-node":
             node = self.nodes[s["node"]]
             record["epoch_before"] = {g: int(self.detail(g)["epoch"]) for g in self.graphs}
@@ -359,6 +409,7 @@ class Observation:
         victim, graphs = self.pick_owner(s["pick"])
         record.update({"node": victim, "graphs": graphs,
                        "epoch_before": {g: self.detail(g)["epoch"] for g in graphs}})
+        record["t_exclude_start_ns"] = time.time_ns()
         code, lines, err = self.op.run("exclude", victim, "--yes", expect=None)
         run = self.op.runs[-1]
         record["operator"] = {"exit": code, "lines": lines, "stderr": err[-500:],
@@ -382,6 +433,7 @@ class Observation:
         shutil.copytree(node.data, target.data, ignore=shutil.ignore_patterns("*.lock", "LOCK"))
         target.spawn().wait("/health", 200)
         self.stop_load()
+        record["t_segment_end_ns"] = time.time_ns()
         self.adopt_all(graphs, s["target"], victim, record)
         self.start_load("after-adoption", self.running(exclude=[victim]))
 
@@ -400,6 +452,7 @@ class Observation:
             shutil.copytree(node.data, target.data, ignore=shutil.ignore_patterns("*.lock", "LOCK"))
             target.spawn().wait("/health", 200)
         self.stop_load()
+        record["t_segment_end_ns"] = time.time_ns()
         # The lost owner's lease must have expired before an adoption can be assigned.
         time.sleep(max(0.0, LEASE_WAIT_S - (time.time_ns() - record["t_kill_ns"]) / 1e9))
         record["t_race_ns"] = time.time_ns()
@@ -545,10 +598,11 @@ class Observation:
             verdicts.append(o.g2_graph(gid, mine, rows.get(gid, []), names))
         verdicts.append(o.g3(h.read_jsonl(self.ev.root / "polls.jsonl"),
                              h.read_jsonl(self.ev.root / "hints.jsonl")))
-        accepted = o.G5_AMENDMENT_A1 if self.args.g5_amendment == "A1" else ()
+        calls = [c for load in self.loads for c in transport_calls(load.requests, load.names)]
         exchanges = merge_counts([s["all"]["exchanges"] for s in self.summaries])
         finals = merge_counts([s["all"]["final"] for s in self.summaries])
-        verdicts.append(o.g5(exchanges, finals, accepted))
+        verdicts.append(o.g5(exchanges, finals, calls, fault_windows(self.faults),
+                             amendment=self.args.g5_amendment == "A1"))
         healed = progress["t_healed_ns"]
         if "reads" in progress:
             verdicts.append(o.g6(healed, progress["reads"], progress["ready"]))
@@ -628,7 +682,9 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
     p.add_argument("--seed", type=int)
     p.add_argument("--profile", choices=sorted(PROFILES), default="full")
     p.add_argument("--base-port", type=int, default=25940)
-    p.add_argument("--g5-amendment", choices=("none", "A1"), default="none")
+    p.add_argument("--g5-amendment", choices=("A1", "none"), default="A1",
+                   help="A1: the plan as amended on 2026-12-24 (default); none: the plan as "
+                        "first approved")
     p.add_argument("--print-plan", action="store_true")
     args = p.parse_args(argv)
     if args.print_plan:

@@ -185,3 +185,33 @@ class L6(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class FaultWindows(unittest.TestCase):
+    def test_windows_come_from_recorded_events(self):
+        faults = [
+            {"action": "kill-node", "node": "n2", "t_kill_ns": 10, "t_back_ns": 40, "t_end_ns": 50},
+            {"action": "pause-node", "node": "n3", "t_pause_ns": 60, "t_resume_ns": 75},
+            {"action": "exclude-and-adopt", "node": "n1", "t_exclude_start_ns": 80,
+             "t_segment_end_ns": 95},
+            {"action": "adoption-race", "node": "n2", "t_kill_ns": 100, "t_segment_end_ns": 130},
+            {"action": "leader-move", "t_start_ns": 1, "t_end_ns": 2},
+        ]
+        self.assertEqual([(w["fault"], w["node"], w["start_ns"], w["end_ns"])
+                          for w in l4.fault_windows(faults)],
+                         [("kill-node", "n2", 10, 40), ("pause-node", "n3", 60, 75),
+                          ("exclude-and-adopt", "n1", 80, 95), ("adoption-race", "n2", 100, 130)])
+
+    def test_transport_calls_carry_the_last_attempted_node(self):
+        header = ("kind,graph,t_start_ns,lat_ns,status,class,node,hops,moving,moving_wait_ns,"
+                  "unavailable,resends,unreachable,version,measured,target")
+        rows = ["write,0,100,50,200,200,1,0,0,0,0,0,0,7,1,1",
+                "write,1,200,30,0,transport:reset,-1,0,0,0,0,1,0,,1,2",
+                "read,2,300,10,0,deadline after transport:timeout,-1,0,0,0,0,0,0,,1,-1",
+                "read,0,400,10,0,deadline after 503 graph_moving,-1,0,1,0,0,0,0,,1,0"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requests.csv"
+            path.write_text(header + "\n" + "\n".join(rows) + "\n")
+            calls = l4.transport_calls(path, ["n1", "n2", "n3"])
+        self.assertEqual([(c["node"], c["t_start_ns"], c["t_end_ns"]) for c in calls],
+                         [("n3", 200, 230), (None, 300, 310)])
+

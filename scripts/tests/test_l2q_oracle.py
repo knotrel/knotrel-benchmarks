@@ -234,16 +234,63 @@ class G5(unittest.TestCase):
         self.assertEqual(o.answer_class("200"), "200")
 
     def test_other_answers_fail_and_are_listed(self):
-        v = o.g5({"503 commit_unconfirmed": {"count": 2}, "transport:reset": {"count": 1}}, {})
+        v = o.g5({"503 commit_unconfirmed": {"count": 2}, "418 teapot": {"count": 1}}, {})
         self.assertEqual(v["verdict"], "FAIL")
         self.assertEqual(v["detail"]["others"], {"exchange 503 commit_unconfirmed": 2,
-                                                 "exchange transport:reset": 1})
+                                                 "exchange 418 teapot": 1})
 
-    def test_an_accepted_amendment_lists_its_classes_apart(self):
-        v = o.g5({"503 commit_unconfirmed": {"count": 2}, "transport:reset": 1}, {},
-                 accepted=o.G5_AMENDMENT_A1)
+    def test_amendment_a1_lists_commit_unconfirmed_apart(self):
+        v = o.g5({"503 commit_unconfirmed": {"count": 2}}, {"503 commit_unconfirmed": 1},
+                 amendment=True)
         self.assertEqual(v["verdict"], "PASS")
-        self.assertEqual(len(v["detail"]["accepted_by_amendment"]), 2)
+        self.assertEqual(v["detail"]["commit_unconfirmed"],
+                         {"exchange 503 commit_unconfirmed": 2, "final 503 commit_unconfirmed": 1})
+
+
+class G5Transport(unittest.TestCase):
+    """Amendment A1: a call with no HTTP answer only from the faulted node, during its fault."""
+
+    windows = [{"fault": "pause-node", "node": "n3", "start_ns": 100, "end_ns": 200}]
+    finals = {"200": 5, "transport:timeout": 1}
+
+    def call(self, node, start, end):
+        return [{"class": "transport:timeout", "node": node, "t_start_ns": start,
+                 "t_end_ns": end}]
+
+    def test_the_faulted_node_during_its_fault_is_accepted_and_listed(self):
+        v = o.g5({}, self.finals, self.call("n3", 150, 190), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(v["detail"]["transport_in_fault_window"], {"pause-node n3": 1})
+
+    def test_a_call_in_flight_when_the_fault_starts_is_accepted(self):
+        v = o.g5({}, self.finals, self.call("n3", 50, 120), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_another_node_fails(self):
+        v = o.g5({}, self.finals, self.call("n1", 150, 190), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual(v["detail"]["transport_refused_count"], 1)
+
+    def test_outside_the_window_fails(self):
+        v = o.g5({}, self.finals, self.call("n3", 210, 260), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+        v = o.g5({}, self.finals, self.call("n3", 10, 90), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_no_recorded_node_fails(self):
+        v = o.g5({}, self.finals, self.call(None, 150, 190), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_without_the_amendment_every_transport_failure_fails(self):
+        v = o.g5({}, self.finals, self.call("n3", 150, 190), self.windows)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_a_summary_that_disagrees_with_the_request_log_fails(self):
+        v = o.g5({}, {"transport:reset": 2}, self.call("n3", 150, 190), self.windows,
+                 amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual((v["detail"]["summary_transport"], v["detail"]["transport_calls"]),
+                         (2, 1))
 
 
 class G6G7(unittest.TestCase):

@@ -55,12 +55,9 @@ G5_ALLOWED = (
     "503 graph_owner_unavailable",
     "503 cluster_unavailable",
 )
-#: Classes that amendment A1 proposes to accept, listed separately in every verdict. Not
-#: applied unless the driver is given ``--g5-amendment A1``.
-G5_AMENDMENT_A1 = (
-    "503 commit_unconfirmed",
-    "transport",
-)
+#: Amendment A1 (approved 2026-12-24), applied with ``--g5-amendment A1``: G5 also accepts
+#: ``503 commit_unconfirmed``, and a call that ended without an HTTP answer only from the node
+#: the scenario killed, paused or excluded, during that fault (``g5``). Both are listed apart.
 #: Upper bound of the non-empty subsets of unknown writes G1 tries per graph.
 MAX_ASSIGNMENTS = 4096
 #: How long before its log line a claim may already be in force (the node logs the event
@@ -429,23 +426,66 @@ def answer_class(label: str) -> str:
     return match.group(1) if match else label
 
 
+def in_window(call: Dict[str, Any], windows: Sequence[Dict[str, Any]]) -> Optional[str]:
+    """The fault whose window admits a call that ended without an HTTP answer: the call's last
+    attempt went to the window's node, and the call's interval ``[t_start_ns, t_end_ns]``
+    meets the window ``[start_ns, end_ns]``. None when no window admits it."""
+    for w in windows:
+        if (call.get("node") == w["node"] and call["t_start_ns"] <= w["end_ns"]
+                and call["t_end_ns"] >= w["start_ns"]):
+            return w["fault"]
+    return None
+
+
 def g5(exchanges: Dict[str, Any], finals: Dict[str, Any],
-       accepted: Sequence[str] = ()) -> Verdict:
-    """G5: every HTTP answer received and every final outcome of the observation (the whole
-    load, which includes every fault) is in ``G5_ALLOWED``, or in ``accepted`` (the classes of
-    an accepted amendment). Other answers are listed with their counts and labels; accepted
-    ones are listed separately."""
+       transport_calls: Sequence[Dict[str, Any]] = (),
+       windows: Sequence[Dict[str, Any]] = (), amendment: bool = False) -> Verdict:
+    """G5: every HTTP answer received (``exchanges``) and every final outcome of the whole load
+    is allowed.
+
+    * HTTP classes: ``G5_ALLOWED``; with amendment A1 (approved 2026-12-24) also
+      ``503 commit_unconfirmed``, listed apart.
+    * Calls that ended without an HTTP answer (class ``transport``) are judged one by one from
+      the request log (``transport_calls``: ``t_start_ns``, ``t_end_ns``, ``node`` of the last
+      attempt, ``class``). Without A1 every such call fails G5. With A1 a call is accepted
+      only when a fault window admits it (``in_window``): the node the scenario killed,
+      paused or excluded, during that fault (``windows``: ``node``, ``start_ns``, ``end_ns``,
+      ``fault``, built by the driver from recorded events). Accepted calls are listed apart;
+      a call from another node or outside the window fails.
+
+    The transport classes of ``finals`` are not counted from the summary: they are the calls in
+    ``transport_calls`` (a mismatch between the two counts is reported and fails the gate)."""
     others: Dict[str, int] = {}
-    by_amendment: Dict[str, int] = {}
+    unconfirmed: Dict[str, int] = {}
+    summary_transport = 0
     for where, table in (("exchange", exchanges), ("final", finals)):
         for label, value in table.items():
             count = value["count"] if isinstance(value, dict) else int(value)
             cls = answer_class(label)
+            if cls == "transport" and where == "final":
+                summary_transport += count
+                continue
             if cls in G5_ALLOWED:
                 continue
-            target = by_amendment if cls in accepted else others
+            target = unconfirmed if (amendment and cls == "503 commit_unconfirmed") else others
             target[f"{where} {label}"] = target.get(f"{where} {label}", 0) + count
-    return verdict("G5", not others, {"others": others, "accepted_by_amendment": by_amendment})
+    admitted: Dict[str, int] = {}
+    refused: List[Dict[str, Any]] = []
+    for call in transport_calls:
+        fault = in_window(call, windows) if amendment else None
+        if fault is None:
+            refused.append(call)
+        else:
+            key = f"{fault} {call.get('node')}"
+            admitted[key] = admitted.get(key, 0) + 1
+    consistent = summary_transport == len(transport_calls)
+    ok = not others and not refused and consistent
+    return verdict("G5", ok, {
+        "others": others, "amendment": "A1" if amendment else None,
+        "commit_unconfirmed": unconfirmed, "transport_in_fault_window": admitted,
+        "transport_refused": refused[:10], "transport_refused_count": len(refused),
+        "transport_calls": len(transport_calls), "summary_transport": summary_transport,
+        "windows": list(windows)})
 
 
 # --- G6: progress ---------------------------------------------------------------------------
