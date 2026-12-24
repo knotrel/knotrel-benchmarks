@@ -45,7 +45,7 @@ KNOTREL_TEST_L2_REPLAY_SEEDS=125 cargo test -p knotrel-cluster --locked --lib \
 
 ## L4: three nodes under load, with faults
 
-`scripts/run_l2q_l4.py`, oracle in `scripts/l2q_oracle.py` (gates G1 to G7). One run is one
+`scripts/run_l2q_l4.py`, oracle in `scripts/l2q_oracle.py` (gates G1 to G8). One run is one
 observation: one scenario, one seed, one etcd version, on a fresh cluster.
 
 ```bash
@@ -103,6 +103,39 @@ What the oracle reads, and how it decides:
   `assign-adoption` runs for one graph name `n4` and `n5` at the same time, then both adopt
   at the same time: exactly one answers 200, the other 409 `adoption_not_assigned`, and the
   catalog names the winner as owner and claim holder.
+
+### F10: bulk import (amendment A1)
+
+`--scenario F10` (plan section 11, A1.2), written against the import route as merged on
+knotrel's main branch (commit `cf10a0a`, `POST /v1/graphs/{graph_id}/import`, ADR 0048). Six
+more durable graphs, never written and outside the load, each receive the same graph as the
+load's (the profile's node count, seed 5,000,001), one node or edge per line, sent with
+chunked encoding by `scripts/l2q_import.py`:
+
+| Step | What happens | Accepted answers | Expected state after |
+| --- | --- | --- | --- |
+| `import` | sent to a node that does not own the graph, then to its owner | 421 `graph_not_owned` naming the owner; then 201 with the import's counts | complete |
+| `import-moving` | the owner moves the graph; once the catalog shows the move, the import goes to the owner | 503 `graph_moving` | empty |
+| `import-kill`, `upload` | the owner is killed (`SIGKILL`) after a seeded fraction (20 to 80 %) of the lines, restarted after 5 s | none (the connection breaks) | empty or complete; if empty, the import is sent again |
+| `import-kill`, `staging` | the owner is killed after the last byte, half the staging time of the first import later, before it answers | none, or 201 | the same |
+| `import-kill`, `after-swap` | the owner is killed right after its 201 | 201 | complete |
+| `import-excluded` | `n4` joins, creates the sixth graph, is excluded, then receives its import | any refusal (400 or above) | no node publishes it |
+
+`import-samples.jsonl` holds the imported graphs' stats read on their owner every 100 ms;
+`imports.json` records each step with its answers. The gates:
+
+- **G8** (all or nothing): no read shows a position other than 0 or nodes plus edges, or
+  counts other than the empty or the complete graph; every answer is accepted for its step;
+  every state after a step is the expected one. A state that could not be read is
+  inconclusive.
+- **G1**: every imported graph expected complete has the import's counts, its position, and
+  the same 2,000 seeded `connected` answers as L4's graphs, on its owner.
+- **G2**: every 201 counts as a write acknowledged at the import's position.
+- **G5**: the kill windows of `import-kill` are counted like F5's.
+
+A step that did not test its case (a 201 while the graph moves because the move had not
+opened, a staging kill that came after the answer, an excluded node that did not own the
+graph) makes the observation inconclusive (`faults applied`), never a pass.
 
 ## L5: a compromised node's credentials
 

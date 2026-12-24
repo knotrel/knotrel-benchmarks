@@ -406,8 +406,8 @@ load, 2 seeds per etcd version:
 Gates: G1 for the imported graph (its state and 2,000 `connected` answers against the
 imported edge list), G2 and G5 as for writes, and **G8, all or nothing**: no read of the
 graph, at any time, returns a commit position other than 0 or the complete one. The commands
-are written once the import route is on knotrel's main branch, before the freeze; without
-them F10 cannot be collected and the freeze waits.
+are `run_l2q_l4.py --scenario F10` ([TOOLS.md](TOOLS.md#f10-bulk-import-amendment-a1)),
+written against the import route as merged on knotrel's main branch (commit `cf10a0a`).
 
 **Time:** about 20 more minutes of collection (2 seeds × 2 versions × about 5 min). The total
 becomes about 8.2 h (490 min), within the unchanged **cap of 9.5 h** (section 7).

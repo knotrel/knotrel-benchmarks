@@ -1,4 +1,4 @@
-"""Oracle of the v1.8.0 layout-2 qualification: gates G1 to G7 of block L4.
+"""Oracle of the v1.8.0 layout-2 qualification: gates G1 to G8 of block L4.
 
 Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L4 (and the
 oracle clarifications of its proposed amendment A1). Every function here is
@@ -541,6 +541,70 @@ def g7_race(runs: Sequence[Dict[str, Any]], adopts: Dict[str, Dict[str, Any]],
                               "loser_runs_exit_0": [r["candidate"] for r in runs
                                                     if r.get("exit") == 0
                                                     and r["candidate"] not in won]})
+
+
+# --- G8: all or nothing (amendment A1, F10) --------------------------------------------------
+
+def whole(sample: Dict[str, Any], total: Tuple[int, int]) -> bool:
+    """Whether a read of an imported graph shows it empty (position 0, no node, no edge) or
+    complete (position = nodes + edges of the import, with those counts)."""
+    n, e = total
+    state = (int(sample["state_version"]), sample.get("node_count"), sample.get("edge_count"))
+    return state in ((0, 0, 0), (n + e, n, e))
+
+
+def g8(samples: Sequence[Dict[str, Any]], totals: Dict[str, Tuple[int, int]],
+       steps: Sequence[Dict[str, Any]]) -> Verdict:
+    """G8 (amendment A1, scenario F10): a bulk import is all or nothing.
+
+    ``samples``: reads of the imported graphs' stats on their owner during F10, ``{"t_ns",
+    "graph", "state_version", "node_count", "edge_count"}`` (answers 200 only). ``totals``:
+    per graph, the nodes and edges of its import. ``steps``: one dict per F10 step, ``graph``,
+    ``action``, ``answers`` (``{"status", "code"}`` of each import request in order),
+    ``allowed`` (``[status, code]`` pairs, code ``None`` for any; status ``"refused"`` for any
+    status from 400 up; a 201 with a code, which the driver gives one whose counts are not the
+    import's, is never allowed), ``expect`` (``empty``, ``complete``, ``either``, or ``unread`` for a
+    graph whose only owner was excluded), ``final``, the graph's state read after the step (a
+    sample dict, ``None`` if it could not be read), and ``published`` when a node logged a
+    publication of the graph by import (a FAIL for a step that expects ``empty`` or
+    ``unread``).
+
+    FAIL if any read shows a partial graph, if an answer is not allowed for its step, or if a
+    step's final state is not what it expects. INCONCLUSIVE (never PASS) if a step's final
+    state could not be read, or no read of an imported graph was made at all. Linear."""
+    partial = [s for s in samples if not whole(s, totals[s["graph"]])]
+    refused, wrong_final, unread = [], [], []
+    for step in steps:
+        allowed = [tuple(a) for a in step["allowed"]]
+        for answer in step["answers"]:
+            status = answer["status"]
+            # A 201 carries no code; the driver sets one when its counts are not the import's.
+            listed = (status, answer.get("code")) in allowed or (status, None) in allowed \
+                or (("refused", None) in allowed and isinstance(status, int) and status >= 400)
+            if (status == 201 and answer.get("code") is not None) or not listed:
+                refused.append({"graph": step["graph"], "action": step["action"], **answer})
+        if step.get("published") and step["expect"] in ("empty", "unread"):
+            wrong_final.append({"graph": step["graph"], "action": step["action"],
+                                "state": "published", "expect": step["expect"]})
+        final = step.get("final")
+        if final is None:
+            if step["expect"] != "unread":
+                unread.append({"graph": step["graph"], "action": step["action"]})
+            continue
+        n, e = totals[step["graph"]]
+        wanted = {"empty": [(0, 0, 0)], "complete": [(n + e, n, e)],
+                  "either": [(0, 0, 0), (n + e, n, e)]}[step["expect"]]
+        state = (int(final["state_version"]), final.get("node_count"), final.get("edge_count"))
+        if state not in wanted:
+            wrong_final.append({"graph": step["graph"], "action": step["action"],
+                                "state": list(state), "expect": step["expect"]})
+    detail = {"samples": len(samples), "partial": partial[:20], "answers_not_allowed": refused,
+              "final_not_expected": wrong_final, "final_unread": unread}
+    if partial or refused or wrong_final:
+        return verdict("G8", False, detail)
+    if unread or not samples:
+        return verdict("G8", None, {**detail, "reason": "a state was not read"})
+    return verdict("G8", True, detail)
 
 
 def summary(verdicts: Sequence[Verdict]) -> Dict[str, Any]:

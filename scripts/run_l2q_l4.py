@@ -2,12 +2,12 @@
 """Block L4 of the v1.8.0 layout-2 qualification: three nodes under load, with faults.
 
     run_l2q_l4.py --server-bin BIN --cluster-probe-bin BIN --knotrel-dir DIR --out DIR
-        --etcd v3.6.5|v3.5.21 --scenario F1..F9 --seed S [--profile full|smoke]
+        --etcd v3.6.5|v3.5.21 --scenario F1..F10 --seed S [--profile full|smoke]
         [--base-port 25940] [--g5-amendment A1|none]
     run_l2q_l4.py --print-plan --scenario F3 --seed S
 
-Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L4; gates G1 to G7 in
-``l2q_oracle.py``. One invocation is one observation: one scenario, one seed, one etcd
+Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L4, and amendment A1
+(section 11: G5 windows, scenario F10); gates G1 to G8 in ``l2q_oracle.py``. One invocation is one observation: one scenario, one seed, one etcd
 version, on a fresh cluster. Outputs in ``--out``: ``COMMANDS.txt``, ``SEEDS.txt``,
 ``record.json`` (provenance, timeline, fault times), ``faults.json`` (the seeded schedule),
 ``load-*/`` (cluster-probe ack and request logs and summary), ``polls.jsonl``,
@@ -25,6 +25,15 @@ in F9, the second adoption candidate), ``n1``..``n3`` started on layout 2 and re
 through their owner, as ``run_v150q_cluster`` C4 does. Load: ``cluster-probe load``, 8
 mixed clients, 90 % reads, write batches of 64 toggles, ``connected`` batches of 8, random
 graphs, random start node, following hints, with the seed of the observation.
+
+**F10** (amendment A1.2, bulk import): six more durable graphs, never written and outside the
+load, receive the same graph by ``POST /v1/graphs/{graph_id}/import`` (``l2q_import``): a
+complete import (first to a non-owner, which answers 421 with the owner), an import while the
+graph moves, the owner killed during the upload, during staging and after the swap (each
+restarted after 5 s, then the graph read and the import sent again if it is empty), and an
+import to an excluded node (``n4``, which owns the sixth graph). A sampler reads their stats on
+their owner every 100 ms (``import-samples.jsonl``) for G8, all or nothing; ``imports.json``
+records every step.
 
 **Timeline**: warm-up, the fault schedule (``fault_plan``), healing, then the load stops,
 G6 is checked, and every graph is verified on its owner. The poller (``l2q_cluster.Poller``)
@@ -52,10 +61,11 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import l2q_cluster as h  # noqa: E402
+import l2q_import as imp  # noqa: E402
 import l2q_oracle as o  # noqa: E402
 from cli_paths import confined, confined_directory, confined_executable  # noqa: E402
 
-SCENARIOS = ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9")
+SCENARIOS = ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10")
 GRAPH_SEED = 5_000_001
 NODES = ("n1", "n2", "n3")
 PROFILES = {
@@ -73,6 +83,10 @@ LEASE_WAIT_S = 11.1
 #: How long a catalog read may lag a change the driver just made (owner, claim).
 CATALOG_SETTLE_S = 10.0
 MIN_FREE_GB = 15
+#: F10: imported graphs, one per step (the sixth is created through ``n4`` in its step).
+IMPORT_SLOTS = 6
+#: F10: how long after a restart the driver waits for the imported graph to be readable.
+IMPORT_READ_S = 60.0
 
 
 # --- Fault schedules (pure) -----------------------------------------------------------------
@@ -122,6 +136,14 @@ def fault_plan(scenario: str, seed: int, nodes: Sequence[str] = NODES) -> List[D
     if scenario == "F9":
         return [{"at_s": jitter, "action": "adoption-race", "pick": rng.randrange(1 << 30),
                  "candidates": ["n4", "n5"]}]
+    if scenario == "F10":
+        return [{"at_s": jitter, "action": "import", "slot": 0},
+                {"at_s": jitter + 10, "action": "import-moving", "slot": 1},
+                {"at_s": jitter + 25, "action": "import-kill", "slot": 2, "phase": "upload",
+                 "fraction": round(rng.uniform(0.2, 0.8), 3)},
+                {"at_s": jitter + 55, "action": "import-kill", "slot": 3, "phase": "staging"},
+                {"at_s": jitter + 85, "action": "import-kill", "slot": 4, "phase": "after-swap"},
+                {"at_s": jitter + 115, "action": "import-excluded", "slot": 5}]
     raise ValueError(f"unknown scenario {scenario!r}")
 
 
@@ -202,11 +224,12 @@ def fault_windows(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     * ``exclude-and-adopt`` (F8): from the start of ``cluster exclude`` to the end of the load
       segment that still sent to the node (later segments leave it out).
     * ``adoption-race`` (F9): from the SIGKILL to the end of that load segment.
+    * ``import-kill`` (F10): from the SIGKILL of the owner to its first ``/health`` 200.
     """
     out = []
     for f in faults:
         a = f["action"]
-        if a == "kill-node":
+        if a in ("kill-node", "import-kill") and "t_kill_ns" in f:
             end = f.get("t_back_ns")
             out.append({"fault": a, "node": f["node"], "start_ns": f["t_kill_ns"],
                         "end_ns": end if end is not None else f["t_end_ns"]})
@@ -233,6 +256,64 @@ def merge_counts(tables: Sequence[Dict[str, Any]]) -> Dict[str, int]:
 
 # --- One observation ------------------------------------------------------------------------
 
+class ImportSampler(threading.Thread):
+    """F10: reads the stats of every imported graph on its owner every ``period`` (G8). The
+    owner is the last one a 421 hint named, tried first; any running node that is not excluded
+    is tried next. Only 200 answers are recorded, to ``import-samples.jsonl``; requests time out
+    after 1 s, like the poller's."""
+
+    def __init__(self, obs: "Observation", out: Path, period: float = 0.1) -> None:
+        super().__init__(daemon=True)
+        self.obs, self.period = obs, period
+        self.halt = threading.Event()
+        self.file = out.open("a")
+        self.owner: Dict[str, str] = {}
+        self.clients: Dict[str, h.ShortClient] = {}
+        self.samples: List[Dict[str, Any]] = []
+
+    def get(self, name: str, path: str) -> Tuple[int, Any]:
+        node = self.obs.nodes[name]
+        if name not in self.clients or self.clients[name].port != node.port:
+            self.clients[name] = h.ShortClient(node.port)
+        return self.clients[name].get(path)
+
+    def read(self, graph: str) -> None:
+        live = [n for n in self.obs.names if self.obs.nodes[n].running()
+                and n != self.obs.extra.get("excluded")]
+        order = ([self.owner[graph]] if self.owner.get(graph) in live else []) + live
+        for name in order:
+            t = time.time_ns()
+            status, body = self.get(name, f"/v1/graphs/{graph}/stats")
+            if status == 200 and isinstance(body, dict):
+                self.owner[graph] = name
+                sample = {"t_ns": t, "graph": graph, "node": name,
+                          "state_version": int(body["state_version"]),
+                          "node_count": body.get("node_count"),
+                          "edge_count": body.get("edge_count")}
+                self.samples.append(sample)
+                self.file.write(json.dumps(sample) + "\n")
+                return
+            if status == 421 and isinstance(body, dict) and isinstance(body.get("owner"), dict):
+                hinted = body["owner"].get("node")
+                if hinted in live and hinted != name:
+                    self.owner[graph] = hinted
+
+    def run(self) -> None:
+        while not self.halt.is_set():
+            started = time.monotonic()
+            for graph in list(self.obs.import_graphs):
+                try:
+                    self.read(graph)
+                except Exception:  # noqa: BLE001 - one lost read; G8 judges what was read
+                    pass
+            self.halt.wait(max(0.0, self.period - (time.monotonic() - started)))
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(timeout=30)
+        self.file.close()
+
+
 class Observation:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
@@ -246,6 +327,9 @@ class Observation:
         self.nodes: Dict[str, h.Node] = {}
         self.models: Dict[str, Any] = {}
         self.extra: Dict[str, Any] = {}
+        self.import_graphs: List[str] = []
+        self.import_steps: List[Dict[str, Any]] = []
+        self.sampler: Optional[ImportSampler] = None
         run_id = f"knotrel-l2q-{args.scenario.lower()}-{args.seed}"
         self.etcd = h.Etcd(self.ev, args.knotrel_dir, args.etcd, args.base_port, run_id)
 
@@ -286,6 +370,15 @@ class Observation:
         for gid in self.graphs:
             owner = self.owner(gid)
             self.models[gid] = st.build_graph(self.nodes[owner], gid, n, self.edges, f"L4 {gid}")
+        if self.args.scenario == "F10":
+            self.import_lines = imp.body_lines(n, self.edges)
+            self.import_total = (n, len(self.edges))
+            for i in range(IMPORT_SLOTS - 1):
+                via = self.nodes[NODES[i % 3]]
+                status, _, reply = via.req("POST", "/v1/graphs", body)
+                if status != 201:
+                    raise h.InfrastructureFailure(f"create via {via.name}: {status} {reply}")
+                self.import_graphs.append(reply["id"])
         self.mark("built")
 
     def detail(self, gid: str) -> Dict[str, Any]:
@@ -380,6 +473,8 @@ class Observation:
             self.exclude_and_adopt(s, record)
         elif action == "adoption-race":
             self.adoption_race(s, record)
+        elif action.startswith("import"):
+            self.import_step(s, record)
         else:
             raise ValueError(action)
         record["t_end_ns"] = time.time_ns()
@@ -487,6 +582,201 @@ class Observation:
         self.adopt_all([g for g in graphs if g != raced], winner, victim, record)
         self.start_load("after-adoption", self.running(exclude=[victim]))
 
+    # F10: bulk import (amendment A1.2).
+    def import_answer(self, a: Dict[str, Any]) -> Dict[str, Any]:
+        """``{"status", "code"}`` of one import request; a 201 whose counts are not the
+        import's gets the code ``wrong counts`` (never allowed)."""
+        n, e = self.import_total
+        code = a.get("code")
+        if a["status"] == 201:
+            body = a.get("body") if isinstance(a.get("body"), dict) else {}
+            got = (body.get("node_count"), body.get("edge_count"), body.get("state_version"))
+            code = None if got == (n, e, str(n + e)) else f"wrong counts {list(got)}"
+        return {"status": a["status"], "code": code, "t_send_ns": a["t_start_ns"],
+                "t_answer_ns": a.get("t_answer_ns"), "lines_sent": a.get("lines_sent")}
+
+    def read_imported(self, gid: str, timeout: float = IMPORT_READ_S) -> Optional[Dict[str, Any]]:
+        """The imported graph's stats on the owner the catalog names, once it answers 200."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                owner = self.nodes[self.owner(gid)]
+            except (h.InfrastructureFailure, KeyError, TypeError):
+                time.sleep(0.2)
+                continue
+            status, _, stats = owner.try_req("GET", f"/v1/graphs/{gid}/stats")
+            if status == 200 and isinstance(stats, dict):
+                return {"t_ns": time.time_ns(), "graph": gid, "node": owner.name,
+                        "state_version": int(stats["state_version"]),
+                        "node_count": stats.get("node_count"),
+                        "edge_count": stats.get("edge_count")}
+            time.sleep(0.2)
+        return None
+
+    def kill_restart(self, node: h.Node, record: Dict[str, Any]) -> None:
+        """SIGKILL, a restart after 5 s, and the first ``/health`` 200, as F5 does."""
+        record["node"] = node.name
+        record["t_kill_ns"] = node.send(signal.SIGKILL)
+        node.stop(signal.SIGKILL)
+        time.sleep(5.0)
+        node.spawn()
+        record["t_restart_ns"] = node.t_spawn_ns
+        record["t_back_ns"] = node.wait("/health", 200)
+
+    def import_step(self, s: Dict[str, Any], record: Dict[str, Any]) -> None:
+        if s["action"] == "import-excluded":
+            self.import_excluded(s, record)
+            return
+        gid = self.import_graphs[s["slot"]]
+        path = f"/v1/graphs/{gid}/import"
+        owner = self.owner(gid)
+        node = self.nodes[owner]
+        step: Dict[str, Any] = {"graph": gid, "action": s["action"], "phase": s.get("phase"),
+                                "owner": owner, "answers": [], "allowed": [[201, None]],
+                                "expect": "complete"}
+        record.update({"graph": gid, "owner": owner})
+        if s["action"] == "import":
+            other = self.nodes[next(n for n in NODES if n != owner)]
+            a = imp.upload(other.port, path, self.import_lines)
+            body = a.get("body") if isinstance(a.get("body"), dict) else {}
+            hint = body.get("owner", {}).get("node") if isinstance(body.get("owner"), dict) \
+                else None
+            answer = self.import_answer(a)
+            if a["status"] == 421 and hint != owner:
+                answer["code"] = f"{answer['code']} (hint {hint})"
+            step["answers"].append({**answer, "node": other.name})
+            step["allowed"].append([421, "graph_not_owned"])
+            step["answers"].append({**self.import_answer(imp.upload(node.port, path,
+                                                                    self.import_lines)),
+                                    "node": owner})
+            step["staging_ms"] = imp.staging_ms(node.log.read_text(errors="replace"), gid)
+            self.extra["staging_ms"] = step["staging_ms"]
+            step["applied"] = a["status"] == 421 and step["answers"][-1]["status"] == 201
+        elif s["action"] == "import-moving":
+            destination = next(n for n in NODES if n != owner)
+            status, _, reply = node.try_req("POST", f"/v1/cluster/graphs/{gid}/move",
+                                            json.dumps({"destination": destination}).encode())
+            step["move"] = {"destination": destination, "status": status, "reply": reply}
+            seen, deadline = None, time.monotonic() + 5.0
+            while seen is None and time.monotonic() < deadline:
+                seen = self.detail(gid).get("move")
+                if seen is None:
+                    time.sleep(0.05)
+            step["move_seen"] = seen
+            a = imp.upload(node.port, path, self.import_lines)
+            answer = self.import_answer(a)
+            step["answers"].append({**answer, "node": owner})
+            # Only the refusal tests the plan's case; a move that had not opened yet, or had
+            # already ended, gives 201 or 421 and the step did not apply.
+            step["allowed"] = [[503, "graph_moving"], [201, None], [421, "graph_not_owned"]]
+            step["applied"] = (answer["status"], answer["code"]) == (503, "graph_moving")
+            step["expect"] = {503: "empty", 201: "complete"}.get(answer["status"], "either")
+            self.settled(gid, lambda d: not d.get("move"))
+            time.sleep(2.0)
+        else:  # import-kill
+            phase = s["phase"]
+            if phase == "upload":
+                cut = max(1, int(len(self.import_lines) * s["fraction"]))
+                a = imp.upload(node.port, path, self.import_lines, cut_after=cut,
+                               on_cut=lambda: self.kill_restart(node, record))
+                step["applied"] = a["lines_sent"] < len(self.import_lines) and "t_kill_ns" in record
+                step["allowed"] = [[0, None]]
+            elif phase == "staging":
+                delay = (self.extra.get("staging_ms") or 0) / 2000.0
+
+                def kill_in_staging(sock: Any) -> None:
+                    time.sleep(delay)
+                    step["landed"] = not imp.answered(sock)
+                    self.kill_restart(node, record)
+
+                a = imp.upload(node.port, path, self.import_lines, after_send=kill_in_staging)
+                step["staging_delay_s"] = delay
+                step["applied"] = bool(step.get("landed"))
+                step["allowed"] = [[0, None], [201, None]]
+            else:  # after-swap
+                a = imp.upload(node.port, path, self.import_lines)
+                if a["status"] == 201:
+                    self.kill_restart(node, record)
+                step["applied"] = a["status"] == 201
+            step["answers"].append({**self.import_answer(a), "node": owner})
+            after = self.read_imported(gid)
+            step["after_restart"] = after
+            if after is not None and after["state_version"] == 0 and phase != "after-swap":
+                # The client got no answer and reads position 0: it sends the import again.
+                again = self.nodes[after["node"]]
+                if [201, None] not in step["allowed"]:
+                    step["allowed"].append([201, None])
+                step["answers"].append({**self.import_answer(imp.upload(
+                    again.port, path, self.import_lines)), "node": again.name, "resent": True})
+        step["final"] = self.read_imported(gid)
+        record["import"] = step
+        self.import_steps.append(step)
+
+    def import_excluded(self, s: Dict[str, Any], record: Dict[str, Any]) -> None:
+        """``n4`` joins, creates the sixth graph (so it owns it), is excluded, and receives
+        its import: refused, and no node publishes it. ``n4`` is then stopped, as F8 stops
+        its excluded node, so it serves no stale catalog."""
+        n4 = self.nodes["n4"]
+        n4.spawn().wait("/ready/cluster", 200)
+        status, _, reply = n4.req("POST", "/v1/graphs",
+                                  json.dumps({"mode": "durable", "engine": "compact-bfs"}).encode())
+        if status != 201:
+            raise h.InfrastructureFailure(f"create via n4: {status} {reply}")
+        gid = reply["id"]
+        self.import_graphs.append(gid)
+        owner = self.settled(gid, lambda d: d.get("owner") == "n4").get("owner")
+        record.update({"graph": gid, "owner": owner, "t_exclude_start_ns": time.time_ns()})
+        code, lines, err = self.op.run("exclude", "n4", "--yes", expect=None)
+        record["operator"] = {"exit": code, "lines": lines, "stderr": err[-500:]}
+        self.extra["excluded"] = "n4"
+        a = imp.upload(n4.port, f"/v1/graphs/{gid}/import", self.import_lines)
+        record["t_victim_stopped_ns"] = n4.send(signal.SIGKILL)
+        n4.stop(signal.SIGKILL)
+        published = any(imp.imported(n.log.read_text(errors="replace"), gid)
+                        for n in self.nodes.values() if n.log.exists())
+        step = {"graph": gid, "action": s["action"], "owner": owner,
+                "answers": [{**self.import_answer(a), "node": "n4"}],
+                "allowed": [["refused", None]], "expect": "unread", "final": None,
+                "published": published, "applied": owner == "n4" and code == 0}
+        record["import"] = step
+        self.import_steps.append(step)
+
+    def import_verdicts(self, rows: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """G1 (state and oracle answers of every imported graph that should be complete, on
+        its owner), G2 (each import answered 201 is an acknowledged write at its position)
+        and G8 for F10, plus ``faults applied`` for a step that did not test its case."""
+        n, e = self.import_total
+        model = self.st.Model(n, self.edges, n + e)
+        out: List[Dict[str, Any]] = []
+        for step in self.import_steps:
+            gid = step["graph"]
+            final = step.get("final")
+            if step["expect"] == "complete" or (final and final["state_version"]):
+                if final is None:
+                    out.append(o.verdict("G1", False, {"graph": gid, "reason": "not readable"}))
+                elif self.matcher(gid, final["node"])(model):
+                    out.append(o.verdict("G1", True, {"graph": gid, "import": step["action"]}))
+                else:
+                    out.append(o.verdict("G1", False, {"graph": gid, "import": step["action"],
+                                                       "final": final}))
+            acks = [{"graph": gid, "status": "acked", "version": n + e, "key": f"import-{i}",
+                     "node": self.names.index(a["node"]), "t_send_ns": a["t_send_ns"],
+                     "t_ack_ns": a["t_answer_ns"]}
+                    for i, a in enumerate(step["answers"]) if a["status"] == 201]
+            out.append(o.g2_graph(gid, acks, rows.get(gid, []), self.names))
+        samples = list(self.sampler.samples) if self.sampler else []
+        samples += [x for st in self.import_steps for x in (st.get("after_restart"),) if x]
+        totals = {g: self.import_total for g in self.import_graphs}
+        steps = [{**st, "allowed": st["allowed"]} for st in self.import_steps]
+        out.append(o.g8(samples, totals, steps))
+        not_applied = [{"action": st["action"], "phase": st.get("phase"), "graph": st["graph"]}
+                       for st in self.import_steps if not st.get("applied")]
+        if not_applied:
+            out.append(o.verdict("faults applied", None, {"not_applied": not_applied}))
+        self.ev.json("imports.json", {"total": list(self.import_total),
+                                      "steps": self.import_steps})
+        return out
+
     # Run.
     def run(self) -> str:
         if h.free_gb(self.ev.root) < MIN_FREE_GB:
@@ -497,6 +787,9 @@ class Observation:
         self.setup()
         poller = h.Poller([self.nodes[n] for n in self.names], self.graphs, self.ev.root)
         poller.start()
+        if self.args.scenario == "F10":
+            self.sampler = ImportSampler(self, self.ev.root / "import-samples.jsonl")
+            self.sampler.start()
         try:
             self.start_load("main", self.running())
             time.sleep(self.p["warmup_s"])
@@ -524,6 +817,8 @@ class Observation:
             verification = self.verify()
         finally:
             poller.stop()
+            if self.sampler is not None:
+                self.sampler.stop()
         return self.judge(progress, verification)
 
     def progress(self, bound_s: float = 31.0) -> Dict[str, Any]:
@@ -644,6 +939,8 @@ class Observation:
         if not_applied:
             # The schedule was not applied: the observation tested less than the plan says.
             verdicts.append(o.verdict("faults applied", None, {"not_applied": not_applied}))
+        if self.args.scenario == "F10":
+            verdicts.extend(self.import_verdicts(rows))
         result = o.summary(verdicts)
         self.ev.json("gates.json", {"summary": result, "verdicts": verdicts,
                                     "g5_amendment": self.args.g5_amendment})

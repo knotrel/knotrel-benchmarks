@@ -331,5 +331,63 @@ class G6G7(unittest.TestCase):
         self.assertEqual(s, {"gates": {"G1": "INCONCLUSIVE", "G2": "FAIL"}, "verdict": "FAIL"})
 
 
+class G8(unittest.TestCase):
+    TOTAL = {"g": (3, 2)}
+
+    @staticmethod
+    def state(v: int, n: int, e: int) -> dict:
+        return {"graph": "g", "state_version": v, "node_count": n, "edge_count": e}
+
+    def step(self, **kw) -> dict:
+        base = {"graph": "g", "action": "import", "answers": [{"status": 201, "code": None}],
+                "allowed": [[201, None]], "expect": "complete", "final": self.state(5, 3, 2)}
+        return {**base, **kw}
+
+    def test_empty_and_complete_reads_pass(self):
+        v = o.g8([self.state(0, 0, 0), self.state(5, 3, 2)], self.TOTAL, [self.step()])
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_partial_read_fails(self):
+        v = o.g8([self.state(3, 3, 0)], self.TOTAL, [self.step()])
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_position_without_counts_fails(self):
+        v = o.g8([self.state(5, 3, 1)], self.TOTAL, [self.step()])
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_answer_not_allowed_fails(self):
+        step = self.step(answers=[{"status": 201, "code": "wrong counts [3, 1, '4']"}])
+        self.assertEqual(o.g8([self.state(5, 3, 2)], self.TOTAL, [step])["verdict"], "FAIL")
+        step = self.step(answers=[{"status": 500, "code": "internal"}])
+        self.assertEqual(o.g8([self.state(5, 3, 2)], self.TOTAL, [step])["verdict"], "FAIL")
+
+    def test_code_specific_allowance(self):
+        step = self.step(allowed=[[201, None], [421, "graph_not_owned"]],
+                         answers=[{"status": 421, "code": "graph_not_owned (hint n2)"}])
+        self.assertEqual(o.g8([self.state(5, 3, 2)], self.TOTAL, [step])["verdict"], "FAIL")
+
+    def test_final_not_expected_fails(self):
+        step = self.step(expect="empty")
+        self.assertEqual(o.g8([self.state(5, 3, 2)], self.TOTAL, [step])["verdict"], "FAIL")
+        step = self.step(expect="either", final=self.state(0, 0, 0))
+        self.assertEqual(o.g8([self.state(0, 0, 0)], self.TOTAL, [step])["verdict"], "PASS")
+
+    def test_refused_and_published(self):
+        refused = self.step(action="import-excluded", allowed=[["refused", None]],
+                            answers=[{"status": 503, "code": "x"}], expect="unread", final=None)
+        self.assertEqual(o.g8([self.state(0, 0, 0)], self.TOTAL, [refused])["verdict"], "PASS")
+        accepted = {**refused, "answers": [{"status": 201, "code": None}]}
+        self.assertEqual(o.g8([self.state(0, 0, 0)], self.TOTAL, [accepted])["verdict"], "FAIL")
+        no_answer = {**refused, "answers": [{"status": 0, "code": None}]}
+        self.assertEqual(o.g8([self.state(0, 0, 0)], self.TOTAL, [no_answer])["verdict"], "FAIL")
+        published = {**refused, "published": True}
+        self.assertEqual(o.g8([self.state(0, 0, 0)], self.TOTAL, [published])["verdict"], "FAIL")
+
+    def test_unread_final_or_no_sample_is_inconclusive(self):
+        self.assertEqual(o.g8([self.state(0, 0, 0)], self.TOTAL,
+                              [self.step(final=None)])["verdict"], "INCONCLUSIVE")
+        self.assertEqual(o.g8([], self.TOTAL, [self.step()])["verdict"], "INCONCLUSIVE")
+
+
 if __name__ == "__main__":
     unittest.main()
