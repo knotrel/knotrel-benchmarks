@@ -1,10 +1,11 @@
 # v1.8.0 control-plane layout 2: qualification plan
 
-**Status: DRAFT, 2026-12-20, awaiting the maintainer's approval.** For
-[knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6).
-Nothing has been collected and nothing is collected before approval and the freeze
-(section 9). Every time and disk figure here is an estimate from earlier runs, labelled
-with its source; none is a result.
+**Status: APPROVED, 2026-12-24, not frozen.** Drafted 2026-12-20 for
+[knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
+approved as written by the maintainer on 2026-12-24 (section 10). Nothing has been
+collected. The smoke, the freeze and each collection window still need their own
+go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
+labelled with its source; none is a result.
 
 This is a **correctness qualification** of control-plane layout 2 on real etcd. It has
 no performance cells. The few durations it records (upgrade time, exclusion time) are
@@ -316,7 +317,7 @@ Start threshold **30 GB free** on the volume, stop floor **15 GB**. Free today:
 
 ## 9. Steps to the freeze
 
-1. Maintainer approval of this plan, with dispositions.
+1. Maintainer approval of this plan: given on 2026-12-24 (section 10).
 2. The L4 driver, L5 probe and L6 script written and reviewed here; the L3 seed-count
    parameter confirmed (section 4, L3).
 3. A smoke of at most 20 minutes under the host lock: L1 once on 3.6.5, one L4 scenario,
@@ -325,12 +326,22 @@ Start threshold **30 GB free** on the volume, stop floor **15 GB**. Free today:
    here, seeds published.
 5. Windows W1–W6, then the report and the campaign page.
 
-## 10. Questions for the maintainer
+## 10. Approval and open choices
 
-- D1: two seeds per L4 scenario and version, or more for F6 and F8?
-- D2: L6 starts from data written by v1.7.0 and passes through the candidate's layout 1
-  with etcd authentication. Is that enough, or should a cluster created on the candidate's
-  layout 1 be upgraded as well?
-- D3: should a FAIL in L4 G5 (an unexpected status code without data loss) block layout 2,
-  or be a disposition item?
-- D4: campaign page as its own entry, or a block of the v1.8.0 release qualification?
+The maintainer approved this plan as written on 2026-12-24, in the release session
+for 1.8.0 (asked: "Piano di qualifica (knotrel-benchmarks#148): va approvato prima di
+iniziare le prove."; answer: "1. ok"). The approval covers the plan; it does not cover
+the smoke, the freeze or any collection window, which each need their own go-ahead.
+
+The four choices below were not put to the maintainer one by one, so they are not
+recorded as answered. The approved text stands for each, and the maintainer may still
+change any of them before the freeze (section 9, step 4):
+
+- D1, seeds: two seeds per L4 scenario and version, F6 and F8 included.
+- D2, upgrade source: L6 starts from data written by v1.7.0 only, through the
+  candidate's layout 1 with etcd authentication; no cluster created on the candidate's
+  layout 1 is upgraded separately.
+- D3, unexpected status codes: L4 G5 stays a decisive gate. A G5 failure blocks layout 2
+  until the maintainer decides, even without data loss.
+- D4, campaign page: this campaign has a page of its own on the benchmark site, apart
+  from the v1.8.0 release qualification.
