@@ -1,0 +1,569 @@
+"""Harness of the v1.8.0 layout-2 qualification: etcd, the operator, nodes and the evidence.
+
+Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, sections 4 (L4, L5, L6) and 5. Used
+by ``run_l2q_l4.py``, ``run_l2q_l5.py`` and ``run_l2q_l6.py``.
+
+* **etcd**: three members of one version, TLS with client certificates, ``--max-txn-ops
+  128``, started by the candidate's own ``scripts/etcd-layout2-check.sh`` with
+  ``KNOTREL_L2_KEEP=1`` (the members and fault hooks the knotrel CI uses), then authentication
+  turned on with the ``root`` user. The hooks the script writes log in as ``root`` with the
+  password ``root-test-password``, so that is root's password here: a throwaway cluster that
+  listens on 127.0.0.1 only. Only the containers, network and volume of this run's id are
+  ever removed.
+* **The operator**: ``knotrel-server cluster ...`` of the binary under test, with the
+  operator's own environment (``KNOTREL_OPERATOR_ETCD_*``); every run is logged.
+* **Nodes**: ``knotrel-server`` processes with a cleared environment, as
+  ``run_v150q_cluster.Node`` starts them, plus the etcd user, password file, signing key and
+  ``KNOTREL_CLUSTER_ETCD_AUTH`` of layout 2.
+* **Evidence**: every command as run, with its environment (paths of secret files, never
+  their content) in ``COMMANDS.txt``; seeds in ``SEEDS.txt``; secrets generated under
+  ``secrets/`` and listed by SHA-256 in ``secrets.sha256``; ``SHA256SUMS`` of every other file,
+  written by ``Evidence.seal``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import http.client
+import json
+import os
+import re
+import secrets as pysecrets
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_v130q_snapshot as n1  # noqa: E402  (frozen: only imported)
+
+ROOT_PASSWORD = "root-test-password"   # fixed by the hooks of etcd-layout2-check.sh
+ETCD_IMAGES = {
+    "v3.5.21": "gcr.io/etcd-development/etcd:v3.5.21",
+    "v3.6.5": "gcr.io/etcd-development/etcd:v3.6.5",
+}
+NODE_LOG_FILTER = "info,knotrel_server::api=warn"
+LINE = re.compile(r"^([a-z_0-9]+): (.*)$")
+METRIC = re.compile(r"^(knotrel_cluster_[a-z0-9_]+)(\{[^}]*\})? ([0-9.eE+-]+|NaN)$")
+
+
+class InfrastructureFailure(Exception):
+    """The harness could not set up or drive the cluster: the observation is repeated or
+    reported INCONCLUSIVE (plan, section 6), never PASS or FAIL."""
+
+
+# --- Evidence -------------------------------------------------------------------------------
+
+class Evidence:
+    """The evidence directory of one block run."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.secrets = root / "secrets"
+        self.secrets.mkdir(exist_ok=True)
+        os.chmod(self.secrets, 0o700)
+        self.commands = root / "COMMANDS.txt"
+        self.lock = threading.Lock()
+
+    def command(self, argv: Sequence[str], env: Optional[Dict[str, str]] = None,
+                note: str = "") -> None:
+        """Appends one command, with the variables it was given, as a shell line."""
+        prefix = " ".join(f"{k}={shlex.quote(v)}" for k, v in sorted((env or {}).items()))
+        line = (prefix + " " if prefix else "") + " ".join(shlex.quote(str(a)) for a in argv)
+        with self.lock, self.commands.open("a") as handle:
+            handle.write(f"# {time.strftime('%Y-%m-%dT%H:%M:%S%z')} {note}\n{line}\n")
+
+    def seed(self, what: str, value: int) -> None:
+        with self.lock, (self.root / "SEEDS.txt").open("a") as handle:
+            handle.write(f"{what} {value}\n")
+
+    def secret(self, name: str, content: Optional[bytes] = None) -> Path:
+        """Writes a secret file (random 24-byte hex password unless ``content``), mode 600."""
+        path = self.secrets / name
+        data = content if content is not None else pysecrets.token_hex(24).encode()
+        path.write_bytes(data)
+        os.chmod(path, 0o600)
+        return path
+
+    def json(self, name: str, value: Any) -> Path:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value, indent=1, sort_keys=True) + "\n")
+        return path
+
+    def seal(self) -> None:
+        """``secrets.sha256`` for the secrets (kept out of the archive) and ``SHA256SUMS`` of
+        every other file, in path order."""
+        sums, secret_sums = [], []
+        for path in sorted(p for p in self.root.rglob("*") if p.is_file()):
+            rel = path.relative_to(self.root).as_posix()
+            if rel in ("SHA256SUMS", "secrets.sha256"):
+                continue
+            digest = sha256_file(path)
+            (secret_sums if rel.startswith("secrets/") else sums).append(f"{digest}  {rel}\n")
+        (self.root / "secrets.sha256").write_text("".join(secret_sums))
+        (self.root / "SHA256SUMS").write_text("".join(sums))
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def parse_lines(text: str) -> Dict[str, str]:
+    """The ``name: value`` lines of an operator command (the last value wins)."""
+    out = {}
+    for line in text.splitlines():
+        match = LINE.match(line.strip())
+        if match:
+            out[match.group(1)] = match.group(2)
+    return out
+
+
+def parse_metrics(text: str) -> Dict[str, float]:
+    """The ``knotrel_cluster_*`` samples of a ``/metrics`` answer, labels folded into the key."""
+    out = {}
+    for line in text.splitlines():
+        match = METRIC.match(line.strip())
+        if match:
+            out[match.group(1) + (match.group(2) or "")] = float(match.group(3))
+    return out
+
+
+# --- etcd -----------------------------------------------------------------------------------
+
+class Etcd:
+    """Three etcd members of one version, from the candidate's etcd-layout2-check.sh."""
+
+    def __init__(self, evidence: Evidence, knotrel_dir: Path, tag: str, base: int,
+                 run_id: str) -> None:
+        if tag not in ETCD_IMAGES:
+            raise InfrastructureFailure(f"etcd {tag} is not one of {sorted(ETCD_IMAGES)}")
+        self.ev, self.knotrel_dir, self.tag, self.base = evidence, knotrel_dir, tag, base
+        self.id = run_id
+        self.dir = evidence.root / "etcd"
+        self.vars: Dict[str, str] = {}
+
+    @property
+    def containers(self) -> List[str]:
+        return [f"{self.id}-e{i}" for i in (1, 2, 3)]
+
+    def run(self, argv: Sequence[str], check: bool = True, timeout: float = 120,
+            note: str = "") -> subprocess.CompletedProcess:
+        self.ev.command(argv, note=note)
+        done = subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout)
+        if check and done.returncode != 0:
+            raise InfrastructureFailure(f"{argv[:3]}: {done.returncode} {done.stderr[-800:]}")
+        return done
+
+    def start(self) -> Dict[str, str]:
+        script = self.knotrel_dir / "scripts" / "etcd-layout2-check.sh"
+        env = {"KNOTREL_L2_KEEP": "1", "KNOTREL_L2_ID": self.id}
+        self.ev.command(["bash", str(script), str(self.dir), self.tag, str(self.base)], env,
+                        note="etcd: three members, TLS, --max-txn-ops 128")
+        done = subprocess.run(["bash", str(script), str(self.dir), self.tag, str(self.base)],
+                              env={**os.environ, **env}, capture_output=True, text=True,
+                              timeout=300)
+        if done.returncode != 0:
+            raise InfrastructureFailure(f"etcd-layout2-check.sh: {done.stderr[-1500:]}")
+        for line in done.stdout.splitlines():
+            match = re.match(r"^export (KNOTREL_TEST_L2_[A-Z_]+)=(.*)$", line.strip())
+            if match:
+                self.vars[match.group(1)] = match.group(2).strip("'\"")
+        if "KNOTREL_TEST_L2_ENDPOINTS" not in self.vars:
+            raise InfrastructureFailure("etcd-layout2-check.sh printed no endpoints")
+        self.digests = {c: self.image_digest(c) for c in self.containers}
+        self.ev.json("etcd/images.json", {"tag": self.tag, "containers": self.digests})
+        return self.vars
+
+    def image_digest(self, container: str) -> str:
+        done = self.run(["docker", "inspect", "--format", "{{.Image}}", container])
+        return done.stdout.strip()
+
+    def ctl(self, *args: str, member: int = 1, user: bool = True, check: bool = True,
+            timeout: float = 60) -> subprocess.CompletedProcess:
+        """``etcdctl`` inside a member, as root once authentication is on."""
+        flags = ["--endpoints=https://e1:2379,https://e2:2379,https://e3:2379",
+                 "--cacert", "/tls/ca.pem", "--cert", "/tls/client.pem",
+                 "--key", "/tls/client-key.pem"]
+        if user:
+            flags += ["--user", f"root:{ROOT_PASSWORD}"]
+        argv = ["docker", "exec", f"{self.id}-e{member}", "etcdctl", *flags, *args]
+        return self.run(argv, check=check, timeout=timeout, note="etcdctl")
+
+    def enable_auth(self) -> Path:
+        """Creates ``root`` and turns authentication on; returns root's password file."""
+        self.ctl("user", "add", f"root:{ROOT_PASSWORD}", user=False)
+        self.ctl("auth", "enable", user=False)
+        return self.ev.secret("etcd-root-password", ROOT_PASSWORD.encode())
+
+    def hook(self, *args: str, timeout: float = 120) -> str:
+        """Runs one of the script's fault hooks (``leader-move.sh``, ``leader-kill.sh``,
+        ``partition.sh <i> on|off``, ``restore.sh``)."""
+        done = self.run(["bash", str(self.dir / args[0]), *args[1:]], timeout=timeout,
+                        note="etcd fault hook")
+        return done.stdout.strip()
+
+    def leader(self) -> str:
+        """The container suffix (``e1``..``e3``) of the current leader."""
+        return self.hook("leader.sh").split()[0]
+
+    def pause_leader(self, seconds: float) -> str:
+        member = self.leader()
+        self.run(["docker", "pause", f"{self.id}-{member}"], note="F4 pause")
+        time.sleep(seconds)
+        self.run(["docker", "unpause", f"{self.id}-{member}"], note="F4 unpause")
+        return member
+
+    def logs(self) -> None:
+        for name in self.containers:
+            done = subprocess.run(["docker", "logs", name], capture_output=True, text=True)
+            (self.dir / f"{name}.log").write_text(done.stdout + done.stderr)
+
+    def stop(self) -> None:
+        for name in self.containers + [f"{self.id}-restore"]:
+            subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
+        subprocess.run(["docker", "volume", "rm", f"{self.id}-restore"], capture_output=True)
+        subprocess.run(["docker", "network", "rm", self.id], capture_output=True)
+
+
+# --- The operator ---------------------------------------------------------------------------
+
+class Operator:
+    """``knotrel-server cluster`` with the operator's own credentials."""
+
+    def __init__(self, evidence: Evidence, binary: Path, etcd: Etcd, password_file: Path,
+                 max_txn_ops: Optional[int] = None) -> None:
+        self.ev, self.binary = evidence, binary
+        self.env = {
+            "KNOTREL_CLUSTER_ETCD_ENDPOINTS": etcd.vars["KNOTREL_TEST_L2_ENDPOINTS"],
+            "KNOTREL_CLUSTER_ETCD_CA_FILE": etcd.vars["KNOTREL_TEST_L2_CA"],
+            "KNOTREL_OPERATOR_ETCD_CERT_FILE": etcd.vars["KNOTREL_TEST_L2_CERT"],
+            "KNOTREL_OPERATOR_ETCD_KEY_FILE": etcd.vars["KNOTREL_TEST_L2_KEY"],
+            "KNOTREL_OPERATOR_ETCD_PASSWORD_FILE": str(password_file),
+        }
+        if max_txn_ops is not None:
+            self.env["KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS"] = str(max_txn_ops)
+        self.runs: List[Dict[str, Any]] = []
+
+    def run(self, *args: str, endpoints: Optional[str] = None, timeout: float = 600,
+            expect: Optional[int] = 0) -> Tuple[int, Dict[str, str], str]:
+        """Runs one command; returns its exit status, its ``name: value`` lines and stderr.
+        ``expect``: the exit status required (None accepts any)."""
+        env = dict(self.env)
+        if endpoints is not None:
+            env["KNOTREL_CLUSTER_ETCD_ENDPOINTS"] = endpoints
+        argv = [str(self.binary), "cluster", *args]
+        self.ev.command(argv, env, note="operator")
+        t0 = time.time_ns()
+        done = subprocess.run(argv, env={"PATH": os.environ.get("PATH", ""), **env},
+                              capture_output=True, text=True, timeout=timeout)
+        lines = parse_lines(done.stdout)
+        self.runs.append({"args": list(args), "exit": done.returncode, "stdout": done.stdout,
+                          "stderr": done.stderr, "t_start_ns": t0, "t_end_ns": time.time_ns()})
+        if expect is not None and done.returncode != expect:
+            raise InfrastructureFailure(f"cluster {' '.join(args[:2])}: exit {done.returncode}"
+                                        f" (wanted {expect}): {done.stderr.strip()[-500:]}")
+        return done.returncode, lines, done.stderr
+
+    def popen(self, *args: str) -> subprocess.Popen:
+        """Starts one command without waiting (F9, the L6 interruptions)."""
+        argv = [str(self.binary), "cluster", *args]
+        self.ev.command(argv, self.env, note="operator (background)")
+        return subprocess.Popen(argv, env={"PATH": os.environ.get("PATH", ""), **self.env},
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def key(self, name: str) -> Tuple[Path, str]:
+        """``generate-key`` into the secrets directory; returns the file and public key."""
+        path = self.ev.secrets / f"{name}-signing.pk8"
+        _, lines, _ = self.run("generate-key", str(path))
+        return path, lines["public_key"]
+
+    def provision(self, name: str, public_key: Optional[str]) -> Tuple[Path, Dict[str, str]]:
+        password = self.ev.secret(f"{name}-etcd-password")
+        args = ["provision", name, "--password-file", str(password)]
+        if public_key:
+            args += ["--public-key", public_key]
+        return password, self.run(*args)[1]
+
+
+# --- Nodes ----------------------------------------------------------------------------------
+
+class Node:
+    """One ``knotrel-server`` on layout 2 (or layout 1 for L6), with a cleared environment."""
+
+    def __init__(self, evidence: Evidence, binary: Path, name: str, data: Path,
+                 etcd_vars: Dict[str, str], extra: Dict[str, str]) -> None:
+        self.ev, self.binary, self.name, self.data = evidence, binary, name, data
+        self.port, self.iport = n1.free_port(), n1.free_port()
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.log = evidence.root / "logs" / f"{name}.log"
+        self.log.parent.mkdir(parents=True, exist_ok=True)
+        data.mkdir(parents=True, exist_ok=True)
+        self.env = {
+            "KNOTREL_ADDR": f"127.0.0.1:{self.port}", "KNOTREL_DATA_DIR": str(data),
+            "KNOTREL_STORAGE_FORMAT_UPGRADE": "true", "KNOTREL_CLUSTER": "true",
+            "KNOTREL_CLUSTER_NODE_ID": name, "KNOTREL_CLUSTER_ADVERTISE_URL": self.url,
+            "KNOTREL_CLUSTER_INTERNAL_LISTEN": f"127.0.0.1:{self.iport}",
+            "KNOTREL_CLUSTER_ETCD_ENDPOINTS": etcd_vars["KNOTREL_TEST_L2_ENDPOINTS"],
+            "KNOTREL_CLUSTER_ETCD_CA_FILE": etcd_vars["KNOTREL_TEST_L2_CA"],
+            "KNOTREL_CLUSTER_ETCD_CERT_FILE": etcd_vars["KNOTREL_TEST_L2_CERT"],
+            "KNOTREL_CLUSTER_ETCD_KEY_FILE": etcd_vars["KNOTREL_TEST_L2_KEY"],
+            "KNOTREL_MAX_NODES": "unlimited", "KNOTREL_MAX_EDGES": "unlimited",
+            "RUST_LOG": NODE_LOG_FILTER, **extra}
+        self.proc: Optional[subprocess.Popen] = None
+        self.client: Optional[n1.Client] = None
+        self.handle = None
+
+    def spawn(self) -> "Node":
+        self.handle = self.log.open("ab")
+        self.ev.command([str(self.binary)], self.env, note=f"node {self.name}")
+        self.t_spawn_ns = time.time_ns()
+        self.proc = subprocess.Popen([str(self.binary)], env=self.env, stdout=self.handle,
+                                     stderr=subprocess.STDOUT)
+        self.client = n1.Client(self.port)
+        return self
+
+    @property
+    def pid(self) -> int:
+        assert self.proc is not None
+        return self.proc.pid
+
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def req(self, method: str, path: str, body: Optional[bytes] = None,
+            headers: Optional[Dict[str, str]] = None) -> Tuple[int, Dict[str, str], Any]:
+        assert self.client is not None
+        return self.client.request(method, path, body, headers)
+
+    def try_req(self, method: str, path: str, body: Optional[bytes] = None
+                ) -> Tuple[int, Dict[str, str], Any]:
+        """``req``, with status 0 when the node does not answer or answers garbage."""
+        try:
+            return self.req(method, path, body)
+        except (OSError, http.client.HTTPException, ValueError):
+            return 0, {}, None
+
+    def wait(self, path: str = "/health", status: int = 200, timeout: float = 120) -> int:
+        """Waits until ``path`` answers ``status``; returns the time, Unix ns."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not self.running():
+                raise InfrastructureFailure(f"{self.name} exited: {self.tail()}")
+            if self.try_req("GET", path)[0] == status:
+                return time.time_ns()
+            time.sleep(0.02)
+        raise InfrastructureFailure(f"{self.name}: {path} not {status} within {timeout} s")
+
+    def wait_exit(self, timeout: float = 30) -> Optional[int]:
+        """Waits for the process to exit by itself (a refused start); returns its status."""
+        assert self.proc is not None
+        try:
+            return self.proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def send(self, sig: int) -> int:
+        """Sends ``sig`` to the process; returns the time, Unix ns."""
+        assert self.proc is not None
+        self.ev.command(["kill", f"-{signal.Signals(sig).name}", str(self.pid)],
+                        note=f"node {self.name}")
+        self.proc.send_signal(sig)
+        if sig == signal.SIGSTOP:
+            self.paused = True
+        elif sig in (signal.SIGCONT, signal.SIGKILL):
+            self.paused = False
+        return time.time_ns()
+
+    def tail(self, size: int = 1500) -> str:
+        try:
+            return self.log.read_text(errors="replace")[-size:]
+        except OSError:
+            return ""
+
+    def stop(self, sig: int = signal.SIGTERM) -> None:
+        if self.client is not None:
+            self.client.close()
+        if self.proc is not None and self.proc.poll() is None:
+            if sig != signal.SIGKILL:
+                self.proc.send_signal(signal.SIGCONT)
+            self.proc.send_signal(sig)
+            try:
+                self.proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        if self.handle is not None:
+            self.handle.close()
+            self.handle = None
+
+    def restart(self, sig: int = signal.SIGTERM) -> "Node":
+        self.stop(sig)
+        return self.spawn()
+
+
+def layout2_env(password: Path, signing_key: Optional[Path]) -> Dict[str, str]:
+    """The variables a node needs on layout 2 (and on layout 1 with etcd authentication), plus
+    ``GET /metrics`` for the ``knotrel_cluster_*`` samples the gates read."""
+    env = {"KNOTREL_CLUSTER_ETCD_AUTH": "password",
+           "KNOTREL_CLUSTER_ETCD_PASSWORD_FILE": str(password),
+           "KNOTREL_METRICS_ENABLED": "true"}
+    if signing_key is not None:
+        env["KNOTREL_CLUSTER_SIGNING_KEY_FILE"] = str(signing_key)
+    return env
+
+
+def ready_cluster(node: Node) -> Tuple[int, List[str]]:
+    """``/ready/cluster``: status and reasons (status 0 when the node does not answer)."""
+    status, _, body = node.try_req("GET", "/ready/cluster")
+    reasons = body.get("reasons", []) if isinstance(body, dict) else []
+    return status, list(reasons)
+
+
+def metrics(node: Node) -> Dict[str, float]:
+    status, _, body = node.try_req("GET", "/metrics")
+    return parse_metrics(body) if status == 200 and isinstance(body, str) else {}
+
+
+# --- Poller ---------------------------------------------------------------------------------
+
+class ShortClient:
+    """A GET-only client with a short timeout, for the poller: a slow or paused node must not
+    stall the other records (the drivers' own client waits up to ``PHASE_TIMEOUT_S``)."""
+
+    def __init__(self, port: int, timeout: float = 1.0) -> None:
+        self.port, self.timeout = port, timeout
+        self.conn: Optional[http.client.HTTPConnection] = None
+
+    def get(self, path: str) -> Tuple[int, Any]:
+        """Status and decoded body (JSON, else text); ``(0, None)`` on any failure."""
+        try:
+            if self.conn is None:
+                self.conn = http.client.HTTPConnection("127.0.0.1", self.port,
+                                                       timeout=self.timeout)
+            self.conn.request("GET", path)
+            response = self.conn.getresponse()
+            raw = response.read().decode("utf-8", "replace")
+        except (OSError, http.client.HTTPException):
+            self.close()
+            return 0, None
+        try:
+            return response.status, json.loads(raw)
+        except ValueError:
+            return response.status, raw
+
+    def close(self) -> None:
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
+
+
+class Poller(threading.Thread):
+    """Reads the catalog of every graph every ``period`` from one node (the first that
+    answers, in a fixed order), one 421 owner hint per period (round robin over the graphs,
+    from a node the catalog does not name as owner), and every second ``/ready/cluster`` and
+    the ``knotrel_cluster_*`` metrics of every node. Records go to JSON-lines files.
+
+    Requests time out after 1 s and skip a node the driver paused, so one round stays near
+    ``period``; the actual start of every catalog read is recorded (``t_ns``), and a round
+    that raises is recorded in ``errors`` instead of stopping the thread. The catalog serves
+    G3; G2 and G4 judge the nodes' own claim records (``l2q_oracle.claims_from_log``)."""
+
+    def __init__(self, nodes: List[Node], graphs: List[str], out: Path,
+                 period: float = 0.1) -> None:
+        super().__init__(daemon=True)
+        self.nodes, self.graphs, self.out, self.period = nodes, graphs, out, period
+        self.halt = threading.Event()
+        self.files = {k: (out / f"{k}.jsonl").open("a") for k in ("polls", "hints", "health")}
+        self.last_owner: Dict[str, Optional[str]] = {}
+        self.clients: Dict[str, ShortClient] = {}
+        self.errors: List[str] = []
+
+    def get(self, node: Node, path: str) -> Tuple[int, Any]:
+        if node.name not in self.clients:
+            self.clients[node.name] = ShortClient(node.port)
+        return self.clients[node.name].get(path)
+
+    def live(self) -> List[Node]:
+        return [n for n in self.nodes if n.running() and not getattr(n, "paused", False)]
+
+    def write(self, kind: str, record: Dict[str, Any]) -> None:
+        self.files[kind].write(json.dumps(record) + "\n")
+
+    def round(self, index: int) -> None:
+        live = self.live()
+        for graph in self.graphs:
+            for node in live:
+                t = time.time_ns()
+                status, body = self.get(node, f"/v1/cluster/graphs/{graph}")
+                if status == 200 and isinstance(body, dict):
+                    claim = body.get("claim") or {}
+                    self.last_owner[graph] = body.get("owner")
+                    self.write("polls", {"t_ns": t, "graph": graph, "source": node.name,
+                                         "owner": body.get("owner"), "epoch": body.get("epoch"),
+                                         "claim": claim.get("node"), "state": body.get("state"),
+                                         "move": body.get("move")})
+                    break
+        graph = self.graphs[index % len(self.graphs)]
+        owner = self.last_owner.get(graph)
+        others = [n for n in live if n.name != owner]
+        if others:
+            node = others[index % len(others)]
+            t = time.time_ns()
+            status, body = self.get(node, f"/v1/graphs/{graph}/stats")
+            if status == 421 and isinstance(body, dict) and isinstance(body.get("owner"), dict):
+                self.write("hints", {"t_ns": t, "graph": graph, "source": node.name,
+                                     "owner": body["owner"].get("node"),
+                                     "epoch": body["owner"].get("epoch")})
+        if index % max(1, int(round(1 / self.period))) == 0:
+            for node in live:
+                t = time.time_ns()
+                status, body = self.get(node, "/ready/cluster")
+                reasons = list(body.get("reasons", [])) if isinstance(body, dict) else []
+                m_status, m_body = self.get(node, "/metrics")
+                values = parse_metrics(m_body) if m_status == 200 and isinstance(m_body, str) \
+                    else {}
+                self.write("health", {"t_ns": t, "node": node.name, "ready": status,
+                                      "reasons": reasons, "metrics": values})
+
+    def run(self) -> None:
+        index = 0
+        while not self.halt.is_set():
+            started = time.monotonic()
+            try:
+                self.round(index)
+            except Exception as failure:  # recorded; the poller must keep recording
+                self.errors.append(f"round {index}: {type(failure).__name__}: {failure}")
+            index += 1
+            self.halt.wait(max(0.0, self.period - (time.monotonic() - started)))
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(timeout=30)
+        if self.errors:
+            (self.out / "poller-errors.txt").write_text("\n".join(self.errors[:1000]) + "\n")
+        for handle in self.files.values():
+            handle.close()
+        for client in self.clients.values():
+            client.close()
+
+
+def read_jsonl(path: Path) -> List[Dict[str, Any]]:
+    if not path.exists():
+        return []
+    with path.open() as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+def free_gb(path: Path) -> float:
+    return shutil.disk_usage(path).free / 1e9

@@ -1,0 +1,21 @@
+name: Qualification tools
+on:
+  push:
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', '.github/workflows/qualification-tools.yml']
+  pull_request:
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', '.github/workflows/qualification-tools.yml']
+permissions:
+  contents: read
+jobs:
+  layout2:
+    name: layout-2 qualification tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_l2q_*.py' -v

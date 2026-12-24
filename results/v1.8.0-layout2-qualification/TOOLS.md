@@ -1,0 +1,152 @@
+# v1.8.0 layout 2 qualification: tools and how to run them
+
+This page belongs to the [qualification plan](PLAN.md) (section 9, step 2). It lists the
+tools of blocks L3 to L6, what each one records, and the commands to reproduce a run.
+Nothing on this page is a result. The seeds below are proposed; they are fixed by the freeze
+record (plan section 9, step 4) and published with it.
+
+## What a run needs
+
+- The candidate's `knotrel-server` (release build of the frozen commit) and its checkout as
+  `../knotrel` next to this repository: the tools start etcd with the candidate's own
+  `scripts/etcd-layout2-check.sh` and its fault hooks.
+- For L4, `cluster-probe` from `tools/cluster-probe`, built against the same checkout.
+- For L6, the published v1.7.0 binary (`knotrel-server-v1.7.0-aarch64-apple-darwin.tar.gz`
+  of the v1.7.0 release, checked against its `.sha256`).
+- Docker with the images `gcr.io/etcd-development/etcd:v3.5.21` and `:v3.6.5` already
+  present; the tools never pull. The image digest of every member is recorded in
+  `etcd/images.json`.
+- Python 3.12 with the standard library only.
+
+Each tool writes one evidence directory, which must be empty: `COMMANDS.txt` (every
+command, with its variables; secret files appear by path, passwords never), `SEEDS.txt`,
+`record.json`, `gates.json`, the logs of every node and etcd member, and `SHA256SUMS`.
+Passwords and signing keys are generated per run under `secrets/`, kept out of the archive
+and listed by SHA-256 in `secrets.sha256`. The tools remove the containers, network and
+volume of their own run id, and the nodes' data directories, when they end.
+
+Exit status: 0 every gate passed, 3 a gate failed, 4 a gate was inconclusive (L4 and L6), 1
+the run could not complete for an infrastructure reason (repeated once, plan section 6), 2 a
+wrong command line, 5 the tool itself raised an error (repeated like 1, recorded apart in
+`status.json`).
+
+## L3: trace replay
+
+The test `model_traces_replay_identically` already reads its seed count from
+`KNOTREL_TEST_L2_REPLAY_SEEDS`, **per class**, with a default of 3; the W2 correspondence ran
+10 seeds of each of the 8 classes (80 traces). The plan's 1,000 traces are therefore
+`KNOTREL_TEST_L2_REPLAY_SEEDS=125` (8 × 125). No change to knotrel is needed.
+
+```bash
+# in ../knotrel, with the members of scripts/etcd-layout2-check.sh started with KNOTREL_L2_KEEP=1
+KNOTREL_TEST_L2_REPLAY_SEEDS=125 cargo test -p knotrel-cluster --locked --lib \
+  etcd::layout2::tests::model_traces_replay_identically -- --ignored --nocapture
+```
+
+## L4: three nodes under load, with faults
+
+`scripts/run_l2q_l4.py`, oracle in `scripts/l2q_oracle.py` (gates G1 to G7). One run is one
+observation: one scenario, one seed, one etcd version, on a fresh cluster.
+
+```bash
+python3 scripts/run_l2q_l4.py --server-bin ../knotrel/target/release/knotrel-server \
+  --cluster-probe-bin tools/cluster-probe/target/release/cluster-probe \
+  --knotrel-dir ../knotrel --etcd v3.6.5 --scenario F3 --seed 1801 \
+  --out ../evidence/v1.8.0-layout2-qualification/L4/v3.6.5/F3-1801
+```
+
+`--print-plan --scenario F3 --seed 1801` prints the fault schedule a seed gives, without
+starting anything. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
+`--profile smoke` (6 graphs of 1,000 nodes, short phases) is for tool checks only; its
+records say `preparatory: true` and are never analysed.
+
+What the oracle reads, and how it decides:
+
+- **G1**: every graph's commit position, counts and 2,000 seeded `connected` answers on its
+  owner, against the batches cluster-probe acknowledged. The acknowledged batches are
+  replayed in commit-position order, counting only operations that change the graph (as the
+  server does), and each must end at the position its answer carried. A write whose outcome
+  stayed unknown may or may not have applied: where the positions do not line up, the oracle
+  tries the unknown writes there, up to 4,096 combinations per graph, and passes only when
+  one complete replay matches the graph. Every acknowledged batch is in every replay, so a
+  pass proves none was lost. More than 4,096 combinations is inconclusive, never a pass.
+- **G2**: (a) a batch sent after another was acknowledged has a higher commit position (or
+  the same one, when it changed nothing); (b) when node A acknowledges a batch sent after
+  node B acknowledged one, A claimed the graph at a higher epoch in between. Claims are read
+  from the nodes' own audit records (`claim`, outcome `applied`), on the same clock as the
+  acknowledgments, not from the catalog polls. A claim logged up to 50 ms after A's answer
+  (the node logs it right after etcd's answer) makes the gate inconclusive, never a pass.
+- **G3**: per answering node, the epoch of every graph in the catalog it serves and in its
+  421 hints never decreases. The poller reads with a 1 s timeout and skips a paused node, so
+  one slow node does not stall it; a round that fails is recorded in `poller-errors.txt`
+  and makes G2 inconclusive.
+- **G4** (F6): the paused node acknowledges nothing, answered after it resumed, before it
+  claims that graph again. A batch sent before the pause and answered after it is listed
+  apart (it may have been applied while the lease was valid). (F8): `cluster exclude` exits
+  0 and prints `excluded: complete`, the node acknowledges nothing after that, and reports
+  `excluded`; the node is then stopped and its data copied to `n4`.
+- **G5**: every answer of the whole load, intermediate ones included, is in the plan's
+  list. `deadline after <answer>` counts as that answer; a call that ended with no HTTP
+  answer (`transport…`, `unreachable…`) is `transport`. With `--g5-amendment A1`,
+  `503 commit_unconfirmed` and `transport` are accepted and listed apart.
+- **G6**: sampled while the load still runs after the last fault heals.
+- **G7** (F8): for every graph of the excluded node, `assign-adoption` exits 0, `adopt`
+  answers 200, the catalog names `n4` as owner and claim holder at a higher epoch, and the
+  graph passes G1. (F9): the lost owner is killed, its lease is waited out (11.1 s), two
+  `assign-adoption` runs for one graph name `n4` and `n5` at the same time, then both adopt
+  at the same time: exactly one answers 200, the other 409 `adoption_not_assigned`, and the
+  catalog names the winner as owner and claim holder.
+
+## L5: a compromised node's credentials
+
+```bash
+python3 scripts/run_l2q_l5.py --server-bin ../knotrel/target/release/knotrel-server \
+  --knotrel-dir ../knotrel --etcd v3.6.5 \
+  --out ../evidence/v1.8.0-layout2-qualification/L5/v3.6.5
+```
+
+Attacks A1 to A6 run with `n1`'s user, password and certificate through `etcdctl` in a
+member, while `n1` and `n2` serve. The gate needs `permission denied` for each, and no change
+to the keys under `/knotrel/admin/` and `/knotrel/n/n2/` (digest of key, value, create and
+modification revision, read as root), `n2`'s lease still listed, and no attack key left.
+Residuals R1 (keeping `n2`'s lease alive) and R2 (binding a key to `n2`'s lease, then `n2`'s
+lease after a graceful stop and 11 s later) are recorded, not judged. In the tools'
+development checks (not evidence), R2 was refused with `permission denied` on both etcd
+versions: etcd checks the write permission of every key already attached to a lease, and
+`n2`'s lease holds keys under `/knotrel/n/n2/`.
+
+The plan's own state check, `backup_digest` of `upgrade-layout status`, covers the layout-1
+keys only, so on layout 2 it cannot show a change; the tool records it but judges the key
+digests above.
+
+## L6: the upgrade from layout 1 written by v1.7.0
+
+```bash
+python3 scripts/run_l2q_l6.py --v170-bin <v1.7.0>/knotrel-server \
+  --server-bin ../knotrel/target/release/knotrel-server --knotrel-dir ../knotrel \
+  --etcd v3.6.5 --graphs 1000 --path finalize --interrupt run-before-switch --seed 6101 \
+  --out ../evidence/v1.8.0-layout2-qualification/L6/v3.6.5/finalize-1000-rbs-6101
+```
+
+The runs of the plan:
+
+| Run | `--etcd` | `--graphs` | `--path` | `--interrupt` | `--seed` |
+| --- | --- | --- | --- | --- | --- |
+| uninterrupted, 1,000 | v3.6.5 | 1000 | finalize | none | |
+| uninterrupted, 10,000 | v3.6.5 | 10000 | finalize | none | |
+| abort | v3.6.5 | 1000 | abort | none | |
+| rollback | v3.6.5 | 1000 | rollback | none | |
+| kill in prepare | v3.6.5 | 1000 | finalize | prepare | 6101 |
+| kill in run before the switch | v3.6.5 | 1000 | finalize | run-before-switch | 6102 |
+| kill in run before the switch | v3.6.5 | 1000 | finalize | run-before-switch | 6103 |
+| kill in run after the switch | v3.6.5 | 1000 | finalize | run-after-switch | 6104 |
+| kill in rollback | v3.6.5 | 1000 | rollback | rollback | 6105 |
+| kill in finalize | v3.6.5 | 1000 | finalize | finalize | 6106 |
+| uninterrupted, 1,000 | v3.5.21 | 1000 | finalize | none | |
+
+The seed picks how many etcd revisions after the start of `run` the command is killed (from
+1 to the number of rewrite transactions the dry run implies); the other kill points stop the
+command at its first write, or when the layout record appears (after the switch). Before an
+interrupted command, the candidate's `restore.sh` hook snapshots etcd into a throwaway
+member, where the same command then runs without interruption: the gate compares the
+`status` lines of both, except `revision` and `layout_id`.

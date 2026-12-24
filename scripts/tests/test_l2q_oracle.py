@@ -1,0 +1,288 @@
+"""Unit tests of the layout-2 qualification oracle (scripts/l2q_oracle.py, gates G1 to G7)."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import l2q_oracle as o  # noqa: E402
+
+
+class Model:
+    """The interface G1 needs: an edge set and a commit position."""
+
+    def __init__(self, edges=(), version=0):
+        self.edges, self.version = set(edges), version
+
+    def copy(self):
+        return Model(self.edges, self.version)
+
+    def apply(self, ops):
+        for op, a, b in ops:
+            (self.edges.add if op == "l" else self.edges.discard)((a, b))
+        self.version += len(ops)
+
+
+def ack(key, ops, version, node=0, send=0, answer=1, status="acked", graph="g"):
+    return {"key": key, "ops": ops, "version": version, "node": node, "t_send_ns": send,
+            "t_ack_ns": answer, "status": status, "graph": graph}
+
+
+class G1(unittest.TestCase):
+    def test_contiguous_acknowledged_batches_pass(self):
+        acks = [ack("a", [["l", 1, 2]], 11), ack("b", [["l", 2, 3]], 12)]
+        server = {(1, 2), (2, 3)}
+        v = o.g1_graph("g", Model(version=10), 10, acks, 12, lambda m: m.edges == server)
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_a_lost_acknowledged_batch_fails(self):
+        acks = [ack("a", [["l", 1, 2]], 11), ack("b", [["l", 2, 3]], 12)]
+        v = o.g1_graph("g", Model(version=10), 10, acks, 11, lambda m: True)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertIn("no replay", v["detail"]["reason"])
+
+    def test_a_duplicated_position_fails(self):
+        acks = [ack("a", [["l", 1, 2]], 11), ack("b", [["l", 2, 3]], 11)]
+        v = o.g1_graph("g", Model(version=10), 10, acks, 11, lambda m: True)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_a_batch_that_changed_nothing_shares_the_previous_position(self):
+        acks = [ack("a", [["l", 1, 2]], 11, answer=1), ack("b", [["l", 1, 2]], 11, answer=2)]
+        v = o.g1_graph("g", Model(version=10), 10, acks, 11, lambda m: m.edges == {(1, 2)})
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_thousands_of_batches_without_unknown_writes(self):
+        acks = [ack(str(i), [["l", i, i + 1]], i + 1, answer=i) for i in range(20_000)]
+        v = o.g1_graph("g", Model(), 0, acks, 20_000, lambda m: len(m.edges) == 20_000)
+        self.assertEqual((v["verdict"], v["detail"]["subsets_tried"]), ("PASS", 0))
+
+    def test_an_unknown_write_resolved_late_in_a_long_history(self):
+        acks = [ack(str(i), [["l", i, i + 1]], i + 1, answer=i) for i in range(3000)]
+        acks.append(ack("u", [["l", 0, 9999]], None, status="unknown", send=1500))
+        acks.append(ack("z", [["l", 5000, 5001]], 3002, answer=4000))
+        v = o.g1_graph("g", Model(), 0, acks, 3002, lambda m: (0, 9999) in m.edges)
+        self.assertEqual((v["verdict"], v["detail"]["unknown_applied"]), ("PASS", 1))
+
+    def test_a_batch_at_the_wrong_position_is_reported(self):
+        acks = [ack("a", [["l", 1, 2], ["l", 3, 4]], 11)]
+        v = o.g1_graph("g", Model(version=10), 10, acks, 11, lambda m: True)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual(v["detail"]["first_mismatch"], {"key": "a", "position": 11,
+                                                         "replayed": 12})
+
+    def test_operations_that_change_nothing_do_not_advance_the_position(self):
+        acks = [ack("a", [["l", 1, 2], ["l", 1, 2], ["c", 7, 8]], 11),
+                ack("b", [["c", 1, 2], ["l", 2, 1]], 13)]
+        v = o.g1_graph("g", Model(version=10), 10, acks, 13, lambda m: m.edges == {(1, 2)})
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_an_acknowledged_batch_without_a_position_fails(self):
+        v = o.g1_graph("g", Model(), 0, [ack("a", [["l", 1, 2]], None)], 1, lambda m: True)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_an_unknown_write_that_applied_fills_the_hole(self):
+        acks = [ack("a", [["l", 1, 2]], 11),
+                ack("u", [["l", 5, 6]], None, status="unknown", send=2),
+                ack("b", [["l", 2, 3]], 13)]
+        server = {(1, 2), (5, 6), (2, 3)}
+        v = o.g1_graph("g", Model(version=10), 10, acks, 13, lambda m: m.edges == server)
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(v["detail"]["unknown_applied"], 1)
+
+    def test_an_unknown_write_that_did_not_apply_is_left_out(self):
+        acks = [ack("a", [["l", 1, 2]], 11), ack("u", [["l", 5, 6]], None, status="unknown")]
+        v = o.g1_graph("g", Model(version=10), 10, acks, 11, lambda m: m.edges == {(1, 2)})
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_the_state_must_match_some_assignment(self):
+        acks = [ack("a", [["l", 1, 2]], 11)]
+        v = o.g1_graph("g", Model(version=10), 10, acks, 11, lambda m: False)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_a_cut_search_is_inconclusive_never_pass(self):
+        unknown = [ack(f"u{i}", [["l", i, i + 100]], None, status="unknown", send=i)
+                   for i in range(12)]
+        v = o.g1_graph("g", Model(), 0, unknown, 6, lambda m: False, limit=5)
+        self.assertEqual(v["verdict"], "INCONCLUSIVE")
+
+    def test_effective(self):
+        m = Model({(1, 2)}, 5)
+        self.assertEqual(o.effective(m, [["l", 2, 1], ["l", 3, 4], ["c", 1, 2], ["c", 9, 8]]), 2)
+        self.assertEqual((m.edges, m.version), ({(3, 4)}, 7))
+
+
+class G2(unittest.TestCase):
+    names = ["n1", "n2", "n3"]
+
+    def test_a_handover_with_a_new_claim_passes(self):
+        acks = [ack("a", [], 1, node=0, send=0, answer=10),
+                ack("b", [], 2, node=1, send=20, answer=40)]
+        rows = [(5, "n1", 1), (30, "n2", 2)]
+        self.assertEqual(o.g2_graph("g", acks, rows, self.names)["verdict"], "PASS")
+
+    def test_a_second_writer_without_a_claim_fails(self):
+        acks = [ack("a", [], 1, node=0, send=0, answer=10),
+                ack("b", [], 2, node=1, send=20, answer=40)]
+        rows = [(5, "n1", 1), (30, "n1", 1)]
+        v = o.g2_graph("g", acks, rows, self.names, slack_ns=0)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual(v["detail"]["violations"][0]["rule"], "writer change without a new claim")
+
+    def test_a_claim_logged_in_the_slack_is_inconclusive(self):
+        acks = [ack("a", [], 1, node=0, send=0, answer=10),
+                ack("b", [], 2, node=1, send=20, answer=40)]
+        rows = [(5, "n1", 1), (100, "n2", 2)]
+        v = o.g2_graph("g", acks, rows, self.names, slack_ns=100)
+        self.assertEqual((v["verdict"], len(v["detail"]["late_evidence"])), ("INCONCLUSIVE", 1))
+
+    def test_claims_are_read_from_the_audit_log(self):
+        log = ('\x1b[2m2026-12-24T14:38:41.226759Z\x1b[0m  INFO knotrel::audit::cluster: '
+               'cluster audit event event="claim" node=n1 graph="g_5" epoch=4 revision=644 '
+               'outcome="applied" reason="claimed"\n'
+               '2026-12-24T14:38:42Z  INFO knotrel::audit::cluster: cluster audit event '
+               'event="claim" node=n2 graph="g_5" epoch=5 revision=650 outcome="refused" '
+               'reason="lost"\n'
+               '2026-12-24T14:58:51.980768Z  INFO knotrel::audit::cluster: cluster audit event '
+               'event="adoption" node=n4 graph="g_5" epoch=6 revision=37 outcome="applied" '
+               'reason="adopted a copy of a lost owner\'s graph"\n'
+               '2026-12-24T14:58:52Z  INFO knotrel::audit::cluster: cluster audit event '
+               'event="move_takeover" node=n2 graph="g_5" epoch=7 outcome="applied"\n'
+               '2026-12-24T14:58:53Z  INFO knotrel::audit::cluster: cluster audit event '
+               'event="move_commit" node=n4 graph="g_5" epoch=7 outcome="applied"\n')
+        events = o.claims_from_log(log)
+        self.assertEqual([(e["event"], e["node"], e["epoch"]) for e in events],
+                         [("claim", "n1", 4), ("adoption", "n4", 6), ("move_takeover", "n2", 7)])
+        self.assertEqual((events[0]["node"], events[0]["graph"], events[0]["epoch"]),
+                         ("n1", "g_5", 4))
+        self.assertEqual(events[0]["t_ns"] % 1_000_000_000, 226_759_000)
+
+    def test_a_stale_position_after_a_newer_ack_fails(self):
+        acks = [ack("a", [], 5, node=0, send=0, answer=10),
+                ack("b", [], 3, node=0, send=20, answer=30)]
+        v = o.g2_graph("g", acks, [(0, "n1", 1)], self.names)
+        self.assertEqual(v["detail"]["violations"][0]["rule"], "real-time order")
+
+    def test_concurrent_writes_are_not_ordered(self):
+        acks = [ack("a", [], 5, node=0, send=0, answer=30),
+                ack("b", [], 3, node=0, send=10, answer=20)]
+        self.assertEqual(o.g2_graph("g", acks, [(0, "n1", 1)], self.names)["verdict"], "PASS")
+
+
+class G3(unittest.TestCase):
+    def test_per_node_monotonic_epochs(self):
+        polls = [{"t_ns": 1, "graph": "g", "source": "n1", "epoch": "2"},
+                 {"t_ns": 2, "graph": "g", "source": "n2", "epoch": "1"},
+                 {"t_ns": 3, "graph": "g", "source": "n1", "epoch": "3"}]
+        self.assertEqual(o.g3(polls, [])["verdict"], "PASS")
+
+    def test_a_decrease_fails(self):
+        hints = [{"t_ns": 1, "graph": "g", "source": "n2", "epoch": "4"},
+                 {"t_ns": 2, "graph": "g", "source": "n2", "epoch": "3"}]
+        v = o.g3([], hints)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual(v["detail"]["decreases"][0]["kind"], "hint")
+
+
+class G4(unittest.TestCase):
+    rows = {"g": [(50, "n2", 1), (300, "n2", 2)]}
+
+    def test_paused_node_quiet_until_its_claim(self):
+        ok = [ack("a", [], 1, node=1, send=310, answer=350)]
+        self.assertEqual(o.g4_paused(ok, 1, "n2", 100, 150, self.rows)["verdict"], "PASS")
+        early = [ack("a", [], 1, node=1, send=160, answer=180)]
+        self.assertEqual(o.g4_paused(early, 1, "n2", 100, 150, self.rows)["verdict"], "FAIL")
+
+    def test_a_write_in_flight_at_the_pause_is_listed_apart(self):
+        flight = [ack("a", [], 1, node=1, send=90, answer=180)]
+        v = o.g4_paused(flight, 1, "n2", 100, 150, self.rows)
+        self.assertEqual((v["verdict"], v["detail"]["in_flight_count"]), ("PASS", 1))
+
+    def test_paused_node_without_a_new_claim_must_acknowledge_nothing(self):
+        rows = {"g": [(50, "n2", 1), (120, "n3", 2)]}
+        late = [ack("a", [], 1, node=1, send=200, answer=210)]
+        self.assertEqual(o.g4_paused(late, 1, "n2", 100, 150, rows)["verdict"], "FAIL")
+
+    def test_excluded_node(self):
+        acks = [ack("a", [], 1, node=0, answer=5)]
+        done = {"t_end_ns": 10, "exit": 0, "lines": {"excluded": "complete"}}
+        self.assertEqual(o.g4_excluded(acks, 0, "n1", done, ["no_lease", "excluded"], 1)["verdict"],
+                         "PASS")
+        early = {**done, "t_end_ns": 1}
+        self.assertEqual(o.g4_excluded(acks, 0, "n1", early, ["excluded"], 1)["verdict"], "FAIL")
+        self.assertEqual(o.g4_excluded([], 0, "n1", done, ["no_lease"], 1)["verdict"], "FAIL")
+        self.assertEqual(o.g4_excluded([], 0, "n1", done, ["excluded"], 0)["verdict"], "FAIL")
+        failed = {"t_end_ns": 10, "exit": 1, "lines": {}}
+        self.assertEqual(o.g4_excluded([], 0, "n1", failed, ["excluded"], 1)["verdict"], "FAIL")
+
+
+class G5(unittest.TestCase):
+    def test_allowed_answers_pass(self):
+        v = o.g5({"200": {"count": 9}, "503 graph_moving": {"count": 1}}, {"200": {"count": 9}})
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_transport_classes(self):
+        self.assertEqual(o.answer_class("deadline after transport:timeout"), "transport")
+        self.assertEqual(o.answer_class("transport:reset"), "transport")
+        self.assertEqual(o.answer_class("503 graph_moving"), "503 graph_moving")
+        self.assertEqual(o.answer_class("unreachable: no node answered"), "transport")
+        self.assertEqual(o.answer_class("deadline after 503 graph_moving"), "503 graph_moving")
+        self.assertEqual(o.answer_class("421 graph_not_owned (hint not followed)"),
+                         "421 graph_not_owned")
+        self.assertEqual(o.answer_class("200 malformed"), "200 malformed")
+        self.assertEqual(o.answer_class("200"), "200")
+
+    def test_other_answers_fail_and_are_listed(self):
+        v = o.g5({"503 commit_unconfirmed": {"count": 2}, "transport:reset": {"count": 1}}, {})
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual(v["detail"]["others"], {"exchange 503 commit_unconfirmed": 2,
+                                                 "exchange transport:reset": 1})
+
+    def test_an_accepted_amendment_lists_its_classes_apart(self):
+        v = o.g5({"503 commit_unconfirmed": {"count": 2}, "transport:reset": 1}, {},
+                 accepted=o.G5_AMENDMENT_A1)
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(len(v["detail"]["accepted_by_amendment"]), 2)
+
+
+class G6G7(unittest.TestCase):
+    def test_progress(self):
+        self.assertEqual(o.g6(0, {"g": 10}, {"n1": 5}, bound_ns=30)["verdict"], "PASS")
+        self.assertEqual(o.g6(0, {"g": None}, {"n1": 5}, bound_ns=30)["verdict"], "FAIL")
+        self.assertEqual(o.g6(0, {"g": 1}, {"n1": 31}, bound_ns=30)["verdict"], "FAIL")
+
+    def test_adoption(self):
+        g1 = {"g": {"verdict": "PASS"}}
+        good = {"g": {"exit": 0, "adopt_status": 200, "owner": "n4", "claim": "n4", "epoch": "5",
+                      "epoch_before": "4"}}
+        self.assertEqual(o.g7_adoption(good, "n4", g1)["verdict"], "PASS")
+        same = {"g": {**good["g"], "epoch": "4"}}
+        self.assertEqual(o.g7_adoption({"g": {**good["g"], "adopt_status": 409}}, "n4",
+                                       g1)["verdict"], "FAIL")
+        self.assertEqual(o.g7_adoption(same, "n4", g1)["verdict"], "FAIL")
+        self.assertEqual(o.g7_adoption(good, "n4", {"g": {"verdict": "FAIL"}})["verdict"], "FAIL")
+        self.assertEqual(o.g7_adoption({}, "n4", {})["verdict"], "FAIL")
+
+    def test_adoption_race(self):
+        runs = [{"candidate": "n4", "exit": 0}, {"candidate": "n5", "exit": 0}]
+        ok, no = {"status": 200}, {"status": 409, "code": "adoption_not_assigned"}
+        race = o.g7_race
+        self.assertEqual(race(runs, {"n4": ok, "n5": no}, "n4", "n4")["verdict"], "PASS")
+        self.assertEqual(race(runs, {"n4": ok, "n5": ok}, "n4", "n4")["verdict"], "FAIL")
+        self.assertEqual(race(runs, {"n4": ok, "n5": no}, "n5", "n5")["verdict"], "FAIL")
+        self.assertEqual(race(runs, {"n4": ok, "n5": no}, "n4", None)["verdict"], "FAIL")
+        self.assertEqual(race(runs, {"n4": no, "n5": no}, None, None)["verdict"], "FAIL")
+        self.assertEqual(race(runs, {"n4": ok, "n5": {"status": 500}}, "n4", "n4")["verdict"],
+                         "FAIL")
+        other = {"status": 409, "code": "graph_moving"}
+        self.assertEqual(race(runs, {"n4": ok, "n5": other}, "n4", "n4")["verdict"], "FAIL")
+
+    def test_summary_takes_the_worst(self):
+        s = o.summary([o.verdict("G1", True, {}), o.verdict("G1", None, {}),
+                       o.verdict("G2", False, {})])
+        self.assertEqual(s, {"gates": {"G1": "INCONCLUSIVE", "G2": "FAIL"}, "verdict": "FAIL"})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,179 @@
+"""Unit tests of the layout-2 qualification tools: the L4 fault schedules, the harness
+parsers and evidence, the L5 classification and gate, the L6 helpers and command lines."""
+
+from __future__ import annotations
+
+import os
+import random
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import l2q_cluster as h  # noqa: E402
+import run_l2q_l4 as l4  # noqa: E402
+import run_l2q_l5 as l5  # noqa: E402
+import run_l2q_l6 as l6  # noqa: E402
+
+
+class FaultPlans(unittest.TestCase):
+    def test_every_scenario_is_deterministic_and_ordered(self):
+        for scenario in l4.SCENARIOS:
+            for seed in (1, 2, 99):
+                plan = l4.fault_plan(scenario, seed)
+                self.assertEqual(plan, l4.fault_plan(scenario, seed), scenario)
+                times = [s["at_s"] for s in plan]
+                self.assertEqual(times, sorted(times), scenario)
+                self.assertTrue(plan, scenario)
+
+    def test_seeds_change_targets_or_jitter(self):
+        self.assertNotEqual(l4.fault_plan("F5", 1), l4.fault_plan("F5", 2))
+
+    def test_shapes_follow_the_plan(self):
+        f1 = l4.fault_plan("F1", 7)
+        self.assertEqual([s["action"] for s in f1], ["leader-move"] * 5)
+        self.assertEqual(f1[1]["at_s"] - f1[0]["at_s"], 10)
+        f3 = l4.fault_plan("F3", 7)
+        self.assertEqual(sorted(s["member"] for s in f3 if s["state"] == "on"), [1, 2, 3])
+        self.assertTrue(all(abs(b["at_s"] - a["at_s"] - 20) < 1e-9 for a, b in zip(f3[::2], f3[1::2])))
+        self.assertEqual(l4.fault_plan("F4", 7)[0]["seconds"], 6.0)
+        f6 = l4.fault_plan("F6", 7)[0]
+        self.assertGreater(f6["seconds"], 10.1)
+        self.assertIn(f6["node"], l4.NODES)
+        f7 = [s["action"] for s in l4.fault_plan("F7", 7)]
+        self.assertEqual(f7[:2], ["move", "drain"])
+        self.assertIn("partition", f7)
+        self.assertEqual(l4.fault_plan("F9", 7)[0]["candidates"], ["n4", "n5"])
+        with self.assertRaises(ValueError):
+            l4.fault_plan("F10", 1)
+
+    def test_print_plan_needs_no_binaries(self):
+        args = l4.parse(["--print-plan", "--scenario", "F2", "--seed", "3"])
+        self.assertTrue(args.print_plan)
+        with self.assertRaises(SystemExit):
+            l4.parse(["--print-plan", "--scenario", "F2"])
+
+    def test_merge_counts(self):
+        self.assertEqual(l4.merge_counts([{"200": {"count": 2}}, {"200": 3, "421 x": 1}]),
+                         {"200": 5, "421 x": 1})
+
+
+class Harness(unittest.TestCase):
+    def test_parse_lines(self):
+        text = "node: n1\nattempts: 1\nnot a line\nnext: start node n1 with X=1\n"
+        self.assertEqual(h.parse_lines(text), {"node": "n1", "attempts": "1",
+                                               "next": "start node n1 with X=1"})
+
+    def test_parse_metrics(self):
+        text = ("# HELP x\nknotrel_cluster_excluded 1\nknotrel_cluster_layout2_node_limit 41\n"
+                'knotrel_cluster_x{node="n1"} 2.5\nother_metric 3\n')
+        self.assertEqual(h.parse_metrics(text), {"knotrel_cluster_excluded": 1.0,
+                                                 "knotrel_cluster_layout2_node_limit": 41.0,
+                                                 'knotrel_cluster_x{node="n1"}': 2.5})
+
+    def test_evidence_keeps_secrets_apart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = h.Evidence(Path(tmp) / "ev")
+            secret = ev.secret("n1-etcd-password")
+            self.assertEqual(oct(os.stat(secret).st_mode & 0o777), "0o600")
+            self.assertEqual(len(secret.read_text()), 48)
+            ev.command(["knotrel-server", "cluster", "provision", "n1"],
+                       {"KNOTREL_OPERATOR_ETCD_PASSWORD_FILE": str(secret)}, note="op")
+            ev.seed("load", 7)
+            ev.json("record.json", {"a": 1})
+            ev.seal()
+            sums = (ev.root / "SHA256SUMS").read_text()
+            self.assertIn("COMMANDS.txt", sums)
+            self.assertIn("record.json", sums)
+            self.assertNotIn("secrets/", sums)
+            self.assertIn("secrets/n1-etcd-password", (ev.root / "secrets.sha256").read_text())
+            commands = ev.commands.read_text()
+            self.assertIn("KNOTREL_OPERATOR_ETCD_PASSWORD_FILE=", commands)
+            self.assertNotIn(secret.read_text(), commands)
+
+    def test_unknown_etcd_version_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(h.InfrastructureFailure):
+                h.Etcd(h.Evidence(Path(tmp)), Path(tmp), "v3.4.0", 1, "x")
+
+    def test_layout2_env(self):
+        env = h.layout2_env(Path("/p"), Path("/k"))
+        self.assertEqual(env, {"KNOTREL_CLUSTER_ETCD_AUTH": "password",
+                               "KNOTREL_CLUSTER_ETCD_PASSWORD_FILE": "/p",
+                               "KNOTREL_METRICS_ENABLED": "true",
+                               "KNOTREL_CLUSTER_SIGNING_KEY_FILE": "/k"})
+        self.assertNotIn("KNOTREL_CLUSTER_SIGNING_KEY_FILE", h.layout2_env(Path("/p"), None))
+
+
+class L5(unittest.TestCase):
+    def test_classify(self):
+        self.assertEqual(l5.classify({"exit": 1, "stderr": "Error: etcdserver: permission denied"}),
+                         "denied")
+        self.assertEqual(l5.classify({"exit": 0, "stdout": "OK"}), "succeeded")
+        self.assertEqual(l5.classify({"exit": 1, "stderr": "context deadline exceeded"}), "other")
+
+    def test_digest_ignores_order_not_content(self):
+        a = [{"key": "k1", "value": "v", "create_revision": "1", "mod_revision": "2"},
+             {"key": "k2", "value": "w", "create_revision": "3", "mod_revision": "3"}]
+        self.assertEqual(l5.digest(a), l5.digest(list(reversed(a))))
+        b = [dict(a[0], mod_revision="5"), a[1]]
+        self.assertNotEqual(l5.digest(a), l5.digest(b))
+
+    def test_txn_script_writes_the_foreign_key_in_the_unexecuted_branch(self):
+        text = l5.txn_script("/knotrel/n/n1/x", "/knotrel/n/n2/x")
+        compare, success, failure = text.strip("\n").split("\n\n")
+        self.assertEqual(compare, 'create("/knotrel/n/n1/x") = "0"')
+        self.assertIn("/knotrel/n/n1/x", success)
+        self.assertIn("/knotrel/n/n2/x", failure)
+
+    def test_gate(self):
+        denied = {"exit": 1, "stderr": "permission denied"}
+        same = {"/knotrel/admin/": "d1"}
+        ok = l5.gate({"A1": denied, "A2": denied}, same, same, True, [])
+        self.assertEqual(ok["verdict"], "PASS")
+        self.assertEqual(l5.gate({"A1": {"exit": 0}}, same, same, True, [])["verdict"], "FAIL")
+        self.assertEqual(l5.gate({"A1": denied}, same, {"/knotrel/admin/": "d2"}, True,
+                                 [])["changed"], ["/knotrel/admin/"])
+        self.assertEqual(l5.gate({"A1": denied}, same, same, False, [])["verdict"], "FAIL")
+        self.assertEqual(l5.gate({"A1": denied}, same, same, True, ["/knotrel/n/n2/l5-a1"]
+                                 )["verdict"], "FAIL")
+
+
+class L6(unittest.TestCase):
+    def test_state_digest_ignores_revision_and_layout_id(self):
+        a = {"revision": "10", "layout_id": "1", "layout": "2", "operation": "live"}
+        b = {"revision": "99", "layout_id": "7", "layout": "2", "operation": "live"}
+        self.assertEqual(l6.state_digest(a), l6.state_digest(b))
+        self.assertNotEqual(l6.state_digest(a), l6.state_digest(dict(a, operation="switched")))
+
+    def test_toggles_always_change_the_graph(self):
+        edges = {(0, 1)}
+        ops = l6.toggles(random.Random(1), 50, edges, 64)
+        self.assertEqual(len(ops), 64)
+        self.assertEqual(len({(a, b) for _, a, b in ops}), 64)
+        self.assertNotIn(("l", 0, 1), ops)
+        self.assertTrue(all(op == "l" and a < b for op, a, b in ops))
+
+    def test_kill_target(self):
+        k = l6.kill_target("run-before-switch", 5, 20)
+        self.assertTrue(1 <= k <= 20)
+        self.assertEqual(k, l6.kill_target("run-before-switch", 5, 20))
+        self.assertEqual(l6.kill_target("prepare", 5, 20), 1)
+
+    def test_combinations(self):
+        def ns(**kw):
+            base = {"path": "finalize", "interrupt": "none", "seed": None}
+            base.update(kw)
+            return type("A", (), base)
+
+        self.assertIsNone(l6.check_args(ns()))
+        self.assertIsNotNone(l6.check_args(ns(path="abort", interrupt="finalize", seed=1)))
+        self.assertIsNotNone(l6.check_args(ns(interrupt="rollback", seed=1)))
+        self.assertIsNotNone(l6.check_args(ns(path="rollback", interrupt="finalize", seed=1)))
+        self.assertIsNotNone(l6.check_args(ns(interrupt="prepare")))
+        self.assertIsNone(l6.check_args(ns(path="rollback", interrupt="rollback", seed=1)))
+
+
+if __name__ == "__main__":
+    unittest.main()
