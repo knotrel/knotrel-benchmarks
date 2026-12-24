@@ -1,0 +1,582 @@
+{
+  "approval": "Maintainer robertotru, 2026-12-20, relayed verbatim by the session \"Feature release 1.5.0\". Question: \"Approvi il record di freeze FREEZE.json, con il blocco I congelato come \"prova pendente\", e le sessioni formali a partire da S2 stanotte?\" Reply: \"Approvo\"",
+  "block_I": {
+    "rule": "Block I is frozen with the other blocks. Its procedure has not yet run against the products; a non-formal smoke run comes first. A fix it requires is made by a recorded freeze addendum, with its own runner hash for the block I windows only; the hashes of every other window stay as frozen here.",
+    "status": "smoke pending"
+  },
+  "built_utc": "2026-12-20T20:44:51Z",
+  "campaign": "ext-connectivity-v1.7.0",
+  "config": {
+    "results/ext-connectivity-v1.7.0/config/README.md": "4db2023c2b37222c098cbfca6e266a4731ff3a99ca52463fd800fa311b954c17",
+    "results/ext-connectivity-v1.7.0/config/knotrel/common.env": "b37eb9458c046f91108399b1e2ac7155739cbef0b7cf880806c137b15a7853af",
+    "results/ext-connectivity-v1.7.0/config/knotrel/k-bfs-d.env": "524b949213677f671ee10e83b35b353bdf54ab4c8cc52848604913f6ed782fc3",
+    "results/ext-connectivity-v1.7.0/config/knotrel/k-cf-d.env": "40f44fbb45da5174a84e7c425c5620cf5f12e0b3ce7ee9ff3166cfa73b8596e5",
+    "results/ext-connectivity-v1.7.0/config/knotrel/k-cf-m.env": "343fe16653f4cdb6553c914f1864455c610c0ac263c9dc2745cfe7d8de3840f4",
+    "results/ext-connectivity-v1.7.0/config/knotrel/pgk-f.env": "429ceb6aefae5587cf04eb4581934a812898da59139d6a42220fd43fcb35dbcb",
+    "results/ext-connectivity-v1.7.0/config/neo4j/gds-refresh.cypher": "151074ca1d0155867b254e04577b37dfcb2dbd275dcf8b2a3101bacf18a7f2c2",
+    "results/ext-connectivity-v1.7.0/config/neo4j/neo4j-overrides.conf": "a34414f491445231805a72a39538e803184bbcc16c11d159cfda8c987c8e9ace",
+    "results/ext-connectivity-v1.7.0/config/neo4j/query-s1-shortest.cypher": "23f101d235f1548458ce234e30a096d5b551721b6911b3a27f169a389fa79cc5",
+    "results/ext-connectivity-v1.7.0/config/neo4j/query-s2-any.cypher": "be2d41718595fd8611467496aa2e13671ed2ddcd18845a73d3c0ea626677030f",
+    "results/ext-connectivity-v1.7.0/config/neo4j/query-s3-shortestpath.cypher": "8f9bb3716b9e52f8ab7f2c3804f152e3ad40745946a64708c9b68b39b33b277c",
+    "results/ext-connectivity-v1.7.0/config/neo4j/schema.cypher": "5bcd7add5bddc6f0badf891afe39b0545e6802d4c58a07a11865670ddb0114c4",
+    "results/ext-connectivity-v1.7.0/config/neo4j/updates.cypher": "365a1fd6482fe6a4095963073864c7465e458bac0c623c53195a54adfe47a80c",
+    "results/ext-connectivity-v1.7.0/config/postgresql/constraints.sql": "713aa84eaed2e24d245347ce6de277103e77444976579436575886251641b339",
+    "results/ext-connectivity-v1.7.0/config/postgresql/function-p2.sql": "c02b1b245cc37f6a20f9e97e9e6c61508062a2c755a89dc58e69b1477c0ed206",
+    "results/ext-connectivity-v1.7.0/config/postgresql/postgresql-common.conf": "f3b5d64c1f2f1d47ba31c91cdccf0f3eae3605dd1276ced2202452b22749772f",
+    "results/ext-connectivity-v1.7.0/config/postgresql/postgresql-g1.conf": "c1910b33a484b53fcde799098dd7d726274bea867c8a702b0a8ea8d4afeabd23",
+    "results/ext-connectivity-v1.7.0/config/postgresql/postgresql-g2.conf": "ab8c2cf9885137e064b219cb5d1c185b61f8f51e4ba04616896703dedacede7b",
+    "results/ext-connectivity-v1.7.0/config/postgresql/postgresql-g3.conf": "04fd983ee6cb6f4693f1ae919ea8a76977df036a3f922f084a197f005d22b2a4",
+    "results/ext-connectivity-v1.7.0/config/postgresql/query-p1.sql": "727efdc303c9e746d64b32941bc33198052b8e86d1d4b09089a244f2734c4611",
+    "results/ext-connectivity-v1.7.0/config/postgresql/schema-g1.sql": "0a71b1029a3b54952c00439f094acc03795d5b625ceb978ed8fdcb163534e609",
+    "results/ext-connectivity-v1.7.0/config/postgresql/schema-g2.sql": "283307044f22062336b2b58ea592611eadf46dd570066b519709474b13b2b5d0",
+    "results/ext-connectivity-v1.7.0/config/postgresql/updates-g3.sql": "d56ab7c554c8214bcf5ae6fab8d427a338baba9cb627acc10caa36cb0e5f202d",
+    "results/ext-connectivity-v1.7.0/config/postgresql/updates.sql": "1068e9bb8e07746f27544aa1608812d516d28bc1e075c27768b3d02ef820c708"
+  },
+  "core": {
+    "commit": "6dc8887e16e2e4476b27da3cf9ca0864945ed98c",
+    "dirty": false,
+    "dirty_paths": []
+  },
+  "environment": {
+    "cpu": "Apple M3",
+    "hardware_model": "Mac15,12",
+    "machine": "arm64",
+    "macos": "26.5.2",
+    "macos_build": "25F84",
+    "memory_bytes": 17179869184,
+    "python": "3.12.10"
+  },
+  "inputs": {
+    "checked_against_s0_inputs": true,
+    "datasets": {
+      "fragmented-100000": {
+        "dataset_tree": "0d2f44abd917669120c14d1344b1183031f2cca2094d88ac5282e973cb89bc65",
+        "final_sample": "e04ff0f296efd559b201b3e14fad456407a860b765025c337a0f1a44a90ac9f8",
+        "pristine": {
+          "knotrel-durable": "49cbf2cfe4f448556f7a40bed5e72000f6611618a81d3e63f3a5e9530c8fd615",
+          "neo4j": "87df65aba873f5759e31ef67798fffebdf47a4342370ef7a14315f9d7dc967cf",
+          "neo4j-gds": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "pg-g1": "43d41dc128754bc874fd0f44170c5ea5f0f1f21fd0772efea8c2480f8df301a6",
+          "pg-g3": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "trace": "e249d4dcc6daf657e59693d99fbbed0b06a04fc8fcb59aec683627852d6b3894"
+      },
+      "hub-100000": {
+        "dataset_tree": "45e29c885de749de2093bd338d431af9237634280db30c041b5b1c1b1c191efd",
+        "final_sample": "fde50863b086a8a26ac22c137d85f08b4acbe30e55ef16b2c0e46b88d20d51a8",
+        "pristine": {
+          "knotrel-durable": "651091321b751d8492bf56e8d9dc65b80647cbb05f9f8e56c4dde1d7d9684189",
+          "knotrel-durable-bfs": "ac9445bec255e2832f54ddd9f4d60c30483fda07ac193fba6a33ffd04832c857",
+          "neo4j": "cf133b3b98825eb81a49f702ed46ce7e501e294bbe13fc26345b8226782bdde2",
+          "neo4j-gds": "86e344d868796b7e1b0b79c5697de86d35360511919aa71a7fb761b675bda0b1",
+          "pg-g1": "7c6bd5385557ae74ba8859a87f6faeb30d317f6e8e4a0924c028be5bb3633e05",
+          "pg-g2": "d33bab99908d7966f05cbb4a7b3b3c58a515c05c7c7f99b367ec0bb320e1604f",
+          "pg-g3": "e342b0873216e36b28a578e14b3fdc4a8d31aa114af03d9dc680798898a9bbf3"
+        },
+        "trace": "a047a1e356980fe3b4f3f4f3f2bad1d88c061ddda2e1263dc061ae289525eb5f"
+      },
+      "hub-1000000": {
+        "dataset_tree": "d5356f6784bf1d3f2151d22a69b78d7348e79f67bd197fa24c7e15563088a5db",
+        "final_sample": "27e42b544c84309ea8162bfd3b0872747c0ec210f8ff8036dedf636cadd0166d",
+        "pristine": {
+          "knotrel-durable": "72b46333a62e68f8d7e27c41c2b4d182d74cfd7654181d9d82593cfa53456fc5",
+          "neo4j": "f5ee02a966f128dcc5575e789236703967b7ce8197ca2654e58f8407ab298391",
+          "neo4j-gds": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "pg-g1": "a5f9323b5525da9900ccb0d74d40296700dbcb944876ccb8138b87cdf15096a8",
+          "pg-g3": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "trace": "5aeb9fd4e7123c0af994f1748cd7150c70783d149815d35bfc90fe1a057b927c"
+      },
+      "ring-100000": {
+        "dataset_tree": "72faff80f62a210a0059b33de453522fae3d5b591164c66a393875938f00b343",
+        "final_sample": "a4b6dd36ac494cb81d3a56f044ca131b6ef514bdffeb73f1fcc0d68d61be6873",
+        "pristine": {
+          "knotrel-durable": "f111fdd63157f14d02598e69ab7c5d7a8537a9bd43f1d4a4ac82cba6a44a1a82",
+          "knotrel-durable-bfs": "a52940df53fd33d1be2e39af50b1cd8daa93edca72f8549f88cd9b4e725236f8",
+          "neo4j": "dd945e428c5f480803f248852e429a17c20d054493697cb39dc0ca3beaed0e73",
+          "neo4j-gds": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "pg-g1": "d89eec2f551a5b1cf5b890795592c835e9b95ee63fd0dd2f7767c567c27dd152",
+          "pg-g3": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "trace": "9ae8b7b7beead77d09dcbfa1a1b4d91103d20dab5f882474f7522f67b6f3fd38"
+      },
+      "snap-amazon": {
+        "dataset_tree": "a1740b349d6a435ea78436bcf776693bdd3f2394a20b0d35a7e23c0300f5f3c3",
+        "final_sample": "d2a9db07b5b3d0213c14c2773457252981f7a5a5998f9ae70452d81c10fa1f27",
+        "pristine": {
+          "knotrel-durable": "f6f6c72c2c1ab175af33d7b051b8a1087bb20c5d53e6cf2d57b23396144383a3",
+          "neo4j": "678d3e2b6ed8d6477ef35366e94fd2b017c2b9bc9b7d5cca6e221bcca76a1126",
+          "pg-g1": "45b8642b68ba15a14698a120aa7da2bca734045c6867e343a5c2fd82a1e30a54"
+        },
+        "trace": "09f7a9860c1acc7588016c82735fa2e7c9e2c42b45b70cbfd6c5c145db30000a"
+      },
+      "snap-roadpa-1m": {
+        "dataset_tree": "8e8ba9775c32fc926aa5c7c5f0a0695478b0844146618f51d016016a73298591",
+        "final_sample": "8235c6c768e54ea67acf4c5bf42865bbff351c6756177ef261b1196de583067f",
+        "pristine": {
+          "knotrel-durable": "15de4f199475af92583f3a7b31c9b968b70b65bf3dcc714ba65e9d265b99b171",
+          "neo4j": "236f26ae40d5a298595d6b82acbc5399fe58363948654fa30408cd320b29d86d",
+          "pg-g1": "3311f254defc9f68c34e47efc18f2cbb594fb8518048a8218ee6660677ab5958"
+        },
+        "trace": "7740a2899ab9ed9e8e3e82ac8bfe75b8ce93e1a3f1b3a1f5e408c32bf3f08fc2"
+      },
+      "snap-webgoogle": {
+        "dataset_tree": "344fd3d1bd19c9b8bb904a3121390b432543314879d0ae69e746f82ddcae6ee0",
+        "final_sample": "382e8686a61d2d84efacaddbd678434f7196d5d46537fc2785c003f3ffd1b67a",
+        "pristine": {
+          "knotrel-durable": "5469e95e1ee820350bdcd3753ea2438ba218bdb89fae81a3d4fcd4087785b9e4",
+          "neo4j": "6d71e4d061821686263b5f96cf5d98632acaf51883ec7d76f5e8dbd1f173334d",
+          "pg-g1": "4a8784b84abd3e6157a4c4c2b54d9923f07cf5888d1e6c391158bf6caed7d670"
+        },
+        "trace": "6869b665b227510ad7bc85cec8aa880eb708ca4230ba9fd892f5436684a061b6"
+      },
+      "sparse-d16-100000": {
+        "dataset_tree": "629f59f2ab5b742f160e1ea2b6247d36a74c1a0905be8b05d348666a30f3b1cc",
+        "final_sample": "80ce82ca64ad855fa0454b08c375b75f214c7a8e27a5955baaf06133b18c76cf",
+        "pristine": {
+          "knotrel-durable": "67358a9bec3994306e66c8cd713dd6c069d19c294f0389fdc81550a312aa0bae",
+          "neo4j": "637bf55e93d4eb6174b00d898da1d2183ea0f951ea532478339812888a468470",
+          "neo4j-gds": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "pg-g1": "ad1af3f8fecdb818e0c4f49be75619bdf813611258a507ba7e3f89291d2f34dd",
+          "pg-g3": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "trace": "7ddabc847d4e2fea331eec38551d5077302ad12676d95791946745f85e645452"
+      },
+      "sparse-d4-10000": {
+        "dataset_tree": "4c09cbb46486c5e02085caee35cb0c4fad4b88f465c01ff44a47d0a5e7231e11",
+        "final_sample": "f40cf62d7a3160b8ee7c79dc750a09b47ac1fbd0b405d0e2e5beda48a186040b",
+        "pristine": {
+          "knotrel-durable": "9113293e2a78b7301203048d70a18cbfc757168ec441667e813cc936c2c18fe3",
+          "neo4j": "860dbfce5c1b8e461d1cb7f116af9c66d7362a8d6c5ebe1276a510d7878b4aa4",
+          "neo4j-gds": "0123f7d57e510a94e5e14eef1a3768b53f66e7657dbff284c68b7b881e97e687",
+          "pg-g1": "ddac7a6dce6e5bbd3652922b24d8b13fcb0c6d275b55f88983a42193030fe051",
+          "pg-g3": "d1bb334e171684401cd6da08730da082c6d2d1faeb698bed9585fdab83e915cc"
+        },
+        "trace": "f1b23a6071ea21c61ed3481cb11b6dd690c95a7bf0000842f41c4f7d04475382"
+      },
+      "sparse-d4-100000": {
+        "dataset_tree": "2597830c6b14f908985445eab086402e460f63252a6db17582d6dd04a19ccfe5",
+        "final_sample": "d78ab6dd3ab3cd12143711413c576e5a17a53eb1301bc36c8a0329b1a4b98690",
+        "pristine": {
+          "knotrel-durable": "402950b482c32d37b225df6b98c3b95cff7a1b083a0c750eacf3f4e054d1737e",
+          "knotrel-durable-bfs": "99621bfbdb6db00ee2a78fe53ff05d57fbd26f76dbfac4f079ed16d6b185a34d",
+          "neo4j": "4c80c198db89189a79e0d9a7fd3ed5aabe39ee2897ce6e25691708c93eced8dd",
+          "neo4j-gds": "606c9d849451dad7acd8bb043492b2d9b7f2d6efdb079e3eb8d0ccf26f00d58c",
+          "pg-g1": "804182924418627b896b89552b2f09c64e67a9b3521edf32a1e0494c5919e304",
+          "pg-g2": "39cf17b0033b035a37abe13d2e336e007ea1c9367df0ebe272b9659c4379cfe0",
+          "pg-g3": "4c698c7f667133efbd23b93518152492658a633855c564011419708e0764c9d2"
+        },
+        "trace": "c3c3afc8f4a4cbb3efbcd0d795f4cef56bb53ad9d6c80d8b602b82e069598136"
+      },
+      "sparse-d4-1000000": {
+        "dataset_tree": "8c84eb47827db13b22dac6d6a82c861e2adac2f29f3a870019eaa45d037de54d",
+        "final_sample": "ac6ba08adf23abeb553ac33caa6e9382cff33c55c2b1d7ed0a29cd35ab97c5df",
+        "pristine": {
+          "knotrel-durable": "c789f8ccdf683ef6b9777f895ad9207fb7fd8832417d9cce741268ae8fc3ea36",
+          "neo4j": "7ff10da8d76ce2eddcd2accdaf2f8d030778208edcad466be69be714262f3678",
+          "neo4j-gds": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "pg-g1": "e646af55922eb365402706425df855972a828b133d49f22a002d6bc0f096ed66",
+          "pg-g3": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "trace": "c75f6b773ea275cacbe2666097f628b60c0e1a5180457206a27cbde33045d50c"
+      }
+    },
+    "files": 25892,
+    "list_sha256": "f093000afe7316ee5f0a8c0a3f3d4fc5b7653b0e96783cf7ad11ead0b1c47424"
+  },
+  "load_tool": {
+    "built_from_commit": "8ed6d4b519fa24d0981f2235fc47d6574e5eda41",
+    "sha256": "6fa71ea19adcfc8ce729bf21ac441295134cdb04f96f65875df8ed46d5a5b7e3"
+  },
+  "products": {
+    "archives": {
+      "knotrel-1.7.0/knotrel-server-v1.7.0-aarch64-apple-darwin.tar.gz": "f9c6bee15161f43d56be0cb3de0e7f3d56b113e62ad79043dbeb40e79a4918dc",
+      "neo4j-community-2026.11.0/neo4j-community-2026.11.0-unix.tar.gz": "ad9ba8daaa74258e7d7d41e0dc82e388e90f802829ee1c7121bff370914188fb",
+      "neo4j-products/neo4j-graph-data-science-2026.11.0.jar": "f3c297b7d2af7aa1c4db35692ebea5f4e12dde627dbe0d9e084c3644b265e98c",
+      "postgres-app-2.9.7-18/Postgres-2.9.7-18.dmg": "e00a4a45e322bb966253bab691c83fac06ec8eacf6833da27c98d4179f5052f6",
+      "temurin-21.0.13.1/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz": "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14"
+    },
+    "binaries": {
+      "initdb": "4b1f36b863c5a61d5230055bfe1e99b6d332ad8710ed4bd64da315ea9e3b9536",
+      "java": "8261edc44ac1643e7aba9f0df5155b6d81f7977cc8a0374bb7630d838d2a3910",
+      "knotrel-pg-feeder": "3a6deb6299f14871a86247ce819702f0d9cc901705da158e1e306dd7547689a4",
+      "knotrel-server": "2e5fffed61d10280b1419e54030efbda71234e66775af9d1c075fb76283a5d9f",
+      "pg_isready": "f5dba6feb7dab63c8b4ad1faf2adde0e703f6c2bfa934039336468881e88b4d7",
+      "postgres": "2bba2f891b9475de2d6a562a8525ecacabed65a4320b01e49d32fdf971e28967",
+      "psql": "7ff519cec35beb771589731fcf954033684ea60500c3e4ff53704cddedab8264"
+    },
+    "trees": {
+      "feeder-sql": "fc4b355f466f5d24dae848a9baf9b24c18edbccd35ca63261a80dfee877b575e",
+      "java-home": "707e5b5ecebf0bc4f8824c1b1479e23a91038bbab496c2d96ba18ed1f128f3d3",
+      "neo4j-community": "233c9363cd39bd6d75bf2768d8ae79bcc6d64342df40a36aad04a94bd985d1e2",
+      "postgresql-18": "8cdf4c9112b8a6d06fc5d1a2b9bd6f459eb3275d4ed108774e0298472ff4584d"
+    }
+  },
+  "protocol": {
+    "files": {
+      "PLAN.md": "d4034db001307bb119e8c118a8a0ea045c8a4fc9db202aa9eadb40847066b967",
+      "PREFREEZE.md": "8e7b273e17296e946e21d8313b10d9d58417a2ccdd939cc37d8478d8a11f0f6b",
+      "REPORT_TEMPLATE.md": "81f2a9353507e6b7a0a820421f3a2f567502f2c252cdb61f3c2ee9215752d9d6",
+      "REVIEW-updates-g3.md": "d78352d554a0f4ce91cf257d15f92fa5cb156b4665697e68054a4eadc3e29ae7",
+      "REVIEW.md": "0e555f52be738905c124b56c58c694f5abaf8c161014adf23f3784e3b0955a33",
+      "REVISION-r4.md": "0d6d53178aa6c878a5657cbfcd2103e0b53da5c9348d794001f3abce513ffade",
+      "REVISION-r5.md": "b92d20b06ec9f6972f6d5eff5a30f1b32cae3df8a53b507d47079a6b5c30a5ee",
+      "REVISION-r6.md": "16a03f2d6e158a6a10aff12aec5e01725a1d7e852e950998d2fc0fba537211be",
+      "TOOLING.md": "ea03fcf4fafbcdfba9bf69de7a5be1a62e1a723fa1a07171eec1acb342f1f554"
+    },
+    "revision": "r6"
+  },
+  "repository": {
+    "commit": "fde131a9dbd4bd613e3baf9513366d0aa0250acb",
+    "dirty": false,
+    "dirty_paths": []
+  },
+  "rules": {
+    "analysis_schema": "xcomp-analysis-2",
+    "budget_bytes": 6000000000,
+    "client_limits": {
+      "cores": 1.5,
+      "lateness_us": 1000
+    },
+    "dispatch_qos": "default",
+    "estimands_and_classes": "PLAN 12 (median over rounds, order-statistic interval, CF5 rule)",
+    "floor_disk_gb": 20.0,
+    "gate": {
+      "invalid_cpu": 0.5,
+      "ready_cpu": 0.3
+    },
+    "invalid_rerun": "once, at the end of the window (PLAN 9.4)",
+    "max_minutes": 75,
+    "min_disk_gb": 35.0,
+    "pg_memory_method_validated": false,
+    "retention": "all",
+    "stale_bound_main_ms": 1000.0,
+    "stale_sensitivity": [
+      [
+        "250ms",
+        250.0
+      ],
+      [
+        "literal",
+        null
+      ]
+    ]
+  },
+  "schema": "xcomp-freeze-1",
+  "scripts": {
+    "scripts/analyze_cf5.py": "6231c32a68426bae36bd2da483b3fa294b0f5e21ad5f3670b09186e5aec910d1",
+    "scripts/analyze_xcomp.py": "c75839c71a50956fe0ef4d3ea3da4b1e8ae8959eb3266a4936fff8959c3e2c23",
+    "scripts/cli_paths.py": "a781fe43e12360185fd7e31e5dab50f0336bd407f690840af2b430263531622b",
+    "scripts/host_memory.py": "638219f0d73f50a0a6dc1313e8fcaab69e49e475a1062f1a14597dbc0b0da271",
+    "scripts/host_preflight.py": "0fae1906ab532fb56953fa4f0d0913bba11119029d76fa31a8fd95e071aa3ef7",
+    "scripts/interference_gate.py": "e4373b5e91d440f2d80410e37fcc679090eb587e57f26ac03b5942090534e934",
+    "scripts/interference_monitor.py": "92ccc1c3cf741d0dc64ee668bcc498cf793ced25adc6338e24296b9e41c03a91",
+    "scripts/monitor_window_memory.py": "e043fd5f2909184ef72c9b391a1d02433bde1c9d8925b1067f5168b81eb55916",
+    "scripts/run_xcomp_window.py": "038657857a234290e97b4788ea259336051db619f78c1b5142a4109e2f0a7add",
+    "scripts/window_conformity.py": "44cc66e719bcee3d8b78a91a603fc8ca667b1bc84c5f3a88066b60eed277b690",
+    "scripts/xcomp_freeze_record.py": "744baa3741971d8c65a1907a894de751e84acd89b167cb019bbef2899bfe0d08",
+    "scripts/xcomp_freeze_specs.py": "3c56b5af9e2005449f1c69f265cf6f1fc1daa82b6d90581f528f2352921d267d",
+    "scripts/xcomp_settle.py": "f524974b5df987619d9b530d9442d3febefebf8c163d3386ff06a80fd2ab9791"
+  },
+  "sessions": {
+    "S2": [
+      "f-g1-hub-1000000",
+      "f-g1-sparse-d4-1000000",
+      "f-g1-r-snap-webgoogle",
+      "f-g1-r-snap-roadpa-1m",
+      "f-g1-r-snap-amazon"
+    ]
+  },
+  "specifications": {
+    "campaign_seed": 1518,
+    "files": {
+      "ORDER.json": "6f8492cdf32bd52440907f62c4bbb8d632f550cbc3a709e54c874e1b2f0397b1",
+      "RATES.json": "9e373e8e2f1067aa1c3171fff76d245f5d0e0de10af1c2f66b46d3fcc2c5c1f2",
+      "specs/f-g1-fragmented-100000.json": "db176e21e7b54b66e051228d094c20cbe7671250e76656d5c6d9614c135561b1",
+      "specs/f-g1-hub-100000.json": "dbaf215485ebb4975cebfacc0701c7ead009edb31aca1c639ccbbb0e87481ec3",
+      "specs/f-g1-hub-1000000.json": "c34fa5a92ea4bcc265e56b7730bac17c2b4c6670b911c950c82b082cb89af414",
+      "specs/f-g1-r-snap-amazon.json": "2c921f5f037d4cd578e014770725dd328a9a52eecc974867619c55c3ca50274f",
+      "specs/f-g1-r-snap-roadpa-1m.json": "8a3d45b01cfde6f436bc4c2ce772769be6df4b5c560d218da98b822b629ca1d5",
+      "specs/f-g1-r-snap-webgoogle.json": "badc9bfe6b0b4ff142bc66540515a412bf9d10c423816aa5603d73bbf6eed3bf",
+      "specs/f-g1-ring-100000.json": "d1d23634bd38c2708eee5b24d7c71489fce12f66636104c40ec1d4bd609313b5",
+      "specs/f-g1-sparse-d16-100000.json": "a50fc6e50f77843caf0879e5aca1f1c7ccdf9b780b01697d5ba3851db75b4deb",
+      "specs/f-g1-sparse-d4-10000.json": "580c0585c42fc7ba13194d93a0d52e660847f8554ede7a2bce76940b710b7f02",
+      "specs/f-g1-sparse-d4-100000.json": "3dc4ab13c7edb9b69b06e014ac9b940c216c3a67e43446ecdaeddc814d945926",
+      "specs/f-g1-sparse-d4-1000000.json": "0f5dae8dd3b37120ff4243314865617f3b85d0eb80d372a4e2c519551e3189ed",
+      "specs/f-g2-hub-100000.json": "c99e0974f7739d163596f3a06c84422affc695e453f5a19c1c8ec407cb1c6941",
+      "specs/f-g2-sparse-d4-100000.json": "7bb2f9cfd13beeb4c38ce1e6bd65f256c7bfa6e6a4d0ed4d9b73132c92e30fc9",
+      "specs/f-g3-hub-100000-1.json": "3c76334d95dea79bdbe855eea47dfcb389c4a2f15a990778062c4bad94d884c1",
+      "specs/f-g3-hub-100000-2.json": "b16209f3a770d2cec95d2a28f9179a5edd3a5bdd320b50eaaaf7135a3b66dd16",
+      "specs/f-g3-sparse-d4-100000-1.json": "7401e1d092df6c234cd298956bef93e5d71d6dcb08730ae0d475e5d9a34dc2c9",
+      "specs/f-g3-sparse-d4-100000-2.json": "25288a23fb6dee346eafb03a5b715287227b72f3c146d198d2783406388329d4",
+      "specs/f-i-rep1.json": "6bb04ee47868e1ddf394353224ed16fee244619421dcdce0b6946ceda1a45f49",
+      "specs/f-i-rep2.json": "aca4a4e83a7d011a49d19b8ee28eea42db3f41ab8ef23c944e39bff54b21e5fc",
+      "specs/f-i-rep3.json": "07b492e219c191f45560141597e35bb3c8d789f08840094c626d08201544b4a1",
+      "specs/f-k-hub-100000.json": "01b6e97d0e6b1b23dfef7997609d0fe83b160a4f68132fb186967c6d3ae49370",
+      "specs/f-k-ring-100000.json": "0c546d4921fc956c0455c94cc7b83bfce60063b13cea53c311f430e8e8854816",
+      "specs/f-k-sparse-d4-100000.json": "8e493b5d7d02b583661bad6e92c8f71fb20ad1f53ddbd366284c20b9d768bf71",
+      "specs/plan-f-g1-fragmented-100000-K-CF-D.json": "73e1004452f013eed2ca2baa8b2812ff16923335af18d1f005fcf412cd66b1a1",
+      "specs/plan-f-g1-fragmented-100000-N4J-CY.json": "73e1004452f013eed2ca2baa8b2812ff16923335af18d1f005fcf412cd66b1a1",
+      "specs/plan-f-g1-fragmented-100000-PG-CTE.json": "e73152b5bf75bddf94f0bbc81d55e9f889fa576365d528a88f9ec1f82e6294cf",
+      "specs/plan-f-g1-hub-100000-K-CF-D.json": "26e55332ac5638ac255bd11e2e5a2ad868fa9f842f6a66c6e43d6e425616df27",
+      "specs/plan-f-g1-hub-100000-N4J-CY.json": "26e55332ac5638ac255bd11e2e5a2ad868fa9f842f6a66c6e43d6e425616df27",
+      "specs/plan-f-g1-hub-100000-PG-CTE.json": "badbd0ca665014dfc2f65bcc117aa249676e457b08f88faa993be7171c1e2eb9",
+      "specs/plan-f-g1-hub-1000000-K-CF-D.json": "7f665855ceb5666ebb49d9f17fc6afc83556e2c3dadee1142264041541abacc1",
+      "specs/plan-f-g1-hub-1000000-N4J-CY.json": "7f665855ceb5666ebb49d9f17fc6afc83556e2c3dadee1142264041541abacc1",
+      "specs/plan-f-g1-hub-1000000-PG-CTE.json": "b4b2fa772b72d2089da71c699cf5a5b270b00679f8c9318a97b90631bd58507c",
+      "specs/plan-f-g1-r-snap-amazon-K-CF-D.json": "a0c5465308ee9be15b1146b0db8d58d0633c16331b682adb3302bc3c3ea7f304",
+      "specs/plan-f-g1-r-snap-amazon-N4J-CY.json": "a0c5465308ee9be15b1146b0db8d58d0633c16331b682adb3302bc3c3ea7f304",
+      "specs/plan-f-g1-r-snap-amazon-PG-CTE.json": "2fd48ae7c6bdcd7797ea6dcde5afe1e84a3af1dd35a6d516aa675a2008613773",
+      "specs/plan-f-g1-r-snap-roadpa-1m-K-CF-D.json": "db53a4311197db33092650d089a52f0008d506a70dbf6d41dccd7961638a5eb3",
+      "specs/plan-f-g1-r-snap-roadpa-1m-N4J-CY.json": "db53a4311197db33092650d089a52f0008d506a70dbf6d41dccd7961638a5eb3",
+      "specs/plan-f-g1-r-snap-roadpa-1m-PG-CTE.json": "440e70a196aad70758bd5027084f18ec80ff748580ccc5c41debe2e6a994c3e1",
+      "specs/plan-f-g1-r-snap-webgoogle-K-CF-D.json": "29f902ad576b16df3b2fd221d97644ec443cb86eecf60c4fcc182abd76eac59f",
+      "specs/plan-f-g1-r-snap-webgoogle-N4J-CY.json": "29f902ad576b16df3b2fd221d97644ec443cb86eecf60c4fcc182abd76eac59f",
+      "specs/plan-f-g1-r-snap-webgoogle-PG-CTE.json": "27160d82d1d738df99f9cc87767f3279014e4eb99cd9681c1d2f3e90ea05ef18",
+      "specs/plan-f-g1-ring-100000-K-CF-D.json": "f879709db96d2afa13713eb8c97d6d67e74a53839cdbe49c5feb0fe53c723d7a",
+      "specs/plan-f-g1-ring-100000-N4J-CY.json": "f879709db96d2afa13713eb8c97d6d67e74a53839cdbe49c5feb0fe53c723d7a",
+      "specs/plan-f-g1-ring-100000-PG-CTE.json": "675337a23fc16f3d229f9334c636d3bfd1bb2aa49ee6b9fa4b94276f10c1a82a",
+      "specs/plan-f-g1-sparse-d16-100000-K-CF-D.json": "2f1a6506f761b95e88561ca6904f80335526017c3348859341f1dfbf9d6d0014",
+      "specs/plan-f-g1-sparse-d16-100000-N4J-CY.json": "2f1a6506f761b95e88561ca6904f80335526017c3348859341f1dfbf9d6d0014",
+      "specs/plan-f-g1-sparse-d16-100000-PG-CTE.json": "d5b64dbc30ce3f46f578072ac44e3648fb44fd9a0f048220a274abcd88ed6406",
+      "specs/plan-f-g1-sparse-d4-10000-K-CF-D.json": "47eee7332e679495d8dda02848f213eb0ec197034fa345fc6086ecbd526c4e3b",
+      "specs/plan-f-g1-sparse-d4-10000-N4J-CY.json": "47eee7332e679495d8dda02848f213eb0ec197034fa345fc6086ecbd526c4e3b",
+      "specs/plan-f-g1-sparse-d4-10000-PG-CTE.json": "d8bb3dda08493e38d30576ac1cf8508c0488a814e9a6d15eb81f30cfc248d811",
+      "specs/plan-f-g1-sparse-d4-100000-K-CF-D.json": "ae70d784ada4881a00201059d145d4b3090acc208724effea3377292681d4016",
+      "specs/plan-f-g1-sparse-d4-100000-N4J-CY.json": "ae70d784ada4881a00201059d145d4b3090acc208724effea3377292681d4016",
+      "specs/plan-f-g1-sparse-d4-100000-PG-CTE.json": "d33e22505780103674c63b1c2752296557c5250c917ea40b4dffe88363feac8e",
+      "specs/plan-f-g1-sparse-d4-1000000-K-CF-D.json": "9deb8f9564554397b4d49476be8dd0668bdc3f719b00306c4ebb27d1c7ab2789",
+      "specs/plan-f-g1-sparse-d4-1000000-N4J-CY.json": "9deb8f9564554397b4d49476be8dd0668bdc3f719b00306c4ebb27d1c7ab2789",
+      "specs/plan-f-g1-sparse-d4-1000000-PG-CTE.json": "caebb01dd6338d90abc3f0db7e5e3a6fdb2237c54e12a845f33961fe01491665",
+      "specs/plan-f-g2-hub-100000-K-CF-M.json": "6f0d80572f1d77fc80e2c64e0e4b988bd707eb0c82724051ef5df6d09b4b0611",
+      "specs/plan-f-g2-hub-100000-PG-CTE-U.json": "6f0d80572f1d77fc80e2c64e0e4b988bd707eb0c82724051ef5df6d09b4b0611",
+      "specs/plan-f-g2-sparse-d4-100000-K-CF-M.json": "1e1e059cd315caed69636e6d2a7fbf546abe318e9799ecd9d319bf2d1772b7eb",
+      "specs/plan-f-g2-sparse-d4-100000-PG-CTE-U.json": "1e1e059cd315caed69636e6d2a7fbf546abe318e9799ecd9d319bf2d1772b7eb",
+      "specs/plan-f-g3-hub-100000-1-N4J-GDS.json": "3a37eab1b81c9fda07b8f114c37adac561547d7e689ea0d2d60d9295ea2ceb7b",
+      "specs/plan-f-g3-hub-100000-1-PGK-F.json": "3a37eab1b81c9fda07b8f114c37adac561547d7e689ea0d2d60d9295ea2ceb7b",
+      "specs/plan-f-g3-hub-100000-2-N4J-GDS.json": "3a37eab1b81c9fda07b8f114c37adac561547d7e689ea0d2d60d9295ea2ceb7b",
+      "specs/plan-f-g3-hub-100000-2-PGK-F.json": "3a37eab1b81c9fda07b8f114c37adac561547d7e689ea0d2d60d9295ea2ceb7b",
+      "specs/plan-f-g3-sparse-d4-100000-1-N4J-GDS.json": "7be378486d8a6794ba6a271d85ef86560ea7f615c870219c98859078f40c9d11",
+      "specs/plan-f-g3-sparse-d4-100000-1-PGK-F.json": "7be378486d8a6794ba6a271d85ef86560ea7f615c870219c98859078f40c9d11",
+      "specs/plan-f-g3-sparse-d4-100000-2-N4J-GDS.json": "7be378486d8a6794ba6a271d85ef86560ea7f615c870219c98859078f40c9d11",
+      "specs/plan-f-g3-sparse-d4-100000-2-PGK-F.json": "7be378486d8a6794ba6a271d85ef86560ea7f615c870219c98859078f40c9d11",
+      "specs/plan-f-k-hub-100000-K-BFS-D.json": "1f678258bdd1bb7c8f498bb9e6d95bb9a24936fa76226c09863fe1e4093c8a50",
+      "specs/plan-f-k-hub-100000-K-CF-D.json": "1f678258bdd1bb7c8f498bb9e6d95bb9a24936fa76226c09863fe1e4093c8a50",
+      "specs/plan-f-k-ring-100000-K-BFS-D.json": "d157d4b74071fb1b6c5189518ff785df267c09f68529c85526ed2e4de7e63e09",
+      "specs/plan-f-k-ring-100000-K-CF-D.json": "d157d4b74071fb1b6c5189518ff785df267c09f68529c85526ed2e4de7e63e09",
+      "specs/plan-f-k-sparse-d4-100000-K-BFS-D.json": "8517a37ba15e6dc3dd711098884eebaa02733ecb5269ee12199f291fe3ac5690",
+      "specs/plan-f-k-sparse-d4-100000-K-CF-D.json": "8517a37ba15e6dc3dd711098884eebaa02733ecb5269ee12199f291fe3ac5690"
+    },
+    "specs_sha256_file": "56e87e6990b3b2170c80c95bc4239cb297fa242f1f5cd5cb65897d461c9c79ee"
+  },
+  "status": "FROZEN",
+  "windows": [
+    {
+      "block": "G1",
+      "dataset": "sparse-d4-10000",
+      "open_loop_s": 20,
+      "rounds": 6,
+      "seed": 1606262333,
+      "status": "frozen",
+      "window": "f-g1-sparse-d4-10000"
+    },
+    {
+      "block": "G1",
+      "dataset": "sparse-d4-100000",
+      "open_loop_s": 20,
+      "rounds": 6,
+      "seed": 1892975732,
+      "status": "frozen",
+      "window": "f-g1-sparse-d4-100000"
+    },
+    {
+      "block": "G1",
+      "dataset": "sparse-d16-100000",
+      "open_loop_s": 20,
+      "rounds": 6,
+      "seed": 1241032834,
+      "status": "frozen",
+      "window": "f-g1-sparse-d16-100000"
+    },
+    {
+      "block": "G1",
+      "dataset": "ring-100000",
+      "open_loop_s": 20,
+      "rounds": 6,
+      "seed": 1726251980,
+      "status": "frozen",
+      "window": "f-g1-ring-100000"
+    },
+    {
+      "block": "G1",
+      "dataset": "hub-100000",
+      "open_loop_s": 20,
+      "rounds": 6,
+      "seed": 1107659703,
+      "status": "frozen",
+      "window": "f-g1-hub-100000"
+    },
+    {
+      "block": "G1",
+      "dataset": "fragmented-100000",
+      "open_loop_s": 20,
+      "rounds": 6,
+      "seed": 1311898352,
+      "status": "frozen",
+      "window": "f-g1-fragmented-100000"
+    },
+    {
+      "block": "G1",
+      "dataset": "sparse-d4-1000000",
+      "open_loop_s": 15,
+      "rounds": 6,
+      "seed": 2015953017,
+      "status": "frozen",
+      "window": "f-g1-sparse-d4-1000000"
+    },
+    {
+      "block": "G1",
+      "dataset": "hub-1000000",
+      "open_loop_s": 15,
+      "rounds": 6,
+      "seed": 243875254,
+      "status": "frozen",
+      "window": "f-g1-hub-1000000"
+    },
+    {
+      "block": "G1-R",
+      "dataset": "snap-roadpa-1m",
+      "open_loop_s": 15,
+      "rounds": 6,
+      "seed": 1074217030,
+      "status": "frozen",
+      "window": "f-g1-r-snap-roadpa-1m"
+    },
+    {
+      "block": "G1-R",
+      "dataset": "snap-webgoogle",
+      "open_loop_s": 15,
+      "rounds": 6,
+      "seed": 1009018222,
+      "status": "frozen",
+      "window": "f-g1-r-snap-webgoogle"
+    },
+    {
+      "block": "G1-R",
+      "dataset": "snap-amazon",
+      "open_loop_s": 15,
+      "rounds": 6,
+      "seed": 1436972970,
+      "status": "frozen",
+      "window": "f-g1-r-snap-amazon"
+    },
+    {
+      "block": "K",
+      "dataset": "sparse-d4-100000",
+      "open_loop_s": 20,
+      "rounds": 8,
+      "seed": 896776250,
+      "status": "frozen",
+      "window": "f-k-sparse-d4-100000"
+    },
+    {
+      "block": "K",
+      "dataset": "ring-100000",
+      "open_loop_s": 20,
+      "rounds": 8,
+      "seed": 1417430504,
+      "status": "frozen",
+      "window": "f-k-ring-100000"
+    },
+    {
+      "block": "K",
+      "dataset": "hub-100000",
+      "open_loop_s": 20,
+      "rounds": 8,
+      "seed": 1938248879,
+      "status": "frozen",
+      "window": "f-k-hub-100000"
+    },
+    {
+      "block": "G2",
+      "dataset": "sparse-d4-100000",
+      "open_loop_s": 20,
+      "rounds": 8,
+      "seed": 1479656201,
+      "status": "frozen",
+      "window": "f-g2-sparse-d4-100000"
+    },
+    {
+      "block": "G2",
+      "dataset": "hub-100000",
+      "open_loop_s": 20,
+      "rounds": 8,
+      "seed": 1933468820,
+      "status": "frozen",
+      "window": "f-g2-hub-100000"
+    },
+    {
+      "block": "G3",
+      "dataset": "sparse-d4-100000",
+      "open_loop_s": 20,
+      "rounds": 4,
+      "seed": 434924614,
+      "status": "frozen",
+      "window": "f-g3-sparse-d4-100000-1"
+    },
+    {
+      "block": "G3",
+      "dataset": "sparse-d4-100000",
+      "open_loop_s": 20,
+      "rounds": 4,
+      "seed": 353119537,
+      "status": "frozen",
+      "window": "f-g3-sparse-d4-100000-2"
+    },
+    {
+      "block": "G3",
+      "dataset": "hub-100000",
+      "open_loop_s": 20,
+      "rounds": 4,
+      "seed": 1992669850,
+      "status": "frozen",
+      "window": "f-g3-hub-100000-1"
+    },
+    {
+      "block": "G3",
+      "dataset": "hub-100000",
+      "open_loop_s": 20,
+      "rounds": 4,
+      "seed": 1659402068,
+      "status": "frozen",
+      "window": "f-g3-hub-100000-2"
+    },
+    {
+      "block": "I",
+      "dataset": "g1-datasets",
+      "open_loop_s": null,
+      "rounds": 1,
+      "seed": 0,
+      "status": "smoke pending",
+      "window": "f-i-rep1"
+    },
+    {
+      "block": "I",
+      "dataset": "g1-datasets",
+      "open_loop_s": null,
+      "rounds": 1,
+      "seed": 1,
+      "status": "smoke pending",
+      "window": "f-i-rep2"
+    },
+    {
+      "block": "I",
+      "dataset": "g1-datasets",
+      "open_loop_s": null,
+      "rounds": 1,
+      "seed": 2,
+      "status": "smoke pending",
+      "window": "f-i-rep3"
+    }
+  ]
+}

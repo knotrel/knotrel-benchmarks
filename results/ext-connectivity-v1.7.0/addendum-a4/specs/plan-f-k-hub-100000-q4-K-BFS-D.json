@@ -1,0 +1,55 @@
+{
+  "stages": [
+    {
+      "clients": 16,
+      "duration_s": 15,
+      "mode": "closed",
+      "name": "warmup",
+      "trace_stage": "warmup"
+    },
+    {
+      "clients": 1,
+      "duration_s": 15,
+      "mode": "closed",
+      "name": "R1",
+      "trace_stage": "R1"
+    },
+    {
+      "clients": 16,
+      "duration_s": 15,
+      "mode": "closed",
+      "name": "R16",
+      "trace_stage": "R16"
+    },
+    {
+      "duration_s": 10,
+      "mode": "cycle",
+      "name": "U-B1",
+      "trace_stage": "U-B1"
+    },
+    {
+      "duration_s": 10,
+      "mode": "cycle",
+      "name": "U-B16",
+      "trace_stage": "U-B16"
+    },
+    {
+      "duration_s": 10,
+      "mode": "cycle",
+      "name": "U-B256",
+      "trace_stage": "U-B256"
+    },
+    {
+      "mode": "sequence",
+      "name": "U-bridge",
+      "trace_stage": "U-bridge"
+    },
+    {
+      "duration_s": 20,
+      "mode": "open",
+      "name": "M2",
+      "rate": 310,
+      "trace_stage": "M2"
+    }
+  ]
+}

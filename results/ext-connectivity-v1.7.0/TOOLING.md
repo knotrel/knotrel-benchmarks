@@ -158,6 +158,15 @@ pristine state. GDS graph names are unique per run, and the last generation is d
   that finds 256 requests outstanding is `not_sent`; the later updates of an edge with an unsent
   update are `skipped`, as the writer lanes skip them after a failed one. The deadline is 2 s after
   the intended time.
+- **Deadline (r5, PR #143).** This applies in every stage. A request still in flight at its
+  deadline is a `timeout`, and the tool cancels it:
+  - PostgreSQL: a cancel request;
+  - Neo4j: Bolt `RESET`;
+  - Knotrel: a connection close.
+
+  The tool then waits up to 2 s for the request to end, keeping the connection if it does. The
+  record's `done` is the deadline. Flags 8 (`cancelled`) and 16 (`connection closed`) are set, and
+  the summary's `deadline_cancel` counts `{cancelled, reused, closed}`.
   Before each send the thread yields until the send time for the last `--dispatch-spin-us` of
   the interval and sleeps before that. The default, 1 000 000 µs, yields for the whole interval
   (approved after S0, [S0 report](s0/REPORT.md), finding 2); the same value applies to every arm.
@@ -191,7 +200,7 @@ pristine state. GDS graph names are unique per run, and the last generation is d
 | `<stage>.rec` | one 32-byte record per request: operation index, outcome, flags, client, intended, sent and done times in ns since the observation's epoch (`crates/xcomp/src/record.rs`) |
 | `<stage>.summary.json` | stage summary, below |
 | `<stage>.freshness.json` | G3: marker commits, probes, lags in ms, censored commits |
-| `final-edges.csv` | PostgreSQL and Neo4j: the exported edge set after the last stage |
+| `final-edges.csv` | PostgreSQL and Neo4j: the exported edge set after the last stage (`final-edges.csv.zst` after the checks, retention `all`) |
 | `final-sample-answers.jsonl`, `final-stats.json` | Knotrel and GDS query paths: answers on 10 000 deterministic pairs, and Knotrel's stats |
 | `gds-refresh.json` | N4J-GDS: start and end of each generation |
 | `run.json` | arm, trace, plan, `result.epoch_unix_ns`, product information, failure if any |
@@ -239,8 +248,13 @@ xcomp oracle stats --trace FILE --edges CSV --out FILE
   - S_low, made of the updates acknowledged before the query was sent;
   - S_high, made of the updates sent before its response arrived.
 
-  If both give the same answer, the query must match it, or it is `wrong`. Otherwise it is
-  `ambiguous`. A timed-out update is in S_high from its send time on, and never in S_low.
+  If they differ, the query is `ambiguous`. If they agree, an equal answer is `correct`. A
+  differing answer is checked against the admissible intermediate states (r5, PLAN 10.3, PR #142):
+  the states a linearization of the recorded intervals gives. If one gives the answer, it is
+  `intermediate`; otherwise it is `stale` (G3, below) or `wrong`. When the search limits are
+  reached, the answer stays `wrong` and is also counted in `wrong_unsearched`. A timed-out update
+  is in S_high from its send time on, and never in S_low; the search treats it as taking effect
+  at any time after its send, or never.
 - **G3** (with `--lag-ms`): an answer that differs from the current state but equals some
   acknowledged state within that bound before the send is `stale` (section 10.4). The runner
   checks each G3 stage with 1 s (main), 250 ms and the stage's largest marker lag (PLAN 10.4, r3).
@@ -287,12 +301,29 @@ specification must be plain identifiers. In short:
   - samples every process of the stack and the load tool every 200 ms;
   - runs `xcomp load`, stops the stack and runs every oracle check.
 
-  An observation that the interference monitor flags is repeated once at the end of the window.
+  An observation that the interference monitor flags is repeated once at the end of the window. From S3 (addendum A2, [`ADDENDUM-A2.md`](ADDENDUM-A2.md)) the repeat runs only if
+  the time left before the 75-minute maximum covers it and every ordinary observation still
+  planned: their planned stage time plus 120 s each, 90 s of closing and a 120 s margin.
+  Otherwise it is recorded in `skipped_repeats` with its reason, and the round stays missing.
 - `observe` runs one non-formal observation, with any plan. It serves the functional tests and
   the tuning phase's rate calibration.
 - `schedule` prints the balanced order of a block.
-- Block I's procedure (import, index, ready, first verified query, restart) is not yet a
-  subcommand; `prepare` already times the load and the index build of each system.
+- Block I (import and cold start) runs through `window` with `"block": "I"`. One window is one
+  repetition over the 8 G1 datasets, with 7 systems per dataset: PostgreSQL logged (`PG-L`) and
+  unlogged (`PG-U`) load, the Neo4j admin import with the constraint (`N4J`), Knotrel durable
+  (`K-D`) and standalone (`K-M`) batch load, the feeder's snapshot import (`PGK-F`) and the GDS
+  projection (`N4J-GDS`). For each dataset, the order of the systems rotates by repetition and
+  by dataset (`import_schedule`). Each unit writes `import.json` with these fields:
+  - `load_s`, `index_s`, `ready_s`;
+  - `first_query_s`, the first request of a one-client `xcomp load` on R1, which must be a
+    correct answer;
+  - `restart_to_ready_s`;
+  - `edges_after_restart` and `data_kept`.
+
+  The procedure of each system, and what each timing includes, is in the runner's docstring.
+  The Neo4j index time goes through `cypher-shell`, so the unit also records the client's own
+  start (`client_baseline_s`) next to it. The gate assesses each unit, and an INVALID unit runs
+  once more. The analyzer reports medians and ranges over the 3 repetitions.
 
 ### Window directory
 
@@ -353,6 +384,39 @@ maps under load). S1 added:
 The 90-minute S1 window that uses them is planned in [`s1/WINDOW-90.md`](s1/WINDOW-90.md). `xcomp_s0_summary.py` turns the ramps into the candidate rates of PLAN 8.1. The
 first tranche is reported in [`s0/REPORT.md`](s0/REPORT.md).
 
+## Formal plans and specifications: `scripts/xcomp_freeze_specs.py`
+
+`xcomp_freeze_specs.py --out DIR` writes the stage plans and window specifications of the formal
+matrix, their run order (`ORDER.json`, through `schedule`), the rates of every cell (`RATES.json`)
+and `SPECS.sha256`. It recomputes the rates from the S0 and R4-S3 saturations with PLAN 8.1 and
+the r3 rule, and stops if a published rate differs. The output is deterministic. The first run is
+recorded in [`freeze-prep/FREEZE-PREP.md`](freeze-prep/FREEZE-PREP.md). Revision r6 adds block K as
+one window per dataset and block I's three windows (one repetition each, `import_schedule`).
+
+## Freeze record: `scripts/xcomp_freeze_record.py`
+
+`xcomp_freeze_record.py` builds `FREEZE.json` (PLAN 17 step 8). Without the maintainer's
+verbatim approval (`--approval`) the record is a `DRAFT`. It records:
+- the hashes of the protocol documents;
+- the commit and dirty state of this repository and of `knotrel`;
+- every script the runner, the analyzer and the settle wait load (their import closure);
+- every configuration file;
+- the load tool, with the commit it was built from;
+- the products: executables, tree hashes and downloaded archives;
+- tree hashes of every dataset, trace and pristine copy, checked against the S0 `INPUTS.sha256`;
+- every frozen specification, the run order and each window's seed;
+- the runner's thresholds and the analyzer's schema;
+- block I as `smoke pending`;
+- the session plan and the host's identity.
+
+The per-file input list stays on the host, and the record holds its hash.
+
+`xcomp_freeze_record.py verify` runs before a formal session. It refuses a record that is not
+`FROZEN`, and lists every script, configuration file, load tool, specification or input that
+differs from the record. With `--addenda FREEZE-ADDENDA.json` (addendum A2), a file replaced by
+approved addenda is accepted only at the end of its chain of replacements. `FREEZE.json` is never
+rewritten.
+
 ## Analysis: `scripts/analyze_xcomp.py`
 
 It reads the windows and computes the estimands of section 12:
@@ -364,6 +428,43 @@ It reads the windows and computes the estimands of section 12:
   TAIL_LIMITED, EXCEEDS_BUDGET, NOT_EQUIVALENT, INVALID and missing kept apart;
 - the closed set of statements per topology and group;
 - the descriptive import and cold-start block, and the trade-off tables across groups.
+
+The r5 rules and the r4 block G1-R, from schema `xcomp-analysis-2`:
+
+- **R5-3.** At 100k, the per-class p95 and p99 of the M stages are `TAIL_DESCRIPTIVE`. Each is
+  published with its median, its range and its successful requests per round and in total. It
+  gets no interval, paired change or class, and counts as no evidence in a statement. Below the
+  r3 minimums the cell is `TAIL_LIMITED` and keeps the flag.
+- **R5-4.** A negative query class (`Q-...`) of `snap-amazon` with fewer than 200 successful
+  requests in a round of either arm is `INSUFFICIENT_SAMPLE`. Its values are published, it gets
+  no class, and it takes no part in any statement. The cells are listed in
+  `insufficient_sample` and in their own report table. A wrong answer still makes the
+  observation not equivalent.
+- **G1-R.** A G1 window on a real-world graph is analysed and given statements as block G1-R,
+  never pooled with the generated datasets.
+- **Addendum A1** ([`ADDENDUM-A1.md`](ADDENDUM-A1.md), 2026-12-21). The runner records a stage
+  shorter than one 0.2 s sampling interval as `insufficient_samples`. Its resource metrics are
+  not available (`null` with a reason, never 0), and its `client_limited` is `null`. Any other
+  `insufficient_samples` record is still malformed input.
+- **Addendum A3** ([`ADDENDUM-A3.md`](ADDENDUM-A3.md), 2026-12-21) extends A1 to every stage with
+  fewer than two samples, whatever its length. A record claiming two samples or more is still
+  malformed input.
+- **Addendum A4** ([`ADDENDUM-A4.md`](ADDENDUM-A4.md), 2026-12-22): K, G2 and G3 windows have four
+  ABBA quartets (16 observations, 8 paired rounds); the new specifications are in `addendum-a4/`
+  and are copied into the session directory's `specs/`, with `ORDER-A4.json`. Before the settle
+  wait, every launch script runs `run_xcomp_window.py preflight --spec ...` over its windows, and
+  the runner refuses a formal window whose schedule cannot give the paired rounds required. S4's
+  K and G2 windows of two quartets are analyzed descriptively as SUPERSEDED.
+- **Addendum A5** ([`ADDENDUM-A5.md`](ADDENDUM-A5.md), 2026-12-22): `verify --inputs` refuses a
+  pristine copy recorded as an empty tree, and accepts a copy whose tree hash an addendum sets.
+  `addendum-a5/build_pristine.py` builds block I's missing feeder and GDS copies of five datasets
+  in a new directory, under the host lock, and records their hashes. Entry A5.1 records the ten built copies' hashes and
+  a 30 GB start threshold for block I windows only (35 GB stays for every other block).
+- **Addendum A6** ([`ADDENDUM-A6.md`](ADDENDUM-A6.md), approved 2026-12-22, after block I's smoke
+  run): PGK-F's block I units on sparse-d4-1000000 and hub-1000000 only add
+  `config/knotrel/pgk-f-import.env` (400 MiB import limit; Knotrel's default 64 MiB refused the
+  feeder's 142 MiB graph image); block I enters the A2 repeat check at `BLOCK_I_UNIT_S` = 60 s per
+  unit; verify checks files an addendum adds (`new_files`).
 
 ## Verification without measurement
 
@@ -437,8 +538,11 @@ the tools apply them:
   only; a formal window refuses it. The feeder keeps `info`, which writes no line per change.
 - **Retention (A7).** Retention `all` (the default) compresses each `.rec` with zstd after its
   checks, verifies the archive by decompressing it and comparing SHA-256, and only then removes
-  the plain file; `records.sha256` keeps the original hashes. `all-uncompressed` keeps the plain
-  files. The former `plan` option is refused.
+  the plain file; `records.sha256` keeps the original hashes. Since r5, `final-edges.csv` is
+  handled the same way, after the final check has read it: it becomes `final-edges.csv.zst`, its
+  hash is in `records.sha256`, and a later re-check decompresses it with `zstd -dc`. Nothing is
+  sampled or discarded. `all-uncompressed` keeps the plain files. The former `plan` option is
+  refused.
 - **Load-tool update checks (SQL review, finding 3).** A PostgreSQL batch's row counts are checked
   before COMMIT, and a wrong batch is rolled back; a unique violation on an update is a
   `mismatch`.

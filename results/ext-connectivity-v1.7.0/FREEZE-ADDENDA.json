@@ -1,0 +1,221 @@
+{
+  "schema": "xcomp-freeze-addenda-1",
+  "campaign": "ext-connectivity-v1.7.0",
+  "freeze_record": "results/ext-connectivity-v1.7.0/FREEZE.json",
+  "freeze_record_sha256": "10dcf3d1d6d126ef5e1ba54273a57429c5c5a16c97ec568518eaf105e65acdf9",
+  "addenda": [
+    {
+      "id": "A1",
+      "approved": "2026-12-21",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A1.md",
+      "applies_from": "the analysis of S2",
+      "approval": "Approvo tutte e tre le disposizioni.\n\n1. Analizzatore. Autorizzo l'emendamento e la correzione, limitatamente alle fasi di durata inferiore all'intervallo di campionamento. I valori mancanti devono essere indicati come non disponibili, mai come zero. Aggiungi un test di regressione e verifica che le metriche già calcolabili rimangano invariate. Registra la modifica e gli hash delle due versioni dell'analizzatore.\n2. web-Google. Accetto la finestra come esclusivamente descrittiva, dichiarando lo sforamento di 20 secondi. Nessuna ripetizione e nessuna conclusione comparativa basata su questa finestra.\n3. Hub 1M Neo4j/Cypher. Lascia mancante il giro invalidato due volte. Mantieni la classificazione di prove insufficienti prevista dal protocollo, senza recuperi straordinari.\n\nPer le prossime sessioni verifica preventivamente il margine temporale disponibile per le ripetizioni. Se altre finestre rischiano di superare il limite, proponimi un eventuale emendamento prima della raccolta, mantenendo invariati i criteri di validità delle finestre già eseguite.\nProcedi con la correzione e l'analisi di S2. Appena disponibile, mostrami anche una prima tabella dei risultati assoluti e comparativi tra Knotrel, Neo4j e PostgreSQL, distinguendo chiaramente i risultati formali da quelli descrittivi.",
+      "files": {
+        "scripts/analyze_xcomp.py": {
+          "from": "c75839c71a50956fe0ef4d3ea3da4b1e8ae8959eb3266a4936fff8959c3e2c23",
+          "to": "f0cfb7ce49222ee876f2e1d7334acaa96c98c29686b3f4db450708496c86f0a0"
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "approved": "2026-12-21",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A2.md",
+      "applies_from": "session S3",
+      "approval": "Approvo l'opzione 1, con applicazione esclusivamente prospettica a partire da S3.\n\n* Prima di ogni ripetizione, verifica che il tempo residuo sia sufficiente per completarla, incluse tutte le osservazioni ordinarie ancora previste, le operazioni di chiusura e un margine prudenziale.\n* Definisci e registra preventivamente il metodo di stima del tempo necessario, indipendentemente dal sistema misurato e dai risultati prestazionali.\n* Se il tempo è insufficiente, registra esplicitamente la ripetizione omessa e il motivo.\n* Mantieni la classificazione \"prove insufficienti\" per i soli confronti interessati dalle osservazioni mancanti.\n* Conserva invariati il limite di 75 minuti, le fasi da 20 secondi e il tetto complessivo di 30 ore.\n* Nessuna modifica retroattiva alle finestre già raccolte, inclusa web-Google.\n\nRegistra l'emendamento, gli hash delle due versioni dello script e aggiungi test di regressione per i casi al confine temporale.\nProcedi con la correzione e la preparazione di S3. Prima della raccolta mostrami comunque la tabella dei risultati di S2 appena disponibile.",
+      "files": {
+        "scripts/run_xcomp_window.py": {
+          "from": "038657857a234290e97b4788ea259336051db619f78c1b5142a4109e2f0a7add",
+          "to": "eb1f88eb679be172db928bde07377b7a81d7d6c6e6c00cf2cae712e8d93295fe"
+        },
+        "scripts/xcomp_freeze_record.py": {
+          "from": "744baa3741971d8c65a1907a894de751e84acd89b167cb019bbef2899bfe0d08",
+          "to": "16865658091f0753f25ebef1dbd03921ee820744372c42a25606b44a1f3d3c6b"
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "approved": "2026-12-21",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A3.md",
+      "applies_from": "the analysis of S3 (S2 output unchanged)",
+      "extends": "A1",
+      "approval": "Question: \"Approvi l'estensione dell'emendamento A1 alle fasi con meno di due campioni, con test di regressione e nuovi hash dell'analizzatore registrati?\" Reply: \"Approvo\"",
+      "files": {
+        "scripts/analyze_xcomp.py": {
+          "from": "f0cfb7ce49222ee876f2e1d7334acaa96c98c29686b3f4db450708496c86f0a0",
+          "to": "4901c6684007f7b1a6ae242cd6fd31af709b778029521ae2720d3d51c98ddc4e"
+        }
+      }
+    },
+    {
+      "id": "A4",
+      "approved": "2026-12-22",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A4.md",
+      "applies_from": "session S5 (S4's K and G2 windows become descriptive)",
+      "approval": "Approvo l'opzione 1.\n\n* Quattro quartetti per finestra per K, G2 e G3, mantenendo le 8 coppie e l'intervallo di confidenza del 99,2%.\n* Autorizzo la ripetizione delle quattro finestre K e G2 di S4. Le misure originali restano pubblicate come descrittive, separate dalle nuove raccolte formali.\n* Registra l'emendamento prima delle nuove misure, documentando la discrepanza tra piano, script e analizzatore.\n* Aggiungi un controllo automatico preliminare che verifichi la compatibilità tra numero di osservazioni, coppie e requisiti statistici per tutte le finestre rimanenti.\n* Mantieni il tetto complessivo di 30 ore.\n\nProcedi quindi con S5 e con le finestre integrative.",
+      "files": {
+        "scripts/analyze_xcomp.py": {
+          "from": "4901c6684007f7b1a6ae242cd6fd31af709b778029521ae2720d3d51c98ddc4e",
+          "to": "d6fc87b4fd8c37bf1fcd257771a43cf78a8c606d676d32addf9d780859eb0143"
+        },
+        "scripts/run_xcomp_window.py": {
+          "from": "eb1f88eb679be172db928bde07377b7a81d7d6c6e6c00cf2cae712e8d93295fe",
+          "to": "242737f486d6bfc8ea69d0d19c11f4315052cc216577b2a7580aca91bb960fd4"
+        },
+        "scripts/xcomp_freeze_record.py": {
+          "from": "16865658091f0753f25ebef1dbd03921ee820744372c42a25606b44a1f3d3c6b",
+          "to": "cf5407bd20313766e6ee592bc83c6ccf10a2cdffc7fb8c0ca0c3f80ef4bf66dd"
+        }
+      },
+      "campaign_files": {
+        "specs/f-g2-hub-100000-q4.json": "7ee2521cd144bc50ab6121963bb9ce6430430962e0cb681099da2a7db148e188",
+        "specs/f-g2-sparse-d4-100000-q4.json": "f7bccb75ada4531f2f924fdf6f990ed0d86a1c020249e582dd4a2f2fcb44f96a",
+        "specs/f-g3-hub-100000-q4.json": "44c1775e9f2de12ff673083e0f6b9d7b709331955951d818de9019afeedb7eb4",
+        "specs/f-g3-sparse-d4-100000-q4.json": "846e370989163424948d3750a0410d41c3b4fb8e9f2f02add5cba493dad4cc2f",
+        "specs/f-k-hub-100000-q4.json": "6480159238771e108bafe8d5f8dc257d03146e2f0b809ab598dcea13803a330b",
+        "specs/f-k-ring-100000-q4.json": "bebce4e551025cf70f62d82331df11a6c8b0335b8cfa95430763ab1ca61f6def",
+        "specs/f-k-sparse-d4-100000-q4.json": "87f24b21987a9108544a40f8bdd7abfb44314471aed074e2ba1c3566612979eb",
+        "specs/plan-f-g2-hub-100000-q4-K-CF-M.json": "6f0d80572f1d77fc80e2c64e0e4b988bd707eb0c82724051ef5df6d09b4b0611",
+        "specs/plan-f-g2-hub-100000-q4-PG-CTE-U.json": "6f0d80572f1d77fc80e2c64e0e4b988bd707eb0c82724051ef5df6d09b4b0611",
+        "specs/plan-f-g2-sparse-d4-100000-q4-K-CF-M.json": "1e1e059cd315caed69636e6d2a7fbf546abe318e9799ecd9d319bf2d1772b7eb",
+        "specs/plan-f-g2-sparse-d4-100000-q4-PG-CTE-U.json": "1e1e059cd315caed69636e6d2a7fbf546abe318e9799ecd9d319bf2d1772b7eb",
+        "specs/plan-f-g3-hub-100000-q4-N4J-GDS.json": "3a37eab1b81c9fda07b8f114c37adac561547d7e689ea0d2d60d9295ea2ceb7b",
+        "specs/plan-f-g3-hub-100000-q4-PGK-F.json": "3a37eab1b81c9fda07b8f114c37adac561547d7e689ea0d2d60d9295ea2ceb7b",
+        "specs/plan-f-g3-sparse-d4-100000-q4-N4J-GDS.json": "7be378486d8a6794ba6a271d85ef86560ea7f615c870219c98859078f40c9d11",
+        "specs/plan-f-g3-sparse-d4-100000-q4-PGK-F.json": "7be378486d8a6794ba6a271d85ef86560ea7f615c870219c98859078f40c9d11",
+        "specs/plan-f-k-hub-100000-q4-K-BFS-D.json": "1f678258bdd1bb7c8f498bb9e6d95bb9a24936fa76226c09863fe1e4093c8a50",
+        "specs/plan-f-k-hub-100000-q4-K-CF-D.json": "1f678258bdd1bb7c8f498bb9e6d95bb9a24936fa76226c09863fe1e4093c8a50",
+        "specs/plan-f-k-ring-100000-q4-K-BFS-D.json": "d157d4b74071fb1b6c5189518ff785df267c09f68529c85526ed2e4de7e63e09",
+        "specs/plan-f-k-ring-100000-q4-K-CF-D.json": "d157d4b74071fb1b6c5189518ff785df267c09f68529c85526ed2e4de7e63e09",
+        "specs/plan-f-k-sparse-d4-100000-q4-K-BFS-D.json": "8517a37ba15e6dc3dd711098884eebaa02733ecb5269ee12199f291fe3ac5690",
+        "specs/plan-f-k-sparse-d4-100000-q4-K-CF-D.json": "8517a37ba15e6dc3dd711098884eebaa02733ecb5269ee12199f291fe3ac5690",
+        "ORDER-A4.json": "97f9803cbca5ba813307beeacf80e7d7c79eff3e6adeb5532a40273008ecfbef"
+      }
+    },
+    {
+      "id": "A5",
+      "approved": "2026-12-22",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A5.md",
+      "applies_from": "verify of every session from S7; block I",
+      "approval": "Question: \"Approvi l'opzione A con il suo emendamento e, per stasera, le due finestre formali di S6 seguite dalla prova del blocco I?\" Reply: \"io posso lasciati il computer subito, puoi fare A e S6 di seguito\" (option A: build the missing PGK-F and N4J-GDS pristine copies; the block I smoke run is not covered by this reply)",
+      "files": {
+        "scripts/xcomp_freeze_record.py": {
+          "from": "cf5407bd20313766e6ee592bc83c6ccf10a2cdffc7fb8c0ca0c3f80ef4bf66dd",
+          "to": "c27aef5e20aca1505b40b64c309544d53dee8a1ed4ef9c123b6f7b5b99965a2d"
+        }
+      },
+      "pristine_pending": "the tree hashes of the ten copies built by addendum-a5/build_pristine.py are added by a completing entry after the build"
+    },
+    {
+      "id": "A5.1",
+      "approved": "2026-12-22",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A5.md",
+      "completes": "A5",
+      "applies_from": "block I, starting with its non-formal smoke run",
+      "approval": "Question: \"Approvi tutti e quattro i punti, con la creazione delle copie da adesso?\" Reply: \"approvo\". The four points, as the coordinating session put them: 1. \"Creare le copie mancanti.\" 2. \"Abbassare a 30 GB la soglia di spazio libero, solo per il blocco I.\" 3. deleting a regenerable cargo target directory of another checkout (done by the coordinating session, outside this campaign's files). 4. \"Lanciare la prova non formale del blocco I\" on sparse-d4-100000 and sparse-d4-1000000, after a reboot.",
+      "files": {
+        "scripts/run_xcomp_window.py": {
+          "from": "242737f486d6bfc8ea69d0d19c11f4315052cc216577b2a7580aca91bb960fd4",
+          "to": "06ee0154b48c4f2fa78c2f5be45e732bce34daaab79fb4ce532bd018dc75c932"
+        }
+      },
+      "pristine": {
+        "neo4j-gds/fragmented-100000": "fb1049e974a2af55ff8d820f85c8aa0074b2a9063d3ccf82c382306c370dadad",
+        "neo4j-gds/hub-1000000": "5b6ed4bbec61710e3259fbf17e341856ef62b1ea95a14ad84961134ae4632bd6",
+        "neo4j-gds/ring-100000": "3f31b03a6cdf308a07d029e9bf49497ad40b140345d5cf9a97ef6b09782d74b6",
+        "neo4j-gds/sparse-d16-100000": "4e42e0185f8b9c7ce65fc00c28efbf362c62177c6b4a10c296b18d1810b235cd",
+        "neo4j-gds/sparse-d4-1000000": "79b2209f054e070098d45ff1fbd3c1ab8544a18a9c527926a3c92b2c5feef37b",
+        "pg-g3/fragmented-100000": "c8c176d1e9a530d8ddb7475254901dc16d4db859c78b0b655ee5c4db1c2a996a",
+        "pg-g3/hub-1000000": "7c2218b2f6c1c81a427d6a1025637f9ec975f9bf3524dfc85d2e3491e48ee07e",
+        "pg-g3/ring-100000": "d90e4632818ff7f92e69e224773e085079ce33c2e9db1bdae3dce19ca77a8c6e",
+        "pg-g3/sparse-d16-100000": "fe880ad66b3e6e0767d790046a9b4257d2c18407ed29091d82be8e5684fd8a43",
+        "pg-g3/sparse-d4-1000000": "b868c1453d56603ac7ff8e4380b16461c067ea9cc14183171ef1df1eac631a42"
+      }
+    },
+    {
+      "id": "A6",
+      "approved": "2026-12-22",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A6.md",
+      "applies_from": "block I: the non-formal PGK-F retest at 1M, then windows f-i-rep1..3",
+      "approval": "Import limit (change 1): \"alza il limite con un emendamento e riprova quel caso\" (the maintainer's reply, relayed verbatim by the coordinating session, given before any value was proposed, to a message offering either to raise the limit with an addendum and retest only that case, or to keep the frozen configuration and publish the failure; the coordinating session then told the maintainer the value: 400 MiB on the two 1M datasets only). Block I repeat-time check (change 2), approved separately on 2026-12-22: question \"Approvi che nel blocco I una prova non valida si ripeta solo se resta tempo entro i 75 minuti, contando 60 secondi a prova più i margini già in uso?\", reply \"Approvo\".",
+      "block_I": {
+        "status": "smoke run done 2026-12-22 (non-formal, smoke-i-sparse-d4: 13 OK, 1 FAILED: PGK-F sparse-d4-1000000, HTTP 413 at Knotrel's default 64 MiB import limit); retest of that case pending"
+      },
+      "files": {
+        "scripts/run_xcomp_window.py": {
+          "from": "06ee0154b48c4f2fa78c2f5be45e732bce34daaab79fb4ce532bd018dc75c932",
+          "to": "6b418d0fad3e9b6c5edf867aebf688cf2ffa67076716f69f8b5505ff78fcf59e"
+        },
+        "scripts/xcomp_freeze_record.py": {
+          "from": "c27aef5e20aca1505b40b64c309544d53dee8a1ed4ef9c123b6f7b5b99965a2d",
+          "to": "795f81648ec43a9661e79c38e5128cc97d429cf9cf1552564937081e266ab3b2"
+        },
+        "REPORT_TEMPLATE.md": {
+          "from": "81f2a9353507e6b7a0a820421f3a2f567502f2c252cdb61f3c2ee9215752d9d6",
+          "to": "67f72a8f1cd3c810a6d684e91ec669373603f4b348daca14fcf3d508dc047f44"
+        }
+      },
+      "new_files": {
+        "results/ext-connectivity-v1.7.0/config/knotrel/pgk-f-import.env": "1b0acbf826772b1cf9755ef5ecf9fbcedaa2cd9ae0823cc55475a898ddd7b9ae"
+      },
+      "import_limit": {
+        "setting": "KNOTREL_MAX_IMPORT_BODY_BYTES",
+        "default_bytes": 67108864,
+        "value_bytes": 419430400,
+        "product_maximum_bytes": 536870912,
+        "applies_to": "PGK-F block I units on sparse-d4-1000000 and hub-1000000 only",
+        "derivation": "largest block I feeder image, hub-1000000, 276902419 bytes with a 1024-byte envelope bound (addendum-a6/IMAGE-SIZES.jsonl), x 1.5 margin = 396.1 MiB, rounded up to 400 MiB"
+      },
+      "block_i_unit_s": 60.0,
+      "approvals": [
+        {
+          "change": "import limit (config/knotrel/pgk-f-import.env, IMPORT_LIMIT_DATASETS), retest of the failed case",
+          "date": "2026-12-22",
+          "reply": "alza il limite con un emendamento e riprova quel caso",
+          "context": "said before a value was proposed, in reply to the choice between raising the limit with an addendum and retesting only that case, or keeping the frozen configuration and publishing the failure; the value (400 MiB, two 1M datasets only) was then reported to the maintainer"
+        },
+        {
+          "change": "block I in the A2 repeat-time check (BLOCK_I_UNIT_S = 60 s)",
+          "date": "2026-12-22",
+          "question": "Approvi che nel blocco I una prova non valida si ripeta solo se resta tempo entro i 75 minuti, contando 60 secondi a prova più i margini già in uso?",
+          "reply": "Approvo"
+        }
+      ]
+    },
+    {
+      "id": "A7",
+      "approved": "2026-12-22",
+      "document": "results/ext-connectivity-v1.7.0/ADDENDUM-A7.md",
+      "applies_from": "block I: the next non-formal retest, then windows f-i-rep1..3",
+      "approval": "Question: \"Approvi tutti e tre i punti: l'emendamento con il tempo massimo a 30 secondi e il controllo corretto, la nuova prova non formale e l'apertura della issue su Knotrel?\" Reply: \"Approvo tutti e tre\" (relayed verbatim by the coordinating session; this addendum covers the first point: the 30 s request limit for PGK-F's block I units on the two 1M datasets and the corrected readiness check)",
+      "approvals": [
+        {
+          "change": "KNOTREL_REQUEST_TIMEOUT_MS=30000 for PGK-F's block I units on sparse-d4-1000000 and hub-1000000 only; feeder readiness requires sync_status ready",
+          "date": "2026-12-22",
+          "question": "Approvi tutti e tre i punti: l'emendamento con il tempo massimo a 30 secondi e il controllo corretto, la nuova prova non formale e l'apertura della issue su Knotrel?",
+          "reply": "Approvo tutti e tre"
+        }
+      ],
+      "files": {
+        "scripts/run_xcomp_window.py": {
+          "from": "6b418d0fad3e9b6c5edf867aebf688cf2ffa67076716f69f8b5505ff78fcf59e",
+          "to": "bb8f55e019b3926123c0c66a7c9ccf24ac3a2e8f111deef884a4c895b1f8b199"
+        }
+      },
+      "new_files": {
+        "results/ext-connectivity-v1.7.0/config/knotrel/pgk-f-import.env": "c9582a2968386806526f9336ad02c4bbd361cd700bdc4070778e50a6818b5a4c"
+      },
+      "request_limit": {
+        "setting": "KNOTREL_REQUEST_TIMEOUT_MS",
+        "campaign_value_ms": 2000,
+        "product_default_ms": 30000,
+        "value_ms": 30000,
+        "applies_to": "PGK-F block I units on sparse-d4-1000000 and hub-1000000 only (the whole Knotrel process of the unit)"
+      },
+      "readiness": "feeder_synced: every edge, a source position and /v1/stats sync_status == ready",
+      "approval_timing": "The maintainer approved \"il tempo massimo a 30 secondi e il controllo corretto\" before the draft (PR #172) was ready. The bounds on the import's duration and the 600 s failure of a stuck feeder under the new readiness check were reported afterwards.",
+      "related_issue": "https://github.com/knotrel/knotrel/issues/447 (replication slots left by failed feeder bootstraps; not changed by this addendum)"
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+\section{Results}\label{sec:results}
+\begin{table*}
+\caption{Cells per topic and pair, in the order \emph{Knotrel better\,/\,other system better\,/\,level\,/\,inconclusive\,/\,no class}.
+Cells of one row are correlated: the counts locate results and are not a score. The last row also holds metrics not listed above.
+PG-BFS on the SNAP graphs is not shown (no cell favours it); web-Google is descriptive and left out.}
+\label{tab:counts}
+\countfont\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+& \multicolumn{3}{c}{G1 durable, generated graphs} & \multicolumn{2}{c}{G1 durable, SNAP graphs} & G2 non-durable & G3 derived\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-7}\cmidrule(l){8-8}
+Topic & Neo4j & PG-CTE & PG-BFS & Neo4j & PG-CTE & PG unlogged & Neo4j GDS\\
+\midrule
+\tablerows{table-counts}\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}
+\caption{Medians over rounds in G1. Marks give the class of each pair against Knotrel:
+\kbetter~Knotrel better, \obetter~other system better, \level~level, \unclear~inconclusive, \noclass~no class (for
+throughput, mostly a load generator that sent late; such values are not comparisons in either direction). k~=~thousand.}
+\label{tab:medians}
+\footnotesize
+\begin{tabular}{@{}lrlllrllrrll@{}}
+\toprule
+& \multicolumn{4}{c}{Read-only, 16 clients: answers/s} & \multicolumn{3}{c}{90\,\% updates: near-pair query p50, \textmu s} & \multicolumn{4}{c}{High mixed load: requests/s}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-8}\cmidrule(l){9-12}
+Graph & Knotrel & Neo4j & PG-BFS & PG-CTE & Knotrel & Neo4j & PG-CTE & offered & Knotrel & Neo4j & PG-CTE\\
+\midrule
+\tablerows{table-medians}\bottomrule
+\end{tabular}
+\end{table*}
+
+The campaign ran \nWindows{} formal windows in \hoursUsed{} hours and produced \nCells{} paired
+cells. No arm gave a wrong answer. Table~\ref{tab:counts} counts cells in both
+directions and Table~\ref{tab:medians} gives absolute medians. No statement prefers a
+system: of \nStatements{}, \nMixed{} are mixed results and \nInsufficient{} insufficient
+evidence. That is not a finding of equality. The differences are often large, but they do not
+all point one way.
+
+\textbf{Read-only queries favour Knotrel.} With one client on the 100k-node sparse graph, the
+median query between nearby nodes took \roneK\,\textmu s in Knotrel, \roneNeo\,\textmu s in Neo4j and \roneCte\,\textmu s
+with the CTE. Over the classified G1 cells on generated graphs, Neo4j's median latency was \qNeoMed{} times
+Knotrel's (range \qNeoLo{} to \qNeoHi), that of PG-BFS \qBfsMed{} times (\qBfsLo{} to \qBfsHi), and that of the CTE \qCteMed{} times (\qCteLo{} to \qCteHi). The spread
+follows the question: a recursive CTE that must exhaust a large component takes
+hundreds of milliseconds, while Knotrel's time hardly depends on the graph. PostgreSQL wins some cells when components are small. On the
+fragmented graph with 16 clients, nearby pairs took \fragRsCte\,\textmu s with the CTE and \fragRsBfs\,\textmu s with
+PG-BFS, against \fragRsK\,\textmu s.
+
+\textbf{Single updates are close.} Every durable system waits for the disk. On
+the same sparse graph a single update took \updK, \updNeo{} and \updCte\,ms in Knotrel, Neo4j and
+PostgreSQL. No update-latency cell favours Neo4j, and most are level or inconclusive. PostgreSQL used less CPU per single update
+in one G1 cell and in both G2 graphs.
+
+\textbf{Moderate mixed load is split.} Against Neo4j, \mixNeoK{} cells favour Knotrel and \mixNeoO{}
+favour Neo4j; against the CTE, \mixCteK{} and \mixCteO. The losses concentrate on
+particular graphs. On the fragmented graph with 5\,\% updates, the
+median nearby query took \fragMoneK\,\textmu s in Knotrel, \fragMoneNeo\,\textmu s in Neo4j and \fragMoneCte\,\textmu s with the CTE.
+
+\textbf{High mixed load favours Neo4j.} Of the classified cells on generated graphs, \mhNeoO{} favour Neo4j and \mhNeoK{}
+favours Knotrel. On six of the eight generated graphs durable Knotrel answered \mhShareLo--\mhShareHiSix\,\% of the
+offered requests (medians per graph), or \mhKLo{} to \mhKHi{} per second. Neo4j's medians on those six were at least
+\mhShareNeoLo\,\%. The CTE answered every request
+on the fragmented graph, where it also beat Knotrel. On the other graphs the load generator sent the CTE's requests late, as it did
+Neo4j's on the ring, com-Amazon and the road network. Those cells have no class, and we draw no comparison from them. On the ring, Knotrel answered everything in five of
+six rounds and lost \ringLost\,\% in the other. On the SNAP graphs, offered less load than most
+generated graphs, it answered everything except \roadLost\,\% in one round on the road network.
+
+\textbf{Causes.} The frozen data do not establish the cause of any of the \nFavourOther{}
+cells where another system is better, and the report marks each one unexplained. Section~\ref{sec:diagnosis}
+gives a later diagnosis for the high mixed load.
+
+\begin{table}
+\caption{Loading and restart on the 1M-node graphs: medians of three repetitions, descriptive only.
+PG-L and PG-U: logged and unlogged tables. Knotrel in memory keeps nothing across a restart.}
+\label{tab:load}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+& & & & & \multicolumn{2}{c}{Knotrel}\\
+\cmidrule(l){6-7}
+& Graph & PG-L & PG-U & Neo4j & durable & memory\\
+\midrule
+\tablerows{table-load}\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Loading favours PostgreSQL.} Durable Knotrel has no bulk import; it loads through batches of
+1{,}024 synced updates. It was slower to become ready than both PostgreSQL variants on all \kdSlowerPG{}
+graphs, and the slowest full load on both 1M-node graphs (Table~\ref{tab:load}): \loadHubK\,s against
+\loadHubL\,s for logged PostgreSQL on the hub graph. Its restart
+also grows with the graph. Once ready, it gives the fastest first answer. Neo4j's
+times include starting its server.
+
+\textbf{Resources.} Neo4j's whole stack used \memNeoMed{} times Knotrel's steady memory at the median (\memNeoLo{} to
+\memNeoHi), with a fixed 2\,GB heap and a 2\,GB page cache configured. We make \emph{no} memory statement about PostgreSQL, because our method
+failed its validation. CPU per answered request favoured Knotrel in nearly every classified cell.
+
+\textbf{Non-durable and derived groups.} In G2 no latency or throughput cell favours PostgreSQL. In G3, with 16
+clients on the sparse graph, the PostgreSQL--Knotrel pair answered \gthrRsKS{} queries/s and GDS
+\gthrRsGdsS, and the median lag behind the source was \gthrLagKS\,ms against \gthrLagGdsS\,ms at the lightest mix. No G3 cell favours
+GDS, but both G3 statements are ``insufficient evidence''. GDS recomputes labels for the
+whole graph at each refresh and supports many analyses that Knotrel does not.
+
+\textbf{Choice of engine.} Within Knotrel, \texttt{cluster-forest} is not uniformly better than the
+default. Durable and on 100k nodes, more cells favour the default on the sparse graph (\blkSparseBfs{} to
+\blkSparseCf) and on the hub (\blkHubBfs{} to \blkHubCf), and fewer on the ring (\blkRingBfs{} to \blkRingCf).

@@ -1,0 +1,39 @@
+\section{Knotrel}\label{sec:design}
+Knotrel is written in Rust and does one thing: it keeps an undirected simple graph
+and answers \texttt{connected(u,v)} exactly for the current state. It returns no paths,
+distances or properties, and handles no directed reachability. Clients send
+single operations or batches of up to 1{,}024 as JSON over HTTP. The source is public
+under the Elastic License~2.0, which is source-available: among other limits, it
+forbids offering the software as a hosted service.
+
+\textbf{Default engine.} \texttt{compact-bfs} is the search of \S\ref{sec:algorithms} made compact. It keeps sorted
+adjacency lists in contiguous memory and searches from both ends, each time extending the side with fewer edges to read. It
+stops when the two sides meet or when either is exhausted, so a query against a small component is short. The worst
+case remains $O(n+m)$ per query. Updates are cheap and memory is low.
+
+\textbf{Measured engine.} \texttt{cluster-forest}, compared here with the databases, is opt-in and labelled
+experimental. It is the simple, sequential cluster forest of Wulff-Nilsen~\cite{wn13}, including the balanced trees that hold
+the children of each cluster and keep the climb to the root at $O(\log n)$ steps. From De~Man et al.~\cite{deman25} it takes path compression and one of
+their insertion rules: an edge inside a component receives the level of the smallest stored cluster that contains both ends. It does not use their parallel algorithm or
+the additional invariant behind their proven bound. The code was written from the papers.
+
+\textbf{What is not new.} The structure, the search, the levels and the compression are all published ideas. Ours are the combination and
+its support for a growing vertex set, which the papers assume to be fixed. For this variant we claim $O(\log^2 n)$ amortized updates by our own derivation, not by a published theorem, and one deletion
+can still be expensive. HDT and a single Euler-tour forest are also available as experimental engines; they were not compared with the databases.
+
+\textbf{Concurrency.} Each graph has a read--write lock. Requests that only query
+share it; any request that updates takes it exclusively. The outcome equals some serial
+order of whole requests, and a query never sees part of a batch. A batch is not
+a transaction, however: it continues after a failed operation and does not roll back.
+
+\textbf{Three contracts.}
+\emph{In memory:} an acknowledged update is visible, and is lost when the process ends.
+\emph{Durable:} the server applies a write under the exclusive lock, appends it to a
+write-ahead log and syncs the log while it still holds the lock; only then can readers see
+the change and does the client get its answer. No reader can observe a change that a crash
+would undo. The price is explicit in the design: readers wait for the sync of a
+write queued ahead of them. The writer holding the lock may commit already queued
+writes with one sync, a form of group commit~\cite{dewitt84}. Checkpoints bound the log.
+\emph{Derived:} a feeder reads a consistent snapshot of a PostgreSQL graph, then
+applies its logical changes in order. PostgreSQL stays the source of truth, direct writes
+are refused, and answers lag the source by a measurable delay.

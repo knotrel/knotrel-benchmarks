@@ -2,7 +2,8 @@
 """Window runner of the external connectivity comparison (#15, ``results/ext-connectivity-v1.7.0``).
 
     run_xcomp_window.py prepare  --camp DIR --dataset ID [--arms A,B]          pristine data per arm
-    run_xcomp_window.py window   --camp DIR --spec window.json                 one window (PLAN 8, 11, 15)
+    run_xcomp_window.py window   --camp DIR --spec window.json                 one window (PLAN 8, 11, 15);
+                                                                               block I: import and cold start
     run_xcomp_window.py observe  --camp DIR --arm ARM --dataset ID --plan P    one non-formal observation
     run_xcomp_window.py schedule --block G1 --arms A,B,C --seed S              print a balanced order
 
@@ -36,13 +37,47 @@ three results are kept. ``knotrel_log`` overrides Knotrel's ``RUST_LOG`` (``warn
    the stack, run ``xcomp load`` while sampling every stack process every 200 ms, stop the stack,
    assess the interval with the gate, then run every oracle check (untimed, after the stack stops).
    Before each step: the stop file (A15) and the 20 GB disk floor.
-4. Repeat each INVALID observation once at the end of the window (PLAN 9.4).
+4. Repeat each INVALID observation once at the end of the window (PLAN 9.4), if the time allows
+   (addendum A2, from S3): before the repeat, the time left before the maximum must cover the
+   repeat and every ordinary observation still planned (planned stage durations plus
+   ``OBS_ALLOWANCE_S`` each), ``CLOSE_ALLOWANCE_S`` and ``REPEAT_MARGIN_S``. A repeat that does not
+   fit is recorded in ``skipped_repeats`` with its reason, and its round stays missing. Block I
+   (addendum A6, after its smoke run) plans each unit at ``BLOCK_I_UNIT_S``.
 5. ``host-after.txt``, ``window_conformity.py evaluate``, release the lock.
+
+**Block I** (import and cold start, PLAN 11.1, 12.3). Spec: ``{"window", "block": "I", "dataset":
+<label>, "datasets": [ids], "arms": [systems of IMPORT_SYSTEMS], "rounds": 1, "repetition": r, "seed":
+r, "plans": {}, "formal": bool, "max_minutes": 75, "retention": "all"}``. One window is one
+repetition over every dataset; ``dataset`` is a label, each unit's dataset is in its ``import.json``.
+The units run dataset by dataset; for dataset ``i`` of repetition ``r`` the systems start at
+position ``(r + i) mod 7`` of the frozen list (``import_schedule``), so every system leads equally
+often. A unit (``import_unit``):
+
+1. untimed setup: an empty data directory (``initdb`` for PostgreSQL, the distribution for Neo4j,
+   an empty Knotrel directory) or, for the feeder and GDS, a clone of the arm's pristine copy; the
+   server is started where the system loads into a running server, and its start is recorded;
+2. ``load_s``: the bulk load (PostgreSQL schema and ``COPY``; ``neo4j-admin database import``;
+   ``xcomp import``; the feeder's snapshot import until Knotrel holds every edge; the GDS initial
+   projection and labelling, from the load tool's epoch to its first stage);
+3. ``index_s``: PostgreSQL constraints and ``VACUUM (ANALYZE)``; the Neo4j constraint with
+   ``db.awaitIndexes`` (``cypher-shell``, whose own start is recorded as ``client_baseline_s``);
+   ``null`` where the load builds the index;
+4. ``ready_s``: from the start of the load until the system answers its query path (Neo4j: the
+   import, the start and the constraint);
+5. ``first_query_s``: the first request of a one-client ``xcomp load`` on stage R1, from its
+   intended to its completion time (``first.rec``); it must be ``ok`` (a correct answer);
+6. ``restart_to_ready_s``: clean stop, start until ready on the same data (PGK-F: until the
+   feeder has synced again; N4J-GDS: the start plus a new projection), and the edges held after
+   the restart (``edges_after_restart``, ``data_kept``: Knotrel standalone keeps none).
+
+The gate assesses each unit, and an INVALID unit runs once more at the end of the window.
 
 **Retention** (PLAN 9.1, approved 2026-12-19): every raw record is kept. ``all`` compresses each
 ``.rec`` with zstd after its checks passed, verifies the archive by decompressing it and comparing its
 SHA-256 with the original's, and only then removes the uncompressed copy; ``records.sha256`` keeps
-the original hashes. ``all-uncompressed`` keeps the plain files. No sampling or discarding: the former
+the original hashes. The exported final edge set ``final-edges.csv`` (PostgreSQL, Neo4j) is treated
+the same way after the final check has read it (r5, disk accounting of 2026-12-20). ``all-uncompressed``
+keeps the plain files. No sampling or discarding: the former
 ``plan`` option (one round in four) is refused, since it needs a further authorization.
 
 **Resource accounting** (PLAN 9.2): ``proc_pid_rusage`` (``RUSAGE_INFO_V2``) per process every
@@ -105,17 +140,59 @@ ARMS: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {
     "N4J-CY": ("neo4j", "neo4j", None),
     "N4J-GDS": ("neo4j", "neo4j-gds", None),
 }
+#: Block I systems (PLAN 11.1) in their frozen order: system -> (arm whose configuration and query
+#: path it uses, procedure). The procedures are described in the module docstring.
+IMPORT_SYSTEMS: Dict[str, Tuple[str, str]] = {
+    "PG-L": ("PG-CTE", "pg-load"),
+    "PG-U": ("PG-CTE-U", "pg-load"),
+    "N4J": ("N4J-CY", "neo4j-import"),
+    "K-D": ("K-CF-D", "knotrel-load"),
+    "K-M": ("K-CF-M", "knotrel-load"),
+    "PGK-F": ("PGK-F", "feeder-snapshot"),
+    "N4J-GDS": ("N4J-GDS", "gds-projection"),
+}
+#: The first verified query of a block I unit: one client on stage R1 (W0 mix, expected answers).
+FIRST_QUERY_PLAN = {"stages": [{"name": "first", "trace_stage": "R1", "mode": "closed", "clients": 1,
+                                "duration_s": 1}]}
 KNOTREL_ENV = {"K-CF-D": "k-cf-d.env", "K-BFS-D": "k-bfs-d.env", "K-CF-M": "k-cf-m.env", "PGK-F": "pgk-f.env"}
+#: Added for PGK-F's block I units only, on the datasets whose feeder graph image exceeds Knotrel's
+#: default import limit of 64 MiB (addendum A6, approved 2026-12-22): the limit those images need,
+#: and (addendum A7) the product's default request time limit for their single-request import.
+KNOTREL_IMPORT_ENV = {"PGK-F": "pgk-f-import.env"}
+IMPORT_LIMIT_DATASETS = frozenset({"sparse-d4-1000000", "hub-1000000"})
 #: Reference arm per block (PLAN 12.1).
 REFERENCE = {"G1": "K-CF-D", "K": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
 
 #: Preflight values of PLAN 15: 35 GB start threshold and the extended process pattern.
 MIN_DISK_GB, FLOOR_DISK_GB = 35.0, 20.0
+#: Start threshold of block I windows, formal or not (addendum A5, approved 2026-12-22): block I runs
+#: no container, so the margin kept for the Docker disk image's growth does not apply. Every other
+#: block keeps ``MIN_DISK_GB``; the floor during a window is unchanged.
+MIN_DISK_GB_BLOCK_I = 30.0
+
+
+def min_disk_gb(spec: Dict[str, Any]) -> float:
+    """The free-space start threshold of a window (PLAN 15; block I: addendum A5)."""
+    return MIN_DISK_GB_BLOCK_I if spec.get("block") == "I" else MIN_DISK_GB
 EXTRA_PATTERN = (r"(^|/)postgres( |$)|java .*neo4j|(^|/)xcomp( |$)|(^|/)(xcodebuild|swift-frontend)( |$)|"
                  r"Runner\.(Listener|Worker)|knotrel-server|knotrel-pg-feeder|softwareupdated.*install")
 #: Gate rules of PLAN 15 item 3: a unit with more than 0.5 core of external CPU is INVALID.
 GATE_RULES = {"invalid_cpu": 0.5, "ready_cpu": 0.3}
 SAMPLE_S = 0.2
+# Addendum A2 (repeat time check, from S3). Fixed allowances, the same for every arm and block,
+# recorded before collection; they never use a measured timing of the window being run.
+#: Per observation, beyond its planned stage durations: gate wait, restore, stack start and stop,
+#: oracle checks and records (S2: at most 111 s over 90 observations of every arm).
+OBS_ALLOWANCE_S = 120.0
+#: Addendum A6: planned time of one block I unit in the A2 repeat check (block I has no stage plan).
+#: The smoke run of 2026-12-22 took at most 35 s per unit (N4J, sparse-d4-1000000); 60 s leaves room
+#: for hub-1000000's twice larger graph. With ``OBS_ALLOWANCE_S`` a unit counts 180 s.
+BLOCK_I_UNIT_S = 60.0
+#: After the last observation: stopping the monitors, ``host-after.txt`` and the conformity record
+#: (S2: at most 53 s).
+CLOSE_ALLOWANCE_S = 90.0
+#: Prudential margin kept free under the window's maximum.
+REPEAT_MARGIN_S = 120.0
 CLIENT_CORES_LIMIT, CLIENT_LATENESS_US = 1.5, 1000
 BUDGET_BYTES = 6 * 10**9
 #: G3 stale bounds (PLAN 10.4, approved 2026-12-19, chosen after S0 and before formal measurement):
@@ -203,6 +280,15 @@ def clone_tree(src: Path, dst: Path) -> None:
     r = subprocess.run(["cp", "-c", "-R", str(src), str(dst)], capture_output=True, text=True)
     if r.returncode:
         shutil.copytree(src, dst, symlinks=True)
+
+
+def feeder_synced(stats: Optional[Dict[str, Any]], edges: int) -> bool:
+    """Whether Knotrel, fed by the PostgreSQL feeder, is synchronized with ``edges`` edges: every edge,
+    a source position and ``sync_status`` ``ready``, which Knotrel sets only once the feeder's barrier
+    is accepted (the condition of ``GET /ready``). Addendum A7: an import that times out may still
+    complete in Knotrel, so edges and a position alone do not show that the feeder is synchronized."""
+    return bool(stats) and stats.get("edge_count") == edges and bool(stats.get("source_position")) \
+        and stats.get("sync_status") == "ready"
 
 
 def wait_until(check: Callable[[], bool], limit_s: float, what: str, proc: Optional[subprocess.Popen] = None) -> float:
@@ -416,16 +502,21 @@ class Products:
         return time.monotonic() - t0
 
     # -- Knotrel ---------------------------------------------------------------
-    def knotrel_env(self, arm: str, data: Optional[Path]) -> Dict[str, str]:
+    def knotrel_env(self, arm: str, data: Optional[Path], import_dataset: Optional[str] = None) -> Dict[str, str]:
+        """Knotrel's environment: ``common.env``, the arm's file and, for a block I unit
+        (``import_dataset``) of an arm in ``KNOTREL_IMPORT_ENV`` on a dataset of
+        ``IMPORT_LIMIT_DATASETS``, that file too (addendum A6)."""
         env = {**clean_env(), **env_file(self.cfg / "knotrel/common.env"), **env_file(self.cfg / "knotrel" / KNOTREL_ENV[arm])}
+        if arm in KNOTREL_IMPORT_ENV and import_dataset in IMPORT_LIMIT_DATASETS:
+            env.update(env_file(self.cfg / "knotrel" / KNOTREL_IMPORT_ENV[arm]))
         if data is not None:
             env["KNOTREL_DATA_DIR"] = str(data)
         if self.knotrel_log is not None:  # S1 logging A/B only; formal windows refuse it
             env["RUST_LOG"] = self.knotrel_log
         return env
 
-    def knotrel_start(self, st: Stack, arm: str, data: Optional[Path]) -> float:
-        p = st.spawn("knotrel", [self.t.knotrel], self.knotrel_env(arm, data))
+    def knotrel_start(self, st: Stack, arm: str, data: Optional[Path], import_dataset: Optional[str] = None) -> float:
+        p = st.spawn("knotrel", [self.t.knotrel], self.knotrel_env(arm, data, import_dataset))
         ready = wait_until(lambda: http_json("/v1/info") is not None, 120, "knotrel", p)
         st.info["knotrel_info"] = http_json("/v1/info")
         return ready
@@ -509,20 +600,121 @@ class Products:
             else:  # PGK-F: PostgreSQL, then Knotrel source_managed, then the feeder's snapshot import
                 self.pg_start(st, work / "pg")
                 self.knotrel_start(st, arm, None)
-                chk = subprocess.run([str(self.t.feeder), "check"], env=self.feeder_env(), capture_output=True, text=True)
-                st.info["feeder_check"] = {"exit": chk.returncode, "tail": (chk.stdout + chk.stderr)[-600:]}
-                if chk.returncode:
-                    raise RuntimeError(f"feeder check failed: {chk.stderr[-400:]}")
-                p = st.spawn("feeder", [self.t.feeder], self.feeder_env())
-                edges = sum(1 for _ in open(dataset / "edges.csv"))
-                st.info["initial_sync_s"] = wait_until(
-                    lambda: (lambda s: s.get("edge_count") == edges and bool(s.get("source_position")))(http_json("/v1/stats")),
-                    600, "feeder initial sync", p)
+                st.info["initial_sync_s"] = self.feeder_sync(st, dataset)
         except BaseException:
             st.stop()
             raise
         st.info["start_to_ready_s"] = time.monotonic() - t0
         return st
+
+    def feeder_sync(self, st: Stack, dataset: Path) -> float:
+        """Check the feeder, start it and wait for its snapshot import: Knotrel holds every edge of
+        ``dataset`` and a source position. Returns the seconds from the feeder's start."""
+        chk = subprocess.run([str(self.t.feeder), "check"], env=self.feeder_env(), capture_output=True, text=True)
+        st.info["feeder_check"] = {"exit": chk.returncode, "tail": (chk.stdout + chk.stderr)[-600:]}
+        if chk.returncode:
+            raise RuntimeError(f"feeder check failed: {chk.stderr[-400:]}")
+        edges = edge_lines(dataset)
+        t0 = time.monotonic()
+        p = st.spawn("feeder", [self.t.feeder], self.feeder_env())
+        wait_until(lambda: feeder_synced(http_json("/v1/stats"), edges), 600, "feeder initial sync", p)
+        return time.monotonic() - t0
+
+    # -- block I ---------------------------------------------------------------
+    def import_unit(self, system: str, dataset: Path, work: Path, logs: Path, markers: Sequence[int]
+                    ) -> Tuple[Dict[str, Any], Stack]:
+        """Steps 1-4 of a block I unit (module docstring) on an empty ``work``. Returns the timings
+        and the running stack; ``load_s`` of N4J-GDS is filled from the first query's load run."""
+        arm, procedure = IMPORT_SYSTEMS[system]
+        kind, pristine, group = ARMS[arm]
+        st = Stack(arm, logs)
+        rec: Dict[str, Any] = {"system": system, "arm": arm, "procedure": procedure, "dataset": dataset.name,
+                               "load_s": None, "index_s": None, "ready_s": None}
+        if work.exists():
+            shutil.rmtree(work)
+        work.mkdir(parents=True)
+        try:
+            if procedure == "pg-load":
+                self.pg_init(work / "pg", group)
+                rec["server_start_s"] = self.pg_start(st, work / "pg")
+                self.psql("postgres", "CREATE DATABASE xcomp")
+                t0 = time.monotonic()
+                self.psql("xcomp", (self.cfg / f"postgresql/schema-{group}.sql").read_text())
+                self.psql("xcomp", "COPY nodes (id) FROM STDIN", stdin=dataset / "nodes.csv")
+                self.psql("xcomp", "COPY edges (source, target) FROM STDIN (FORMAT csv)", stdin=dataset / "edges.csv")
+                rec["load_s"] = time.monotonic() - t0
+                t1 = time.monotonic()
+                self.psql("xcomp", (self.cfg / "postgresql/constraints.sql").read_text())
+                self.psql("xcomp", "VACUUM (ANALYZE) nodes, edges")
+                rec["index_s"] = time.monotonic() - t1
+                self.psql("xcomp", (self.cfg / "postgresql/function-p2.sql").read_text())
+                rec["ready_s"] = time.monotonic() - t0
+            elif procedure == "neo4j-import":
+                home = work / "home"
+                self.neo4j_home(home, gds=False)
+                t0 = time.monotonic()
+                rec["load_s"] = self.neo4j_import(home, dataset, ())["import_s"]
+                rec["server_start_s"] = self.neo4j_start(st, home)
+                c0 = time.monotonic()
+                self.cypher(home, "RETURN 1")
+                rec["client_baseline_s"] = time.monotonic() - c0
+                rec["index_s"] = self.neo4j_constraint(home)
+                rec["ready_s"] = time.monotonic() - t0
+            elif procedure == "knotrel-load":
+                rec["server_start_s"] = self.knotrel_start(st, arm, work / "knotrel" if pristine else None, import_dataset=dataset.name)
+                t0 = time.monotonic()
+                rec["import"] = self.knotrel_import(dataset)
+                rec["load_s"] = rec["ready_s"] = time.monotonic() - t0
+            elif procedure == "feeder-snapshot":
+                clone_tree(self.camp / "pristine" / pristine / dataset.name, work)
+                rec["server_start_s"] = self.pg_start(st, work / "pg") + self.knotrel_start(st, arm, None, import_dataset=dataset.name)
+                rec["load_s"] = rec["ready_s"] = self.feeder_sync(st, dataset)
+            elif procedure == "gds-projection":
+                clone_tree(self.camp / "pristine" / pristine / dataset.name, work)
+                rec["server_start_s"] = self.neo4j_start(st, work / "home")
+            else:
+                raise ValueError(f"unknown procedure {procedure}")
+        except BaseException:
+            st.stop()
+            raise
+        return rec, st
+
+    def restart(self, system: str, st: Stack, dataset: Path, work: Path, logs: Path) -> Tuple[float, Stack]:
+        """Step 6 of a block I unit: clean stop, then start on the same data until ready. Returns the
+        seconds from the start of the new processes and the new stack (N4J-GDS: without the
+        projection, which the caller adds)."""
+        arm, procedure = IMPORT_SYSTEMS[system]
+        kind, pristine, _ = ARMS[arm]
+        st.info["stop_before_restart"] = st.stop()
+        new = Stack(arm, logs)
+        t0 = time.monotonic()
+        try:
+            if kind == "pg":
+                self.pg_start(new, work / "pg")
+            elif kind == "neo4j":
+                self.neo4j_start(new, work / "home")
+            elif kind == "knotrel":
+                self.knotrel_start(new, arm, work / "knotrel" if pristine else None, import_dataset=dataset.name)
+            else:
+                self.pg_start(new, work / "pg")
+                self.knotrel_start(new, arm, None, import_dataset=dataset.name)
+                self.feeder_sync(new, dataset)
+        except BaseException:
+            new.stop()
+            raise
+        return time.monotonic() - t0, new
+
+    def edges_held(self, system: str, work: Path) -> Optional[int]:
+        """Edges the running system holds (untimed): ``count(*)`` of PostgreSQL's edges, the Neo4j
+        relationship count, or Knotrel's ``edge_count``."""
+        arm, _ = IMPORT_SYSTEMS[system]
+        kind = ARMS[arm][0]
+        if kind == "pg":
+            return int(self.psql("xcomp", "SELECT count(*) FROM edges").strip())
+        if kind == "neo4j":
+            out = self.cypher(work / "home", "MATCH ()-[r:E]->() RETURN count(r) AS n").split()
+            return int(out[-1])
+        return int(http_json("/v1/stats").get("edge_count"))
 
     def endpoints(self, arm: str) -> List[str]:
         return ["--knotrel", f"127.0.0.1:{KNOTREL_PORT}", "--pg",
@@ -892,6 +1084,17 @@ def import_order(systems: Sequence[str], repetition: int) -> List[str]:
     return list(systems[k:]) + list(systems[:k])
 
 
+def import_schedule(systems: Sequence[str], datasets: Sequence[str], repetition: int) -> List[Dict[str, Any]]:
+    """Block I units of one repetition in run order: dataset by dataset in the frozen order, the
+    systems of dataset ``i`` rotated to start at ``(repetition + i) mod len(systems)``. Round
+    ``i + 1`` identifies the dataset in the analyzer's units."""
+    out = []
+    for i, ds in enumerate(datasets):
+        for sysname in import_order(systems, repetition + i):
+            out.append({"arm": sysname, "round": i + 1, "dataset": ds, "position": len(out)})
+    return out
+
+
 def schedule(block: str, arms: Sequence[str], rounds: int, seed: int) -> List[Dict[str, Any]]:
     """Observations of a window in run order: ``{arm, round, position}``."""
     if block == "G1":
@@ -916,15 +1119,22 @@ def schedule(block: str, arms: Sequence[str], rounds: int, seed: int) -> List[Di
     raise ValueError(f"unknown block {block}")
 
 
+#: Raw files compressed after the checks, besides every ``*.rec``: the exported final edge set, the
+#: largest file of a PostgreSQL or Neo4j observation (about 70 MB at 1M nodes, PLAN 16).
+COMPRESSED_EXTRA = ("final-edges.csv",)
+
+
 def compress_records(load: Path, zstd: str = "zstd") -> Dict[str, Any]:
-    """Compress every ``*.rec`` of ``load`` with zstd, keeping all the data (PLAN 9.1, approved condition 7).
+    """Compress every ``*.rec`` of ``load``, and each file of :data:`COMPRESSED_EXTRA` that exists, with
+    zstd, keeping all the data (PLAN 9.1, approved condition 7).
 
     For each file: hash it, write ``<name>.zst``, decompress that archive to a stream and hash it, and
     remove the original only if both hashes are equal. ``records.sha256`` lists the originals' hashes.
     A file whose check fails keeps its original and is reported. O(total bytes) time."""
     out: Dict[str, Any] = {"compressed": [], "kept_uncompressed": [], "bytes_before": 0, "bytes_after": 0}
     lines = []
-    for rec in sorted(load.glob("*.rec")):
+    files = sorted(load.glob("*.rec")) + [load / n for n in COMPRESSED_EXTRA if (load / n).is_file()]
+    for rec in files:
         digest = sha256(rec)
         zst = rec.with_name(rec.name + ".zst")
         r = subprocess.run([zstd, "-q", "-f", "-T1", str(rec), "-o", str(zst)], capture_output=True, text=True)
@@ -960,6 +1170,36 @@ def g3_bounds(lags_ms: Sequence[float]) -> List[Tuple[str, float]]:
 def pg_bfs_first(rnd: int) -> bool:
     """PLAN 5.3: P1's stages come first in odd rounds (1-based), P2's in even rounds."""
     return (rnd + 1) % 2 == 0
+
+
+def planned_seconds(plan: Dict[str, Any]) -> float:
+    """Planned stage time of one observation: the sum of the plan's ``duration_s`` (a ``sequence``
+    stage, which has none, counts 0). It depends only on the frozen plan. O(stages)."""
+    return float(sum(s.get("duration_s", 0) for s in plan["stages"]))
+
+
+def repeat_decision(elapsed_s: float, max_s: float, repeat_s: float,
+                    ordinary_s: Sequence[float]) -> Dict[str, Any]:
+    """Addendum A2: whether a repeat of an INVALID observation fits in the window.
+
+    The time needed is the repeat (its planned stage time plus ``OBS_ALLOWANCE_S``), every ordinary
+    observation still planned (each the same way), ``CLOSE_ALLOWANCE_S`` and ``REPEAT_MARGIN_S``. The
+    repeat runs if that is at most the time left before ``max_s`` (``elapsed_s`` counts from the
+    window's start, as the conformity check does). Only the planned stage durations and the fixed
+    allowances enter: no measured timing, no arm-specific figure. O(len(ordinary_s))."""
+    needed = (repeat_s + OBS_ALLOWANCE_S + sum(o + OBS_ALLOWANCE_S for o in ordinary_s)
+              + CLOSE_ALLOWANCE_S + REPEAT_MARGIN_S)
+    remaining = max_s - elapsed_s
+    return {"run": needed <= remaining, "needed_s": round(needed, 3), "remaining_s": round(remaining, 3),
+            "ordinary_pending": len(ordinary_s)}
+
+
+def unit_cost(spec: Dict[str, Any], plans: Dict[str, Any], unit: Dict[str, Any]) -> float:
+    """Planned time of one observation in the A2 repeat check: its planned stage time, or
+    ``BLOCK_I_UNIT_S`` for a block I unit (addendum A6). O(stages)."""
+    if spec["block"] == "I":
+        return BLOCK_I_UNIT_S
+    return planned_seconds(arm_plan(plans[unit["arm"]], unit["arm"], unit["round"]))
 
 
 def arm_plan(plan: Dict[str, Any], arm: str, rnd: int) -> Dict[str, Any]:
@@ -1062,6 +1302,37 @@ class Observation:
 def trace_header(path: Path) -> Dict[str, Any]:
     with open(path) as f:
         return json.loads(f.readline())
+
+
+def edge_lines(dataset: Path) -> int:
+    """Edges of a dataset: the lines of its ``edges.csv``."""
+    with open(dataset / "edges.csv") as f:
+        return sum(1 for _ in f)
+
+
+#: ``.rec`` layout (``crates/xcomp/src/record.rs``): magic, then 32-byte little-endian records.
+REC_MAGIC = b"XCREC1\0\0"
+REC_FORMAT = "<IBBHQQQ"
+REC_OUTCOMES = ("ok", "error", "timeout", "not_sent", "skipped", "mismatch")
+
+
+def first_request(path: Path) -> Dict[str, Any]:
+    """The earliest request of a ``.rec`` file (smallest intended time): its outcome and its latency
+    ``done - intended`` in seconds. O(records)."""
+    import struct
+    data = path.read_bytes()
+    if data[:8] != REC_MAGIC or (len(data) - 8) % 32:
+        raise ValueError(f"{path}: not a record file")
+    best = None
+    for off in range(8, len(data), 32):
+        op, outcome, flags, client, intended, sent, done = struct.unpack_from(REC_FORMAT, data, off)
+        if best is None or intended < best[4]:
+            best = (op, outcome, flags, client, intended, sent, done)
+    if best is None:
+        raise ValueError(f"{path}: no request")
+    op, outcome, _, _, intended, _, done = best
+    name = REC_OUTCOMES[outcome] if outcome < len(REC_OUTCOMES) else f"outcome-{outcome}"
+    return {"op": op, "outcome": name, "latency_s": (done - intended) / 1e9}
 
 
 def run_xcomp(tools: Tools, argv: Sequence[str], out: Optional[Path] = None) -> subprocess.CompletedProcess:
@@ -1247,6 +1518,81 @@ def observe(tools: Tools, products: Products, obs: Observation, gate: Any = None
     return rec
 
 
+def first_query(tools: Tools, products: Products, arm: str, trace: Path, out: Path) -> Dict[str, Any]:
+    """Step 5 of a block I unit: one-client ``xcomp load`` of ``FIRST_QUERY_PLAN`` into ``out``
+    (``--skip-final``: no export). Returns the first request, the mismatches of the stage and the
+    time from the load tool's epoch to the stage start (N4J-GDS: its initial projection)."""
+    out.mkdir(parents=True, exist_ok=False)
+    plan = out / "plan.json"
+    plan.write_text(json.dumps(FIRST_QUERY_PLAN, indent=2) + "\n")
+    argv = ["load", "--arm", arm, "--trace", str(trace), "--plan", str(plan), "--config", str(products.cfg),
+            "--out", str(out), "--skip-final", *products.endpoints(arm), *products.load_options()]
+    r = run_xcomp(tools, argv, out / "load.log")
+    if r.returncode:
+        raise RuntimeError(f"xcomp load exited {r.returncode} ({out.name}/load.log)")
+    summary = json.loads((out / "first.summary.json").read_text())
+    mismatches = sum(int(v.get("mismatch", 0)) for v in summary.get("outcomes", {}).values() if isinstance(v, dict))
+    return {**first_request(out / "first.rec"), "mismatches": mismatches,
+            "epoch_to_stage_s": summary["window"]["start_ns"] / 1e9}
+
+
+def import_observe(tools: Tools, products: Products, camp: Path, odir: Path, system: str, dataset: str,
+                   repetition: int, gate: Any = None) -> Dict[str, Any]:
+    """Run one block I unit (module docstring) and write ``import.json`` and ``observation.json``.
+    A crash or hang fails the unit; a wrong first answer makes it not equivalent; the gate can make
+    it INVALID."""
+    odir.mkdir(parents=True, exist_ok=False)
+    data = camp / "datasets" / dataset
+    trace = camp / "traces" / f"{dataset}.jsonl"
+    arm, procedure = IMPORT_SYSTEMS[system]
+    rec: Dict[str, Any] = {"arm": system, "system_arm": arm, "import_dataset": dataset, "status": "OK",
+                           "invalid_reasons": [], "failed_reason": None, "not_equivalent": False, "stages": []}
+    imp: Dict[str, Any] = {"system": system, "dataset": dataset, "repetition": repetition, "arm": arm,
+                           "procedure": procedure, "load_s": None, "index_s": None, "ready_s": None,
+                           "first_query_s": None, "restart_to_ready_s": None}
+    work = camp / "work" / "obs"
+    rec["gate_waited_s"] = gate.ready(odir.name) if gate else 0.0
+    rec["start_unix"] = time.time()
+    stack: Optional[Stack] = None
+    try:
+        timing, stack = products.import_unit(system, data, work, odir / "logs", trace_header(trace)["markers"])
+        imp.update(timing)
+        first = first_query(tools, products, arm, trace, odir / "load")
+        imp["first_query"] = first
+        if procedure == "gds-projection":
+            imp["load_s"] = imp["ready_s"] = first["epoch_to_stage_s"]
+        if first["outcome"] == "ok" and not first["mismatches"]:
+            imp["first_query_s"] = first["latency_s"]
+        elif first["outcome"] == "mismatch" or first["mismatches"]:
+            rec["not_equivalent"] = True
+        else:
+            raise RuntimeError(f"first query: {first['outcome']}")
+        expected = edge_lines(data)
+        restart_s, stack = products.restart(system, stack, data, work, odir / "logs" / "restart")
+        if procedure == "gds-projection":
+            again = first_query(tools, products, arm, trace, odir / "load-restart")
+            imp["restart_query"] = again
+            restart_s += again["epoch_to_stage_s"]
+            if again["outcome"] == "mismatch" or again["mismatches"]:
+                rec["not_equivalent"] = True
+        imp["restart_to_ready_s"] = restart_s
+        held = products.edges_held(system, work)
+        imp.update(edges_expected=expected, edges_after_restart=held, data_kept=held == expected)
+    except Exception as e:  # noqa: BLE001 - a product crash or hang fails the unit (PLAN 15)
+        rec["status"], rec["failed_reason"] = "FAILED", f"{type(e).__name__}: {e}"
+    finally:
+        rec["end_unix"] = time.time()
+        if stack:
+            rec["stop_codes"] = stack.stop()
+    if gate and rec["status"] == "OK":
+        reasons = gate.assess(rec["start_unix"], rec["end_unix"])
+        if reasons:
+            rec["status"], rec["invalid_reasons"] = "INVALID", reasons
+    (odir / "import.json").write_text(json.dumps(imp, indent=2) + "\n")
+    (odir / "observation.json").write_text(json.dumps(rec, indent=2) + "\n")
+    return rec
+
+
 # ---------------------------------------------------------------- window
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
@@ -1258,9 +1604,20 @@ def validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("window", "dataset"):
         if not isinstance(spec.get(key), str) or not NAME.match(spec[key]):
             raise SystemExit(f"spec: invalid {key} {spec.get(key)!r}")
-    if spec.get("block") not in ("G1", "K", "G2", "G3", "SMOKE"):
+    if spec.get("block") not in ("G1", "K", "G2", "G3", "SMOKE", "I"):
         raise SystemExit(f"spec: invalid block {spec.get('block')!r}")
-    if not spec.get("arms") or any(a not in ARMS for a in spec["arms"]) or set(spec.get("plans", {})) != set(spec["arms"]):
+    if spec["block"] == "I":
+        if not spec.get("arms") or any(a not in IMPORT_SYSTEMS for a in spec["arms"]) or \
+                len(set(spec["arms"])) != len(spec["arms"]) or spec.get("plans", {}):
+            raise SystemExit("spec: block I arms are distinct systems of IMPORT_SYSTEMS, with no plans")
+        datasets = spec.get("datasets")
+        if not isinstance(datasets, list) or not datasets or len(set(datasets)) != len(datasets) or \
+                any(not isinstance(d, str) or not NAME.match(d) for d in datasets):
+            raise SystemExit("spec: block I needs distinct plain dataset names in datasets")
+        rep = spec.get("repetition")
+        if not isinstance(rep, int) or isinstance(rep, bool) or rep < 0:
+            raise SystemExit("spec: block I needs an integer repetition >= 0")
+    elif not spec.get("arms") or any(a not in ARMS for a in spec["arms"]) or set(spec.get("plans", {})) != set(spec["arms"]):
         raise SystemExit("spec: arms must be known arms, each with a plan")
     for key in ("rounds", "seed"):
         if not isinstance(spec.get(key), int) or isinstance(spec.get(key), bool):
@@ -1279,9 +1636,55 @@ def validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     return spec
 
 
+#: Paired rounds a formal window must give each arm (addendum A4): the analyzer's planned rounds
+#: (``analyze_xcomp.PLANNED_ROUNDS``; a test keeps the two equal), each round pairing one
+#: observation of every arm of the window. Blocks absent here (I, SMOKE) have no paired analysis.
+PAIRS_REQUIRED = {"G1": 6, "K": 8, "G2": 8, "G3": 8}
+#: Smallest coverage of the order-statistic interval ``[d(1), d(n)]`` of a median over ``n``
+#: paired rounds, ``1 - 2 * 0.5**n`` (PLAN 11.3, 12.1): 95 %.
+MIN_COVERAGE = 0.95
+
+
+def pairing_preflight(spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Whether a window's schedule can meet the statistical requirement (addendum A4).
+
+    For a formal window of a paired block, the frozen schedule must give each arm at least
+    ``PAIRS_REQUIRED[block]`` rounds in which every arm of the window has an observation, and the
+    interval ``[d(1), d(n)]`` over those ``n`` rounds must cover the median with probability at
+    least ``MIN_COVERAGE``. A window that fails is refused before it starts: observations are
+    paired only inside one window (PLAN 11.2), so a short window can never be classified.
+    Non-formal windows and blocks without pairing (I, SMOKE) are reported as not checked.
+    O(observations) time."""
+    out: Dict[str, Any] = {"window": spec.get("window"), "block": spec.get("block"), "checked": False,
+                           "ok": True}
+    if not spec.get("formal") or spec.get("block") not in PAIRS_REQUIRED:
+        out["reason"] = "not a formal window of a paired block"
+        return out
+    out["checked"] = True
+    required = PAIRS_REQUIRED[spec["block"]]
+    try:
+        order = schedule(spec["block"], spec["arms"], spec["rounds"], spec["seed"])
+    except ValueError as e:
+        out.update(ok=False, problem=f"schedule refused: {e}")
+        return out
+    rounds: Dict[str, set] = {arm: set() for arm in spec["arms"]}
+    for unit in order:
+        rounds[unit["arm"]].add(unit["round"])
+    n = len(set.intersection(*rounds.values())) if rounds else 0
+    coverage = 1 - 2 * 0.5 ** n if n else 0.0
+    out.update(observations=len(order), paired_rounds=n, required=required, coverage=round(coverage, 6))
+    if n < required or coverage < MIN_COVERAGE:
+        out.update(ok=False, problem=f"{n} paired rounds per arm (coverage {coverage:.1%}); the block needs "
+                   f"{required} and at least {MIN_COVERAGE:.0%} coverage (addendum A4)")
+    return out
+
+
 def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     """Run one window (module docstring). Returns the process exit code."""
     spec = validate_spec(spec)
+    check = pairing_preflight(spec)
+    if not check["ok"]:
+        raise SystemExit(f"window {spec['window']} refused before it starts: {check['problem']}")
     max_s = 60 * float(spec.get("max_minutes", 75))
     sys.path.insert(0, str(SCRIPTS))
     import host_memory as hm  # noqa: E402
@@ -1294,16 +1697,22 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
     wdir.mkdir(parents=True, exist_ok=False)
     status, reason, units = "INCOMPLETE", None, []
     plans = {arm: json.loads(confined(camp / p, f"plan of {arm}").read_text()) for arm, p in spec["plans"].items()}
-    order = schedule(spec["block"], spec["arms"], spec["rounds"], spec["seed"])
+    order = import_schedule(spec["arms"], spec["datasets"], spec["repetition"]) if spec["block"] == "I" \
+        else schedule(spec["block"], spec["arms"], spec["rounds"], spec["seed"])
     wj: Dict[str, Any] = {**spec, "order": order, "reference_arm": REFERENCE.get(spec["block"]),
                           "runner_sha256": sha256(Path(__file__)), "xcomp_sha256": sha256(tools.xcomp)}
     procs: List[subprocess.Popen] = []
+    skipped_repeats: List[Dict[str, Any]] = []
+    wj["repeat_rule"] = {"addendum": "A2", "obs_allowance_s": OBS_ALLOWANCE_S,
+                         "close_allowance_s": CLOSE_ALLOWANCE_S, "margin_s": REPEAT_MARGIN_S,
+                         "applies_to": "every block; block I with block_i_unit_s per unit (addendum A6)",
+                         "block_i_unit_s": BLOCK_I_UNIT_S}
     start = time.time()
     retention = spec.get("retention", "all")
     try:
         with HostLock(f"window {name} ({'formal' if spec.get('formal') else 'non-formal'})", name):
             # The shared host tools run in this process (their own code, their own rules).
-            code = hp.main([str(wdir / "preflight"), f"--disk-path={camp}", f"--min-disk-gb={MIN_DISK_GB}",
+            code = hp.main([str(wdir / "preflight"), f"--disk-path={camp}", f"--min-disk-gb={min_disk_gb(spec)}",
                             f"--process-pattern={PROCESS_PATTERN()}"])
             if code:
                 failed = wdir / "preflight" / "PREFLIGHT-FAILED.txt"
@@ -1331,14 +1740,34 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
             retried: set = set()
             while pending:
                 o = pending.pop(0)
+                if o["attempt"]:
+                    # A2: a repeat runs only if the time left covers it, the ordinary observations
+                    # still planned, the closing and the margin; otherwise it is recorded as skipped.
+                    # Block I (addendum A6): each unit is planned at BLOCK_I_UNIT_S.
+                    def cost(u: Dict[str, Any]) -> float:
+                        return unit_cost(spec, plans, u)
+                    decision = repeat_decision(time.time() - start, max_s, cost(o),
+                                               [cost(u) for u in pending if not u["attempt"]])
+                    if not decision["run"]:
+                        skipped_repeats.append({
+                            "arm": o["arm"], "round": o["round"], "position": o["position"], **decision,
+                            "reason": f"repeat skipped (addendum A2): needs {decision['needed_s']:.0f} s, "
+                                      f"{decision['remaining_s']:.0f} s left before the {max_s / 60:.0f}-minute "
+                                      "maximum"})
+                        continue
                 stop = hm.stop_reason()
                 if stop:
                     raise Stop("STOPPED_NONCONFORMING", json.dumps(stop))
                 if free_gb(camp) < FLOOR_DISK_GB:
                     raise Stop("INCOMPLETE", f"free disk {free_gb(camp):.1f} GB below the {FLOOR_DISK_GB} GB floor")
                 odir = wdir / "obs" / f"{o['position']:02d}-{o['arm']}-r{o['round']}{'-a1' if o['attempt'] else ''}"
-                obs = Observation(camp, odir, o["arm"], spec["dataset"], o["round"], arm_plan(plans[o["arm"]], o["arm"], o["round"]))
-                rec = observe(tools, products, obs, gate, retention)
+                if spec["block"] == "I":
+                    rec = import_observe(tools, products, camp, odir, o["arm"], o["dataset"], spec["repetition"], gate)
+                    rec.update(round=o["round"], dataset=spec["dataset"])
+                else:
+                    obs = Observation(camp, odir, o["arm"], spec["dataset"], o["round"],
+                                      arm_plan(plans[o["arm"]], o["arm"], o["round"]))
+                    rec = observe(tools, products, obs, gate, retention)
                 rec.update(window=name, block=spec["block"], position=o["position"], attempt=o["attempt"],
                            formal=bool(spec.get("formal")))
                 (odir / "observation.json").write_text(json.dumps(rec, indent=2) + "\n")
@@ -1368,7 +1797,8 @@ def window(tools: Tools, camp: Path, spec: Dict[str, Any]) -> int:
             code = wc.evaluate(wdir, int(start), int(end) + 1, int(max_s), 0 if status == "COMPLETE" else 1)
             wj["conformity_exit"] = code
             wj["conformity"] = {0: "CONFORMING", 5: "NONCONFORMING", 7: "OVER_MAXIMUM"}.get(code, "UNKNOWN")
-        wj.update(status=status, reason=reason, start_unix=start, end_unix=end, observations=units)
+        wj.update(status=status, reason=reason, start_unix=start, end_unix=end, observations=units,
+                  skipped_repeats=skipped_repeats)
         (wdir / "window.json").write_text(json.dumps(wj, indent=2) + "\n")
     print(json.dumps({"window": name, "status": status, "reason": reason, "observations": len(units)}))
     return 0 if status == "COMPLETE" else 3
@@ -1402,12 +1832,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     o.add_argument("--retention", choices=RETENTIONS, default="all")
     o.add_argument("--knotrel-log", help="Knotrel RUST_LOG override for the non-formal logging A/B (S1)")
     o.add_argument("--dispatch-qos", choices=DISPATCH_QOS, default="default")
+    pf = sub.add_parser("preflight", help="addendum A4: refuse windows that cannot give the paired rounds required")
+    pf.add_argument("--spec", type=Path, required=True, action="append")
     s = sub.add_parser("schedule")
     s.add_argument("--block", required=True)
     s.add_argument("--arms", required=True)
     s.add_argument("--rounds", type=int, required=True)
     s.add_argument("--seed", type=int, required=True)
     a = p.parse_args(argv)
+    if a.cmd == "preflight":
+        results = [pairing_preflight(validate_spec(json.loads(confined(sp, "--spec").read_text()))) for sp in a.spec]
+        for r in results:
+            print(json.dumps(r))
+        return 0 if all(r["ok"] for r in results) else 1
     for key in ("camp", "spec", "plan", "out"):
         if getattr(a, key, None) is not None:
             setattr(a, key, (confined_directory if key == "camp" else confined)(getattr(a, key), f"--{key}"))

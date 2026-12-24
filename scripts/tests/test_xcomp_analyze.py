@@ -38,13 +38,13 @@ def write(path: Path, value: Any) -> None:
 
 def stage_files(obs_dir: Path, raw: str, scale: float, count: int, client_limited: bool,
                 ended_early: bool = False, freshness: Optional[List[float]] = None,
-                censored: int = 0) -> Dict[str, Any]:
+                censored: int = 0, cls: str = "Q+s") -> Dict[str, Any]:
     """Summary, checks and resource entry of one stage; latencies scale with ``scale``,
     throughput with ``1 / scale``, resources with ``scale``."""
     lat = {"count": count, "p50": round(100 * scale), "p95": round(200 * scale),
            "p99": round(400 * scale) if count >= 1000 else "TAIL_LIMITED",
            "p99_descriptive": round(400 * scale), "max": round(900 * scale), "mean": 0.0}
-    classes = {"Q+s": {"latency_us": lat, "per_second": []}}
+    classes = {cls: {"latency_us": lat, "per_second": []}}
     if raw.startswith("U-"):
         classes["batch"] = {"latency_us": dict(lat), "per_second": []}
     summary = {"stage": raw, "kind": "pool",
@@ -53,13 +53,13 @@ def stage_files(obs_dir: Path, raw: str, scale: float, count: int, client_limite
                "requests": 1000, "ok_requests": 990, "ok_update_ops": 10,
                "throughput_ok_per_s": 1000.0 / scale, "update_ops_per_s": 50.0 / scale,
                "offered": 1000, "offered_per_s": 66.7, "retried": 0,
-               "outcomes": {"Q+s": {"ok": 990, "timeout": 10}},
+               "outcomes": {cls: {"ok": 990, "timeout": 10}},
                "classes": classes, "freshness": {"commits": 0, "censored": 0,
                                                  "max_lag_ms": 0.0}}
     write(obs_dir / "load" / f"{raw}.summary.json", summary)
     checks = {"stage": raw, "kind": "pool",
-              "classes": {"Q+s": {"answered": 990, "correct": 980, "wrong": 0, "ambiguous": 0,
-                                  "stale": 10, "unchecked": 0}},
+              "classes": {cls: {"answered": 990, "correct": 980, "wrong": 0, "ambiguous": 0,
+                                "stale": 10, "unchecked": 0}},
               "not_equivalent": False}
     if raw == "U-bridge":
         checks["read_your_writes"] = {"after_cut_us": [50 * scale] * 5,
@@ -121,7 +121,13 @@ class Fixture:
                     spec.get("count", 5000),
                     raw in spec.get("client_limited", ()),
                     ended_early=spec.get("ended_early", False),
-                    freshness=spec.get("freshness"), censored=spec.get("censored", 0))
+                    freshness=spec.get("freshness"), censored=spec.get("censored", 0),
+                    cls=spec.get("cls", "Q+s"))
+            for raw in spec.get("short_stages", ()):
+                # The runner's record of a stage shorter than one sampling interval (A1).
+                resources["stages"][raw] = {"seconds": spec.get("short_seconds", 0.12),
+                                            "samples": spec.get("short_samples", 1),
+                                            "insufficient_samples": True}
             resources["observation"] = {
                 "stack_total_peak_bytes": int(2e9 * spec.get("scale", 1.0)),
                 "stack_rss_peak_bytes": 0, "load_rss_peak_bytes": 0,
@@ -464,6 +470,21 @@ class RulesTest(Base):
         self.assertEqual(result["statements"], [])
         self.assertEqual(result["comparisons"]["paired_cells"], 0)
 
+    def test_superseded_window_is_descriptive_and_apart(self) -> None:
+        # Addendum A4: S4's two-quartet window stays descriptive; the four-quartet rerun is pooled alone.
+        self.fx.window("f-g2-sparse-d4-100000", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
+                       order_for("PG-CTE-U", "K-CF-M", 4), two_arm("PG-CTE-U", "K-CF-M", 2.0, rounds=4))
+        self.fx.window("f-g2-sparse-d4-100000-q4", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
+                       order_for("PG-CTE-U", "K-CF-M"), two_arm("PG-CTE-U", "K-CF-M", 2.0))
+        result = ax.analyze(self.fx.run)
+        old = find(result, "R16", "Q+s", "latency_p50_us", "PG-CTE-U", scope="window:f-g2-sparse-d4-100000")
+        self.assertEqual(old["class"], "SUPERSEDED")
+        new = find(result, "R16", "Q+s", "latency_p50_us", "PG-CTE-U")
+        self.assertEqual((new["class"], new["n"], new["planned"]), ("SLOWER", 8, 8))
+        uses = {w["window"]: w["use"] for w in result["windows"]}
+        self.assertEqual(uses["f-g2-sparse-d4-100000"], "descriptive (SUPERSEDED, addendum A4)")
+        self.assertEqual(uses["f-g2-sparse-d4-100000-q4"], "classified")
+
     def test_runner_form_conformity(self) -> None:
         self.fx.window("g2-sparse", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
                        order_for("PG-CTE-U", "K-CF-M"), two_arm("PG-CTE-U", "K-CF-M", 2.0),
@@ -497,6 +518,106 @@ class RulesTest(Base):
         self.assertEqual(rw["class"], "SLOWER")
         self.assertEqual(find_cell(result, "U-bridge", "-", "rw_after_link_us")
                          ["arms"]["K-CF-M"]["median"], 60.0)
+
+
+class AddendumA1Test(Base):
+    """Addendum A1: a stage shorter than one sampling interval has no resource figures."""
+
+    RESOURCE = set(ax.SHORT_STAGE_METRICS)
+
+    def run_u(self, short: bool, seconds: float = 0.12, samples: int = 1) -> Dict[str, Any]:
+        extra = {"stages": ["U-B16", "U-bridge"]}
+        if short:
+            extra.update(short_stages=["U-bridge"], short_seconds=seconds, short_samples=samples)
+        fx = Fixture(Path(self.tmp.name) / f"{short}-{seconds}-{samples}")
+        fx.window("g2-sparse", "G2", "sparse-d4-100000", ["K-CF-M", "PG-CTE-U"],
+                  order_for("PG-CTE-U", "K-CF-M"),
+                  two_arm("PG-CTE-U", "K-CF-M", 2.0, x=dict(extra), y=dict(extra)))
+        return ax.analyze(fx.run)
+
+    @staticmethod
+    def strip(cell: Dict[str, Any]) -> Dict[str, Any]:
+        """A cell without the client-limit annotations of its rounds (A1 sets them to None)."""
+        text = json.dumps(cell, sort_keys=True)
+        out = json.loads(text)
+        for arm in out.get("arms", {}).values():
+            for r in arm.get("rounds", []):
+                r.pop("client_limited", None)
+                r.pop("client_limited_reason", None)
+        return out
+
+    def test_short_stage_resources_are_not_available_never_zero(self) -> None:
+        result = self.run_u(short=True)
+        for metric in sorted(self.RESOURCE):
+            cell = find_cell(result, "U-bridge", "-", metric)
+            for arm in cell["arms"].values():
+                self.assertIsNone(arm["median"])
+                self.assertEqual(arm["n"], 0)
+                for r in arm["rounds"]:
+                    self.assertIsNone(r["value"])
+                    self.assertEqual(r["reason"], ax.SHORT_STAGE_REASON)
+            for pair in cell["pairs"]:
+                self.assertNotIn(pair["class"], ("SMALLER", "LARGER", "SIMILAR"))
+        lat = find_cell(result, "U-bridge", "batch", "latency_p50_us")
+        for arm in lat["arms"].values():
+            for r in arm["rounds"]:
+                self.assertIsNone(r["client_limited"])
+                self.assertEqual(r["client_limited_reason"], ax.SHORT_STAGE_REASON)
+
+    def test_every_other_metric_is_unchanged(self) -> None:
+        full, short = self.run_u(short=False), self.run_u(short=True)
+        key = lambda c: (c["scope"], c["stage"], c["query_class"], c["metric"])  # noqa: E731
+        a = {key(c): c for c in full["cells"]}
+        b = {key(c): c for c in short["cells"]}
+        # The short stage adds explicit not-available cells for resource keys the full record
+        # carries only when present; nothing else appears or disappears.
+        extra = {("pooled", "U-bridge", "-", m) for m in self.RESOURCE}
+        self.assertEqual(set(a) - extra, set(b) - extra)
+        self.assertTrue(set(b) >= extra)
+        changed = [k for k in a if k not in extra and self.strip(a[k]) != self.strip(b[k])]
+        self.assertEqual(changed, [])
+        self.assertEqual(full["statements"] and len(full["statements"]),
+                         short["statements"] and len(short["statements"]))
+
+    def test_stage_of_one_interval_or_more_with_one_sample_is_not_available(self) -> None:
+        # A3: the sampler's spacing varies, so a stage of 0.2 s or more can hold one sample.
+        for seconds in (ax.SAMPLE_INTERVAL_S, 0.343):
+            result = self.run_u(short=True, seconds=seconds)
+            for metric in sorted(self.RESOURCE):
+                for arm in find_cell(result, "U-bridge", "-", metric)["arms"].values():
+                    self.assertIsNone(arm["median"])
+                    for r in arm["rounds"]:
+                        self.assertIsNone(r["value"])
+                        self.assertEqual(r["reason"], ax.FEW_SAMPLES_REASON)
+            lat = find_cell(result, "U-bridge", "batch", "latency_p50_us")
+            for arm in lat["arms"].values():
+                for r in arm["rounds"]:
+                    self.assertIsNone(r["client_limited"])
+                    self.assertEqual(r["client_limited_reason"], ax.FEW_SAMPLES_REASON)
+
+    def test_a3_keeps_every_other_metric(self) -> None:
+        full, long = self.run_u(short=False), self.run_u(short=True, seconds=0.343)
+        key = lambda c: (c["scope"], c["stage"], c["query_class"], c["metric"])  # noqa: E731
+        a, b = {key(c): c for c in full["cells"]}, {key(c): c for c in long["cells"]}
+        extra = {("pooled", "U-bridge", "-", m) for m in self.RESOURCE}
+        self.assertEqual(set(a) - extra, set(b) - extra)
+        self.assertEqual([k for k in a if k not in extra and self.strip(a[k]) != self.strip(b[k])], [])
+
+    def test_two_samples_or_more_is_still_malformed(self) -> None:
+        for seconds in (0.12, 0.5):
+            with self.assertRaises(ax.MalformedInput):
+                self.run_u(short=True, seconds=seconds, samples=2)
+
+    def test_malformed_sample_count_is_still_rejected(self) -> None:
+        with self.assertRaises(ax.MalformedInput):
+            ax.short_stage({"insufficient_samples": True, "seconds": 0.1, "samples": "1"}, "x")
+        with self.assertRaises(ax.MalformedInput):
+            ax.short_stage({"insufficient_samples": True, "seconds": 0.1, "samples": -1}, "x")
+        self.assertIsNone(ax.short_stage({"client_limited": False}, "x"))
+
+    def test_sampling_interval_matches_the_runner(self) -> None:
+        import run_xcomp_window as rw
+        self.assertEqual(ax.SAMPLE_INTERVAL_S, rw.SAMPLE_S)
 
 
 class BlocksTest(Base):
@@ -619,6 +740,99 @@ class BlocksTest(Base):
         self.assertEqual(row["ready_s"], {"n": 2, "median": 20.5, "range": [20.0, 21.0]})
         self.assertNotIn("interval", row["load_s"])
         self.assertEqual(result["exclusions"][0]["reasons"], ["crash"])
+
+
+class RevisionFiveTest(Base):
+    """r5 rules R5-3 (descriptive tails at 100k), R5-4 (insufficient sample on snap-amazon) and
+    the G1-R block of r4."""
+
+    def g1(self, dataset: str, stages: List[str], count: int = 5000, cls: str = "Q+s",
+           name: str = "g1") -> Dict[str, Any]:
+        obs = []
+        for r in range(1, 7):
+            obs.append({"arm": "K-CF-D", "round": r, "scale": 1.0, "stages": stages,
+                        "count": count, "cls": cls})
+            obs.append({"arm": "N4J-CY", "round": r, "scale": 3.0 + 0.1 * r, "stages": stages,
+                        "count": count, "cls": cls})
+            obs.append({"arm": "PG-CTE", "round": r, "scale": 2.0, "stages": stages,
+                        "count": count, "cls": cls})
+        self.fx.window(name, "G1", dataset, ["K-CF-D", "PG-CTE", "N4J-CY"], G1_ORDER, obs)
+        return ax.analyze(self.fx.run)
+
+    def test_m_stage_tails_at_100k_are_descriptive(self) -> None:
+        result = self.g1("hub-100000", ["M1", "R16"])
+        for metric in ("latency_p95_us", "latency_p99_us"):
+            pair = find(result, "M1", "Q+s", metric, "N4J-CY")
+            self.assertEqual(pair["class"], "TAIL_DESCRIPTIVE")
+            self.assertNotIn("interval_log", pair)
+            arm = find_cell(result, "M1", "Q+s", metric)["arms"]["N4J-CY"]
+            self.assertIn("TAIL_DESCRIPTIVE", arm["flags"])
+            self.assertNotIn("interval", arm)
+            self.assertEqual(arm["sample_n"], {"per_round": [5000] * 6, "total": 30000,
+                                               "min": 5000})
+        # p50 of the M stage, and every tail of a closed-loop stage, keep their class.
+        self.assertEqual(find(result, "M1", "Q+s", "latency_p50_us", "N4J-CY")["class"], "SLOWER")
+        self.assertEqual(find(result, "R16", "Q+s", "latency_p99_us", "N4J-CY")["class"], "SLOWER")
+        statement = [s for s in result["statements"] if s["arm"] == "N4J-CY"][0]
+        self.assertEqual(statement["classes"].get("TAIL_DESCRIPTIVE"), 2)
+
+    def test_small_samples_at_100k_are_tail_limited_and_descriptive(self) -> None:
+        result = self.g1("hub-100000", ["M2"], count=150)
+        pair = find(result, "M2", "Q+s", "latency_p95_us", "N4J-CY")
+        self.assertEqual(pair["class"], "TAIL_LIMITED")
+        self.assertIn("TAIL_DESCRIPTIVE", pair["flags"])
+
+    def test_one_million_and_real_world_tails_keep_the_r3_rules(self) -> None:
+        result = self.g1("hub-1000000", ["M1"])
+        self.assertEqual(find(result, "M1", "Q+s", "latency_p99_us", "N4J-CY")["class"], "SLOWER")
+
+    def test_real_world_graph_is_block_g1_r(self) -> None:
+        self.g1("hub-100000", ["R16"], name="g1-gen")
+        result = self.g1("snap-webgoogle", ["M1"], name="g1-web")
+        blocks = {(w["window"], w["block"]) for w in result["windows"]}
+        self.assertEqual(blocks, {("g1-gen", "G1"), ("g1-web", "G1-R")})
+        self.assertEqual(find_cell(result, "M1", "Q+s", "latency_p99_us", block="G1-R")["dataset"],
+                         "snap-webgoogle")
+        self.assertEqual(find(result, "M1", "Q+s", "latency_p99_us", "N4J-CY")["class"], "SLOWER")
+        self.assertEqual({s["block"] for s in result["statements"]}, {"G1", "G1-R"})
+        self.assertEqual({s["group"] for s in result["statements"]}, {"G1"})
+
+    def test_amazon_negative_class_with_a_small_sample(self) -> None:
+        result = self.g1("snap-amazon", ["M1"], count=150, cls="Q-l>s")
+        for metric in ("latency_p50_us", "latency_p95_us", "latency_p99_us"):
+            pair = find(result, "M1", "Q-l>s", metric, "N4J-CY")
+            self.assertEqual(pair["class"], "INSUFFICIENT_SAMPLE")
+            self.assertNotIn("interval_log", pair)
+        cell = find_cell(result, "M1", "Q-l>s", "latency_p50_us")
+        self.assertEqual(cell["arms"]["N4J-CY"]["median"], 335.0)  # values still published
+        listed = {(c["metric"], tuple(sorted(c["arms"]))) for c in result["insufficient_sample"]}
+        self.assertIn(("latency_p50_us", ("K-CF-D", "N4J-CY", "PG-CTE")), listed)
+        for s in result["statements"]:
+            self.assertFalse(any("Q-l>s" in n for n in s["named_cells"]))
+            self.assertNotIn("INSUFFICIENT_SAMPLE", s["classes"])
+        self.assertIn("Cells with an insufficient sample (R5-4)", ax.markdown(result))
+
+    def test_amazon_rule_needs_a_negative_class_and_a_small_sample(self) -> None:
+        result = self.g1("snap-amazon", ["M1"], count=150)  # Q+s: TAIL_LIMITED, not R5-4
+        self.assertEqual(find(result, "M1", "Q+s", "latency_p50_us", "N4J-CY")["class"], "SLOWER")
+        self.assertEqual(result["insufficient_sample"], [])
+
+    def test_amazon_negative_class_with_enough_requests_is_classed(self) -> None:
+        result = self.g1("snap-amazon", ["M1"], count=5000, cls="Q-l>s")
+        self.assertEqual(find(result, "M1", "Q-l>s", "latency_p50_us", "N4J-CY")["class"], "SLOWER")
+
+    def test_amazon_wrong_answer_still_not_equivalent(self) -> None:
+        obs = []
+        for r in range(1, 7):
+            for arm, scale in (("K-CF-D", 1.0), ("N4J-CY", 3.0), ("PG-CTE", 2.0)):
+                obs.append({"arm": arm, "round": r, "scale": scale, "stages": ["M1"],
+                            "count": 150, "cls": "Q-l>s", "ne": arm == "N4J-CY"})
+        self.fx.window("g1", "G1", "snap-amazon", ["K-CF-D", "PG-CTE", "N4J-CY"], G1_ORDER, obs)
+        result = ax.analyze(self.fx.run)
+        self.assertEqual(find(result, "M1", "Q-l>s", "latency_p50_us", "PG-CTE")["class"],
+                         "INSUFFICIENT_SAMPLE")
+        self.assertEqual(find(result, "M1", "Q-l>s", "latency_p50_us", "N4J-CY")["class"],
+                         "NOT_EQUIVALENT")
 
 
 class CommandLineTest(Base):

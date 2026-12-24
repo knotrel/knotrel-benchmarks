@@ -81,6 +81,14 @@ pub const FLAG_RETRIED: u8 = 1;
 pub const FLAG_TRUE: u8 = 2;
 /// Flag: the record carries an answer.
 pub const FLAG_ANSWER: u8 = 4;
+/// Flag (r5): the request was still in flight at its deadline, so the load tool cancelled it
+/// (outcome `timeout`).
+pub const FLAG_CANCELLED: u8 = 8;
+/// Flag (r5): with [`FLAG_CANCELLED`], the connection was closed instead of reused: the product's
+/// cancel is a close (Knotrel's HTTP), or the request had not ended within the grace period after
+/// the cancel was sent. Without this flag a cancelled request ended within the grace period and its
+/// connection was reused.
+pub const FLAG_CANCEL_CLOSED: u8 = 16;
 
 /// One request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

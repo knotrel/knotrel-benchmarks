@@ -717,41 +717,166 @@ def validate_external(data):
         if c['status'] != 'reported':
             assert 'results' not in c, 'No result before the campaign is reported'
             assert nonempty(c.get('no_results')), 'Say why no result is published'
+        else:
+            validate_external_results(c)
+        if 'paper' in c:
+            validate_external_paper(c)
     return seen
 
 
-def external_table(caption, head, rows):
-    """A wrapping table: one header row, cells escaped."""
-    return ('<div class="table-wrap" role="region" aria-label="Scrollable table"><table class="wrap">'
+def validate_external_results(c):
+    """A reported campaign: a summary in plain words with both directions side by side, cautions, and the
+    canonical report and cell list by commit permalink. Every finding names where Knotrel is ahead AND where
+    the other systems are ahead (or says plainly that they are nowhere ahead), so an unfavourable result is
+    never dropped from the page. The page holds no measured value: numbers stay in the linked report."""
+    assert 'no_results' not in c, 'A reported campaign does not say that no result is published'
+    r = c['results']
+    for key in ('report', 'cells'):
+        assert nonempty(r[key]['label']) and PERMALINK.fullmatch(r[key]['url']), f'Results {key} must be a permalink'
+    assert nonempty(r['statement']) and nonempty(r['approval']), 'Results need a statement and their approval'
+    assert r['findings'], 'Findings required'
+    for f in r['findings']:
+        for key in ('topic', 'knotrel_ahead', 'other_ahead'):
+            assert nonempty(f.get(key)), f'Every finding needs {key}'
+    assert r['cautions'] and all(nonempty(x) for x in r['cautions']), 'Cautions required'
+
+
+#: Which side a highlight of the paper favours. A paper page must show both directions.
+HIGHLIGHTS = {'knotrel': ('Knotrel ahead', 'tone-info'), 'other': ('Another system ahead', 'tone-warn'),
+              'split': ('Split', 'tone-none'), 'level': ('About level', 'tone-none')}
+
+
+def paper_numbers(campaign_id):
+    """The number macros of a paper, as plain text: ``papers/<campaign>/generated/numbers.tex``, which the paper
+    itself reads. The page and the paper therefore cannot show different values."""
+    text = (ROOT / 'papers' / campaign_id / 'generated/numbers.tex').read_text()
+    return {name: value.replace('{,}', ',').replace('\\,', ' ')
+            for name, value in re.findall(r'\\newcommand\{\\(\w+)\}\{(.*)\}', text)}
+
+
+def with_numbers(text, numbers):
+    """Replace each ``{macro}`` with its value from the paper; an unknown name is an error."""
+    names = re.findall(r'\{(\w+)\}', text)
+    assert set(names) <= set(numbers), f'Unknown paper number: {sorted(set(names) - set(numbers))}'
+    return re.sub(r'\{(\w+)\}', lambda m: numbers[m[1]], text)
+
+
+def validate_external_paper(c):
+    """A paper about a reported campaign: its identity, links and highlights in both directions.
+
+    A digit in a highlight must come from the paper's generated numbers or describe the setup (``setup``), so a
+    result is never typed by hand."""
+    assert c['status'] == 'reported', 'A paper page needs a reported campaign'
+    p = c['paper']
+    for key in ('title', 'author', 'disclosure', 'question', 'answer', 'pdf', 'diagnosis', 'advice'):
+        assert nonempty(p.get(key)), f'Paper {key} required'
+    assert re.fullmatch(r'[a-z0-9][a-z0-9.-]*\.pdf', p['pdf']) and (DOCS / 'external' / p['pdf']).is_file(), \
+        'The PDF is a file in docs/external'
+    assert re.fullmatch(r'10\.5281/zenodo\.\d+', p['data_doi']), 'Data DOI required'
+    assert p['arxiv'] is None or re.fullmatch(r'\d{4}\.\d{5}', p['arxiv']), 'arXiv identifier or null'
+    assert p['limits'] and all(nonempty(x) for x in p['limits']), 'Paper limits required'
+    assert {'knotrel', 'other'} <= {h['side'] for h in p['highlights']} <= set(HIGHLIGHTS), \
+        'Highlights show both directions'
+    numbers = paper_numbers(c['id'])
+    for h in p['highlights']:
+        assert nonempty(h['topic']) and nonempty(h['text']), 'A highlight needs a topic and a text'
+        assert '{' in h['text'], 'A highlight takes its numbers from the paper'
+    for text in [p['answer'], p['diagnosis']] + [h['text'] for h in p['highlights']]:
+        with_numbers(text, numbers)
+
+
+def external_paper_page(c):
+    """The paper in short: the question, the answer, highlights in both directions, limits and every link."""
+    p, numbers = c['paper'], paper_numbers(c['id'])
+    source = f'{REPO}/tree/main/papers/{c["id"]}'
+    doi = f'https://doi.org/{p["data_doi"]}'
+    cards = ''.join(
+        f'<article class="card"><span class="verdict {HIGHLIGHTS[h["side"]][1]}">{HIGHLIGHTS[h["side"]][0]}</span>'
+        f'<h3>{esc(h["topic"])}</h3><p>{esc(with_numbers(h["text"], numbers))}</p></article>' for h in p['highlights'])
+    arxiv = (f'<a class="button" href="https://arxiv.org/abs/{p["arxiv"]}">{icon("external")}<span>arXiv</span></a>'
+             if p['arxiv'] else '')
+    body = (f'<p class="eyebrow">EXTERNAL COMPARISON / PAPER</p><h1>{esc(p["question"])}</h1>'
+            f'<p class="lead">{esc(with_numbers(p["answer"], numbers))}</p>'
+            f'<div class="actions"><a class="button primary" href="{esc(p["pdf"])}">{icon("chart")}'
+            f'<span>Read the paper (PDF)</span></a>{arxiv}'
+            f'<a class="button" href="{doi}">{icon("external")}<span>Data on Zenodo</span></a>'
+            f'<a class="button" href="{source}">{icon("external")}<span>LaTeX sources</span></a></div>'
+            f'<p><strong>{esc(p["title"])}</strong><br>{esc(p["author"])}. {esc(p["disclosure"])}</p>'
+            f'<h2>Highlights</h2><div class="grid">{cards}</div>'
+            f'<h2>Why Knotrel fell behind under high mixed load</h2><p>{esc(with_numbers(p["diagnosis"], numbers))}</p>'
+            f'<h2>When to consider each system</h2><p>{esc(p["advice"])}</p>'
+            '<h2>Limits</h2><ul>' + ''.join(f'<li>{esc(x)}</li>' for x in p['limits']) + '</ul>'
+            f'<h2>Check it yourself</h2><ul><li><a href="{esc(c["id"])}.html">Campaign results, cautions and protocol</a>'
+            f'</li><li><a href="{esc(c["results"]["report"]["url"])}">Full campaign report ↗</a>, which is canonical</li>'
+            f'<li><a href="{doi}">Measurement records, with the scripts that recompute the results ↗</a></li>'
+            f'<li><a href="{source}/NUMBERS.md">Source of every number in the paper ↗</a></li></ul>'
+            f'<p class="note">Host: {esc(c["host"])}. The numbers on this page are read from the paper\'s sources.</p>')
+    return page(p['title'], body, '../', 'Competitors')
+
+
+def external_table(caption, head, rows, stack=False):
+    """A wrapping table: one header row, cells escaped. With ``stack``, each row becomes a block on a narrow screen,
+    every cell labelled with its column, so no column has to be scrolled into view."""
+    cls = 'wrap stack' if stack else 'wrap'
+    return (f'<div class="table-wrap" role="region" aria-label="Scrollable table"><table class="{cls}">'
             f'<caption>{esc(caption)}</caption><thead><tr>' + ''.join(f'<th scope="col">{esc(h)}</th>' for h in head)
             + '</tr></thead><tbody>' + ''.join('<tr><th scope="row">' + esc(r[0]) + '</th>'
-                                               + ''.join(f'<td>{esc(x)}</td>' for x in r[1:]) + '</tr>' for r in rows)
+                                               + ''.join(f'<td data-label="{esc(h)}">{esc(x)}</td>'
+                                                         for h, x in zip(head[1:], r[1:])) + '</tr>' for r in rows)
             + '</tbody></table></div>')
 
 
 def external_page(c):
-    """Overview of one external comparison: status, systems, groups and links; no value before its report."""
+    """Overview of one external comparison: status, systems, groups and links; no value before its report.
+
+    Before the report, the dated progress notes are the page's summary. Once the campaign is reported, the results
+    and their cautions come right after the header, and the same notes, unchanged and in order, move to a collapsed
+    "Campaign history" at the end: they describe the campaign as it was on each date, not its outcome."""
     systems = external_table('Systems under test, pinned at freeze.', ('System', 'Version', 'Role', 'Deployment'),
                              [(s['name'], s['version'], s['role'], s['deployment']) for s in c['systems']])
     groups = external_table('Arms are compared only inside their equivalence group.',
                             ('Group', 'Contract', 'Arms'),
                             [(f'{g["id"]} · {g["name"]}', g['contract'], ', '.join(g['arms'])) for g in c['groups']])
-    summary = ''.join(f'<li>{esc(x)}</li>' for x in c['summary'])
-    return page(c['title'],
-                f'<p class="eyebrow">EXTERNAL COMPARISON / {esc(c["status"]).upper()} / NOT A RELEASE COMPARISON</p>'
-                f'<h1>{esc(c["title"])}</h1><p class="lead">{esc(c["scope"])}</p>'
-                f'<p><span class="badge">{esc(c["status"])}</span> {esc(c["approval"])} · '
-                f'<a href="{esc(c["issue_url"])}">Tracking issue ↗</a></p>'
-                f'<p><a class="icon-link" href="{esc(c["id"])}-protocol.html">{icon("measure")}Protocol at a glance '
-                f'{icon("arrow")}</a></p>'
-                f'<h2>Summary</h2><ul>{summary}</ul><h2>Systems</h2>{systems}<h2>Equivalence groups</h2>{groups}'
-                f'<h2>Protocol documents</h2><p>{doc_links(c["protocol"])}</p>'
-                + (f'<p>{doc_links(c["related"])}</p>' if c.get('related') else '')
-                + (f'<div class="empty"><span class="badge">No results</span><h2>No measurements published.</h2>'
-                   f'<p>{esc(c["no_results"])}</p></div>' if c['status'] != 'reported' else '')
-                + f'<p class="note">Host: {esc(c["host"])}. This page summarizes; the linked protocol is canonical. '
-                'External comparisons are kept apart from release qualification and do not change any release '
-                'verdict.</p>', '../', 'Competitors')
+    notes = ''.join(f'<li>{esc(x)}</li>' for x in c['summary'])
+    reported = c['status'] == 'reported'
+    header = (f'<p class="eyebrow">EXTERNAL COMPARISON / {esc(c["status"]).upper()} / NOT A RELEASE COMPARISON</p>'
+              f'<h1>{esc(c["title"])}</h1><p class="lead">{esc(c["scope"])}</p>'
+              f'<p><span class="badge">{esc(c["status"])}</span> {esc(c["approval"])} · '
+              f'<a href="{esc(c["issue_url"])}">Tracking issue ↗</a></p>'
+              f'<p><a class="icon-link" href="{esc(c["id"])}-protocol.html">{icon("measure")}Protocol at a glance '
+              f'{icon("arrow")}</a></p>'
+              + (f'<p><a class="icon-link" href="{esc(c["id"])}-paper.html">{icon("chart")}The paper: highlights and PDF '
+                 f'{icon("arrow")}</a></p>' if c.get('paper') else ''))
+    reference = (f'<h2>Systems</h2>{systems}<h2>Equivalence groups</h2>{groups}'
+                 f'<h2>Protocol documents</h2><p>{doc_links(c["protocol"])}</p>'
+                 + (f'<p>{doc_links(c["related"])}</p>' if c.get('related') else ''))
+    if reported:
+        body = (header + external_results(c) + reference
+                + '<details class="history"><summary>Campaign history: dated progress notes</summary>'
+                '<p class="note">Kept as written on each date, in order. They describe the campaign as it was then, '
+                'and some say that nothing was frozen or measured yet; the results above supersede them.</p>'
+                f'<ul>{notes}</ul></details>')
+    else:
+        body = (header + f'<h2>Summary</h2><ul>{notes}</ul>' + reference
+                + f'<div class="empty"><span class="badge">No results</span><h2>No measurements published.</h2>'
+                f'<p>{esc(c["no_results"])}</p></div>')
+    note = (f'<p class="note">Host: {esc(c["host"])}. This page summarizes; the linked '
+            + ('report' if reported else 'protocol') + ' is canonical. External comparisons are kept apart from '
+            'release qualification and do not change any release verdict.</p>')
+    return page(c['title'], body + note, '../', 'Competitors')
+
+
+def external_results(c):
+    """Results of a reported campaign: the statement, both directions side by side, cautions, the report link."""
+    r = c['results']
+    findings = external_table('Both directions, side by side. Every value, interval and class is in the report.',
+                              ('Topic', 'Where Knotrel is ahead', 'Where Neo4j or PostgreSQL is ahead'),
+                              [(f['topic'], f['knotrel_ahead'], f['other_ahead']) for f in r['findings']], stack=True)
+    cautions = ''.join(f'<li>{esc(x)}</li>' for x in r['cautions'])
+    return (f'<h2>Results</h2><p><span class="badge">reported</span> {esc(r["approval"])}</p>'
+            f'<p class="lead">{esc(r["statement"])}</p>{findings}<h3>Read with these cautions</h3><ul>{cautions}</ul>'
+            f'<p><a class="icon-link" href="{esc(r["report"]["url"])}">{icon("chart")}{esc(r["report"]["label"])} '
+            f'{icon("arrow")}</a></p><p><a href="{esc(r["cells"]["url"])}">{esc(r["cells"]["label"])} ↗</a></p>')
 
 
 def external_protocol_page(c):
@@ -780,15 +905,31 @@ def external_protocol_page(c):
                 'reason.</p>', '../', 'Competitors')
 
 
+def external_state(campaigns):
+    """One sentence for the home page: which external comparisons have a published report."""
+    reported = [c for c in campaigns if c['status'] == 'reported']
+    if not reported:
+        return ' No results are published yet.'
+    links = ', '.join(f'<a href="external/{c["id"]}{"-paper" if c.get("paper") else ""}.html">{esc(c["title"])}</a>'
+                      for c in reported)
+    return f' Published: {links}.'
+
+
 def external_index(campaigns):
     """The External comparisons section: Knotrel against other systems, separate from release reports."""
     if not campaigns:
         body = '<div class="empty"><h2>No external comparison planned yet.</h2></div>'
     else:
-        body = '<div class="grid">' + ''.join(
+        papers = ''.join(
+            f'<section class="callout"><p class="eyebrow">PAPER</p><h2>{esc(c["paper"]["question"])}</h2>'
+            f'<p>{esc(with_numbers(c["paper"]["answer"], paper_numbers(c["id"])))}</p>'
+            f'<a class="icon-link" href="external/{c["id"]}-paper.html">{icon("chart")}Highlights and PDF '
+            f'{icon("arrow")}</a></section>' for c in campaigns if c.get('paper'))
+        body = papers + '<div class="grid">' + ''.join(
             f'<a class="card release" href="external/{c["id"]}.html"><span class="badge">{esc(c["status"])}</span>'
             f'<h3>{esc(c["title"])} <span>{icon("arrow")}</span></h3><p>{esc(c["scope"])}</p>'
-            + ('<p class="note">No measurements published.</p>' if c['status'] != 'reported' else '') + '</a>'
+            + ('<p class="note">No measurements published.</p>' if c['status'] != 'reported'
+               else '<p class="note">Report published.</p>') + '</a>'
             for c in campaigns) + '</div>'
     return page('External comparisons',
                 '<p class="eyebrow">EXTERNAL COMPARISONS</p><h1>Compare the service.<br>Account for the contract.</h1>'
@@ -820,7 +961,7 @@ def generate(data, engines=None, campaigns=None, external=None):
 <section><div class="section-title"><div><p class="eyebrow">RELEASE TRACKER</p><h2>A baseline for every change.</h2></div><a href="releases.html" class="icon-link">All releases {icon("arrow")}</a></div><div class="grid">{cards(releases)}</div><p class="note">The public series starts at 1.0.0 against a frozen 0.9.x reference. Planned reports contain no measurements. Published reports link to their campaign evidence.</p></section>
 <section><p class="eyebrow">THREE VIEWS, ONE WORKLOAD</p><h2>Speed is only part of the story.</h2><div class="grid"><article class="card"><span class="number">01 / LATENCY</span><h3>How long do answers take?</h3><p>p50, p95 and p99 alongside throughput, failures and update visibility.</p></article><article class="card"><span class="number">02 / MEMORY</span><h3>What does the graph cost?</h3><p>Steady and peak memory. Heap and RSS, with process boundaries made explicit.</p></article><article class="card"><span class="number">03 / CPU</span><h3>How much work gets done?</h3><p>CPU time and utilization, interpreted against successful operations and offered load.</p></article></div></section>
 <section><div class="section-title"><div><p class="eyebrow">ENGINE COMPARISONS</p><h2>Same build. Different engines.</h2></div><a href="engines.html" class="icon-link">All engine comparisons {icon("arrow")}</a></div><p>Engines measured on one Knotrel build, separate from the release reports: for example cluster-forest against compact-bfs, ETT and HDT (CF5, candidate 02cba68).</p></section>
-<section class="callout"><p class="eyebrow">EXTERNAL COMPARISONS</p><h2>Same question. Different systems.</h2><p>Knotrel against Neo4j and PostgreSQL on the same datasets and traces, compared only within equal durability and consistency contracts. Freshness, atomicity and full-stack costs are part of the comparison. The first protocol is under review; no results are published.</p><a href="competitors.html" class="icon-link">{icon("compare")}View the external comparisons {icon("arrow")}</a></section>''')
+<section class="callout"><p class="eyebrow">EXTERNAL COMPARISONS</p><h2>Same question. Different systems.</h2><p>Knotrel against Neo4j and PostgreSQL on the same datasets and traces, compared only within equal durability and consistency contracts. Freshness, atomicity and full-stack costs are part of the comparison.{external_state(external['campaigns'])}</p><a href="competitors.html" class="icon-link">{icon("compare")}View the external comparisons {icon("arrow")}</a></section>''')
     outputs['releases.html'] = page('Release explorer', f'<p class="eyebrow">RELEASE EXPLORER</p><h1>Every release.<br>Its own evidence.</h1><p class="lead">Exact references are selected at campaign freeze and remain attached to that report.</p><div class="grid">{cards(releases)}</div><h2>Reference selection</h2><ol><li>Previous patch in the same minor, if available.</li><li>Latest patch of the previous available minor.</li><li>Latest patch of the previous major.</li><li>1.0.0 on the stable longitudinal workload subset.</li></ol><p>Duplicate references are removed. For 1.0.0, use the latest released 0.9.x patch at freeze. Missing or incompatible comparisons are explained, never filled with historical ratios from another environment.</p>', active='Releases')
     for r in releases:
         if r['status'] == 'planned':
@@ -840,6 +981,8 @@ def generate(data, engines=None, campaigns=None, external=None):
     for c in external['campaigns']:
         outputs[f'external/{c["id"]}.html'] = external_page(c)
         outputs[f'external/{c["id"]}-protocol.html'] = external_protocol_page(c)
+        if c.get('paper'):
+            outputs[f'external/{c["id"]}-paper.html'] = external_paper_page(c)
     outputs['methodology.html'] = page('Measurement methodology', '''<p class="eyebrow">METHODOLOGY</p><h1>Numbers need context.</h1><p class="lead">A reproducible comparison connects every estimate to its workload, environment and raw observations.</p><h2>01 / Freeze the experiment</h2><p>Pin candidate and reference revisions, binary hashes, backend, graph traces, seeds, resource budgets, warm-up, run order, sample counts, exclusions and analysis. Exploratory profiling does not enter the formal sample.</p><h2>02 / Compare equivalent work</h2><p>Match graph, lifecycle, visibility and atomicity semantics. Validate with an independent oracle. Measure all required work; classify incompatible arms as NOT_EQUIVALENT.</p><h2>03 / Quantify uncertainty</h2><p>Use independent repeated process runs and balanced or randomized ordering. Report 95% confidence intervals for absolute estimates and changes where supported, with the estimand, method and run count. Preserve paired designs and account for correlated observations.</p><p>A p99 describes a latency tail; its confidence interval describes uncertainty in that estimate. Millions of requests in one process are not millions of independent experiments. Deterministic byte counts need no artificial interval. Missing intervals require an explanation.</p><h2>04 / Interpret the whole system</h2><p>Show latency with successful throughput, errors and offered load; CPU with work completed; memory with process boundaries; feeder responses with freshness. Declare open-loop or closed-loop load and avoid coordinated omission.</p><h2>05 / Preserve unfavorable results</h2><p>Keep failed and invalid runs. Thresholds, multiple-comparison policy and rerun rules are declared in advance. Report practical effect sizes and uncertainty; statistical significance alone is not a regression budget.</p><div class="grid"><article class="card"><h3>PASS / FAIL / REGRESSION</h3><p>Campaign-defined verdicts, not recalculated by this website. A qualifier such as PASS (IMPROVED) is kept as written.</p></article><article class="card"><h3>INCONCLUSIVE / UNRESOLVED / INVALID</h3><p>Insufficient precision (including INCONCLUSIVE_DISCLOSED) or invalid evidence must remain visible.</p></article><article class="card"><h3>NOT_EQUIVALENT</h3><p>A contract mismatch cannot establish a comparative performance claim.</p></article><article class="card"><h3>TIMER_LIMITED / EXCEEDS_BUDGET</h3><p>A timer-limited cell or a disclosure category is listed with its numbers, never converted.</p></article><article class="card"><h3>NOT_RUN / no verdict</h3><p>Unmeasured or nonconforming results show their reason and no numbers.</p></article><article class="card"><h3>Category and status</h3><p>Each row also states its role (decisive, descriptive, disclosure) and whether it completed.</p></article></div><p class="note">An exception records a release decision. It never converts a failed measurement to PASS.</p><h2>Inspect the implementation</h2><p><a href="https://github.com/knotrel/knotrel-benchmarks/blob/main/docs/methodology.md">Harness methodology</a> · <a href="https://github.com/knotrel/knotrel-benchmarks/blob/main/AGENTS.md">Repository measurement rules</a></p>''', active='Methodology')
     outputs['campaigns.html'] = campaigns_index(campaigns['campaigns'], campaigns.get('history', []))
     release_pages = {r['version'] for r in releases}

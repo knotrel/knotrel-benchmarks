@@ -5,6 +5,17 @@ freeze: the results of the S1 checks, the final configurations, the time budget 
 needed. The formal measurements (S2–S6) wait for the maintainer's approval. This package also
 lists the decisions still open, each with a recommendation.
 
+**Revision (2026-12-20, after the maintainer's answer).** The maintainer approved D-CHK, D-PG1M,
+D-P95, D-AMZ and the `.noindex` directory with conditions (protocol r5,
+[`REVISION-r5.md`](../REVISION-r5.md)). Section 5 below is superseded by
+[`DISK-2026-12-20.md`](DISK-2026-12-20.md), which corrects three of its figures:
+- the formal output is about 25–30 GB, not 20 GB;
+- the transient space is under 1 GB, not 8 GB;
+- the 12 GB of S0 data on the host are the S0 inputs, with no other copy, not an archived copy
+  that could be removed.
+
+The text below is unchanged.
+
 Sources:
 - S1 session A of 2026-12-19, summarized here; its raw evidence is on the host;
 - the night run of 2026-12-20 ([NIGHT-2026-12-20.md](NIGHT-2026-12-20.md));

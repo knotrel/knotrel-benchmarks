@@ -15,7 +15,7 @@ use futures_util::StreamExt;
 use serde_json::{Value as Json, json};
 use tokio_postgres::{Client, NoTls, Statement};
 
-use super::bolt::{BoltConn, RunError, Value};
+use super::bolt::{BoltCanceller, BoltConn, RunError, Value};
 use super::http::HttpConn;
 use crate::trace::{Upd, UpdKind};
 
@@ -204,6 +204,46 @@ pub struct PgConn {
     _task: tokio::task::JoinHandle<()>,
 }
 
+/// How a request still in flight at its deadline is cancelled (protocol r5, D-PG1M: one policy,
+/// each product's own mechanism).
+///
+/// - **PostgreSQL:** a protocol cancel request (`CancelRequest` on a separate short connection, as
+///   `pg_cancel_backend` does); the statement ends with SQLSTATE 57014 and the connection stays.
+/// - **Neo4j:** Bolt `RESET` on the same connection, which interrupts the running transaction; the
+///   connection stays.
+/// - **Knotrel:** HTTP/1.1 has no in-band cancel; the client closes the connection, the only cancel
+///   an HTTP/1.1 client has.
+pub enum Canceller {
+    /// PostgreSQL cancel request.
+    Pg(tokio_postgres::CancelToken),
+    /// Bolt `RESET`.
+    Bolt(BoltCanceller),
+    /// Close the connection.
+    Close,
+}
+
+impl Canceller {
+    /// Sends the cancel. Returns `false` if it could not be sent, or if the mechanism is closing
+    /// the connection (the caller then drops it).
+    pub async fn send(&self) -> bool {
+        match self {
+            Canceller::Pg(t) => t.cancel_query(NoTls).await.is_ok(),
+            Canceller::Bolt(b) => b.reset().await.is_ok(),
+            Canceller::Close => false,
+        }
+    }
+}
+
+/// Holds one in-flight query on a GDS generation and releases it on drop, also when the request
+/// future is dropped before it completes.
+struct PinGuard(Arc<Generation>);
+
+impl Drop for PinGuard {
+    fn drop(&mut self) {
+        self.0.inflight.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// An open connection of one adapter.
 pub enum Conn {
     /// Knotrel.
@@ -284,6 +324,15 @@ fn params<const N: usize>(pairs: [(&str, Value); N]) -> BTreeMap<String, Value> 
 }
 
 impl Conn {
+    /// The cancel mechanism for this connection's next request (see [`Canceller`]).
+    pub fn canceller(&self) -> Canceller {
+        match self {
+            Conn::Knotrel(_) => Canceller::Close,
+            Conn::Pg(p) => Canceller::Pg(p.client.cancel_token()),
+            Conn::Neo4j(c, _) => Canceller::Bolt(c.canceller()),
+        }
+    }
+
     /// Opens a connection to `ep` and prepares its statements (untimed setup).
     pub async fn open(ep: &Endpoint, texts: &Texts) -> Result<Self, String> {
         match ep {
@@ -384,20 +433,18 @@ impl Conn {
                     .map_err(|e| ReqError::Error(e.to_string()))
             }
             Conn::Neo4j(c, gens) => {
-                let pinned = gens.as_ref().map(|g| g.pin());
+                let pinned = gens.as_ref().map(|g| PinGuard(g.pin()));
                 let (text, mut p) = match &pinned {
                     Some(g) => (
                         &texts.gds[3],
-                        params([("g", Value::String(g.name.clone()))]),
+                        params([("g", Value::String(g.0.name.clone()))]),
                     ),
                     None => (&texts.cy_query, BTreeMap::new()),
                 };
                 p.insert("a".into(), Value::Int(a as i64));
                 p.insert("b".into(), Value::Int(b as i64));
                 let r = c.run(text, p, Some(MEASURED_TIMEOUT_MS)).await;
-                if let Some(g) = pinned {
-                    g.inflight.fetch_sub(1, Ordering::SeqCst);
-                }
+                drop(pinned);
                 let r = r.map_err(bolt_err)?;
                 match r.records.first().and_then(|row| row.first()) {
                     Some(Value::Bool(x)) => Ok(*x),

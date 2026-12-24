@@ -15,6 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_xcomp_window as rw  # noqa: E402
 
+REPO = Path(__file__).resolve().parents[2]
+
 
 class ScheduleTests(unittest.TestCase):
     def test_g1_is_a_williams_design(self):
@@ -279,6 +281,42 @@ class ResourceTests(unittest.TestCase):
                 self.assertEqual(back, b)
                 self.assertEqual(sums[name], hashlib.sha256(b).hexdigest())
 
+    @unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
+    def test_compress_records_includes_the_final_edge_export(self):
+        with tempfile.TemporaryDirectory() as d:
+            load = Path(d)
+            edges = "".join(f"{i},{i + 1}\n" for i in range(20000)).encode()
+            (load / "final-edges.csv").write_bytes(edges)
+            (load / "M1.rec").write_bytes(b"r" * 1000)
+            (load / "final-sample-answers.jsonl").write_bytes(b"{}\n")  # small, not compressed
+            out = rw.compress_records(load)
+            self.assertEqual(out["compressed"], ["M1.rec", "final-edges.csv"])
+            self.assertFalse((load / "final-edges.csv").exists())
+            self.assertTrue((load / "final-sample-answers.jsonl").exists())
+            sums = dict(reversed(ln.split("  ")) for ln in (load / "records.sha256").read_text().splitlines())
+            self.assertEqual(sums["final-edges.csv"], hashlib.sha256(edges).hexdigest())
+            back = subprocess.run(["zstd", "-dc", str(load / "final-edges.csv.zst")], capture_output=True).stdout
+            self.assertEqual(back, edges)
+
+    @unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
+    def test_compress_records_keeps_a_file_whose_round_trip_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            load = Path(d)
+            (load / "final-edges.csv").write_bytes(b"1,2\n")
+            fake = load / "zstd-broken"
+            fake.write_text("#!/bin/sh\nexit 1\n")
+            fake.chmod(0o755)
+            out = rw.compress_records(load, zstd=str(fake))
+            self.assertEqual(out["kept_uncompressed"], ["final-edges.csv"])
+            self.assertEqual((load / "final-edges.csv").read_bytes(), b"1,2\n")
+            self.assertFalse((load / "final-edges.csv.zst").exists())
+
+    def test_final_check_runs_before_compression(self):
+        # The final check reads final-edges.csv; compression happens only after every check passed.
+        import inspect
+        src = inspect.getsource(rw.checks)
+        self.assertLess(src.index('"final-edges.csv"'), src.index("compress_records(load)"))
+
     def test_short_stage_is_flagged(self):
         res = rw.resources([sample(0.0, 0, 0, 1, 1)], {"R1": (0.0, 1.0)}, pg=False, lateness_p99_us={},
                            open_stages=[])
@@ -329,5 +367,428 @@ class RealDatasetOracleTests(unittest.TestCase):
             self.assertEqual(gen.oracle_dataset, [])
 
 
+
+class PairingPreflightTests(unittest.TestCase):
+    """Addendum A4: a formal window whose schedule cannot give the required paired rounds is
+    refused before it starts."""
+
+    REPO = Path(__file__).resolve().parents[2]
+
+    def spec(self, block, arms, rounds, formal=True):
+        return {"window": "w", "block": block, "arms": arms, "rounds": rounds, "seed": 7, "formal": formal}
+
+    def test_requirement_equals_the_analyzer(self):
+        import analyze_xcomp as ax
+        for block, n in rw.PAIRS_REQUIRED.items():
+            self.assertEqual(ax.PLANNED_ROUNDS[block], n)
+
+    def test_four_quartets_pass(self):
+        for block, arms in (("K", ["K-CF-D", "K-BFS-D"]), ("G2", ["K-CF-M", "PG-CTE-U"]),
+                            ("G3", ["PGK-F", "N4J-GDS"])):
+            r = rw.pairing_preflight(self.spec(block, arms, 16))
+            self.assertTrue(r["ok"], r)
+            self.assertEqual((r["observations"], r["paired_rounds"]), (16, 8))
+            self.assertAlmostEqual(r["coverage"], 0.992188)
+
+    def test_two_quartets_and_one_quartet_fail(self):
+        r = rw.pairing_preflight(self.spec("K", ["K-CF-D", "K-BFS-D"], 8))
+        self.assertFalse(r["ok"])
+        self.assertEqual((r["paired_rounds"], r["coverage"]), (4, 0.875))
+        r = rw.pairing_preflight(self.spec("G3", ["PGK-F", "N4J-GDS"], 4))
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["paired_rounds"], 2)
+
+    def test_g1_six_rounds_pass(self):
+        r = rw.pairing_preflight(self.spec("G1", ["K-CF-D", "PG-CTE", "N4J-CY"], 6))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["paired_rounds"], 6)
+
+    def test_unpaired_or_nonformal_windows_are_not_checked(self):
+        self.assertFalse(rw.pairing_preflight(self.spec("K", ["K-CF-D", "K-BFS-D"], 8, formal=False))["checked"])
+        self.assertFalse(rw.pairing_preflight({"window": "i", "block": "I", "formal": True})["checked"])
+
+    def test_a_refused_schedule_is_a_failure(self):
+        r = rw.pairing_preflight(self.spec("K", ["K-CF-D", "K-BFS-D"], 6))
+        self.assertFalse(r["ok"])
+        self.assertIn("schedule refused", r["problem"])
+
+    def test_window_refuses_before_creating_its_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            camp = Path(tmp)
+            spec = json.loads((self.REPO / "results/ext-connectivity-v1.7.0/freeze-prep/specs/"
+                               "f-k-ring-100000.json").read_text())
+            with self.assertRaises(SystemExit) as e:
+                rw.window(None, camp, spec)
+            self.assertIn("refused before it starts", str(e.exception))
+            self.assertFalse((camp / "windows").exists())
+
+    def test_addendum_specs_pass_and_are_reproducible(self):
+        a4 = self.REPO / "results/ext-connectivity-v1.7.0/addendum-a4"
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, "-I", str(a4 / "make_specs.py"), str(self.REPO), tmp], check=True,
+                           capture_output=True)
+            for f in sorted((Path(tmp) / "specs").iterdir()):
+                self.assertEqual(f.read_bytes(), (a4 / "specs" / f.name).read_bytes(), f.name)
+            self.assertEqual((Path(tmp) / "ORDER-A4.json").read_bytes(), (a4 / "ORDER-A4.json").read_bytes())
+            self.assertEqual((Path(tmp) / "SPECS-A4.sha256").read_bytes(), (a4 / "SPECS-A4.sha256").read_bytes())
+        for f in sorted((a4 / "specs").glob("f-*.json")):
+            self.assertTrue(rw.pairing_preflight(json.loads(f.read_text()))["ok"], f.name)
+
+
+class BlockIDiskThresholdTests(unittest.TestCase):
+    """Addendum A5: block I starts at 30 GB free; every other block keeps 35 GB."""
+
+    def test_thresholds(self):
+        self.assertEqual(rw.min_disk_gb({"block": "I"}), 30.0)
+        for block in ("G1", "K", "G2", "G3", "SMOKE"):
+            self.assertEqual(rw.min_disk_gb({"block": block}), 35.0)
+        self.assertEqual(rw.FLOOR_DISK_GB, 20.0)
+
+    def test_the_window_passes_the_threshold_to_the_preflight(self):
+        source = Path(rw.__file__).read_text()
+        self.assertIn('f"--min-disk-gb={min_disk_gb(spec)}"', source)
+        self.assertNotIn('f"--min-disk-gb={MIN_DISK_GB}"', source)
+
+
+class BlockIAddendumA6Tests(unittest.TestCase):
+    """Addendum A6: PGK-F's import limit in block I only, and block I in the A2 repeat check."""
+
+    def products(self):
+        return rw.Products(rw.Tools(Path("/nonexistent"), Path("/nonexistent/xcomp")), Path("/nonexistent"))
+
+    def test_pgk_f_gets_the_import_limit_only_where_its_image_needs_it(self):
+        p = self.products()
+        limit = "KNOTREL_MAX_IMPORT_BODY_BYTES"
+        for ds in ("sparse-d4-1000000", "hub-1000000"):
+            self.assertEqual(p.knotrel_env("PGK-F", None, ds)[limit], "419430400")
+        for ds in ("sparse-d4-10000", "sparse-d4-100000", "sparse-d16-100000", "ring-100000", "hub-100000",
+                   "fragmented-100000", None):
+            self.assertNotIn(limit, p.knotrel_env("PGK-F", None, ds))
+        for arm in ("K-CF-D", "K-CF-M", "K-BFS-D"):
+            self.assertNotIn(limit, p.knotrel_env(arm, None, "hub-1000000"))
+        self.assertEqual(p.knotrel_env("PGK-F", None, "hub-1000000")["KNOTREL_MODE"], "source_managed")
+
+    def test_the_limit_covers_every_image_over_the_default_with_its_margin(self):
+        rows = [json.loads(ln) for ln in (REPO / "results/ext-connectivity-v1.7.0/addendum-a6/IMAGE-SIZES.jsonl")
+                .read_text().splitlines()]
+        default, value, maximum = 64 * 2**20, 419430400, 512 * 2**20
+        over = {r["dataset"] for r in rows if r["body_bytes_max"] > default}
+        self.assertEqual(over, set(rw.IMPORT_LIMIT_DATASETS))
+        self.assertGreaterEqual(value, 1.5 * max(r["body_bytes_max"] for r in rows))
+        self.assertLessEqual(value, maximum)
+
+    def test_block_i_units_pass_their_dataset_to_knotrel(self):
+        source = Path(rw.__file__).read_text()
+        body = source[source.index("    def import_unit("):source.index("    def edges_held(")]
+        self.assertEqual(body.count("knotrel_start("), 4)
+        self.assertEqual(body.count("import_dataset=dataset.name"), 4)
+        self.assertNotIn("import_dataset", source[:source.index("    def import_unit(")]
+                         .split("    def knotrel_start(")[1].split("    def ")[1])
+
+    def test_block_i_unit_cost(self):
+        spec = {"block": "I"}
+        self.assertEqual(rw.unit_cost(spec, {}, {"arm": "PGK-F", "round": 1}), rw.BLOCK_I_UNIT_S)
+        self.assertEqual(rw.BLOCK_I_UNIT_S, 60.0)
+        plan = {"stages": [{"duration_s": 30}, {"duration_s": 12}]}
+        self.assertEqual(rw.unit_cost({"block": "K"}, {"K-CF-D": plan}, {"arm": "K-CF-D", "round": 1}), 42.0)
+
+    def test_a_late_block_i_repeat_fits_and_an_early_one_does_not(self):
+        cost = rw.BLOCK_I_UNIT_S
+        late = rw.repeat_decision(20 * 60, 75 * 60, cost, [])
+        self.assertTrue(late["run"])
+        self.assertEqual(late["needed_s"], cost + rw.OBS_ALLOWANCE_S + rw.CLOSE_ALLOWANCE_S + rw.REPEAT_MARGIN_S)
+        self.assertEqual(late["needed_s"], 390.0)  # ADDENDUM-A6.md: no ordinary unit left
+        self.assertEqual(rw.repeat_decision(20 * 60, 75 * 60, cost, [cost])["needed_s"], 570.0)  # one left: +180 s
+        early = rw.repeat_decision(5 * 60, 75 * 60, cost, [cost] * 50)
+        self.assertFalse(early["run"])
+
+    def test_the_repeat_loop_no_longer_exempts_block_i(self):
+        source = Path(rw.__file__).read_text()
+        self.assertNotIn('if o["attempt"] and spec["block"] != "I":', source)
+        self.assertIn("return unit_cost(spec, plans, u)", source)
+
+
+class BlockIAddendumA7Tests(unittest.TestCase):
+    """Addendum A7 (approved 2026-12-22): the product's request time limit for PGK-F's 1M imports, and a feeder
+    readiness check that needs Knotrel's barrier."""
+
+    def products(self):
+        return rw.Products(rw.Tools(Path("/nonexistent"), Path("/nonexistent/xcomp")), Path("/nonexistent"))
+
+    def test_request_limit_is_the_default_only_for_pgk_f_1m_block_i_units(self):
+        p = self.products()
+        for ds in ("sparse-d4-1000000", "hub-1000000"):
+            self.assertEqual(p.knotrel_env("PGK-F", None, ds)["KNOTREL_REQUEST_TIMEOUT_MS"], "30000")
+        for ds in ("sparse-d4-100000", "hub-100000", "sparse-d16-100000", None):
+            self.assertEqual(p.knotrel_env("PGK-F", None, ds)["KNOTREL_REQUEST_TIMEOUT_MS"], "2000")
+        for arm in ("K-CF-D", "K-CF-M", "K-BFS-D"):
+            self.assertEqual(p.knotrel_env(arm, None, "hub-1000000")["KNOTREL_REQUEST_TIMEOUT_MS"], "2000")
+
+    def test_feeder_synced_needs_the_barrier(self):
+        ok = {"edge_count": 4, "source_position": "pg1;x", "sync_status": "ready"}
+        self.assertTrue(rw.feeder_synced(ok, 4))
+        # The retest of 2026-12-22: a timed-out import completed in Knotrel, the feeder never caught up.
+        self.assertFalse(rw.feeder_synced(dict(ok, sync_status="catching_up"), 4))
+        self.assertFalse(rw.feeder_synced(dict(ok, sync_status=None), 4))
+        self.assertFalse(rw.feeder_synced(dict(ok, edge_count=3), 4))
+        self.assertFalse(rw.feeder_synced(dict(ok, source_position=""), 4))
+        self.assertFalse(rw.feeder_synced(None, 4))
+
+    def test_the_addenda_approve_the_current_runner_and_import_configuration(self):
+        import xcomp_freeze_record as fr
+        camp = REPO / "results/ext-connectivity-v1.7.0"
+        addenda = json.loads((camp / "FREEZE-ADDENDA.json").read_text())
+        record_sha = hashlib.sha256((camp / "FREEZE.json").read_bytes()).hexdigest()
+        self.assertEqual(fr.check_addenda(addenda, record_sha), [])
+        self.assertEqual(addenda["addenda"][-1]["id"], "A7")
+        runner = "scripts/run_xcomp_window.py"
+        first = next(e for e in addenda["addenda"] if runner in e.get("files", {}))
+        final, applied = fr.addenda_chain(first["files"][runner]["from"], runner, addenda)
+        self.assertEqual(applied[-1], "A7")
+        self.assertEqual(final, hashlib.sha256((REPO / runner).read_bytes()).hexdigest())
+        env = "results/ext-connectivity-v1.7.0/config/knotrel/pgk-f-import.env"
+        self.assertEqual(fr.addenda_new_files(addenda)[env],
+                         (hashlib.sha256((REPO / env).read_bytes()).hexdigest(), "A7"))
+
+    def test_feeder_sync_uses_the_check(self):
+        source = Path(rw.__file__).read_text()
+        body = source[source.index("    def feeder_sync("):source.index("    # -- block I")]
+        self.assertIn("feeder_synced(http_json(\"/v1/stats\"), edges)", body)
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class BlockITests(unittest.TestCase):
+    """Block I (import and cold start): schedule, specification, the first request and one unit with
+    a stand-in for the products. No product is started."""
+
+    SYSTEMS = list(rw.IMPORT_SYSTEMS)
+    DATASETS = ["sparse-d4-10000", "sparse-d4-100000", "sparse-d16-100000", "ring-100000", "hub-100000",
+                "fragmented-100000", "sparse-d4-1000000", "hub-1000000"]
+
+    def test_systems_cover_the_plan(self):
+        self.assertEqual(len(self.SYSTEMS), 7)
+        self.assertEqual({p for _, p in rw.IMPORT_SYSTEMS.values()},
+                         {"pg-load", "neo4j-import", "knotrel-load", "feeder-snapshot", "gds-projection"})
+        for arm, _ in rw.IMPORT_SYSTEMS.values():
+            self.assertIn(arm, rw.ARMS)
+
+    def test_schedule_rotates_systems_per_dataset_and_repetition(self):
+        leads = Counter()
+        for r in range(3):
+            units = rw.import_schedule(self.SYSTEMS, self.DATASETS, r)
+            self.assertEqual(len(units), 56)
+            self.assertEqual([u["position"] for u in units], list(range(56)))
+            for i, ds in enumerate(self.DATASETS):
+                block = [u for u in units if u["dataset"] == ds]
+                self.assertEqual(sorted(u["arm"] for u in block), sorted(self.SYSTEMS))
+                self.assertEqual({u["round"] for u in block}, {i + 1})
+                self.assertEqual(block[0]["arm"], self.SYSTEMS[(r + i) % 7])
+                leads[block[0]["arm"]] += 1
+        self.assertEqual(sum(leads.values()), 24)
+        self.assertLessEqual(max(leads.values()) - min(leads.values()), 1)
+
+    def spec(self, **kw):
+        base = {"window": "f-i-rep1", "block": "I", "dataset": "g1-datasets", "datasets": self.DATASETS,
+                "arms": self.SYSTEMS, "rounds": 1, "repetition": 0, "seed": 0, "plans": {}, "formal": True}
+        base.update(kw)
+        return base
+
+    def test_block_i_spec(self):
+        self.assertEqual(rw.validate_spec(self.spec())["block"], "I")
+        for bad in ({"arms": ["PG-L", "K-CF-D"]}, {"arms": ["PG-L", "PG-L"]}, {"plans": {"PG-L": "p.json"}},
+                    {"datasets": []}, {"datasets": ["../x"]}, {"datasets": ["a", "a"]}, {"repetition": -1},
+                    {"repetition": True}, {"repetition": None}):
+            with self.assertRaises(SystemExit, msg=str(bad)):
+                rw.validate_spec(self.spec(**bad))
+
+    def write_rec(self, path, records):
+        import struct
+        path.write_bytes(rw.REC_MAGIC + b"".join(struct.pack(rw.REC_FORMAT, *r) for r in records))
+
+    def test_first_request_is_the_earliest_intended(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "first.rec"
+            self.write_rec(p, [(1, 0, 0, 0, 5_000_000, 5_000_000, 6_000_000),
+                               (0, 0, 0, 0, 1_000_000, 1_000_000, 3_500_000)])
+            self.assertEqual(rw.first_request(p), {"op": 0, "outcome": "ok", "latency_s": 0.0025})
+            self.write_rec(p, [(0, 5, 0, 0, 0, 0, 10)])
+            self.assertEqual(rw.first_request(p)["outcome"], "mismatch")
+            p.write_bytes(b"nope")
+            with self.assertRaises(ValueError):
+                rw.first_request(p)
+
+
+class FakeStack:
+    def __init__(self):
+        self.info = {}
+        self.stopped = 0
+
+    def stop(self):
+        self.stopped += 1
+        return {"x": 0}
+
+
+class FakeProducts:
+    """Stand-in for ``Products``: fixed timings, a configurable restart and edge count."""
+
+    def __init__(self, held=10, crash=False):
+        self.held, self.crash, self.stacks = held, crash, []
+
+    def import_unit(self, system, data, work, logs, markers):
+        if self.crash:
+            raise RuntimeError("server exited")
+        st = FakeStack()
+        self.stacks.append(st)
+        gds = rw.IMPORT_SYSTEMS[system][1] == "gds-projection"
+        return ({"system": system, "load_s": None if gds else 2.0, "index_s": None if gds else 1.0,
+                 "ready_s": None if gds else 3.5, "server_start_s": 0.4}, st)
+
+    def restart(self, system, st, data, work, logs):
+        st.stop()
+        new = FakeStack()
+        self.stacks.append(new)
+        return 0.75, new
+
+    def edges_held(self, system, work):
+        return self.held
+
+
+class ImportUnitTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.camp = Path(self.tmp.name)
+        (self.camp / "datasets/hub-100000").mkdir(parents=True)
+        (self.camp / "datasets/hub-100000/edges.csv").write_text("".join(f"{i},{i + 1}\n" for i in range(10)))
+        (self.camp / "traces").mkdir()
+        (self.camp / "traces/hub-100000.jsonl").write_text(json.dumps({"markers": [1, 2]}) + "\n")
+        self.answers = []
+        self.saved = rw.first_query
+        rw.first_query = lambda tools, products, arm, trace, out: self.answers.pop(0)
+
+    def tearDown(self):
+        rw.first_query = self.saved
+        self.tmp.cleanup()
+
+    def unit(self, system, products, name="u"):
+        rec = rw.import_observe(None, products, self.camp, self.camp / name, system, "hub-100000", 2)
+        return rec, json.loads((self.camp / name / "import.json").read_text())
+
+    def test_ok_unit_records_every_field(self):
+        self.answers = [{"outcome": "ok", "latency_s": 0.004, "mismatches": 0, "epoch_to_stage_s": 0.1}]
+        products = FakeProducts()
+        rec, imp = self.unit("PG-L", products)
+        self.assertEqual((rec["status"], rec["not_equivalent"]), ("OK", False))
+        self.assertEqual({k: imp[k] for k in ("system", "dataset", "repetition", "load_s", "index_s", "ready_s",
+                                               "first_query_s", "restart_to_ready_s", "data_kept")},
+                         {"system": "PG-L", "dataset": "hub-100000", "repetition": 2, "load_s": 2.0,
+                          "index_s": 1.0, "ready_s": 3.5, "first_query_s": 0.004, "restart_to_ready_s": 0.75,
+                          "data_kept": True})
+        self.assertTrue(all(st.stopped for st in products.stacks))
+
+    def test_standalone_restart_keeps_no_data(self):
+        self.answers = [{"outcome": "ok", "latency_s": 0.001, "mismatches": 0, "epoch_to_stage_s": 0.1}]
+        rec, imp = self.unit("K-M", FakeProducts(held=0))
+        self.assertEqual((rec["status"], imp["edges_after_restart"], imp["data_kept"]), ("OK", 0, False))
+
+    def test_gds_projection_comes_from_the_load_runs(self):
+        self.answers = [{"outcome": "ok", "latency_s": 0.002, "mismatches": 0, "epoch_to_stage_s": 4.0},
+                        {"outcome": "ok", "latency_s": 0.002, "mismatches": 0, "epoch_to_stage_s": 3.0}]
+        rec, imp = self.unit("N4J-GDS", FakeProducts())
+        self.assertEqual((imp["load_s"], imp["ready_s"], imp["restart_to_ready_s"]), (4.0, 4.0, 3.75))
+
+    def test_wrong_first_answer_is_not_equivalent(self):
+        self.answers = [{"outcome": "mismatch", "latency_s": 0.002, "mismatches": 1, "epoch_to_stage_s": 0.1}]
+        rec, imp = self.unit("N4J", FakeProducts())
+        self.assertTrue(rec["not_equivalent"])
+        self.assertIsNone(imp["first_query_s"])
+
+    def test_timeout_and_crash_fail_the_unit(self):
+        self.answers = [{"outcome": "timeout", "latency_s": 2.0, "mismatches": 0, "epoch_to_stage_s": 0.1}]
+        rec, _ = self.unit("K-D", FakeProducts(), "a")
+        self.assertEqual(rec["status"], "FAILED")
+        rec, imp = self.unit("K-D", FakeProducts(crash=True), "b")
+        self.assertEqual((rec["status"], rec["failed_reason"]), ("FAILED", "RuntimeError: server exited"))
+        self.assertIsNone(imp["load_s"])
+
+    def test_the_analyzer_reads_the_units(self):
+        import analyze_xcomp as ax
+        wdir = self.camp / "windows" / "f-i-rep3"
+        units = []
+        for pos, system in enumerate(("PG-L", "K-M")):
+            self.answers = [{"outcome": "ok", "latency_s": 0.003, "mismatches": 0, "epoch_to_stage_s": 0.1}]
+            name = f"{pos:02d}-{system}-r1"
+            rec = rw.import_observe(None, FakeProducts(), self.camp, wdir / "obs" / name, system, "hub-100000", 2)
+            rec.update(round=1, dataset="g1-datasets", window="f-i-rep3", block="I", position=pos, attempt=0,
+                       formal=True)
+            (wdir / "obs" / name / "observation.json").write_text(json.dumps(rec))
+            units.append({"dir": name, "status": rec["status"]})
+        order = [{"arm": s, "round": 1, "position": i} for i, s in enumerate(("PG-L", "K-M"))]
+        (wdir / "window.json").write_text(json.dumps({
+            "window": "f-i-rep3", "block": "I", "dataset": "g1-datasets", "arms": ["PG-L", "K-M"], "order": order,
+            "status": "COMPLETE", "conformity": "CONFORMING", "formal": True, "observations": units}))
+        result = ax.analyze(self.camp)
+        rows = {r["system"]: r for r in result["import"]}
+        self.assertEqual(set(rows), {"PG-L", "K-M"})
+        self.assertEqual(rows["PG-L"]["first_query_s"]["median"], 0.003)
+        self.assertEqual(rows["PG-L"]["dataset"], "hub-100000")
+
+
+class RepeatTimeCheckTests(unittest.TestCase):
+    """Addendum A2: a repeat runs only if the time left covers it, the ordinary observations still
+    planned, the closing allowance and the margin."""
+
+    MAX_S = 75 * 60.0
+    PLAN = {"stages": [{"name": "warmup", "duration_s": 15}, {"name": "R1", "duration_s": 20},
+                       {"name": "U-bridge", "mode": "sequence"}, {"name": "M1", "duration_s": 20}]}
+
+    def needed(self, repeat_s: float, ordinary=()) -> float:
+        return (repeat_s + rw.OBS_ALLOWANCE_S + sum(o + rw.OBS_ALLOWANCE_S for o in ordinary)
+                + rw.CLOSE_ALLOWANCE_S + rw.REPEAT_MARGIN_S)
+
+    def test_planned_seconds_ignore_sequence_stages(self) -> None:
+        self.assertEqual(rw.planned_seconds(self.PLAN), 55.0)
+
+    def test_just_enough_time_runs_the_repeat(self) -> None:
+        elapsed = self.MAX_S - self.needed(165.0)
+        d = rw.repeat_decision(elapsed, self.MAX_S, 165.0, [])
+        self.assertTrue(d["run"])
+        self.assertEqual(d["needed_s"], d["remaining_s"])
+
+    def test_just_short_skips_the_repeat(self) -> None:
+        elapsed = self.MAX_S - self.needed(165.0) + 0.01
+        d = rw.repeat_decision(elapsed, self.MAX_S, 165.0, [])
+        self.assertFalse(d["run"])
+        self.assertLess(d["remaining_s"], d["needed_s"])
+
+    def test_margin_edge(self) -> None:
+        # Time for the repeat and the closing but not for the whole margin: skipped.
+        bare = 165.0 + rw.OBS_ALLOWANCE_S + rw.CLOSE_ALLOWANCE_S
+        self.assertFalse(rw.repeat_decision(self.MAX_S - bare - rw.REPEAT_MARGIN_S + 1.0,
+                                            self.MAX_S, 165.0, [])["run"])
+        self.assertTrue(rw.repeat_decision(self.MAX_S - bare - rw.REPEAT_MARGIN_S,
+                                           self.MAX_S, 165.0, [])["run"])
+
+    def test_ordinary_observations_still_planned_are_counted(self) -> None:
+        elapsed = self.MAX_S - self.needed(165.0)
+        d = rw.repeat_decision(elapsed, self.MAX_S, 165.0, [225.0])
+        self.assertFalse(d["run"])
+        self.assertEqual(d["ordinary_pending"], 1)
+        self.assertTrue(rw.repeat_decision(self.MAX_S - self.needed(165.0, [225.0]),
+                                           self.MAX_S, 165.0, [225.0])["run"])
+
+    def test_past_the_maximum_never_runs(self) -> None:
+        self.assertFalse(rw.repeat_decision(self.MAX_S + 1, self.MAX_S, 0.0, [])["run"])
+
+    def test_allowances_are_fixed_and_positive(self) -> None:
+        for value in (rw.OBS_ALLOWANCE_S, rw.CLOSE_ALLOWANCE_S, rw.REPEAT_MARGIN_S):
+            self.assertIsInstance(value, float)
+            self.assertGreater(value, 0)
+
+    def test_frozen_plans_give_the_expected_cost(self) -> None:
+        specs = Path(__file__).resolve().parents[2] / "results/ext-connectivity-v1.7.0/freeze-prep/specs"
+        k = json.loads((specs / "plan-f-g1-hub-1000000-K-CF-D.json").read_text())
+        pg = json.loads((specs / "plan-f-g1-hub-1000000-PG-CTE.json").read_text())
+        self.assertEqual(rw.planned_seconds(rw.arm_plan(k, "K-CF-D", 0)), 135.0)
+        self.assertEqual(rw.planned_seconds(rw.arm_plan(pg, "PG-CTE", 1)), 180.0)

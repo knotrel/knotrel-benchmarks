@@ -26,8 +26,10 @@ not, so it is meant for the 10k datasets and short functional observations.
 
 ``obs`` re-derives, from the raw records of one observation, every count the Rust oracle wrote in
 ``checks/<stage>.json``: correct, wrong and ambiguous, plus stale where a ``--lag-ms`` bound was
-used. It replays the acknowledged and sent orders with plain BFS, and compares the final export.
-It exits 1 on any disagreement.
+used, and intermediate (protocol r5, PLAN 10.3: an answer that differs from both agreeing states
+but equals a state some valid linearization of the recorded intervals gives; see ``witness``). It
+replays the acknowledged and sent orders with plain BFS, and compares the final export. It exits 1
+on any disagreement.
 
 ``import`` (real-world graphs, protocol revision r4) recomputes an imported dataset from its
 download alone, with Python's own gzip: the strict parse and its counts, the published-count
@@ -272,6 +274,48 @@ def replay_answers(nodes: Sequence[int], edges: Set[Edge], events: List[Tuple[in
     return out
 
 
+WITNESS_MAX_OPTIONAL = 12
+WITNESS_MAX_QUERIES = 2000
+
+Interval = Tuple[int, Optional[int], int, List[Tuple[str, int, int]]]  # sent, done or None, op, updates
+
+
+def witness(nodes: Sequence[int], edges: Set[Edge], intervals: List[Interval], s: int, d: int,
+            a: int, b: int, answer: bool) -> str:
+    """Protocol r5 (PLAN 10.3): ``found`` if a state some linearization admits gives ``answer``.
+
+    The query takes effect at one instant t in (s, d); each update at one instant in (sent, done),
+    or, with an uncertain outcome (done None), after sent or never. For a t: acknowledged updates
+    done before t are in, updates sent after t are out, the others are optional. Included updates
+    apply in acknowledgement order, then optional ones in send order; an invalid sequence is not
+    admissible. No freshness lag is used. Returns ``found``, ``none`` or ``unsearched`` (limit).
+
+    Written apart from the Rust search: the state at each candidate t is rebuilt from the pristine
+    graph, and the candidate instants are the midpoints between every recorded time in (s, d).
+    """
+    if d <= s:
+        return "none"
+    times = sorted({s, d} | {x for iv in intervals for x in (iv[0], iv[1]) if x is not None and s < x < d})
+    unsearched = False
+    for lo, hi in zip(times, times[1:]):
+        t = (lo + hi) / 2
+        must = sorted((iv for iv in intervals if iv[1] is not None and iv[1] < t), key=lambda iv: (iv[1], iv[2]))
+        opt = sorted((iv for iv in intervals if iv[0] < t and (iv[1] is None or iv[1] > t)),
+                     key=lambda iv: (iv[0], iv[2]))
+        if len(opt) > WITNESS_MAX_OPTIONAL:
+            unsearched = True
+            continue
+        for mask in range(1 << len(opt)):
+            g = Adj(nodes, edges)
+            ok = all(g.apply(k, x, y) for iv in must for k, x, y in iv[3])
+            for j, iv in enumerate(opt):
+                if ok and mask >> j & 1:
+                    ok = all(g.apply(k, x, y) for k, x, y in iv[3])
+            if ok and (g.dist(a, b) is not None) == answer:
+                return "found"
+    return "unsearched" if unsearched else "none"
+
+
 def check_obs(dataset: Path, trace: Path, obs: Path) -> Dict[str, Any]:
     nodes, edges, _ = load_dataset(dataset)
     header, stages = load_trace(trace)
@@ -288,7 +332,7 @@ def check_obs(dataset: Path, trace: Path, obs: Path) -> Dict[str, Any]:
         hist: List[Tuple[Dict[str, Any], List[Tuple[int, ...]]]] = []
         if ps["mode"] == "backlog":
             hist.append((stages["L-backlog"][1], records(obs / "load" / "L-backlog.rec")))
-        acked, sent = [], []
+        acked, sent, intervals = [], [], []
         for hops, hrecs in hist + [(ops, recs)]:
             for r in hrecs:
                 o = hops[r[0]]
@@ -299,6 +343,7 @@ def check_obs(dataset: Path, trace: Path, obs: Path) -> Dict[str, Any]:
                     acked.append((r[6], r[0], o["u"]))
                 if outcome in ("ok", "timeout", "mismatch"):
                     sent.append((r[5], r[0], o["u"]))
+                    intervals.append((r[5], r[6] if outcome == "ok" else None, r[0], o["u"]))
         acked.sort(key=lambda x: (x[0], x[1]))
         sent.sort(key=lambda x: (x[0], x[1]))
         at, st = [x[0] for x in acked], [x[0] for x in sent]
@@ -320,6 +365,12 @@ def check_obs(dataset: Path, trace: Path, obs: Path) -> Dict[str, Any]:
         high = replay_answers(nodes, edges, [(x[0], x[2]) for x in sent], highq)
         flat = [q for group in olderq for q in group]
         older_ans = replay_answers(nodes, edges, [(x[0], x[2]) for x in acked], flat) if flat else []
+        suspects = sorted((i for i in range(len(qs)) if low[i] == high[i] and bool(qs[i][0][2] & 2) != high[i]),
+                          key=lambda i: (qs[i][0][5], i))
+        found: Dict[int, str] = {i: "unsearched" for i in suspects[WITNESS_MAX_QUERIES:]}
+        for i in suspects[:WITNESS_MAX_QUERIES]:
+            r, o = qs[i]
+            found[i] = witness(nodes, edges, intervals, r[5], r[6], o["q"][0], o["q"][1], bool(r[2] & 2))
         counts: Dict[str, Counter] = {}
         k = 0
         for i, (r, o) in enumerate(qs):
@@ -332,13 +383,16 @@ def check_obs(dataset: Path, trace: Path, obs: Path) -> Dict[str, Any]:
                 c["ambiguous"] += 1
             elif ans == high[i]:
                 c["correct"] += 1
+            elif found.get(i) == "found":
+                c["intermediate"] += 1
             elif ans in olds:
                 c["stale"] += 1
             else:
                 c["wrong"] += 1
+                c["wrong_unsearched"] += found.get(i) == "unsearched"
         for cls, c in counts.items():
             rust = chk["classes"].get(cls, {})
-            for key in ("answered", "correct", "wrong", "ambiguous", "stale"):
+            for key in ("answered", "correct", "wrong", "ambiguous", "stale", "intermediate", "wrong_unsearched"):
                 if rust.get(key, 0) != c[key]:
                     disagreements.append(f"{name} {cls} {key}: python {c[key]} rust {rust.get(key, 0)}")
         report[name] = {cls: dict(c) for cls, c in counts.items()}

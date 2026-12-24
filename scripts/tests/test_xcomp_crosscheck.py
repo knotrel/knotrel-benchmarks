@@ -33,6 +33,49 @@ class AdjTests(unittest.TestCase):
         self.assertEqual(xc.replay_answers([1, 2, 3], {(1, 2)}, events, qs), [False, True, False])
 
 
+class WitnessTests(unittest.TestCase):
+    """Protocol r5 (PLAN 10.3): the admissible intermediate states, positive and negative."""
+
+    PATH = ([1, 2, 3], {(1, 2), (2, 3)})  # (2, 3) is a bridge
+
+    def w(self, intervals, s, d, a, b, answer, graph=None):
+        nodes, edges = graph or self.PATH
+        return xc.witness(nodes, set(edges), intervals, s, d, a, b, answer)
+
+    def test_the_three_night_answers_are_explained(self):
+        # Cut and restore of the queried bridge, both in flight (recorded times, ns).
+        cut = (136_198_349_084, 136_201_335_875, 0, [("c", 2, 3)])
+        restore = (136_201_336_000, 136_210_367_542, 2, [("l", 2, 3)])
+        for s, d in ((136_199_509_667, 136_204_277_875), (136_200_375_792, 136_204_275_959)):
+            self.assertEqual(self.w([cut, restore], s, d, 2, 3, False), "found")
+        cut = (137_599_472_500, 137_605_306_334, 0, [("c", 2, 3)])
+        restore = (137_605_306_417, 137_611_406_417, 2, [("l", 2, 3)])
+        self.assertEqual(self.w([cut, restore], 137_601_520_500, 137_605_331_917, 3, 2, False), "found")
+
+    def test_states_outside_the_query_interval_are_rejected(self):
+        cut, restore = (10, 20, 0, [("c", 2, 3)]), (21, 30, 2, [("l", 2, 3)])
+        for s, d in ((5, 9), (31, 35), (35, 40)):
+            self.assertEqual(self.w([cut, restore], s, d, 2, 3, False), "none", (s, d))
+        self.assertEqual(self.w([cut, restore], 5, 25, 2, 3, False), "found")
+
+    def test_real_time_order_between_lanes(self):
+        graph = ([1, 2, 3, 4], {(1, 2), (3, 4)})
+        b_cut, a_link, c_cut = (10, 20, 0, [("c", 1, 2)]), (25, 30, 1, [("l", 2, 3)]), (31, 40, 2, [("c", 2, 3)])
+        self.assertEqual(self.w([b_cut, a_link, c_cut], 5, 50, 1, 4, True, graph), "none")
+        b_cut = (10, 26, 0, [("c", 1, 2)])
+        self.assertEqual(self.w([b_cut, a_link, c_cut], 5, 50, 1, 4, True, graph), "found")
+
+    def test_uncertain_updates_only_after_their_send(self):
+        cut = (50, None, 0, [("c", 2, 3)])
+        self.assertEqual(self.w([cut], 10, 40, 2, 3, False), "none")
+        self.assertEqual(self.w([cut], 60, 70, 2, 3, False), "found")
+
+    def test_limit_leaves_the_answer_unsearched(self):
+        nodes = list(range(1, 31))
+        links = [(1, None, k, [("l", 5 + 2 * k, 6 + 2 * k)]) for k in range(13)]
+        self.assertEqual(self.w(links, 10, 20, 1, 4, True, (nodes, set())), "unsearched")
+
+
 class RealGraphTests(unittest.TestCase):
     """Real-world graphs (r4): the Python statistics, and the Rust import checked end to end."""
 
