@@ -265,7 +265,7 @@ pub fn run(config: LoadConfig) -> Result<(), String> {
         if let Some(request) = request.as_mut() {
             writeln!(
                 request,
-                "kind,graph,t_start_ns,lat_ns,status,class,node,hops,moving,moving_wait_ns,unavailable,resends,unreachable,version,measured"
+                "kind,graph,t_start_ns,lat_ns,status,class,node,hops,moving,moving_wait_ns,unavailable,resends,unreachable,version,measured,target"
             )?;
         }
         for line in receiver {
@@ -577,7 +577,7 @@ async fn worker_loop(
             }
         }
         let _ = sender.send(Line::Request(format!(
-            "{kind},{graph},{t_send_ns},{lat},{},{},{},{},{},{},{},{},{},{},{}",
+            "{kind},{graph},{t_send_ns},{lat},{},{},{},{},{},{},{},{},{},{},{},{}",
             outcome.status,
             final_class.replace(',', ";"),
             outcome.node.map(|n| n as i64).unwrap_or(-1),
@@ -589,6 +589,7 @@ async fn worker_loop(
             outcome.unreachable,
             outcome.version.map(|v| v.to_string()).unwrap_or_default(),
             u8::from(measured),
+            outcome.last_target.map(|n| n as i64).unwrap_or(-1),
         )));
         if measured {
             let stats = report.kind_stats.entry(kind).or_default();

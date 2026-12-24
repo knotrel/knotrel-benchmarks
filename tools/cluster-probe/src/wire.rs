@@ -234,6 +234,9 @@ pub struct Outcome {
     pub class: String,
     /// The index of the node that gave the final answer, if any.
     pub node: Option<usize>,
+    /// The index of the node of the call's last attempt, answered or not: for a call that
+    /// ended without an answer, the node it could not reach.
+    pub last_target: Option<usize>,
     /// Owner hints followed.
     pub hops: u32,
     /// `503 graph_moving` answers met.
@@ -315,6 +318,7 @@ impl Router {
             status: 0,
             class: String::new(),
             node: None,
+            last_target: None,
             hops: 0,
             moving: 0,
             moving_wait_ns: 0,
@@ -349,6 +353,7 @@ impl Router {
                     return outcome;
                 }
                 let origin = self.nodes[target].clone();
+                outcome.last_target = Some(target);
                 let t0 = Instant::now();
                 let answer = match self
                     .connections

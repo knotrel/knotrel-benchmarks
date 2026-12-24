@@ -47,7 +47,7 @@ class FaultPlans(unittest.TestCase):
         self.assertIn("partition", f7)
         self.assertEqual(l4.fault_plan("F9", 7)[0]["candidates"], ["n4", "n5"])
         with self.assertRaises(ValueError):
-            l4.fault_plan("F10", 1)
+            l4.fault_plan("F12", 1)
 
     def test_print_plan_needs_no_binaries(self):
         args = l4.parse(["--print-plan", "--scenario", "F2", "--seed", "3"])
@@ -183,5 +183,82 @@ class L6(unittest.TestCase):
         self.assertIsNone(l6.check_args(ns(path="rollback", interrupt="rollback", seed=1)))
 
 
+class ImportHelpers(unittest.TestCase):
+    def setUp(self):
+        import l2q_import
+        self.imp = l2q_import
+
+    def test_body_lines(self):
+        self.assertEqual(self.imp.body_lines(2, [(0, 1)]), [b'["0"]\n', b'["1"]\n', b'["0","1"]\n'])
+
+    def test_parse_answer(self):
+        raw = (b"HTTP/1.1 201 Created\r\ncontent-type: application/json\r\n"
+               b"content-length: 20\r\n\r\n{\"node_count\":3}")
+        self.assertEqual(self.imp.parse_answer(raw), (201, {"node_count": 3}))
+        chunked = (b"HTTP/1.1 503 Service Unavailable\r\ntransfer-encoding: chunked\r\n\r\n"
+                   b"5\r\n{\"cod\r\n13\r\ne\":\"graph_moving\"}\r\n0\r\n\r\n")
+        self.assertEqual(self.imp.parse_answer(chunked), (503, {"code": "graph_moving"}))
+        self.assertEqual(self.imp.parse_answer(b""), (0, None))
+
+    def test_staging_ms_from_log(self):
+        log = ('2026-12-24T10:00:00Z  INFO knotrel_server::bulk: durable graph published by '
+               'import event="graph_imported" graph_id="g_ab12" node_count=3 edge_count=2 '
+               'position=5 staging_ms=17 duration_ms=40\n')
+        self.assertEqual(self.imp.staging_ms(log, "g_ab12"), 17)
+        self.assertIsNone(self.imp.staging_ms(log, "g_other"))
+        self.assertFalse(self.imp.imported("", "g_ab12"))
+
+
+class F10Plan(unittest.TestCase):
+    def test_f10_schedule(self):
+        import run_l2q_l4 as l4
+        plan = l4.fault_plan("F10", 1801)
+        self.assertEqual([s["action"] for s in plan],
+                         ["import", "import-moving", "import-kill", "import-kill", "import-kill",
+                          "import-excluded"])
+        self.assertEqual([s.get("phase") for s in plan if s["action"] == "import-kill"],
+                         ["upload", "staging", "after-swap"])
+        self.assertEqual(plan, l4.fault_plan("F10", 1801))
+        self.assertEqual(len({s["slot"] for s in plan}), l4.IMPORT_SLOTS)
+
+    def test_import_kill_window(self):
+        import run_l2q_l4 as l4
+        faults = [{"action": "import-kill", "node": "n2", "t_kill_ns": 10, "t_back_ns": 20,
+                   "t_end_ns": 30},
+                  {"action": "import-kill", "node": "n3", "t_end_ns": 40}]
+        self.assertEqual(l4.fault_windows(faults),
+                         [{"fault": "import-kill", "node": "n2", "start_ns": 10, "end_ns": 20}])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+class FaultWindows(unittest.TestCase):
+    def test_windows_come_from_recorded_events(self):
+        faults = [
+            {"action": "kill-node", "node": "n2", "t_kill_ns": 10, "t_back_ns": 40, "t_end_ns": 50},
+            {"action": "pause-node", "node": "n3", "t_pause_ns": 60, "t_resume_ns": 75},
+            {"action": "exclude-and-adopt", "node": "n1", "t_exclude_start_ns": 80,
+             "t_segment_end_ns": 95},
+            {"action": "adoption-race", "node": "n2", "t_kill_ns": 100, "t_segment_end_ns": 130},
+            {"action": "leader-move", "t_start_ns": 1, "t_end_ns": 2},
+        ]
+        self.assertEqual([(w["fault"], w["node"], w["start_ns"], w["end_ns"])
+                          for w in l4.fault_windows(faults)],
+                         [("kill-node", "n2", 10, 40), ("pause-node", "n3", 60, 75),
+                          ("exclude-and-adopt", "n1", 80, 95), ("adoption-race", "n2", 100, 130)])
+
+    def test_transport_calls_carry_the_last_attempted_node(self):
+        header = ("kind,graph,t_start_ns,lat_ns,status,class,node,hops,moving,moving_wait_ns,"
+                  "unavailable,resends,unreachable,version,measured,target")
+        rows = ["write,0,100,50,200,200,1,0,0,0,0,0,0,7,1,1",
+                "write,1,200,30,0,transport:reset,-1,0,0,0,0,1,0,,1,2",
+                "read,2,300,10,0,deadline after transport:timeout,-1,0,0,0,0,0,0,,1,-1",
+                "read,0,400,10,0,deadline after 503 graph_moving,-1,0,1,0,0,0,0,,1,0"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requests.csv"
+            path.write_text(header + "\n" + "\n".join(rows) + "\n")
+            calls = l4.transport_calls(path, ["n1", "n2", "n3"])
+        self.assertEqual([(c["node"], c["t_start_ns"], c["t_end_ns"]) for c in calls],
+                         [("n3", 200, 230), (None, 300, 310)])
+

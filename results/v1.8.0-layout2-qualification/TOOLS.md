@@ -45,7 +45,7 @@ KNOTREL_TEST_L2_REPLAY_SEEDS=125 cargo test -p knotrel-cluster --locked --lib \
 
 ## L4: three nodes under load, with faults
 
-`scripts/run_l2q_l4.py`, oracle in `scripts/l2q_oracle.py` (gates G1 to G7). One run is one
+`scripts/run_l2q_l4.py`, oracle in `scripts/l2q_oracle.py` (gates G1 to G8). One run is one
 observation: one scenario, one seed, one etcd version, on a fresh cluster.
 
 ```bash
@@ -86,9 +86,16 @@ What the oracle reads, and how it decides:
   0 and prints `excluded: complete`, the node acknowledges nothing after that, and reports
   `excluded`; the node is then stopped and its data copied to `n4`.
 - **G5**: every answer of the whole load, intermediate ones included, is in the plan's
-  list. `deadline after <answer>` counts as that answer; a call that ended with no HTTP
-  answer (`transport…`, `unreachable…`) is `transport`. With `--g5-amendment A1`,
-  `503 commit_unconfirmed` and `transport` are accepted and listed apart.
+  list. `deadline after <answer>` counts as that answer. Amendment A1 (plan section 11,
+  approved 2026-12-24, the default; `--g5-amendment none` judges the plan as first approved)
+  also accepts `503 commit_unconfirmed`, and a call that ended with no HTTP answer
+  (`transport…`, `unreachable…`) only when its last attempt went to the node the scenario
+  killed, paused or excluded and the call meets that fault's window. The windows come from
+  the recorded fault events (F5: kill to the restarted node's first `/health` 200; F6:
+  `SIGSTOP` to `SIGCONT`; F8: start of `cluster exclude` to the end of the load segment
+  that still sends to the node; F9: kill to the end of that segment). The calls are read one
+  by one from the request log, whose `target` column names the node of each call's last
+  attempt; both accepted classes are listed apart in `gates.json`.
 - **G6**: sampled while the load still runs after the last fault heals.
 - **G7** (F8): for every graph of the excluded node, `assign-adoption` exits 0, `adopt`
   answers 200, the catalog names `n4` as owner and claim holder at a higher epoch, and the
@@ -96,6 +103,49 @@ What the oracle reads, and how it decides:
   `assign-adoption` runs for one graph name `n4` and `n5` at the same time, then both adopt
   at the same time: exactly one answers 200, the other 409 `adoption_not_assigned`, and the
   catalog names the winner as owner and claim holder.
+
+### F10: bulk import (amendment A1)
+
+`--scenario F10` (plan section 11, A1.2), written against the import route as merged on
+knotrel's main branch (commit `cf10a0a`, `POST /v1/graphs/{graph_id}/import`, ADR 0048). Six
+more durable graphs, never written and outside the load, each receive the same graph as the
+load's (the profile's node count, seed 5,000,001), one node or edge per line, sent with
+chunked encoding by `scripts/l2q_import.py`:
+
+| Step | What happens | Accepted answers | Expected state after |
+| --- | --- | --- | --- |
+| `import` | sent to a node that does not own the graph, then to its owner | 421 `graph_not_owned` naming the owner; then 201 with the import's counts | complete |
+| `import-moving` | the owner moves the graph; once the catalog shows the move, the import goes to the owner | 503 `graph_moving` | empty |
+| `import-kill`, `upload` | the owner is killed (`SIGKILL`) after a seeded fraction (20 to 80 %) of the lines, restarted after 5 s | none (the connection breaks) | empty at the first read after the restart, then sent again |
+| `import-kill`, `staging` | the owner is killed after the last byte, half the staging time of the first import later, before it answers | none, or 201 | after a 201: complete; with no answer: empty or complete, sent again if empty |
+| `import-kill`, `after-swap` | the owner is killed right after its 201 | 201 | complete |
+| `import-excluded` | `n4` joins, creates the sixth graph, is excluded, then receives its import | any refusal (400 or above) | no node publishes it |
+
+`import-samples.jsonl` holds the imported graphs' stats read on their owner every 100 ms;
+`imports.json` records each step with its answers. The gates:
+
+- **G8** (all or nothing), in `l2q_oracle.g8`:
+  - no read shows a position other than 0 or nodes plus edges, or counts other than the
+    empty or the complete graph;
+  - every answer is accepted for its step, and every state after a step is the expected one;
+  - the first read after a restart is empty after a cut upload, complete after a 201
+    (staging or after the swap), and either after a staging kill with no answer. A 201
+    followed by an empty graph is a lost import and fails, whatever a resend shows; the
+    driver resends only when no 201 came;
+  - the graph never goes back to empty: once a 201 or a complete read was answered, a read
+    sent later at position 0 fails. Every read records its send and answer times, so two
+    overlapping reads are not compared;
+  - a state after a restart that could not be read, or a read without its times, is
+    inconclusive, even if a later read succeeds.
+- **G1**: every imported graph expected complete has the import's counts, its position, and
+  the same 2,000 seeded `connected` answers as L4's graphs, on its owner.
+- **G2**: every 201 counts as a write acknowledged at the import's position.
+- **G5**: the kill windows of `import-kill` are counted like F5's.
+
+A step that did not test its case (a 201 while the graph moves because the move had not
+opened, a staging kill that came after the answer, an excluded node that did not own the
+graph) makes the observation inconclusive (`faults applied`), never a pass; it never lowers
+a G8 fail.
 
 ## L5: a compromised node's credentials
 

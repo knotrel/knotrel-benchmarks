@@ -2,8 +2,8 @@
 
 **Status: APPROVED, 2026-12-24, not frozen.** Drafted 2026-12-20 for
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
-approved as written by the maintainer on 2026-12-24 (section 10). Nothing has been
-collected. The smoke, the freeze and each collection window still need their own
+approved as written by the maintainer on 2026-12-24 (section 10), then amended by
+amendment A1 of 2026-12-24 (section 11). Nothing has been collected. The smoke, the freeze and each collection window still need their own
 go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
 labelled with its source; none is a result.
 
@@ -19,7 +19,7 @@ consistency contract.
   three-member etcd **3.5 and 3.6**, with fault injection, under client load, and
   through the upgrade from layout 1 written by v1.7.0.
 - Ten blocks, L0 to L9. Every gate is declared below before any collection.
-- About **7.8 h of collection**, cap **9.5 h**, in **six windows of at most 90 min**,
+- About **8.2 h of collection** with amendment A1's scenario F10, cap **9.5 h** (unchanged), in **six windows of at most 90 min**,
   on any days before the gate deadline of 2027-01-21 (section 7).
 - About **14 GB peak** extra disk, start threshold **30 GB free**, stop floor **15 GB**
   (section 8).
@@ -166,7 +166,9 @@ and the `knotrel_cluster_*` metrics of every node every second; the cluster audi
   `/ready/cluster` and `knotrel_cluster_excluded 1`.
 - **G5, allowed answers only:** during a fault, only 200, 421 (`graph_not_owned`,
   `wrong_node`), `503 graph_moving`, `503 graph_owner_unavailable` and
-  `503 cluster_unavailable`; any other answer is listed.
+  `503 cluster_unavailable`; any other answer is listed. Amended by A1 (section 11):
+  `503 commit_unconfirmed`, and a call with no HTTP answer from the faulted node during
+  its fault, are also accepted and listed apart.
 - **G6, progress (P5):** within 30 s of the last fault healing, every graph answers an
   owner-only read 200 on its owner and every node not excluded is ready.
 - **G7, adoption:** in F8, every adopted graph is owned by `n4` at a higher epoch and
@@ -291,7 +293,8 @@ Estimates; sources in brackets.
 | L7 | | 15 min |
 | L8 | 10 min | 20 min |
 | L9 and setup between blocks | | 20 min |
-| **Collection** | | **about 7.8 h** (470 min) |
+| L4 F10 (amendment A1), 2 seeds × 5 min | 10 min | 20 min |
+| **Collection** | | **about 8.2 h** (490 min) |
 
 Six windows of at most 90 min (W1: L1; W2: L2 and L3; W3 and W4: L4, one version each;
 W5: L6; W6: L5, L7, L8 and any repetition). **Cap: 9.5 h.** If the projected total passes the cap,
@@ -345,3 +348,127 @@ change any of them before the freeze (section 9, step 4):
   until the maintainer decides, even without data loss.
 - D4, campaign page: this campaign has a page of its own on the benchmark site, apart
   from the v1.8.0 release qualification.
+
+## 11. Amendment A1 (2026-12-24)
+
+**Approved by the maintainer on 2026-12-24**, in the release session for 1.8.0. The
+question asked was "Approvi queste due modifiche al piano di qualifica della 1.8.0?",
+about two proposals: (1) accepting the documented "write not confirmed" error and a
+node's missing answer, the latter only for the node the test killed, paused or excluded
+and only at that moment, both counted apart in every result; (2) one more scenario for the
+bulk import, where the node is killed during the import and the graph must stay empty or
+complete, never half. Answer: "Approvo entrambe". The approval does not cover the smoke, the
+freeze or any collection window.
+
+### A1.1 G5: two more classes, listed apart (approved)
+
+G5 also accepts:
+
+- **`503 commit_unconfirmed`**: the documented answer of an owner that lost its lease after
+  applying a write (the outcome is unknown; the client retries with the same
+  Idempotency-Key). An exclusion that catches a write in flight (F8) produces it.
+- **A call that ended without an HTTP answer** (connection refused or reset, timeout, or the
+  client's deadline after one of these), **only** when the call's last attempt went to the
+  node the scenario took away, and the call's interval (from its start to its end, as the
+  request log records them) meets that fault's window. The windows come from recorded
+  events:
+
+  | Scenario | Node | Window starts | Window ends |
+  | --- | --- | --- | --- |
+  | F5 | the killed node | the `SIGKILL` | the restarted node's first `GET /health` 200 |
+  | F6 | the paused node | the `SIGSTOP` | the `SIGCONT` |
+  | F8 | the excluded node | the start of `cluster exclude` | the end of the load segment that still sends to it (the next segment leaves it out) |
+  | F9 | the lost owner | the `SIGKILL` | the end of the load segment that still sends to it |
+
+  No other scenario has a window. A call with no answer from any other node, outside its
+  window, or with no recorded node, fails G5. `cluster-probe` records the node of each call's
+  last attempt (request log column `target`) for this.
+
+Every G5 verdict lists the accepted `503 commit_unconfirmed` answers and the accepted calls
+without an answer (by fault and node) apart from the other answers. D3 still applies: a G5
+failure blocks layout 2 until the maintainer decides.
+
+### A1.2 Scenario F10: bulk import (approved)
+
+The bulk import of an empty durable graph ([ADR 0048](https://github.com/knotrel/knotrel/blob/5e08b1bbaf54eddfdc14cb9ec497c66d8b59675c/docs/architecture/0048-bulk-import-of-durable-graphs.md))
+ships in 1.8.0 and runs on the graph's owner in cluster mode. F10 runs with L4's setup and
+load, 2 seeds per etcd version:
+
+- an import of a 10,000-node graph into an empty durable graph through its owner; the same
+  request to a non-owner answers 421 with the owner;
+- an import started while the graph moves is refused (`503 graph_moving`) and changes
+  nothing;
+- the owner killed (`SIGKILL`) during the upload, during staging and after the swap: after
+  the restart the graph is empty (commit position 0) or complete (position = nodes +
+  edges), never partial; a client that got no answer and reads position 0 can send it again;
+- an import sent to an excluded node is refused.
+
+Gates: G1 for the imported graph (its state and 2,000 `connected` answers against the
+imported edge list), G2 and G5 as for writes, and **G8, all or nothing**: no read of the
+graph, at any time, returns a commit position other than 0 or the complete one. The commands
+are `run_l2q_l4.py --scenario F10` ([TOOLS.md](TOOLS.md#f10-bulk-import-amendment-a1)),
+written against the import route as merged on knotrel's main branch (commit `cf10a0a`).
+
+**Time:** about 20 more minutes of collection (2 seeds × 2 versions × about 5 min). The total
+becomes about 8.2 h (490 min), within the unchanged **cap of 9.5 h** (section 7).
+
+### A1.3 Clarifications (not separately approved)
+
+The tools (`TOOLS.md`) read the gates as below. These clarifications were not put to the
+maintainer one by one; they are shown again with the freeze request, and the maintainer may
+change any of them before the freeze.
+
+- **G1:** commit positions count only operations that change the graph (the server's rule).
+  Writes whose outcome stayed unknown are tried as applied or not, at most 4,096
+  combinations per graph; PASS only when one complete replay matches the graph, with every
+  acknowledged batch in every replay. More combinations: INCONCLUSIVE, never PASS.
+- **G2:** (a) a batch sent after another was acknowledged has a higher commit position, or
+  the same one when it changed nothing; (b) a change of writer needs the new writer's claim
+  at a higher epoch in between. Claims are read from the nodes' audit records (`claim`,
+  `create`, `adoption`, `move_takeover`, outcome `applied`), on the same clock as the
+  acknowledgments, not from the 100 ms catalog polls. A claim logged up to 50 ms after the
+  acknowledgment makes G2 INCONCLUSIVE, never PASS.
+- **G3:** monotonic per answering node (two nodes may read the catalog at different
+  revisions).
+- **G4:** in F6, judged against the paused node's own claim records; a write sent before the
+  pause and answered after it is listed apart, not failed (it may have been applied while
+  the lease was valid). In F8, `cluster exclude` must also exit 0 and print
+  `excluded: complete`; the excluded node is then stopped before its data is copied to `n4`,
+  so G4 covers it from the exclusion to that point.
+- **G5:** judged over the whole load, which includes every fault. `deadline after <answer>`
+  counts as that answer; `421 graph_not_owned (hint not followed)` as
+  `421 graph_not_owned`; a malformed 200 is not allowed.
+- **G6:** sampled during healing, while the load still runs.
+- **G7:** in F8, every adoption's `assign-adoption` exits 0, its `adopt` answers 200, and the
+  catalog names `n4` as owner and claim holder. In F9, a fifth node `n5` is provisioned as
+  the second candidate; the lost owner's lease is waited out (11.1 s), both
+  `assign-adoption` runs start together, then both candidates adopt together. "Exactly one
+  holds the assignment" is judged by the adopts: exactly one answers 200, the other 409
+  `adoption_not_assigned`, and the catalog names the winner (a second `assign-adoption` may
+  re-assign rather than refuse).
+- **G8 (F10):** besides "no read other than 0 or the complete one", read with its counts:
+  (a) the first read after a restart must be empty after a cut upload, complete after a 201
+  (staging or after the swap), and either after a staging kill that got no answer; a 201
+  followed by an empty graph is a lost acknowledged import and FAILS, whatever a later
+  resend shows, and the driver never resends after a 201; (b) once a 201 or a complete read
+  was answered, a read sent later at position 0 FAILS (reads are ordered by their send and
+  answer times, so two overlapping reads are not compared); (c) a state after a restart
+  that could not be read, or a read without its send or answer time, makes G8
+  INCONCLUSIVE, even if a later read succeeds. A step that did not test its case is
+  INCONCLUSIVE; a G8 FAIL is never lowered by it.
+- **A fault that did not apply** (a move or drain refused, a drain not finished, a move with
+  no takeover by its destination) makes the observation INCONCLUSIVE.
+- **L5:** `backup_digest` of `upgrade-layout status` covers the layout-1 keys only, so it
+  cannot show a change on layout 2. The state check uses instead the digest of every key
+  under `/knotrel/admin/` and `/knotrel/n/n2/` (key, value, creation and modification
+  revisions, read as root), `n2`'s lease and leftover attack keys. Residual R2 (binding a
+  key under `/knotrel/n/n1/` to `n2`'s lease) was refused on etcd 3.5.21 and 3.6.5 in the
+  tools' development checks: etcd checks the write permission of every key already attached
+  to the lease. It is still recorded, not judged.
+- **L6:** nodes run with `KNOTREL_MAX_GRAPHS=10000` and `KNOTREL_TENANT_MAX_GRAPHS=10000`
+  (the defaults refuse 1,000 and 10,000 graphs). The layout-1 epoch E is read once every
+  graph serves again after the last rolling restart. An interrupted command that finished
+  before the kill, or a kill on the wrong side of the switch (checked against
+  `admin/layout` and the stage of `admin/upgrade`), makes the run INCONCLUSIVE, to be
+  repeated. The early node must also leave every key under `/knotrel/` unchanged.
+

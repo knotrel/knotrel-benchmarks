@@ -234,16 +234,63 @@ class G5(unittest.TestCase):
         self.assertEqual(o.answer_class("200"), "200")
 
     def test_other_answers_fail_and_are_listed(self):
-        v = o.g5({"503 commit_unconfirmed": {"count": 2}, "transport:reset": {"count": 1}}, {})
+        v = o.g5({"503 commit_unconfirmed": {"count": 2}, "418 teapot": {"count": 1}}, {})
         self.assertEqual(v["verdict"], "FAIL")
         self.assertEqual(v["detail"]["others"], {"exchange 503 commit_unconfirmed": 2,
-                                                 "exchange transport:reset": 1})
+                                                 "exchange 418 teapot": 1})
 
-    def test_an_accepted_amendment_lists_its_classes_apart(self):
-        v = o.g5({"503 commit_unconfirmed": {"count": 2}, "transport:reset": 1}, {},
-                 accepted=o.G5_AMENDMENT_A1)
+    def test_amendment_a1_lists_commit_unconfirmed_apart(self):
+        v = o.g5({"503 commit_unconfirmed": {"count": 2}}, {"503 commit_unconfirmed": 1},
+                 amendment=True)
         self.assertEqual(v["verdict"], "PASS")
-        self.assertEqual(len(v["detail"]["accepted_by_amendment"]), 2)
+        self.assertEqual(v["detail"]["commit_unconfirmed"],
+                         {"exchange 503 commit_unconfirmed": 2, "final 503 commit_unconfirmed": 1})
+
+
+class G5Transport(unittest.TestCase):
+    """Amendment A1: a call with no HTTP answer only from the faulted node, during its fault."""
+
+    windows = [{"fault": "pause-node", "node": "n3", "start_ns": 100, "end_ns": 200}]
+    finals = {"200": 5, "transport:timeout": 1}
+
+    def call(self, node, start, end):
+        return [{"class": "transport:timeout", "node": node, "t_start_ns": start,
+                 "t_end_ns": end}]
+
+    def test_the_faulted_node_during_its_fault_is_accepted_and_listed(self):
+        v = o.g5({}, self.finals, self.call("n3", 150, 190), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(v["detail"]["transport_in_fault_window"], {"pause-node n3": 1})
+
+    def test_a_call_in_flight_when_the_fault_starts_is_accepted(self):
+        v = o.g5({}, self.finals, self.call("n3", 50, 120), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_another_node_fails(self):
+        v = o.g5({}, self.finals, self.call("n1", 150, 190), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual(v["detail"]["transport_refused_count"], 1)
+
+    def test_outside_the_window_fails(self):
+        v = o.g5({}, self.finals, self.call("n3", 210, 260), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+        v = o.g5({}, self.finals, self.call("n3", 10, 90), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_no_recorded_node_fails(self):
+        v = o.g5({}, self.finals, self.call(None, 150, 190), self.windows, amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_without_the_amendment_every_transport_failure_fails(self):
+        v = o.g5({}, self.finals, self.call("n3", 150, 190), self.windows)
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_a_summary_that_disagrees_with_the_request_log_fails(self):
+        v = o.g5({}, {"transport:reset": 2}, self.call("n3", 150, 190), self.windows,
+                 amendment=True)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual((v["detail"]["summary_transport"], v["detail"]["transport_calls"]),
+                         (2, 1))
 
 
 class G6G7(unittest.TestCase):
@@ -283,6 +330,132 @@ class G6G7(unittest.TestCase):
                        o.verdict("G2", False, {})])
         self.assertEqual(s, {"gates": {"G1": "INCONCLUSIVE", "G2": "FAIL"}, "verdict": "FAIL"})
 
+
+class G8(unittest.TestCase):
+    TOTAL = {"g": (3, 2)}
+
+    @staticmethod
+    def state(v: int, n: int, e: int, t: int = 100) -> dict:
+        return {"graph": "g", "state_version": v, "node_count": n, "edge_count": e,
+                "t_ns": t, "t_send_ns": t, "t_answer_ns": t + 5}
+
+    EMPTY, COMPLETE = (0, 0, 0), (5, 3, 2)
+
+    def step(self, **kw) -> dict:
+        base = {"graph": "g", "action": "import", "phase": None,
+                "answers": [{"status": 201, "code": None, "t_send_ns": 10, "t_answer_ns": 20}],
+                "allowed": [[201, None]], "expect": "complete",
+                "final": self.state(*self.COMPLETE, t=900)}
+        return {**base, **kw}
+
+    def kill(self, phase: str, first: dict, after: tuple, resend: bool, **kw) -> dict:
+        answers = [{**first, "t_send_ns": 10, "t_answer_ns": 30}]
+        if resend:
+            answers.append({"status": 201, "code": None, "t_send_ns": 500, "t_answer_ns": 600,
+                            "resent": True})
+        return self.step(action="import-kill", phase=phase, answers=answers,
+                         allowed=[[0, None], [201, None]],
+                         after_restart=self.state(*after, t=400), **kw)
+
+    def judge(self, samples, *steps) -> str:
+        return o.g8(samples, self.TOTAL, list(steps))["verdict"]
+
+    def test_empty_and_complete_reads_pass(self):
+        self.assertEqual(self.judge([self.state(*self.EMPTY, t=5),
+                                     self.state(*self.COMPLETE, t=50)], self.step()), "PASS")
+
+    def test_partial_read_fails(self):
+        self.assertEqual(self.judge([self.state(3, 3, 0)], self.step()), "FAIL")
+
+    def test_position_without_counts_fails(self):
+        self.assertEqual(self.judge([self.state(5, 3, 1)], self.step()), "FAIL")
+
+    def test_answer_not_allowed_fails(self):
+        step = self.step(answers=[{"status": 201, "code": "wrong counts [3, 1, '4']"}])
+        self.assertEqual(self.judge([self.state(*self.COMPLETE)], step), "FAIL")
+        step = self.step(answers=[{"status": 500, "code": "internal"}])
+        self.assertEqual(self.judge([self.state(*self.COMPLETE)], step), "FAIL")
+
+    def test_code_specific_allowance(self):
+        step = self.step(allowed=[[201, None], [421, "graph_not_owned"]],
+                         answers=[{"status": 421, "code": "graph_not_owned (hint n2)"}])
+        self.assertEqual(self.judge([self.state(*self.COMPLETE)], step), "FAIL")
+
+    def test_final_not_expected_fails(self):
+        self.assertEqual(self.judge([self.state(*self.COMPLETE)], self.step(expect="empty")),
+                         "FAIL")
+        step = self.step(expect="either", answers=[], final=self.state(*self.EMPTY, t=900))
+        self.assertEqual(self.judge([self.state(*self.EMPTY)], step), "PASS")
+
+    def test_refused_and_published(self):
+        refused = self.step(action="import-excluded", allowed=[["refused", None]],
+                            answers=[{"status": 503, "code": "x"}], expect="unread", final=None)
+        self.assertEqual(self.judge([self.state(*self.EMPTY)], refused), "PASS")
+        for answers in ([{"status": 201, "code": None}], [{"status": 0, "code": None}]):
+            self.assertEqual(self.judge([self.state(*self.EMPTY)],
+                                        {**refused, "answers": answers}), "FAIL")
+        self.assertEqual(self.judge([self.state(*self.EMPTY)], {**refused, "published": True}),
+                         "FAIL")
+
+    def test_unread_final_or_no_sample_is_inconclusive(self):
+        self.assertEqual(self.judge([self.state(*self.EMPTY, t=5)], self.step(final=None)),
+                         "INCONCLUSIVE")
+        self.assertEqual(self.judge([], self.step()), "INCONCLUSIVE")
+
+    # Review of 2026-12-24: each of these passed with the oracle of 7d3f6ae.
+    def test_acknowledged_staging_import_lost_then_resent_fails(self):
+        step = self.kill("staging", {"status": 201, "code": None}, self.EMPTY, resend=True)
+        self.assertEqual(self.judge([self.state(*self.EMPTY, t=5)], step), "FAIL")
+        detail = o.g8([self.state(*self.EMPTY, t=5)], self.TOTAL, [step])["detail"]
+        self.assertTrue(detail["after_restart_not_expected"][0]["acknowledged"])
+
+    def test_lost_acknowledged_import_stays_fail_beside_faults_not_applied(self):
+        step = self.kill("staging", {"status": 201, "code": None}, self.EMPTY, resend=True)
+        verdicts = [o.g8([self.state(*self.EMPTY, t=5)], self.TOTAL, [step]),
+                    o.verdict("faults applied", None, {"not_applied": ["staging"]})]
+        self.assertEqual(o.summary(verdicts)["verdict"], "FAIL")
+
+    def test_cut_upload_published_fails(self):
+        step = self.kill("upload", {"status": 0, "code": None}, self.COMPLETE, resend=False)
+        self.assertEqual(self.judge([self.state(*self.EMPTY, t=5)], step), "FAIL")
+
+    def test_expected_after_restart_states_pass(self):
+        cases = [("upload", {"status": 0, "code": None}, self.EMPTY, True),
+                 ("staging", {"status": 0, "code": None}, self.EMPTY, True),
+                 ("staging", {"status": 0, "code": None}, self.COMPLETE, False),
+                 ("staging", {"status": 201, "code": None}, self.COMPLETE, False),
+                 ("after-swap", {"status": 201, "code": None}, self.COMPLETE, False)]
+        for phase, first, after, resend in cases:
+            with self.subTest(phase=phase, after=after):
+                step = self.kill(phase, first, after, resend)
+                self.assertEqual(self.judge([self.state(*self.EMPTY, t=5)], step), "PASS")
+
+    def test_after_swap_empty_after_restart_fails(self):
+        step = self.kill("after-swap", {"status": 201, "code": None}, self.EMPTY, resend=False)
+        self.assertEqual(self.judge([self.state(*self.EMPTY, t=5)], step), "FAIL")
+
+    def test_back_to_empty_after_complete_read_fails(self):
+        samples = [self.state(*self.COMPLETE, t=50), self.state(*self.EMPTY, t=60)]
+        self.assertEqual(self.judge(samples, self.step()), "FAIL")
+
+    def test_back_to_empty_after_201_fails(self):
+        self.assertEqual(self.judge([self.state(*self.EMPTY, t=25)], self.step()), "FAIL")
+
+    def test_overlapping_reads_are_not_compared(self):
+        # The empty read was sent before the complete read (or the 201) was answered.
+        samples = [self.state(*self.COMPLETE, t=50),
+                   {**self.state(*self.EMPTY), "t_ns": 52, "t_send_ns": 52, "t_answer_ns": 70}]
+        late = {**self.step()["answers"][0], "t_answer_ns": 60}
+        self.assertEqual(self.judge(samples, self.step(answers=[late])), "PASS")
+
+    def test_unread_after_restart_is_inconclusive_even_if_final_is_read(self):
+        step = self.kill("staging", {"status": 0, "code": None}, self.EMPTY, resend=True)
+        step["after_restart"] = None
+        self.assertEqual(self.judge([self.state(*self.EMPTY, t=5)], step), "INCONCLUSIVE")
+
+    def test_read_without_answer_time_is_inconclusive(self):
+        read = {k: v for k, v in self.state(*self.COMPLETE).items() if k != "t_answer_ns"}
+        self.assertEqual(self.judge([read], self.step()), "INCONCLUSIVE")
 
 if __name__ == "__main__":
     unittest.main()

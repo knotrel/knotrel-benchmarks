@@ -1,4 +1,4 @@
-"""Oracle of the v1.8.0 layout-2 qualification: gates G1 to G7 of block L4.
+"""Oracle of the v1.8.0 layout-2 qualification: gates G1 to G8 of block L4.
 
 Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L4 (and the
 oracle clarifications of its proposed amendment A1). Every function here is
@@ -55,12 +55,9 @@ G5_ALLOWED = (
     "503 graph_owner_unavailable",
     "503 cluster_unavailable",
 )
-#: Classes that amendment A1 proposes to accept, listed separately in every verdict. Not
-#: applied unless the driver is given ``--g5-amendment A1``.
-G5_AMENDMENT_A1 = (
-    "503 commit_unconfirmed",
-    "transport",
-)
+#: Amendment A1 (approved 2026-12-24), applied with ``--g5-amendment A1``: G5 also accepts
+#: ``503 commit_unconfirmed``, and a call that ended without an HTTP answer only from the node
+#: the scenario killed, paused or excluded, during that fault (``g5``). Both are listed apart.
 #: Upper bound of the non-empty subsets of unknown writes G1 tries per graph.
 MAX_ASSIGNMENTS = 4096
 #: How long before its log line a claim may already be in force (the node logs the event
@@ -429,23 +426,66 @@ def answer_class(label: str) -> str:
     return match.group(1) if match else label
 
 
+def in_window(call: Dict[str, Any], windows: Sequence[Dict[str, Any]]) -> Optional[str]:
+    """The fault whose window admits a call that ended without an HTTP answer: the call's last
+    attempt went to the window's node, and the call's interval ``[t_start_ns, t_end_ns]``
+    meets the window ``[start_ns, end_ns]``. None when no window admits it."""
+    for w in windows:
+        if (call.get("node") == w["node"] and call["t_start_ns"] <= w["end_ns"]
+                and call["t_end_ns"] >= w["start_ns"]):
+            return w["fault"]
+    return None
+
+
 def g5(exchanges: Dict[str, Any], finals: Dict[str, Any],
-       accepted: Sequence[str] = ()) -> Verdict:
-    """G5: every HTTP answer received and every final outcome of the observation (the whole
-    load, which includes every fault) is in ``G5_ALLOWED``, or in ``accepted`` (the classes of
-    an accepted amendment). Other answers are listed with their counts and labels; accepted
-    ones are listed separately."""
+       transport_calls: Sequence[Dict[str, Any]] = (),
+       windows: Sequence[Dict[str, Any]] = (), amendment: bool = False) -> Verdict:
+    """G5: every HTTP answer received (``exchanges``) and every final outcome of the whole load
+    is allowed.
+
+    * HTTP classes: ``G5_ALLOWED``; with amendment A1 (approved 2026-12-24) also
+      ``503 commit_unconfirmed``, listed apart.
+    * Calls that ended without an HTTP answer (class ``transport``) are judged one by one from
+      the request log (``transport_calls``: ``t_start_ns``, ``t_end_ns``, ``node`` of the last
+      attempt, ``class``). Without A1 every such call fails G5. With A1 a call is accepted
+      only when a fault window admits it (``in_window``): the node the scenario killed,
+      paused or excluded, during that fault (``windows``: ``node``, ``start_ns``, ``end_ns``,
+      ``fault``, built by the driver from recorded events). Accepted calls are listed apart;
+      a call from another node or outside the window fails.
+
+    The transport classes of ``finals`` are not counted from the summary: they are the calls in
+    ``transport_calls`` (a mismatch between the two counts is reported and fails the gate)."""
     others: Dict[str, int] = {}
-    by_amendment: Dict[str, int] = {}
+    unconfirmed: Dict[str, int] = {}
+    summary_transport = 0
     for where, table in (("exchange", exchanges), ("final", finals)):
         for label, value in table.items():
             count = value["count"] if isinstance(value, dict) else int(value)
             cls = answer_class(label)
+            if cls == "transport" and where == "final":
+                summary_transport += count
+                continue
             if cls in G5_ALLOWED:
                 continue
-            target = by_amendment if cls in accepted else others
+            target = unconfirmed if (amendment and cls == "503 commit_unconfirmed") else others
             target[f"{where} {label}"] = target.get(f"{where} {label}", 0) + count
-    return verdict("G5", not others, {"others": others, "accepted_by_amendment": by_amendment})
+    admitted: Dict[str, int] = {}
+    refused: List[Dict[str, Any]] = []
+    for call in transport_calls:
+        fault = in_window(call, windows) if amendment else None
+        if fault is None:
+            refused.append(call)
+        else:
+            key = f"{fault} {call.get('node')}"
+            admitted[key] = admitted.get(key, 0) + 1
+    consistent = summary_transport == len(transport_calls)
+    ok = not others and not refused and consistent
+    return verdict("G5", ok, {
+        "others": others, "amendment": "A1" if amendment else None,
+        "commit_unconfirmed": unconfirmed, "transport_in_fault_window": admitted,
+        "transport_refused": refused[:10], "transport_refused_count": len(refused),
+        "transport_calls": len(transport_calls), "summary_transport": summary_transport,
+        "windows": list(windows)})
 
 
 # --- G6: progress ---------------------------------------------------------------------------
@@ -501,6 +541,128 @@ def g7_race(runs: Sequence[Dict[str, Any]], adopts: Dict[str, Dict[str, Any]],
                               "loser_runs_exit_0": [r["candidate"] for r in runs
                                                     if r.get("exit") == 0
                                                     and r["candidate"] not in won]})
+
+
+# --- G8: all or nothing (amendment A1, F10) --------------------------------------------------
+
+def whole(sample: Dict[str, Any], total: Tuple[int, int]) -> bool:
+    """Whether a read of an imported graph shows it empty (position 0, no node, no edge) or
+    complete (position = nodes + edges of the import, with those counts)."""
+    return state_of(sample, total) in ("empty", "complete")
+
+
+def state_of(sample: Dict[str, Any], total: Tuple[int, int]) -> str:
+    """``empty``, ``complete`` or ``partial``: what one read of an imported graph shows."""
+    n, e = total
+    state = (int(sample["state_version"]), sample.get("node_count"), sample.get("edge_count"))
+    return {(0, 0, 0): "empty", (n + e, n, e): "complete"}.get(state, "partial")
+
+
+def acknowledged(step: Dict[str, Any]) -> bool:
+    """Whether the step's first import (not a resend) was answered 201."""
+    return any(a["status"] == 201 and not a.get("resent") for a in step["answers"])
+
+
+def after_restart_expect(step: Dict[str, Any]) -> Optional[str]:
+    """What the first read after the restart of an ``import-kill`` step must show: ``empty``
+    after a cut upload (the body never ended), ``complete`` after a 201 (staging or after the
+    swap), ``either`` after a staging kill without an answer. ``None`` for other steps."""
+    if step["action"] != "import-kill":
+        return None
+    if step.get("phase") == "upload":
+        return "empty"
+    return "complete" if acknowledged(step) or step.get("phase") == "after-swap" else "either"
+
+
+def g8(samples: Sequence[Dict[str, Any]], totals: Dict[str, Tuple[int, int]],
+       steps: Sequence[Dict[str, Any]]) -> Verdict:
+    """G8 (amendment A1, scenario F10): a bulk import is all or nothing.
+
+    ``samples``: reads of the imported graphs' stats on their owner, ``{"t_ns" (sent),
+    "t_answer_ns", "graph", "state_version", "node_count", "edge_count"}`` (answers 200 only).
+    ``totals``: per graph, the nodes and edges of its import. ``steps``: one dict per F10
+    step: ``graph``, ``action``, ``phase``; ``answers``, each import request in order
+    (``{"status", "code", "t_send_ns", "t_answer_ns", "resent"}``); ``allowed``
+    (``[status, code]`` pairs, code ``None`` for any, status ``"refused"`` for any status
+    from 400 up; a 201 with a code, which the driver gives one whose counts are not the
+    import's, is never allowed); ``expect`` (``empty``, ``complete``, ``either``, or
+    ``unread`` for a graph whose only owner was excluded) and ``final``, the graph's state
+    after the step; for an ``import-kill`` step whose owner was killed, ``after_restart``,
+    the first read after the restart (``None`` if it could not be read); ``published`` when
+    a node logged a publication of the graph by import. ``final`` and ``after_restart`` are
+    reads like the samples, with ``t_send_ns`` and ``t_answer_ns``.
+
+    FAIL if: (a) a read shows a partial graph; (b) an answer is not allowed for its step;
+    (c) a step's final state is not the expected one, or a graph expected empty or unread
+    was published; (d) the first read after a restart is not what ``after_restart_expect``
+    says (a 201 followed by an empty graph is a lost acknowledged import, whatever a later
+    resend does; a cut upload that reads complete was published unfinished); (e) the graph
+    goes back to empty: a read sent after a 201 or a complete read was answered shows
+    position 0. INCONCLUSIVE (never PASS) if a final or after-restart state could not be
+    read, a read lacks its send or answer time (it cannot be ordered), or no read was made.
+    Time ``O(r log r)`` for r reads and answers."""
+    reads: List[Dict[str, Any]] = [dict(s, t_send_ns=s.get("t_send_ns", s.get("t_ns")))
+                                   for s in samples]
+    partial = [s for s in samples if not whole(s, totals[s["graph"]])]
+    refused, wrong_final, wrong_after, unread = [], [], [], []
+    complete_at: Dict[str, List[int]] = defaultdict(list)
+    for step in steps:
+        gid = step["graph"]
+        allowed = [tuple(a) for a in step["allowed"]]
+        for answer in step["answers"]:
+            status = answer["status"]
+            listed = (status, answer.get("code")) in allowed or (status, None) in allowed \
+                or (("refused", None) in allowed and isinstance(status, int) and status >= 400)
+            # A 201 carries no code; the driver sets one when its counts are not the import's.
+            if (status == 201 and answer.get("code") is not None) or not listed:
+                refused.append({"graph": gid, "action": step["action"], **answer})
+            if status == 201 and answer.get("t_answer_ns") is not None:
+                complete_at[gid].append(answer["t_answer_ns"])
+        if step.get("published") and step["expect"] in ("empty", "unread"):
+            wrong_final.append({"graph": gid, "action": step["action"],
+                                "state": "published", "expect": step["expect"]})
+        if "after_restart" in step and after_restart_expect(step) is not None:
+            after = step["after_restart"]
+            if after is None:
+                unread.append({"graph": gid, "action": step["action"], "read": "after restart"})
+            else:
+                reads.append(after)
+                got, wanted = state_of(after, totals[gid]), after_restart_expect(step)
+                if got != wanted and not (wanted == "either" and got != "partial"):
+                    wrong_after.append({"graph": gid, "phase": step.get("phase"), "state": got,
+                                        "expect": wanted, "acknowledged": acknowledged(step)})
+        final = step.get("final")
+        if final is None:
+            if step["expect"] != "unread":
+                unread.append({"graph": gid, "action": step["action"], "read": "final"})
+            continue
+        reads.append(final)
+        got = state_of(final, totals[gid])
+        if got != step["expect"] and not (step["expect"] == "either" and got != "partial"):
+            wrong_final.append({"graph": gid, "action": step["action"], "state": got,
+                                "expect": step["expect"]})
+    unordered = [r for r in reads if r.get("t_send_ns") is None or r.get("t_answer_ns") is None]
+    for r in reads:
+        if r.get("t_answer_ns") is not None and state_of(r, totals[r["graph"]]) == "complete":
+            complete_at[r["graph"]].append(r["t_answer_ns"])
+    first_complete = {g: min(ts) for g, ts in complete_at.items()}
+    back_to_empty = sorted(
+        ({"graph": r["graph"], "t_send_ns": r["t_send_ns"],
+          "complete_answered_ns": first_complete[r["graph"]]} for r in reads
+         if r.get("t_send_ns") is not None and r["graph"] in first_complete
+         and r["t_send_ns"] > first_complete[r["graph"]]
+         and state_of(r, totals[r["graph"]]) == "empty"),
+        key=lambda x: x["t_send_ns"])
+    detail = {"reads": len(reads), "partial": partial[:20], "answers_not_allowed": refused,
+              "final_not_expected": wrong_final, "after_restart_not_expected": wrong_after,
+              "back_to_empty": back_to_empty[:20], "unread": unread,
+              "unordered_reads": len(unordered)}
+    if partial or refused or wrong_final or wrong_after or back_to_empty:
+        return verdict("G8", False, detail)
+    if unread or unordered or not samples:
+        return verdict("G8", None, {**detail, "reason": "a state was not read, or a read "
+                                    "cannot be ordered"})
+    return verdict("G8", True, detail)
 
 
 def summary(verdicts: Sequence[Verdict]) -> Dict[str, Any]:

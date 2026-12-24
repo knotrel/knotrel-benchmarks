@@ -1,9 +1,9 @@
 name: Qualification tools
 on:
   push:
-    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', '.github/workflows/qualification-tools.yml']
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
   pull_request:
-    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', '.github/workflows/qualification-tools.yml']
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
 permissions:
   contents: read
 jobs:
@@ -19,3 +19,34 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 -m unittest discover -s scripts/tests -p 'test_l2q_*.py' -v
+  cluster-probe:
+    # cluster-probe links the knotrel checkout next to this one (Cargo path dependency).
+    # Built without --locked: its Cargo.lock is refreshed against the frozen candidate at the
+    # freeze of each campaign, and between freezes this job checks it against knotrel main.
+    name: cluster-probe build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: knotrel-benchmarks/tools/cluster-probe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: knotrel-benchmarks
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: knotrel/knotrel
+          ref: main
+          path: knotrel
+          persist-credentials: false
+      - name: Record core revision
+        run: git -C ../../../knotrel rev-parse HEAD
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+      - name: Formatting
+        run: cargo +1.100.0 fmt -- --check
+      - name: Clippy
+        run: cargo +1.100.0 clippy --all-targets -- -D warnings
+      - name: Tests
+        run: cargo +1.100.0 test
