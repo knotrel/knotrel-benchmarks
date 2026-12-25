@@ -460,6 +460,7 @@ class Observation:
         self.args = args
         self.p = PROFILES[args.profile]
         self.ev = h.Evidence(args.out)
+        h.provenance(self.ev, args.knotrel_dir, {"knotrel-server": args.server_bin, "cluster-probe": args.cluster_probe_bin}, sys.argv)
         self.names = list(NODES) + ["n4"] + (["n5"] if args.scenario == "F9" else [])
         self.timeline: Dict[str, int] = {}
         self.faults: List[Dict[str, Any]] = []

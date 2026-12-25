@@ -127,6 +127,7 @@ class Upgrade:
         self.n1, self.st = n1, st
         self.args, self.p = args, PROFILES[args.profile]
         self.ev = h.Evidence(args.out)
+        h.provenance(self.ev, args.knotrel_dir, {"knotrel-server": args.server_bin, "knotrel-server v1.7.0": args.v170_bin}, sys.argv)
         self.etcd = h.Etcd(self.ev, args.knotrel_dir, args.etcd, args.base_port,
                            f"knotrel-l2q-l6-{args.etcd.replace('.', '-')}")
         self.nodes: Dict[str, h.Node] = {}

@@ -90,6 +90,7 @@ class Probe:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
         self.ev = h.Evidence(args.out)
+        h.provenance(self.ev, args.knotrel_dir, {"knotrel-server": args.server_bin}, sys.argv)
         self.etcd = h.Etcd(self.ev, args.knotrel_dir, args.etcd, args.base_port,
                            f"knotrel-l2q-l5-{args.etcd.replace('.', '-')}")
         self.nodes: Dict[str, h.Node] = {}

@@ -118,6 +118,40 @@ class Evidence:
         (self.root / "SHA256SUMS").write_text("".join(sums))
 
 
+def git_state(directory: Path) -> Dict[str, Any]:
+    """The commit checked out in ``directory`` and whether its tracked files differ from it.
+    ``None`` values when ``directory`` is not a git checkout (recorded, never guessed)."""
+    def git(*argv: str) -> Optional[str]:
+        try:
+            out = subprocess.run(["git", "-C", str(directory), *argv], capture_output=True,
+                                 text=True, timeout=30, check=True)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return out.stdout.strip()
+    commit = git("rev-parse", "HEAD")
+    status = git("status", "--porcelain", "--untracked-files=no") if commit else None
+    return {"commit": commit, "dirty": None if status is None else bool(status)}
+
+
+def provenance(ev: "Evidence", knotrel_dir: Path, binaries: Dict[str, Path],
+               argv: Sequence[str]) -> Path:
+    """Writes ``provenance.json`` at the start of a run: the knotrel commit of
+    ``knotrel_dir`` (whose scripts start etcd), the tools commit of this repository, the
+    SHA-256 of every binary the run executes and of every tool script, the Python version and
+    the driver's command line. A run folder then names what it ran without outside notes."""
+    here = Path(__file__).resolve().parent
+    scripts = sorted(here.glob("l2q_*.py")) + sorted(here.glob("run_l2q_*.py")) + [here / "cli_paths.py"]
+    return ev.json("provenance.json", {
+        "argv": [str(a) for a in argv],
+        "binaries": {name: {"path": str(path), "sha256": sha256_file(Path(path))}
+                     for name, path in sorted(binaries.items())},
+        "knotrel": dict(git_state(Path(knotrel_dir)), dir=str(knotrel_dir)),
+        "python": sys.version.split()[0],
+        "scripts": {s.name: sha256_file(s) for s in scripts if s.is_file()},
+        "tools": git_state(here),
+    })
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:

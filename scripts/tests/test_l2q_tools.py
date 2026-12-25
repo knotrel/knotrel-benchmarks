@@ -95,6 +95,39 @@ class Harness(unittest.TestCase):
             self.assertIn("KNOTREL_OPERATOR_ETCD_PASSWORD_FILE=", commands)
             self.assertNotIn(secret.read_text(), commands)
 
+    def test_provenance_names_commits_binaries_and_scripts(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": tmp}):
+            repo = Path(tmp) / "knotrel"
+            repo.mkdir()
+            git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+            h.subprocess.run(git + ["init", "-q"], check=True)
+            (repo / "a").write_text("1")
+            h.subprocess.run(git + ["add", "a"], check=True)
+            h.subprocess.run(git + ["commit", "-q", "-m", "x"], check=True)
+            commit = h.subprocess.run(git + ["rev-parse", "HEAD"], check=True,
+                                      capture_output=True, text=True).stdout.strip()
+            binary = Path(tmp) / "knotrel-server"
+            binary.write_bytes(b"binary")
+            ev = h.Evidence(Path(tmp) / "ev")
+            import json
+            got = json.loads(h.provenance(ev, repo, {"knotrel-server": binary},
+                                          ["run_l2q_l4.py", "--seed", "1"]).read_text())
+            self.assertEqual(got["knotrel"]["commit"], commit)
+            self.assertFalse(got["knotrel"]["dirty"])
+            self.assertEqual(got["binaries"]["knotrel-server"]["sha256"],
+                             h.hashlib.sha256(b"binary").hexdigest())
+            self.assertIn("run_l2q_l4.py", got["scripts"])
+            self.assertIn("l2q_cluster.py", got["scripts"])
+            self.assertEqual(got["argv"], ["run_l2q_l4.py", "--seed", "1"])
+            self.assertIn("commit", got["tools"])
+            (repo / "a").write_text("2")
+            again = json.loads(h.provenance(ev, repo, {}, []).read_text())
+            self.assertTrue(again["knotrel"]["dirty"])
+            outside = json.loads(h.provenance(ev, Path(tmp) / "ev", {}, []).read_text())
+            self.assertIsNone(outside["knotrel"]["commit"])
+            self.assertIsNone(outside["knotrel"]["dirty"])
+
     def test_evidence_outside_the_allowed_roots_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
                 os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": ""}):
