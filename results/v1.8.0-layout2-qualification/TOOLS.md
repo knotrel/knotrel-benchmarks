@@ -10,7 +10,11 @@ record (plan section 9, step 4) and published with it.
 - The candidate's `knotrel-server` (release build of the frozen commit) and its checkout as
   `../knotrel` next to this repository: the tools start etcd with the candidate's own
   `scripts/etcd-layout2-check.sh` and its fault hooks.
-- For L4, `cluster-probe` from `tools/cluster-probe`, built against the same checkout.
+- For L4, `cluster-probe` from `tools/cluster-probe`, built against the same checkout with
+  `cargo build --release --locked`. Its `Cargo.lock` is resolved against the knotrel commit in
+  `tools/cluster-probe/KNOTREL_COMMIT` (CI checks it); it is refreshed only when the frozen
+  candidate changes what it resolves to. A build that fails with `--locked` stops: it never
+  falls back to an unlocked build.
 - For L6, `knotrel-server` of v1.7.0 built from source (commit `cc2883c`, `--release
   --locked`), as plan section 2 sets it. The tools' development checks before the freeze used
   the published release binary instead; the qualification does not.
@@ -21,8 +25,8 @@ record (plan section 9, step 4) and published with it.
 
 Each tool writes one evidence directory, which must be empty: `provenance.json` (the
 knotrel commit of `--knotrel-dir` and whether it has local changes, this repository's commit,
-the SHA-256 of every binary the run executes and of every tool script, the Python version and
-the command line), `COMMANDS.txt` (every
+the SHA-256 of every binary the run executes, of every tool script and of cluster-probe's
+`Cargo.lock` with its pinned knotrel commit, the Python version and the command line), `COMMANDS.txt` (every
 command, with its variables; secret files appear by path, passwords never), `SEEDS.txt`,
 `record.json`, `gates.json`, the logs of every node and etcd member, and `SHA256SUMS`.
 Passwords and signing keys are generated per run under `secrets/`, kept out of the archive

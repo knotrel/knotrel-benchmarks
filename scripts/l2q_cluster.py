@@ -137,9 +137,12 @@ def provenance(ev: "Evidence", knotrel_dir: Path, binaries: Dict[str, Path],
                argv: Sequence[str]) -> Path:
     """Writes ``provenance.json`` at the start of a run: the knotrel commit of
     ``knotrel_dir`` (whose scripts start etcd), the tools commit of this repository, the
-    SHA-256 of every binary the run executes and of every tool script, the Python version and
-    the driver's command line. A run folder then names what it ran without outside notes."""
+    SHA-256 of every binary the run executes, of every tool script and of cluster-probe's
+    ``Cargo.lock`` (with the knotrel commit it is pinned to), the Python version and the
+    driver's command line. A run folder then names what it ran without outside notes."""
     here = Path(__file__).resolve().parent
+    lock = here.parent / "tools" / "cluster-probe" / "Cargo.lock"
+    pin = here.parent / "tools" / "cluster-probe" / "KNOTREL_COMMIT"
     scripts = sorted(here.glob("l2q_*.py")) + sorted(here.glob("run_l2q_*.py")) + [here / "cli_paths.py"]
     return ev.json("provenance.json", {
         "argv": [str(a) for a in argv],
@@ -148,6 +151,9 @@ def provenance(ev: "Evidence", knotrel_dir: Path, binaries: Dict[str, Path],
         "knotrel": dict(git_state(Path(knotrel_dir)), dir=str(knotrel_dir)),
         "python": sys.version.split()[0],
         "scripts": {s.name: sha256_file(s) for s in scripts if s.is_file()},
+        "cluster_probe_cargo_lock": {
+            "sha256": sha256_file(lock) if lock.is_file() else None,
+            "knotrel_commit": pin.read_text().strip() if pin.is_file() else None},
         "tools": git_state(here),
     })
 

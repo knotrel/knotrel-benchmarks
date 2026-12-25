@@ -121,6 +121,8 @@ class Harness(unittest.TestCase):
             self.assertIn("l2q_cluster.py", got["scripts"])
             self.assertEqual(got["argv"], ["run_l2q_l4.py", "--seed", "1"])
             self.assertIn("commit", got["tools"])
+            self.assertEqual(len(got["cluster_probe_cargo_lock"]["sha256"]), 64)
+            self.assertEqual(len(got["cluster_probe_cargo_lock"]["knotrel_commit"]), 40)
             (repo / "a").write_text("2")
             again = json.loads(h.provenance(ev, repo, {}, []).read_text())
             self.assertTrue(again["knotrel"]["dirty"])
