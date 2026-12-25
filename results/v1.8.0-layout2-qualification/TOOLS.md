@@ -311,7 +311,16 @@ side of the switch, is repeated, at most 3 runs, in `try-<n>/` with `tries.json`
 `--seed` s, try n > 1 uses s × 10 + n − 1); the verdict is the last run's. A command that
 neither finishes nor reaches its point within 600 s is an infrastructure failure (exit 1).
 `--kill-at last-write` kills `prepare`, `abort`, `rollback` or `finalize` once all its writes
-are in etcd, counted on the restored member where the command runs uninterrupted first;
+are in etcd, counted on the restored member where the command runs uninterrupted first.
+That kill is not placed by stopping the command: the command reaches each etcd member through a
+TCP proxy on 127.0.0.1 (`scripts/l2q_hold.py`; TLS passes through, the certificates cover that
+address). Requests always pass. Before an answer passes, the proxy reads that member's revision
+over its own connection; once the revision has reached the last write, it passes no more
+answers, so the command waits, alive, for an answer to a write already committed, and is
+killed 0.3 s later. The kill record (`rerun after …` gate) gives the revision at the hold, the
+time from hold to kill (`hold_to_kill_ms`) and the revision once the command is gone
+(`no_later_write` when it is still the last write). The run counts as interrupted only with exit
+by `SIGKILL` and `no_later_write`; otherwise it is repeated like any other.
 `--interrupt abort` (with `--path abort`) is a development option, not a plan point.
 
 ## L7: the node limit and the start settings

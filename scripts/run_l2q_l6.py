@@ -77,7 +77,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import l2q_cluster as h  # noqa: E402
+import l2q_cluster as h
+import l2q_hold as hold_tool  # noqa: E402
 from cli_paths import confined, confined_directory, confined_executable  # noqa: E402
 
 GRAPH_SEED = 5_000_001
@@ -87,7 +88,10 @@ INTERRUPTS = ("none", "prepare", "run-before-switch", "run-after-switch", "rollb
 #: ``--kill-at``: where a single-step command (prepare, abort, rollback, finalize) is killed.
 #: ``first-write`` (default): one revision after it starts. ``last-write``: at its last write,
 #: counted on the restored member where the same command runs uninterrupted first, so the
-#: writes are done and the answer is lost (the operator never sees it).
+#: writes are done and the answer is lost (the operator never sees it). The last-write kill is
+#: placed by holding back that write's answer (``l2q_hold``): the command, alive and waiting for
+#: it, is killed ``l2q_hold.HOLD_KILL_S`` later. Stopping and polling the command instead raced
+#: its own exit right after the last write.
 KILL_AT = ("first-write", "last-write")
 #: How long the operator command runs between two stops (``Upgrade.step_until``).
 SLICE_S = 0.002
@@ -403,6 +407,33 @@ class Upgrade:
         out["running_ms"] = round((len(seen) + 1) * SLICE_S * 1000)
         return out
 
+    def held_kill(self, args: Sequence[str], start: int, target: int,
+                  kill: Dict[str, Any]) -> subprocess.Popen:
+        """The last-write kill: the command runs through ``l2q_hold`` proxies that hold back
+        the answer once a member's revision is ``start + target``, and is killed while it
+        waits. Records the revision at the hold, the time from hold to kill, and the revision
+        once the command is gone (``no_later_write`` when it is still the target)."""
+        endpoints = self.op.env["KNOTREL_CLUSTER_ETCD_ENDPOINTS"]
+        upstreams = hold_tool.upstreams_of(endpoints)
+        revision = hold_tool.EtcdRevision(
+            upstreams, self.op.env["KNOTREL_CLUSTER_ETCD_CA_FILE"],
+            self.op.env["KNOTREL_OPERATOR_ETCD_CERT_FILE"],
+            self.op.env["KNOTREL_OPERATOR_ETCD_KEY_FILE"], root_password=h.ROOT_PASSWORD)
+        with hold_tool.AnswerHold(upstreams, revision, start + target) as answers:
+            try:
+                proc, out = hold_tool.hold_and_kill(
+                    answers, lambda: self.op.popen(*args, endpoints=answers.endpoints()),
+                    STEP_LIMIT_S)
+            except TimeoutError as error:
+                raise h.InfrastructureFailure(str(error)) from error
+        record = out.pop("record")
+        kill.update(out, hold=record)
+        if out["held"]:
+            kill["killed_at_revision"] = record["revision"]
+        kill["revision_after"] = self.revision()
+        kill["no_later_write"] = kill["revision_after"] == start + target
+        return proc
+
     def interrupted(self, args: Sequence[str], interrupt: str, expected_txns: int
                     ) -> Tuple[Dict[str, Any], Dict[str, str]]:
         """Runs one operator command, killed with SIGKILL at the seeded point, then again; the
@@ -426,10 +457,14 @@ class Upgrade:
             if target < 1:
                 raise h.InfrastructureFailure(f"{' '.join(args)} wrote nothing uninterrupted")
         start = self.revision()
-        proc = self.op.popen(*args)
         kill = {"interrupt": interrupt, "kill_at": self.args.kill_at, "target_revisions": target,
-                "start_revision": start, "slice_s": SLICE_S}
-        kill.update(self.step_until(proc, interrupt, start, target))
+                "start_revision": start}
+        if last_write:
+            proc = self.held_kill(args, start, target, kill)
+        else:
+            kill["slice_s"] = SLICE_S
+            proc = self.op.popen(*args)
+            kill.update(self.step_until(proc, interrupt, start, target))
         proc.communicate(timeout=60)
         kill["exit"] = proc.returncode
         # Interrupted means ended by the kill; a process that finished first was not.
@@ -441,8 +476,9 @@ class Upgrade:
             (where["layout_key"] and where["stage"] == "switched")
             if interrupt == "run-after-switch" else
             (not where["layout_key"]) if interrupt == "run-before-switch" else
-            # at the last write: every write landed before the kill
-            (kill.get("killed_at_revision", start) - start >= target) if last_write else True)
+            # at the last write: every write landed before the kill, and none after it
+            (kill.get("killed_at_revision", start) - start >= target
+             and kill.get("no_later_write", False)) if last_write else True)
         if interrupt == "run-after-switch" and kill["killed"]:
             self.early_node("switched")
         code, rerun, _ = self.op.run(*args, expect=None)
