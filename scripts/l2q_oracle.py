@@ -463,17 +463,20 @@ def last_owner(claims: Sequence[Dict[str, Any]], graph: str, t_ns: int) -> Optio
 def in_ownerless_window(call: Dict[str, Any], windows: Sequence[Dict[str, Any]],
                         claims: Sequence[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """Amendment A3 (proposed): a call without an HTTP answer whose last attempt went to a
-    live node, admitted when it ended at the client's deadline (``is_deadline``), its
+    live node (a recorded node other than the window's; a call with no recorded node is never
+    admitted, as in A1.1), admitted when it ended at the client's deadline (``is_deadline``), its
     interval meets the window of the node taken away, and that node was the graph's last
     owner when the call ended: the latest ownership event of the graph at or before the
     call's end names it, so no other node had claimed the graph by then (claim records,
     never the call's error text). Returns ``{"fault", "last_target", "owner", "graph"}`` or
     None. O(windows x claims)."""
-    if not is_deadline(call.get("class", "")) or call.get("graph") is None:
+    if not is_deadline(call.get("class", "")) or call.get("graph") is None \
+            or call.get("node") is None:
         return None
     owner = last_owner(claims, call["graph"], call["t_end_ns"])
     for w in windows:
-        if w["node"] == owner and call["t_start_ns"] <= w["end_ns"] \
+        if w["node"] == owner and call["node"] != w["node"] \
+                and call["t_start_ns"] <= w["end_ns"] \
                 and call["t_end_ns"] >= w["start_ns"]:
             return {"fault": w["fault"], "last_target": call.get("node"), "owner": owner,
                     "graph": call["graph"]}
@@ -954,12 +957,17 @@ def g7_destination_lost(c: Dict[str, Any]) -> Verdict:
       then exactly one ``move_takeover`` (by the destination, at the move's epoch + 1), in that
       order, no other ownership event after the kill, and the catalog names the destination
       as owner and claim holder at that epoch with no move. A call of the graph answered by
-      the destination and read before its takeover fails, as does a write acknowledged by
-      the source and sent after its commit.
+      the destination and read before its takeover fails (any such answer, if there is no
+      takeover), as does a write acknowledged by the source and sent after its commit, and
+      a call answered by the source whose first send came after the destination's takeover,
+      reads included.
 
     In both, an answer or a claim by any third node fails. A move still open at the end
-    (``final["move"]``) is INCONCLUSIVE. INCONCLUSIVE too if no answered call of the graph
-    was found at all, or ``t_restart_ns`` is missing. Linear."""
+    (``final["move"]``) is INCONCLUSIVE only when what was logged is the beginning of one
+    correct sequence (a ``move_start``, perhaps the source's commit) and nothing else failed;
+    a second commit, a claim by another node, or an unfinished sequence with no move open
+    fails. INCONCLUSIVE too if no answered call of the graph was found at all, or
+    ``t_restart_ns`` is missing. Linear."""
     if c.get("t_restart_ns") is None:
         return verdict("G7", None, {"case": "F11-D", "graph": c["graph"],
                                     "reason": "the destination's restart time is missing"})
@@ -1021,13 +1029,17 @@ def g7_destination_lost(c: Dict[str, Any]) -> Verdict:
     takeovers = [e for e in late if e["event"] == "move_takeover"]
     claims = [e for e in mine if e["event"] in OWNERSHIP_EVENTS and e["t_ns"] > t_kill]
     final = c["final"]
+    open_move = bool(final.get("move"))
     third = [x for x in served if x["node"] not in (src, dst)]
     if third:
         fails.append({"rule": "no third node answers a call of the graph", "got": third[:5]})
-    outcome = None
+    stray = [e for e in claims if not (e["event"] == "move_takeover" and e["node"] == dst)]
+    if stray:
+        fails.append({"rule": "no claim but the destination's takeover after the kill",
+                      "got": stray[:5]})
     if not starts and not commits and not claims:
         outcome = "kept"
-        if final.get("move"):
+        if open_move:
             inconclusive = inconclusive or "a move is still open at the end"
         elif final.get("owner") != src or final.get("claim") != src \
                 or final.get("epoch") is None or int(final["epoch"]) != epoch:
@@ -1039,37 +1051,56 @@ def g7_destination_lost(c: Dict[str, Any]) -> Verdict:
                           "count": len(late_wrong), "got": late_wrong[:5]})
     else:
         outcome = "resumed"
-        if final.get("move") and len(starts) == 1 and not takeovers:
-            inconclusive = inconclusive or "a move is still open at the end"
-        shape = (len(starts) == 1 and len(commits) == 1 and len(takeovers) == 1
-                 and starts[0]["node"] == dst and commits[0]["node"] == src
-                 and takeovers[0]["node"] == dst and int(takeovers[0]["epoch"]) == epoch + 1
-                 and starts[0]["t_ns"] <= commits[0]["t_ns"] <= takeovers[0]["t_ns"]
-                 and claims == takeovers)
-        if not shape and not (inconclusive == "a move is still open at the end"):
+        # One correct sequence: a move_start by the destination, then at most one commit by
+        # the source, then at most one takeover by the destination at epoch + 1. A complete
+        # sequence is judged; an unfinished one is INCONCLUSIVE only while the move is still
+        # open at the end; anything else fails.
+        start_ok = len(starts) == 1 and starts[0]["node"] == dst
+        commit_ok = len(commits) <= 1 and all(
+            e["node"] == src and start_ok and e["t_ns"] >= starts[0]["t_ns"] for e in commits)
+        take_ok = len(takeovers) <= 1 and all(
+            e["node"] == dst and int(e["epoch"]) == epoch + 1 and len(commits) == 1
+            and e["t_ns"] >= commits[0]["t_ns"] for e in takeovers)
+        prefix = start_ok and commit_ok and take_ok and not stray
+        complete = prefix and len(commits) == 1 and len(takeovers) == 1
+        if not prefix or (not complete and not open_move):
             fails.append({"rule": "resumed: one move_start, the source's move_commit, then the "
                                   "destination's move_takeover at the move's epoch + 1, and no "
                                   "other claim",
                           "got": {"move_start": starts[:3], "move_commit": commits[:3],
-                                  "move_takeover": takeovers[:3],
-                                  "other_claims": [e for e in claims if e not in takeovers][:3]}})
-        if shape:
-            t_commit, t_take = commits[0]["t_ns"], takeovers[0]["t_ns"]
-            if final.get("move"):
+                                  "move_takeover": takeovers[:3], "move_open": open_move}})
+        elif not complete:
+            inconclusive = inconclusive or "a move is still open at the end"
+        t_take = takeovers[0]["t_ns"] if len(takeovers) == 1 else None
+        t_commit = commits[0]["t_ns"] if len(commits) == 1 else None
+        if complete:
+            if open_move:
                 inconclusive = inconclusive or "a move is still open at the end"
             elif final.get("owner") != dst or final.get("claim") != dst \
                     or final.get("epoch") is None or int(final["epoch"]) != epoch + 1:
                 fails.append({"rule": "resumed: the destination owns and holds the graph at the "
                                       "move's epoch + 1, no move left", "got": final})
-            before_take = [x for x in served if x["node"] == dst and x["t_end_ns"] < t_take]
-            if before_take:
-                fails.append({"rule": "resumed: the destination answers only after its takeover",
-                              "count": len(before_take), "got": before_take[:5]})
+        # The destination may answer only after its takeover (none at all without one).
+        before_take = [x for x in served if x["node"] == dst
+                       and (t_take is None or x["t_end_ns"] < t_take)]
+        if before_take:
+            fails.append({"rule": "resumed: the destination answers only after its takeover",
+                          "count": len(before_take), "got": before_take[:5]})
+        if t_commit is not None:
             after_commit = [a for a in acked if a.get("node_name") == src
                             and a["t_send_ns"] > t_commit]
             if after_commit:
                 fails.append({"rule": "resumed: the source acknowledges no write sent after its "
                                       "commit", "count": len(after_commit)})
+        if t_take is not None:
+            # Two nodes serving at once: the source answering a call first sent after the
+            # destination's takeover, reads included (a client reaching the old owner then
+            # gets 421 graph_not_owned, docs/http-api.md, cluster administration).
+            source_late = [x for x in served if x["node"] == src and x["t_start_ns"] > t_take]
+            if source_late:
+                fails.append({"rule": "resumed: the source answers no call first sent after the "
+                                      "destination's takeover", "count": len(source_late),
+                              "got": source_late[:5]})
     detail = {"case": "F11-D", "graph": g, "abort_s": abort_s, "serve_s": serve_s,
               "outcome": outcome, "violations": fails}
     if fails:

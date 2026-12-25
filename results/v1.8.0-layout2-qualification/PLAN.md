@@ -629,8 +629,7 @@ product did nothing unsafe:
 - **F11-D failed G7.** The source aborted the move in 5.14 s and served again 0.86 s later,
   within A2.2's limits. The operator's move request was still pending, because the
   destination was killed before it could mark it failed. After its restart the destination
-  carried the request out again, as a pending request always is when its destination
-  returns, and that move committed. Nothing was served twice: the destination answered its
+  carried the request out again and that move committed. Nothing was served twice: the destination answered its
   first call of the graph after its takeover. A2.1 expected the source to keep the graph
   for good.
 - **F11-S failed G5.** Four calls in flight at the kill ran to the client's 30 s deadline,
@@ -657,22 +656,38 @@ process again (the restart).
      `move_start`, then the source's `move_commit`, then the destination's `move_takeover`
      at the move's epoch + 1, in that order, with no other claim, and the catalog names the
      destination as owner and claim holder with no move left. A call of the graph answered
-     by the destination and read before its takeover fails, as does a write acknowledged by
-     the source and sent after its commit.
+     by the destination and read before its takeover fails (any answer by the destination,
+     if it never took the graph over), as does a write acknowledged by the source and sent
+     after its commit, and a call answered by the source whose first send came after the
+     destination's takeover, reads included: the direct check that two nodes never serve
+     at once (clients that reach the old owner after a move get 421 `graph_not_owned`,
+     [cluster administration](https://github.com/knotrel/knotrel/blob/63019b96657435a70db8a283febd8c9e9ca4d017/docs/http-api.md#cluster-administration-cluster-mode-experimental)).
 
-   In both, a claim or an answer by any other node fails. Anything else (a commit before
-   the restart, two later moves, a takeover without a commit) fails. A move still open at
-   the end is INCONCLUSIVE.
+   In both, a claim or an answer by any other node fails. Anything else fails: a commit
+   before the restart, two later moves, a second commit, a takeover without a commit, or a
+   later move that ends without a commit (no fault is active by then, so it needs an
+   explanation, not a pass). A move still open at the end is INCONCLUSIVE only when what
+   was logged is the beginning of one correct sequence (a `move_start`, perhaps the
+   source's commit) and nothing above failed.
 3. **G1 and G2** apply to the whole run, on the final owner's copy.
 
-A pending request carried out when its destination returns is the product's documented
-behaviour; A3 does not ask for a change to it in 1.8.0. Withdrawing the request before the
-restart was considered and rejected: it would hide what an operator sees.
+Where the behaviour is described: the user documentation says that a move request stays
+`pending` until the graph is on the destination and becomes `failed` when the move fails
+([`move_request`](https://github.com/knotrel/knotrel/blob/63019b96657435a70db8a283febd8c9e9ca4d017/docs/http-api.md#cluster-administration-cluster-mode-experimental)),
+and that after a begun move "the move ends on its own, moved or not". That a pending request
+is carried out again when its destination returns after dying before it could mark the
+request failed is stated only in the code
+([`migration/requests.rs`](https://github.com/knotrel/knotrel/blob/63019b96657435a70db8a283febd8c9e9ca4d017/crates/knotrel-server/src/migration/requests.rs),
+module comment), not in the user documentation. A3 does not ask for a product change in
+1.8.0; whether the user documentation should say it is for the maintainer. Withdrawing the
+request before the restart was considered and rejected: it would hide what an operator
+sees.
 
 ### A3.2 G5: a call that runs out while its graph has no owner (proposed)
 
 Adds one case to A1.1. A call without an HTTP answer whose last attempt went to a **live**
-node is also accepted, only if all of these hold:
+node (a recorded node other than the one taken away; a call with no recorded node still
+fails, as in A1.1) is also accepted, only if all of these hold:
 
 - the scenario is F8, F9 or F11-S, where a graph has no owner from the loss of its node until
   an operator adopts it;
@@ -711,7 +726,10 @@ pull request; the original verdicts stay in their `gates.json`:
 | F11-S, G5 | FAIL (4 calls) | PASS: 4 calls listed apart (owner `n3`, last target `n1` or `n2`) |
 | F11-D, G7 | FAIL | PASS, outcome *resumed*: abort 5.14 s, first write 0.86 s after it |
 
-That version of the driver did not record the restart time; it was taken as the earliest
+Judged again after the review changes of the same pull request (a recorded last target
+required in A3.2; the unfinished-sequence, destination-answer and source-after-takeover
+rules of A3.1), with the same result. That version of the driver did not record the
+restart time; it was taken as the earliest
 time the driver could start the process (kill + 15 s) and, separately, as the restarted
 process's first log line (kill + 15.007 s), with the same result.
 

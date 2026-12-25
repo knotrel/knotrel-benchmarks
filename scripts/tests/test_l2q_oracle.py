@@ -868,6 +868,13 @@ class G5OwnerlessGraph(unittest.TestCase):
         calls = [c for c in f11s_calls() if c["graph"] == F11S_MAIN[2]]
         self.assertEqual(self.verdict(calls=calls, claims=claims)["verdict"], "FAIL")
 
+    def test_a_call_with_no_recorded_last_target_fails(self):
+        row = F11S_MAIN_ROWS[2].rsplit(",", 1)[0] + ",-1"
+        calls = f11s_calls(main_rows=[row])
+        calls = [c for c in calls if c["node"] is None]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.verdict(calls=calls)["verdict"], "FAIL")
+
     def test_no_claim_record_fails(self):
         self.assertEqual(self.verdict(claims=[])["verdict"], "FAIL")
 
@@ -997,6 +1004,58 @@ class G7DestinationLostResumedReal(unittest.TestCase):
                                                "move": {"state": "copying"}},
                          served=self.case()["served"][:1], acks=self.case()["acks"][:2])
         self.assertEqual(v["verdict"], "INCONCLUSIVE", v["detail"])
+
+    def open_case(self):
+        """The recorded run cut after the second move_start, with the move still open."""
+        events = [e for e in self.case()["events"]
+                  if e["event"] not in ("move_commit", "move_takeover")]
+        return dict(events=events, final={"owner": "n1", "claim": "n1", "epoch": "1",
+                                          "move": {"state": "copying"}},
+                    served=self.case()["served"][:1], acks=self.case()["acks"][:2])
+
+    def test_an_open_move_with_a_third_node_claim_fails(self):
+        kw = self.open_case()
+        kw["events"] = kw["events"] + [{"t_ns": T_COMMIT, "event": "claim", "graph": F11D_GRAPH,
+                                        "node": "n3", "epoch": 2}]
+        self.assertEqual(self.verdict(**kw)["verdict"], "FAIL")
+
+    def test_an_open_move_with_two_commits_fails(self):
+        kw = self.open_case()
+        commit = {"event": "move_commit", "graph": F11D_GRAPH, "node": "n1", "epoch": 1}
+        kw["events"] = kw["events"] + [{**commit, "t_ns": T_COMMIT},
+                                       {**commit, "t_ns": T_COMMIT + S}]
+        self.assertEqual(self.verdict(**kw)["verdict"], "FAIL")
+
+    def test_an_open_move_after_one_commit_is_inconclusive(self):
+        kw = self.open_case()
+        kw["events"] = kw["events"] + [{"t_ns": T_COMMIT, "event": "move_commit",
+                                        "graph": F11D_GRAPH, "node": "n1", "epoch": 1}]
+        self.assertEqual(self.verdict(**kw)["verdict"], "INCONCLUSIVE")
+
+    def test_an_open_move_with_a_destination_answer_fails(self):
+        kw = self.open_case()
+        kw["served"] = kw["served"] + [{"kind": "read", "node": "n2", "t_start_ns": T_COMMIT,
+                                        "t_end_ns": T_COMMIT + 1000}]
+        self.assertEqual(self.verdict(**kw)["verdict"], "FAIL")
+
+    def test_a_later_move_that_ended_without_a_commit_fails(self):
+        # Neither kept nor resumed: a second move started after the restart and ended
+        # without a commit while no fault was active; it needs an explanation, not a pass.
+        kw = self.open_case()
+        kw["final"] = {"owner": "n1", "claim": "n1", "epoch": "1", "move": None}
+        self.assertEqual(self.verdict(**kw)["verdict"], "FAIL")
+
+    def test_a_source_answer_first_sent_after_the_takeover_fails(self):
+        served = self.case()["served"] + [{"kind": "read", "node": "n1",
+                                           "t_start_ns": T_TAKE + 1000,
+                                           "t_end_ns": T_TAKE + 2000}]
+        self.assertEqual(self.verdict(served=served)["verdict"], "FAIL")
+
+    def test_a_source_answer_sent_before_the_takeover_and_read_after_passes(self):
+        served = self.case()["served"] + [{"kind": "read", "node": "n1",
+                                           "t_start_ns": T_TAKE - 1000,
+                                           "t_end_ns": T_TAKE + 2000}]
+        self.assertEqual(self.verdict(served=served)["verdict"], "PASS")
 
     def test_kept_after_the_restart_passes(self):
         events = [e for e in self.case()["events"] if e["t_ns"] < F11D_RESTART]

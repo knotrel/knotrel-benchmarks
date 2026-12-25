@@ -98,7 +98,8 @@ What the oracle reads, and how it decides:
   attempt; both accepted classes are listed apart in `gates.json`.
   **Amendment A3 (plan section 13, proposed, not approved; in the tool so that it can be
   reviewed):** for F8, F9 and F11-S (`G5_OWNERLESS_SCENARIOS`) a call whose last attempt
-  went to a live node is also accepted when it ended at the client's deadline
+  went to a live node (a recorded `target` other than the node taken away; none recorded
+  still fails) is also accepted when it ended at the client's deadline
   (`deadline after …`, `transport:deadline`), meets the window of the node taken away, and
   that node was the graph's last owner when the call ended, from the claim records
   (`claims.json`), never from the call's error text (`in_ownerless_window`). Listed apart
@@ -199,8 +200,11 @@ reads) writes to it.
   only the source answers) or *resumed* (one `move_start`, the source's `move_commit`, the
   destination's `move_takeover` at the move's epoch + 1, in that order and with no other
   claim; the catalog names the destination at that epoch; no answer by the destination read
-  before its takeover, no source write sent after its commit). An answer or claim by a
-  third node fails; a move still open at the end is inconclusive, and so is no answered call
+  before its takeover, or at all without one; no source write sent after its commit; no
+  source answer to a call first sent after the takeover, reads included). An answer or
+  claim by a third node fails, and so do a second commit and a later move that ends without
+  a commit; a move still open at the end is inconclusive only when the log shows the
+  beginning of one correct sequence and nothing else failed, and so is no answered call
   of the graph at all, or no write acknowledged while the load had already stopped (while it
   kept writing, a fail). The verdict names the outcome.
 - **G1 to G6** as in L4, over both load segments. G5's window for a killed node runs from
