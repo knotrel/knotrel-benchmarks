@@ -777,6 +777,13 @@ request, and the maintainer may change any of them before the freeze.
   record changes). Recorded as a deviation in `record.json`. "Not registered" is a node
   provisioned without `--public-key` and started with a new key.
 - `KNOTREL_CLUSTER_ETCD_AUTH` "other than `password`" is tested with `transition` and `none`.
+  `none` is read two ways, both recorded and judged. **The gate** starts the node without a
+  password file, as an operator who runs without authentication would: within 60 s it must
+  exit by itself, non-zero, and name `KNOTREL_CLUSTER_ETCD_AUTH` and `password`; a node that
+  only retries is a FAIL, its log kept. **Also judged:** `none` with the password file left set,
+  which the configuration refuses before any layout-2 check ("KNOTREL_CLUSTER_ETCD_PASSWORD_FILE
+  requires KNOTREL_CLUSTER_ETCD_AUTH=password or transition"); it must exit and name the
+  variable and `password`.
 
 **L8**
 

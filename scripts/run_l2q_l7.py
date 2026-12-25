@@ -18,6 +18,9 @@ each member's flag with ``docker inspect`` and stops if a member runs another va
    * a signing key not registered (``n2``, provisioned without ``--public-key``, started with a
      new key): the key id, ``KNOTREL_CLUSTER_SIGNING_KEY_FILE``, ``not registered`` and
      ``admin/keys/n2/<kid>``;
+   * ``KNOTREL_CLUSTER_ETCD_AUTH=none`` two ways: without a password file (the gate) and with
+     it left set (the configuration refusal); both must exit and name the variable and
+     ``password``;
    * a retired key (``n3``) and a revoked key (``n4``): the same with ``retired`` or
      ``revoked``. The key is registered by ``provision --public-key``; an operator tool without a
      command to retire or revoke a key has its record set to that state **directly in etcd as
@@ -173,6 +176,7 @@ class Block:
              extra: Optional[Dict[str, str]] = None) -> h.Node:
         assert self.etcd is not None
         env = {**h.layout2_env(password, key), **(extra or {})}
+        env = {k: v for k, v in env.items() if v is not None}   # None removes a variable
         node = h.Node(self.ev, self.args.server_bin, f"{name}-{tag}",
                       self.ev.root / "work" / f"data-{name}-{tag}", self.etcd.vars, env)
         node.env["KNOTREL_CLUSTER_NODE_ID"] = name
@@ -271,11 +275,24 @@ class Block:
             self.refused(f"128: key {state}", node,
                          [key["kid"], "KNOTREL_CLUSTER_SIGNING_KEY_FILE", state,
                           f"admin/keys/{name}/{key['kid']}"])
-        for mode in ("transition", "none"):
-            node = self.node("n1", passwords["n1"], keyed["n1"]["path"], f"auth-{mode}",
-                             {"KNOTREL_CLUSTER_ETCD_AUTH": mode})
-            self.refused(f"128: KNOTREL_CLUSTER_ETCD_AUTH={mode}", node,
-                         ["KNOTREL_CLUSTER_ETCD_AUTH=password", mode])
+        node = self.node("n1", passwords["n1"], keyed["n1"]["path"], "auth-transition",
+                         {"KNOTREL_CLUSTER_ETCD_AUTH": "transition"})
+        self.refused("128: KNOTREL_CLUSTER_ETCD_AUTH=transition", node,
+                     ["KNOTREL_CLUSTER_ETCD_AUTH=password", "transition"])
+        # `none`, read two ways (plan section 14). The gate: no password file, as an operator
+        # without authentication runs it; within REFUSE_TIMEOUT_S the node must exit and name
+        # the variable and `password` (a node that only retries is a FAIL, its log kept).
+        node = self.node("n1", passwords["n1"], keyed["n1"]["path"], "auth-none",
+                         {"KNOTREL_CLUSTER_ETCD_AUTH": "none",
+                          "KNOTREL_CLUSTER_ETCD_PASSWORD_FILE": None})
+        self.refused("128: KNOTREL_CLUSTER_ETCD_AUTH=none, no password file", node,
+                     ["KNOTREL_CLUSTER_ETCD_AUTH", "password"])
+        # Also recorded and judged: `none` with the password file left set, which the
+        # configuration refuses before any layout-2 check.
+        node = self.node("n1", passwords["n1"], keyed["n1"]["path"], "auth-none-with-password",
+                         {"KNOTREL_CLUSTER_ETCD_AUTH": "none"})
+        self.refused("128: KNOTREL_CLUSTER_ETCD_AUTH=none with a password file (configuration)",
+                     node, ["KNOTREL_CLUSTER_ETCD_AUTH", "password"])
         self.record["operator_runs_128"] = op.runs
 
     def at_256(self) -> None:
