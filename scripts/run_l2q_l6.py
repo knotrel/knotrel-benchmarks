@@ -351,6 +351,7 @@ class Upgrade:
         the lost-answer case the rerun must handle. Returns the revisions seen at each stop
         and the revision the kill was sent at (absent if the command finished first)."""
         seen: List[int] = []
+        t0 = time.monotonic()
         os.kill(proc.pid, signal.SIGSTOP)
         out: Dict[str, Any] = {}
         while True:
@@ -375,6 +376,10 @@ class Upgrade:
                 break
         out["revisions_at_stops"] = sorted(set(seen))
         out["stops"] = len(seen)
+        # Wall time (stops included) and the time the command could run, to compare with the
+        # same command run without stops on the restored member (client timeouts).
+        out["wall_ms"] = round((time.monotonic() - t0) * 1000)
+        out["running_ms"] = round((len(seen) + 1) * SLICE_S * 1000)
         return out
 
     def interrupted(self, args: Sequence[str], interrupt: str, expected_txns: int
