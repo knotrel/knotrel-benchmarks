@@ -800,6 +800,9 @@ request, and the maintainer may change any of them before the freeze.
   settings, in document order: the commands section, adding a node, the upgrade, aborting,
   rolling back, and the lost node. Steps the guide gives in prose (starting nodes, creating a
   graph, the verified backup) are done by the tool and listed in `record.json`.
+- **One terminal per procedure.** A variable an example sets (the upgrade's `NODES` in step 3)
+  stays set for the later examples of the same procedure, as in the operator's terminal; each
+  procedure starts with none.
 - **"Values aside".** Every line name the guide shows must be printed, with the same value,
   except ids, keys, digests, counts, revisions, attempts and lease numbers
   (`VALUE_NAMES` in the tool). Extra lines are listed, not failed. The expected exit status is

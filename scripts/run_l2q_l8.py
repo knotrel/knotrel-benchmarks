@@ -253,6 +253,7 @@ class Guide:
         self.secure = self.ev.root / "work" / "secure"
         self.cleanups: List[Callable[[], None]] = []
         self.next_example = 0
+        self.shell_vars: Dict[str, str] = {}
 
     # Running the guide's commands.
     def run_examples(self, section: str, env: Dict[str, str]) -> None:
@@ -264,7 +265,10 @@ class Guide:
             self.run_example(example, env)
 
     def run_example(self, example: Dict[str, Any], env: Dict[str, str]) -> None:
-        shell_vars: Dict[str, str] = {}
+        """Runs one example's commands, each through ``bash -c``. A variable an example sets
+        (``NAME="..."``) stays set for the later examples of the same procedure, as in the
+        operator's terminal: the upgrade sets ``$NODES`` in step 3 and uses it in step 5."""
+        shell_vars = self.shell_vars
         for n, raw in enumerate(example["commands"]):
             command = substitute(raw, self.values, self.used)
             assign = re.match(r"^([A-Z_][A-Z0-9_]*)=\"(.*)\"$", command)
@@ -494,6 +498,7 @@ class Guide:
             raise ToolError("the guide's examples changed: " + "; ".join(problems))
         for procedure in (self.commands, self.adding, self.upgrading, self.aborting,
                           self.rolling_back, self.lost_node):
+            self.shell_vars = {}               # one terminal session per procedure
             procedure()
         if self.next_example != len(self.examples):
             raise ToolError(f"{len(self.examples) - self.next_example} examples not run, from "
