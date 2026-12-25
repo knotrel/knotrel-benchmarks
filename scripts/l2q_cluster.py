@@ -394,11 +394,16 @@ class Operator:
     def key(self, name: str) -> Tuple[Path, str]:
         """``generate-key`` into the secrets directory; returns the file and public key."""
         path = self.ev.secrets / f"{name}-signing.pk8"
+        if path.exists():                     # generate-key never replaces a key file
+            path = self.ev.secrets / f"{name}-signing-{time.time_ns()}.pk8"
         _, lines, _ = self.run("generate-key", str(path))
         return path, lines["public_key"]
 
     def provision(self, name: str, public_key: Optional[str]) -> Tuple[Path, Dict[str, str]]:
-        password = self.ev.secret(f"{name}-etcd-password")
+        """``provision``; a node provisioned again (to register a key) keeps its password
+        file, since ``provision`` keeps the etcd user's existing password."""
+        existing = self.ev.secrets / f"{name}-etcd-password"
+        password = existing if existing.exists() else self.ev.secret(f"{name}-etcd-password")
         args = ["provision", name, "--password-file", str(password)]
         if public_key:
             args += ["--public-key", public_key]

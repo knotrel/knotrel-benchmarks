@@ -356,3 +356,22 @@ class FaultWindows(unittest.TestCase):
         self.assertEqual([(c["node"], c["t_start_ns"], c["t_end_ns"]) for c in calls],
                          [("n3", 200, 230), (None, 300, 310)])
 
+
+
+class OperatorFiles(unittest.TestCase):
+    def test_provision_again_keeps_the_password_and_keys_get_new_paths(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": tmp}):
+            op = h.Operator.__new__(h.Operator)
+            op.ev = h.Evidence(Path(tmp) / "ev")
+            calls = []
+            op.run = lambda *a, **k: (calls.append(a), (0, {"public_key": "ab", "kid": "k"}, ""))[1]
+            first, _ = op.provision("n3", None)
+            before = first.read_bytes()
+            again, _ = op.provision("n3", "ab")
+            self.assertEqual(again, first)
+            self.assertEqual(again.read_bytes(), before)
+            k1, _ = op.key("n2")
+            k1.write_bytes(b"x")
+            k2, _ = op.key("n2")
+            self.assertNotEqual(k1, k2)
