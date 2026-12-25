@@ -197,13 +197,14 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse(argv)
+    # --out is confined at parsing (cli_paths.confined) and checked again here, where the
+    # directory is created, in the form l2q_cluster.Evidence uses.
     out = os.path.realpath(args.out)
-    root = next((r for r in cli_paths.allowed_roots() if os.path.commonpath([r, out]) == r), "")
-    if not root or os.path.commonpath([root, out]) != root:
+    if not any(out == r or out.startswith(r + os.sep) for r in cli_paths.allowed_roots()):
         print(f"run_l2q_l9: --out {out} is outside the allowed roots", file=sys.stderr)
         return 2
     args.out = Path(out)
-    os.makedirs(out, exist_ok=True)
+    args.out.mkdir(parents=True, exist_ok=True)
     try:
         snap = snapshot(args.out, args.allow_container, args.exclude_pid)
     except (subprocess.SubprocessError, OSError, ValueError) as error:
