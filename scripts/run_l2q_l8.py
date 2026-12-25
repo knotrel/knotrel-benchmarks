@@ -24,6 +24,11 @@ The run fails, as a tool error (exit 5), when a ``<placeholder>`` or an unknown 
 is left in a command, or when an entry of the table is never used: a guide that changed must
 change the table, never be adapted silently.
 
+**New examples.** The examples are read from the candidate's guide at run time and must match
+``MANIFEST`` (each example's section and number of command lines). An example added, removed or
+changed in length stops the tool (exit 5) before anything runs, so a new example is never
+skipped: its procedure, substitutions and expectation are added to the tool first.
+
 **The procedures** run one after another, each on a fresh cluster (a reading of "against the
 L4 setup": three nodes with the L4 settings), in document order. Steps the guide describes in
 prose (starting nodes, creating a graph, the verified backup) are done by the tool and listed in
@@ -92,6 +97,24 @@ SUBSTITUTIONS: Tuple[Tuple[str, str], ...] = (
     ("<graph_id>", "lost_graph"),
     ("<new node>", "new_node"),
 )
+#: The examples the procedures know, in document order: (section, number of command lines).
+#: An example the guide adds, removes or changes in length stops the tool (exit 5), so a new
+#: example is never skipped: its procedure, substitutions and expectation are added here first.
+MANIFEST: Tuple[Tuple[str, int], ...] = (
+    ("The operator's credentials", 5),
+    ("`generate-key <path>`", 1),
+    ("`init [--dry-run]`", 1),
+    ("`provision <node> --password-file <path> [--public-key <hex>] [--dry-run]`", 1),
+    ("`exclude <node> (--yes | --dry-run)`", 1),
+    ("`exclude <node> (--yes | --dry-run)`", 1),
+    ("`assign-adoption <graph> <node> (--yes | --dry-run)`", 1),
+    ("Adding a node", 3),
+    ("Upgrading a cluster from layout 1", 3),
+    ("Upgrading a cluster from layout 1", 2),
+    ("Aborting an upgrade", 2),
+    ("Rolling back to layout 1", 2),
+    ("A lost node: exclusion, then adoption", 2),
+)
 PLACEHOLDER = re.compile(r"<[^<>\s][^<>]*>")
 VARIABLE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
 PROSE_COMMAND = re.compile(r"`((?:knotrel-server|etcdctl|etcdutl) [^`]*)`")
@@ -152,6 +175,18 @@ def prose_commands(markdown: str) -> List[str]:
         if not inside:
             found += PROSE_COMMAND.findall(line)
     return found
+
+
+def manifest_problems(found: Sequence[Dict[str, Any]]) -> List[str]:
+    """How the guide's examples differ from ``MANIFEST`` (empty when they match)."""
+    got = [(e["section"], len(e["commands"])) for e in found]
+    if got == list(MANIFEST):
+        return []
+    problems = [f"example {i + 1}: guide {g}, tool {w}"
+                for i, (g, w) in enumerate(zip(got, MANIFEST)) if g != w]
+    if len(got) != len(MANIFEST):
+        problems.append(f"{len(got)} examples in the guide, {len(MANIFEST)} in the tool")
+    return problems
 
 
 def substitute(text: str, values: Dict[str, str], used: set) -> str:
@@ -454,6 +489,9 @@ class Guide:
         self.end_cluster()
 
     def run(self) -> str:
+        problems = manifest_problems(self.examples)
+        if problems:
+            raise ToolError("the guide's examples changed: " + "; ".join(problems))
         for procedure in (self.commands, self.adding, self.upgrading, self.aborting,
                           self.rolling_back, self.lost_node):
             procedure()

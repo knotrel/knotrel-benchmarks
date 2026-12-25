@@ -19,10 +19,12 @@ each member's flag with ``docker inspect`` and stops if a member runs another va
      new key): the key id, ``KNOTREL_CLUSTER_SIGNING_KEY_FILE``, ``not registered`` and
      ``admin/keys/n2/<kid>``;
    * a retired key (``n3``) and a revoked key (``n4``): the same with ``retired`` or
-     ``revoked``. The key is registered by ``provision --public-key``; the operator tool has no
-     command to retire or revoke a key, so its record is set to that state **directly in etcd as
+     ``revoked``. The key is registered by ``provision --public-key``; an operator tool without a
+     command to retire or revoke a key has its record set to that state **directly in etcd as
      root**, with the product's own encoding (the record's ``state`` field changed, every other
-     field kept). Recorded as a deviation in ``record.json``;
+     field kept), recorded as a deviation in ``record.json``. When the binary's operator tool has
+     ``retire-key`` and ``revoke-key`` (its ``help`` lists them), a second key is registered and
+     the old one is retired or revoked with them instead, and there is no deviation;
    * ``KNOTREL_CLUSTER_ETCD_AUTH=transition`` and ``=none`` (``n1``):
      ``KNOTREL_CLUSTER_ETCD_AUTH=password`` and the node's mode.
 
@@ -183,6 +185,30 @@ class Block:
             node.stop(signal.SIGKILL)
         self.gates[gate] = refused_gate(status, node.tail(20000), fragments)
 
+    def key_commands(self, op: h.Operator) -> bool:
+        """Whether the binary's operator tool has ``retire-key`` and ``revoke-key`` (from its
+        ``help``); without them the key state is written in etcd (the deviation)."""
+        if not hasattr(self, "_key_commands"):
+            _, _, _ = op.run("help", expect=None)
+            usage = op.runs[-1]["stdout"] + op.runs[-1]["stderr"]
+            self._key_commands = "retire-key" in usage and "revoke-key" in usage
+            self.record["key_states_by"] = "operator commands" if self._key_commands else \
+                "etcd write as root (deviation)"
+        return self._key_commands
+
+    def make_key_state(self, op: h.Operator, node: str, old: Dict[str, Any], state: str) -> None:
+        """Puts ``node``'s key ``old`` (registered and active) in ``state``, the one place L7
+        reaches ``retired`` and ``revoked``. With the operator commands: register a second key,
+        then ``retire-key`` or ``revoke-key`` the old one, as the guide describes. Without them:
+        the old key's record is set in etcd as root, recorded as a deviation."""
+        if self.key_commands(op):
+            new = self.key(op, f"{node}-second")
+            op.provision(node, new["public_key"])
+            command = "retire-key" if state == "retired" else "revoke-key"
+            op.run(command, node, old["kid"], "--yes")
+            return
+        self.set_key_state(node, old["kid"], state)
+
     def set_key_state(self, node: str, kid: str, state: str) -> None:
         """The deviation: a key record put in ``state`` as root (no operator command does it)."""
         assert self.etcd is not None
@@ -240,7 +266,7 @@ class Block:
         for name, state in (("n3", "retired"), ("n4", "revoked")):
             key = self.key(op, name)
             op.provision(name, key["public_key"])          # registers it, active
-            self.set_key_state(name, key["kid"], state)
+            self.make_key_state(op, name, key, state)
             node = self.node(name, passwords[name], key["path"], state)
             self.refused(f"128: key {state}", node,
                          [key["kid"], "KNOTREL_CLUSTER_SIGNING_KEY_FILE", state,

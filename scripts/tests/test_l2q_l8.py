@@ -89,6 +89,17 @@ class Substitutions(unittest.TestCase):
         self.assertEqual(len(texts), len(set(texts)))
 
 
+class Manifest(unittest.TestCase):
+    def test_match_and_changes(self):
+        found = [{"section": s, "commands": ["c"] * n} for s, n in l8.MANIFEST]
+        self.assertEqual(l8.manifest_problems(found), [])
+        added = found + [{"section": "Rotating a key", "commands": ["c"]}]
+        self.assertIn("14 examples in the guide, 13 in the tool", l8.manifest_problems(added))
+        longer = [dict(e) for e in found]
+        longer[7] = {"section": "Adding a node", "commands": ["c"] * 4}
+        self.assertEqual(len(l8.manifest_problems(longer)), 1)
+
+
 class Compare(unittest.TestCase):
     SHOWN = "dry_run: true\nnode: n2\nleases_to_revoke: 1\nwait_ms: 10100\nnext: nothing was written"
 
