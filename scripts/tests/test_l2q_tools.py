@@ -3,6 +3,7 @@ parsers and evidence, the L5 classification and gate, the L6 helpers and command
 
 from __future__ import annotations
 
+import json
 import os
 import random
 import sys
@@ -139,6 +140,40 @@ class Harness(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(h.InfrastructureFailure):
                 h.Etcd(h.Evidence(Path(tmp)), Path(tmp), "v3.4.0", 1, "x")
+
+    def test_cluster_heard_needs_every_member_and_one_leader(self):
+        def status(*leaders):
+            return json.dumps([{"Endpoint": f"https://e{i}:2379", "Status": {"leader": lead}}
+                               for i, lead in enumerate(leaders, 1)])
+        self.assertTrue(h.cluster_heard(0, status(255, 255, 255))["heard"])
+        self.assertEqual(h.cluster_heard(0, status(255, 255, 255))["leaders"]["https://e1:2379"],
+                         "ff")
+        # A member left out of a read, or members that disagree, or no leader.
+        self.assertFalse(h.cluster_heard(1, status(255, 255, 255))["heard"])
+        self.assertFalse(h.cluster_heard(0, status(255, 255, 7))["heard"])
+        self.assertFalse(h.cluster_heard(0, status(0, 0, 0))["heard"])
+        self.assertFalse(h.cluster_heard(0, status(255, 255))["heard"])
+        self.assertFalse(h.cluster_heard(0, "Error: context deadline exceeded")["heard"])
+
+    def test_no_leader_is_an_infrastructure_failure(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": tmp}):
+            etcd = h.Etcd(h.Evidence(Path(tmp) / "ev"), Path(tmp), "v3.6.5", 1, "x")
+            with mock.patch.object(h.Etcd, "hook", return_value=""):
+                with self.assertRaises(h.InfrastructureFailure):
+                    etcd.leader()
+            with mock.patch.object(h.Etcd, "hook", return_value="e2 c719a82469bcb5f4"):
+                self.assertEqual(etcd.leader(), "e2")
+
+    def test_stop_removes_the_peer_network_too(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": tmp}):
+            etcd = h.Etcd(h.Evidence(Path(tmp) / "ev"), Path(tmp), "v3.6.5", 1, "x")
+            with mock.patch.object(h.subprocess, "run") as run:
+                etcd.stop()
+            removed = [c.args[0][3] for c in run.call_args_list if c.args[0][:3] ==
+                       ["docker", "network", "rm"]]
+            self.assertEqual(removed, [etcd.id, f"{etcd.id}-peer"])
 
     def test_layout2_env(self):
         env = h.layout2_env(Path("/p"), Path("/k"))

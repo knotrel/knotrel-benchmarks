@@ -328,8 +328,27 @@ class Etcd:
         return done.stdout.strip()
 
     def leader(self) -> str:
-        """The container suffix (``e1``..``e3``) of the current leader."""
-        return self.hook("leader.sh").split()[0]
+        """The container suffix (``e1``..``e3``) of the current leader. No leader is an
+        infrastructure failure: a fault aimed at the leader must not pass as injected."""
+        words = self.hook("leader.sh").split()
+        if not words:
+            raise InfrastructureFailure("leader.sh found no leader")
+        return words[0]
+
+    def heard(self) -> Dict[str, Any]:
+        """Whether the whole cluster is heard now: a linearizable read through each member
+        succeeds (``endpoint health``) and all three members name the same leader. Records
+        only, never waits or fails: a member reconnected after a cut can keep stale
+        connections to its peers for up to about 25 s (Docker drops their packets during the
+        cut instead of closing them, and TCP retries only after its retransmission backoff),
+        so a fault that follows soon after may meet a cluster in which two members are not
+        heard. See :func:`cluster_heard`."""
+        t0 = time.time_ns()
+        health = self.ctl("endpoint", "health", "--command-timeout=2s", check=False, timeout=10)
+        status = self.ctl("endpoint", "status", "-w", "json", "--command-timeout=2s",
+                          check=False, timeout=10)
+        return {"t_ns": t0, **cluster_heard(health.returncode, status.stdout),
+                "health": (health.stdout + health.stderr)[-600:]}
 
     def pause_leader(self, seconds: float) -> str:
         member = self.leader()
@@ -348,6 +367,23 @@ class Etcd:
             subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
         subprocess.run(["docker", "volume", "rm", f"{self.id}-restore"], capture_output=True)
         subprocess.run(["docker", "network", "rm", self.id], capture_output=True)
+        # etcd-layout2-check.sh carries traffic between members on a second network.
+        subprocess.run(["docker", "network", "rm", f"{self.id}-peer"], capture_output=True)
+
+
+def cluster_heard(health_exit: int, status_json: str) -> Dict[str, Any]:
+    """Pure part of :meth:`Etcd.heard`: ``heard`` is true when every member answered a
+    linearizable read (``endpoint health`` exit 0) and ``endpoint status`` lists three members
+    that name the same, non-zero leader. ``leaders`` maps each endpoint to the leader it names
+    (hexadecimal member ID)."""
+    try:
+        entries = json.loads(status_json) if status_json.strip() else []
+    except ValueError:
+        entries = []
+    leaders = {e.get("Endpoint", "?"): format(int(e.get("Status", {}).get("leader", 0)), "x")
+               for e in entries if isinstance(e, dict)}
+    agreed = len(leaders) == 3 and len(set(leaders.values())) == 1 and "0" not in leaders.values()
+    return {"heard": health_exit == 0 and agreed, "health_exit": health_exit, "leaders": leaders}
 
 
 # --- The operator ---------------------------------------------------------------------------

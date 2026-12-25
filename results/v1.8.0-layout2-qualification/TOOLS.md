@@ -64,7 +64,21 @@ python3 scripts/run_l2q_l4.py --server-bin ../knotrel/target/release/knotrel-ser
 ```
 
 `--print-plan --scenario F3 --seed 1801` prints the fault schedule a seed gives, without
-starting anything. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
+starting anything. The etcd faults use the hooks of the candidate's
+`etcd-layout2-check.sh`; a hook that finds no leader to move, kill or pause fails, and the
+run ends as an infrastructure failure (exit 1), so a fault that was not injected never
+passes as tested. Before each etcd fault (a leader move, kill or pause, a partition or its
+end), the run records in that fault's `cluster_before` whether the whole cluster was heard:
+every member answered a linearizable read and all three named the same leader. The check
+starts 6 s before the fault and does not move the schedule; it only records. A member
+reconnected after a cut can stay unheard by its peers for up to about 25 s: Docker drops
+their packets during the cut instead of closing the connections, and TCP retries them only
+after its retransmission backoff. In F3 the next cut starts 10 s after the previous member
+is reconnected, so a cut can meet a cluster in which only one other member is heard; the
+record shows when that happened. Before the end of a cut, the cut member is not heard, as expected;
+the record may then list no leader at all, because `etcdctl endpoint status` can print nothing when
+one endpoint does not answer. The first fault has no record when it comes less than 6 s into the
+fault phase. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
 `--profile smoke` (6 graphs of 1,000 nodes, short phases) is for tool checks only; its
 records say `preparatory: true` and are never analysed.
 

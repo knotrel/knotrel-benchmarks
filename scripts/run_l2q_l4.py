@@ -109,6 +109,13 @@ F11D_RESTART_S = 15.0
 F11_EXTRA_CLIENTS, F11_EXTRA_READ_PCT = 2, 20
 
 
+#: etcd faults before which the run records whether the whole cluster was heard
+#: (``Etcd.heard``): a reconnected member can stay unheard by its peers for up to about 25 s.
+ETCD_FAULTS = ("leader-move", "leader-kill", "partition", "pause-leader")
+#: How long before such a fault the probe starts; it takes at most two 2 s etcdctl calls.
+HEARD_PROBE_LEAD_S = 6.0
+
+
 # --- Fault schedules (pure) -----------------------------------------------------------------
 
 def fault_plan(scenario: str, seed: int, nodes: Sequence[str] = NODES) -> List[Dict[str, Any]]:
@@ -1128,6 +1135,11 @@ class Observation:
             t0 = self.mark("faults_start")
             for s in plan:
                 wait = t0 + int(s["at_s"] * 1e9) - time.time_ns()
+                if s["action"] in ETCD_FAULTS and wait > HEARD_PROBE_LEAD_S * 1e9:
+                    # Recorded in the wait, so the schedule does not move.
+                    time.sleep(wait / 1e9 - HEARD_PROBE_LEAD_S)
+                    s = {**s, "cluster_before": self.etcd.heard()}
+                    wait = t0 + int(s["at_s"] * 1e9) - time.time_ns()
                 if wait > 0:
                     time.sleep(wait / 1e9)
                 self.step(s)
