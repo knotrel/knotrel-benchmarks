@@ -82,6 +82,11 @@ class SteppedKill(unittest.TestCase):
             self.assertGreaterEqual(out["killed_at_revision"], 1)
             self.assertLess(last, 3, out)     # killed before its last write
 
+    def test_a_hanging_command_is_an_infrastructure_failure(self):
+        with mock.patch.object(l6, "STEP_LIMIT_S", 0.3):
+            with self.assertRaises(h.InfrastructureFailure):
+                self.run_case(1, script="import time; time.sleep(30)")
+
     def test_finished_first_is_not_killed(self):
         out, code, _ = self.run_case(99)
         self.assertEqual(code, 0)

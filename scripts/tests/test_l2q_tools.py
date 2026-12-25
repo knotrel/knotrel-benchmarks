@@ -206,7 +206,7 @@ class L6(unittest.TestCase):
 
     def test_combinations(self):
         def ns(**kw):
-            base = {"path": "finalize", "interrupt": "none", "seed": None}
+            base = {"path": "finalize", "interrupt": "none", "seed": None, "kill_at": "first-write"}
             base.update(kw)
             return type("A", (), base)
 
@@ -216,6 +216,11 @@ class L6(unittest.TestCase):
         self.assertIsNotNone(l6.check_args(ns(path="rollback", interrupt="finalize", seed=1)))
         self.assertIsNotNone(l6.check_args(ns(interrupt="prepare")))
         self.assertIsNone(l6.check_args(ns(path="rollback", interrupt="rollback", seed=1)))
+        self.assertIsNone(l6.check_args(ns(path="abort", interrupt="abort", seed=1)))
+        self.assertIsNotNone(l6.check_args(ns(interrupt="abort", seed=1)))
+        self.assertIsNone(l6.check_args(ns(interrupt="finalize", seed=1, kill_at="last-write")))
+        self.assertIsNotNone(l6.check_args(ns(path="finalize", interrupt="run-before-switch",
+                                              seed=1, kill_at="last-write")))
 
 
 class ImportHelpers(unittest.TestCase):

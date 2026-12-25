@@ -3,7 +3,8 @@
 
     run_l2q_l6.py --v170-bin BIN --server-bin BIN --knotrel-dir DIR --out DIR
         --etcd v3.6.5|v3.5.21 --graphs 1000|10000 --path finalize|rollback|abort
-        [--interrupt none|prepare|run-before-switch|run-after-switch|rollback|finalize]
+        [--interrupt none|prepare|run-before-switch|run-after-switch|rollback|finalize|abort]
+        [--kill-at first-write|last-write]
         [--seed S] [--profile full|smoke] [--base-port 25980]
 
 Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L6. One invocation is one
@@ -31,7 +32,8 @@ slices of ``SLICE_S`` and is stopped (``SIGSTOP``) between them, so etcd is read
 cannot advance and the kill always reaches a live process (``Upgrade.step_until``). The
 command counts as interrupted only if it ended by ``SIGKILL``; one that finished before the
 kill is recorded as not interrupted, its rerun is still judged (a wrong exit or state is a
-FAIL), and the run is repeated with the next seed, at most ``MAX_TRIES`` runs in ``try-<n>/``
+FAIL), and the run is repeated, at most ``MAX_TRIES`` runs in ``try-<n>/`` (try 1 uses ``--seed``, try n > 1
+uses seed × 10 + n − 1)
 (``tries.json``); with no try interrupted the case is INCONCLUSIVE, never PASS. Before the interrupted
 command the hook snapshots etcd into the throwaway member, and the same command runs there
 without interruption; the two final states are compared.
@@ -80,9 +82,18 @@ from cli_paths import confined, confined_directory, confined_executable  # noqa:
 
 GRAPH_SEED = 5_000_001
 NODES = ("n1", "n2", "n3")
-INTERRUPTS = ("none", "prepare", "run-before-switch", "run-after-switch", "rollback", "finalize")
+INTERRUPTS = ("none", "prepare", "run-before-switch", "run-after-switch", "rollback", "finalize",
+              "abort")
+#: ``--kill-at``: where a single-step command (prepare, abort, rollback, finalize) is killed.
+#: ``first-write`` (default): one revision after it starts. ``last-write``: at its last write,
+#: counted on the restored member where the same command runs uninterrupted first, so the
+#: writes are done and the answer is lost (the operator never sees it).
+KILL_AT = ("first-write", "last-write")
 #: How long the operator command runs between two stops (``Upgrade.step_until``).
 SLICE_S = 0.002
+#: Wall time an interrupted command may take with its stops before the run is an
+#: infrastructure failure (a command that hangs).
+STEP_LIMIT_S = 600
 #: Runs of one interrupted case at most, as for F11: a run whose command finished before
 #: the kill is repeated with the next try's seed; with no try interrupted the case is
 #: INCONCLUSIVE.
@@ -122,8 +133,13 @@ def kill_target(interrupt: str, seed: int, expected_txns: int) -> int:
 
 def check_args(args: argparse.Namespace) -> Optional[str]:
     """The combinations the plan defines."""
-    if args.path == "abort" and args.interrupt not in ("none", "prepare"):
-        return "--path abort accepts --interrupt none or prepare"
+    if args.path == "abort" and args.interrupt not in ("none", "prepare", "abort"):
+        return "--path abort accepts --interrupt none, prepare or abort"
+    if args.interrupt == "abort" and args.path != "abort":
+        return "--interrupt abort needs --path abort"
+    if args.kill_at == "last-write" and args.interrupt not in ("prepare", "abort", "rollback",
+                                                               "finalize"):
+        return "--kill-at last-write is for prepare, abort, rollback and finalize"
     if args.interrupt == "rollback" and args.path != "rollback":
         return "--interrupt rollback needs --path rollback"
     if args.interrupt == "finalize" and args.path != "finalize":
@@ -355,6 +371,11 @@ class Upgrade:
         os.kill(proc.pid, signal.SIGSTOP)
         out: Dict[str, Any] = {}
         while True:
+            if time.monotonic() - t0 > STEP_LIMIT_S:
+                proc.kill()
+                raise h.InfrastructureFailure(
+                    f"the interrupted command neither finished nor reached its point within "
+                    f"{STEP_LIMIT_S} s ({len(seen)} stops)")
             os.kill(proc.pid, signal.SIGCONT)
             time.sleep(SLICE_S)
             try:
@@ -392,10 +413,22 @@ class Upgrade:
         self.etcd.hook("restore.sh")
         restored = f"https://127.0.0.1:{self.args.base_port + 9}"
         target = kill_target(interrupt, self.args.seed, expected_txns)
+        last_write = self.args.kill_at == "last-write"
+        uninterrupted: Optional[Tuple[int, Dict[str, str]]] = None
+        if last_write:
+            # The same command uninterrupted on the restored member first: its writes, counted
+            # by the revision `status` prints, are the point.
+            _, before, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
+            code_there, _, _ = self.op.run(*args, endpoints=restored, expect=None)
+            _, there, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
+            uninterrupted = (code_there, there)
+            target = int(there["revision"]) - int(before["revision"])
+            if target < 1:
+                raise h.InfrastructureFailure(f"{' '.join(args)} wrote nothing uninterrupted")
         start = self.revision()
         proc = self.op.popen(*args)
-        kill = {"interrupt": interrupt, "target_revisions": target, "start_revision": start,
-                "slice_s": SLICE_S}
+        kill = {"interrupt": interrupt, "kill_at": self.args.kill_at, "target_revisions": target,
+                "start_revision": start, "slice_s": SLICE_S}
         kill.update(self.step_until(proc, interrupt, start, target))
         proc.communicate(timeout=60)
         kill["exit"] = proc.returncode
@@ -407,13 +440,18 @@ class Upgrade:
         kill["point_ok"] = (
             (where["layout_key"] and where["stage"] == "switched")
             if interrupt == "run-after-switch" else
-            (not where["layout_key"]) if interrupt == "run-before-switch" else True)
+            (not where["layout_key"]) if interrupt == "run-before-switch" else
+            # at the last write: every write landed before the kill
+            (kill.get("killed_at_revision", start) - start >= target) if last_write else True)
         if interrupt == "run-after-switch" and kill["killed"]:
             self.early_node("switched")
         code, rerun, _ = self.op.run(*args, expect=None)
         _, here, _ = self.op.run("upgrade-layout", "status")
-        code_there, _, _ = self.op.run(*args, endpoints=restored, expect=None)
-        _, there, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
+        if uninterrupted is None:
+            code_there, _, _ = self.op.run(*args, endpoints=restored, expect=None)
+            _, there, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
+        else:
+            code_there, there = uninterrupted
         ok: Optional[bool] = (code == 0 and code_there == 0
                               and state_digest(here) == state_digest(there))
         if ok and not (kill["interrupted"] and kill["point_ok"]):
@@ -534,7 +572,10 @@ class Upgrade:
         self.early_node("frozen")
         if self.args.path == "abort":
             self.op.run("upgrade-layout", "abort", "--dry-run")
-            self.op.run("upgrade-layout", "abort", "--yes")
+            if interrupt == "abort":
+                self.interrupted(["upgrade-layout", "abort", "--yes"], interrupt, 1)
+            else:
+                self.op.run("upgrade-layout", "abort", "--yes")
             self.start_layout1()
             self.check_after(before, 1)
             return self.finish()
@@ -611,6 +652,7 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
     p.add_argument("--path", choices=("finalize", "rollback", "abort"), default="finalize")
     p.add_argument("--interrupt", choices=INTERRUPTS, default="none")
     p.add_argument("--seed", type=int)
+    p.add_argument("--kill-at", choices=KILL_AT, default="first-write")
     p.add_argument("--profile", choices=sorted(PROFILES), default="full")
     p.add_argument("--base-port", type=int, default=25980)
     args = p.parse_args(argv)

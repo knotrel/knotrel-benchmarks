@@ -11,7 +11,7 @@ each member's flag with ``docker inspect`` and stops if a member runs another va
 
 1. **Members at 128.** ``cluster provision`` of ``n1`` to ``n41``: each exits 0 with
    ``limit: 41`` and ``members: <n>``, and has a ``warning:`` line exactly from ``n33`` (the
-   plan's 80 %); ``n42`` is refused (exit 1). Then ``n1`` starts and logs the guide's warning at
+   plan's 80 %); ``n42`` is refused (exit 1, and the refusal names the limit, "at most 41 nodes"). Then ``n1`` starts and logs the guide's warning at
    80 % of the limit. Then each start the plan expects refused, with what its message must name
    (the guide's list, ``docs/cluster-deployment.md``, Starting a node on layout 2):
 
@@ -21,19 +21,19 @@ each member's flag with ``docker inspect`` and stops if a member runs another va
    * ``KNOTREL_CLUSTER_ETCD_AUTH=none`` two ways: without a password file (the gate) and with
      it left set (the configuration refusal); both must exit and name the variable and
      ``password``;
-   * a retired key (``n3``) and a revoked key (``n4``): the same with ``retired`` or
-     ``revoked``. The key is registered by ``provision --public-key``; an operator tool without a
+   * a retired key (``n3``) and a revoked key (``n4``): the key id,
+     ``KNOTREL_CLUSTER_SIGNING_KEY_FILE`` and ``retired`` or ``revoked``. The key is registered by ``provision --public-key``; an operator tool without a
      command to retire or revoke a key has its record set to that state **directly in etcd as
      root**, with the product's own encoding (the record's ``state`` field changed, every other
      field kept), recorded as a deviation in ``record.json``. When the binary's operator tool has
      ``retire-key`` and ``revoke-key`` (its ``help`` lists them), a second key is registered and
      the old one is retired or revoked with them instead, and there is no deviation;
-   * ``KNOTREL_CLUSTER_ETCD_AUTH=transition`` and ``=none`` (``n1``):
-     ``KNOTREL_CLUSTER_ETCD_AUTH=password`` and the node's mode.
+   * ``KNOTREL_CLUSTER_ETCD_AUTH=transition`` (``n1``): ``KNOTREL_CLUSTER_ETCD_AUTH=password``
+     and ``transition``.
 
 2. **Members at 256**, operator and nodes with ``KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS=256``:
    ``n1`` to ``n84`` provisioned (``limit: 84``, ``warning:`` exactly from ``n68``, 80 % by the
-   guide), ``n85`` refused.
+   guide), ``n85`` refused ("at most 84 nodes").
 
 3. **One member at 64**, the two others at 128. The operator writes with
    ``KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS=64`` (every writing command checks each member first, so
@@ -249,8 +249,10 @@ class Block:
             self.provisions, limit, warn_from)
         status, _, stderr = op.run("provision", f"n{limit + 1}", "--password-file",
                                    str(self.ev.secret(f"n{limit + 1}-etcd-password")), expect=None)
-        self.gates["128: n42 refused"] = {"verdict": "PASS" if status == 1 else "FAIL",
-                                          "exit": status, "stderr": stderr.strip()}
+        want = "at most 41 nodes"           # the refusal names the node limit
+        self.gates["128: n42 refused"] = {
+            "verdict": "PASS" if status == 1 and want in stderr else "FAIL",
+            "exit": status, "stderr": stderr.strip(), "names": want}
 
         n1 = self.node("n1", passwords["n1"], keyed["n1"]["path"], "warning")
         n1.wait("/ready/cluster", 200, timeout=120)
@@ -273,8 +275,7 @@ class Block:
             self.make_key_state(op, name, key, state)
             node = self.node(name, passwords[name], key["path"], state)
             self.refused(f"128: key {state}", node,
-                         [key["kid"], "KNOTREL_CLUSTER_SIGNING_KEY_FILE", state,
-                          f"admin/keys/{name}/{key['kid']}"])
+                         [key["kid"], "KNOTREL_CLUSTER_SIGNING_KEY_FILE", state])
         node = self.node("n1", passwords["n1"], keyed["n1"]["path"], "auth-transition",
                          {"KNOTREL_CLUSTER_ETCD_AUTH": "transition"})
         self.refused("128: KNOTREL_CLUSTER_ETCD_AUTH=transition", node,
@@ -304,8 +305,10 @@ class Block:
         status, _, stderr = op.run("provision", f"n{limit + 1}", "--password-file",
                                    str(self.ev.secret(f"n{limit + 1}-etcd-password-256")),
                                    expect=None)
-        self.gates["256: n85 refused"] = {"verdict": "PASS" if status == 1 else "FAIL",
-                                          "exit": status, "stderr": stderr.strip()}
+        want = "at most 84 nodes"           # the refusal names the node limit
+        self.gates["256: n85 refused"] = {
+            "verdict": "PASS" if status == 1 and want in stderr else "FAIL",
+            "exit": status, "stderr": stderr.strip(), "names": want}
         self.record["operator_runs_256"] = op.runs
 
     def at_64(self) -> None:

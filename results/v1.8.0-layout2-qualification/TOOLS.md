@@ -274,16 +274,31 @@ member, where the same command then runs without interruption: the gate compares
 
 ## Host lock and interrupted commands
 
-Every driver refuses to start etcd unless the campaign's host lock
-(`evidence/.qualification-host.lock`) is held by the driver or by one of its parent processes:
-the script that takes the lock (atomic `mkdir`, `owner.json` with its `pid`) starts the driver.
-The owner record is kept with the run as `host-lock.json`.
+Every driver refuses to start etcd unless the campaign's host lock is held by the driver or by
+one of its parent processes, and keeps the lock's owner record with the run as
+`host-lock.json`. The lock is the directory `KNOTREL_QUAL_HOST_LOCK` names (default: the
+maintainer's `evidence/.qualification-host.lock`); a third party running the drivers elsewhere
+sets it to a path of their own. Take it with an atomic `mkdir` and an `owner.json` whose `pid`
+is the shell that then starts the driver, and release it afterwards:
+
+```bash
+export KNOTREL_QUAL_HOST_LOCK=$HOME/qualification-host.lock
+mkdir "$KNOTREL_QUAL_HOST_LOCK" || { cat "$KNOTREL_QUAL_HOST_LOCK/owner.json"; exit 1; }
+printf '{"campaign":"v1.8.0-layout2-qualification","what":"L5 on v3.6.5","pid":%d,"start":"%s"}\n' \
+  $$ "$(date -u +%FT%TZ)" > "$KNOTREL_QUAL_HOST_LOCK/owner.json"
+python3 scripts/run_l2q_l5.py --server-bin ... --knotrel-dir ... --out ...
+rm "$KNOTREL_QUAL_HOST_LOCK/owner.json"; rmdir "$KNOTREL_QUAL_HOST_LOCK"
+```
 
 In L6, an `--interrupt` run stops the operator command between 2 ms slices, reads etcd while
 it is stopped, and kills it at the seeded point. The command counts as interrupted only if it
 ended by `SIGKILL`. A run whose command finished first, or whose kill landed on the wrong
-side of the switch, is repeated with the next seed, at most 3 runs, in `try-<n>/` with
-`tries.json`; the verdict is the last run's.
+side of the switch, is repeated, at most 3 runs, in `try-<n>/` with `tries.json` (try 1 uses
+`--seed` s, try n > 1 uses s × 10 + n − 1); the verdict is the last run's. A command that
+neither finishes nor reaches its point within 600 s is an infrastructure failure (exit 1).
+`--kill-at last-write` kills `prepare`, `abort`, `rollback` or `finalize` once all its writes
+are in etcd, counted on the restored member where the command runs uninterrupted first;
+`--interrupt abort` (with `--path abort`) is a development option, not a plan point.
 
 ## L7: the node limit and the start settings
 

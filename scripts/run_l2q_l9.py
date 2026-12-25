@@ -76,35 +76,36 @@ def parse_vm_stat(text: str) -> Dict[str, int]:
     return out
 
 
-def ps_rows(ps_text: str) -> Dict[int, Dict[str, Any]]:
-    """The rows of ``ps -axo pid=,comm=,args=`` by process id."""
+def pid_column(ps_text: str) -> Dict[int, str]:
+    """Rows of ``ps -axo pid=,<column>=`` with one column after the process id, by process id.
+    The column is kept whole, spaces included: on macOS ``ps`` cuts ``comm`` to 16
+    characters unless it is the last column, so each column is read in its own call."""
     rows = {}
     for line in ps_text.splitlines():
-        parts = line.split(None, 2)
-        if len(parts) >= 2 and parts[0].isdigit():
-            rows[int(parts[0])] = {"pid": int(parts[0]), "command": parts[1],
-                                   "args": parts[2] if len(parts) > 2 else ""}
+        parts = line.strip().split(None, 1)
+        if parts and parts[0].isdigit():
+            rows[int(parts[0])] = parts[1] if len(parts) > 1 else ""
     return rows
 
 
-def campaign_processes(ps_text: str, exclude: Sequence[int]) -> List[Dict[str, Any]]:
-    """The campaign processes in ``ps -axo pid=,comm=,args=`` output, except ``exclude``.
+def ps_rows(comm_text: str, args_text: str) -> Dict[int, Dict[str, Any]]:
+    """The processes of ``ps -axo pid=,comm=`` and ``ps -axo pid=,args=`` (two calls) by
+    process id; a process seen by only one call keeps an empty value for the other."""
+    comms, args = pid_column(comm_text), pid_column(args_text)
+    return {pid: {"pid": pid, "command": comms.get(pid, ""), "args": args.get(pid, "")}
+            for pid in sorted(set(comms) | set(args))}
+
+
+def campaign_processes(rows: Dict[int, Dict[str, Any]], exclude: Sequence[int]
+                       ) -> List[Dict[str, Any]]:
+    """The campaign processes among ``rows`` (``ps_rows``), except ``exclude``.
 
     A process counts when its command's base name is one of ``CAMPAIGN_COMMANDS`` or its
-    arguments run a benchmark driver ``scripts/run_*.py``. O(lines).
+    arguments run a benchmark driver ``scripts/run_*.py``. O(processes).
     """
-    found = []
-    for line in ps_text.splitlines():
-        parts = line.split(None, 2)
-        if len(parts) < 2 or not parts[0].isdigit():
-            continue
-        pid, comm = int(parts[0]), parts[1]
-        args = parts[2] if len(parts) > 2 else ""
-        if pid in exclude:
-            continue
-        if os.path.basename(comm) in CAMPAIGN_COMMANDS or DRIVER.search(args):
-            found.append({"pid": pid, "command": comm, "args": args})
-    return found
+    return [row for pid, row in sorted(rows.items())
+            if pid not in exclude and (os.path.basename(row["command"]) in CAMPAIGN_COMMANDS
+                                       or DRIVER.search(row["args"]))]
 
 
 def foreign_containers(names: Sequence[str], allowed: Sequence[str]) -> List[str]:
@@ -154,8 +155,7 @@ def disk(path: Path) -> Dict[str, int]:
 
 
 def snapshot(out: Path, allowed: Sequence[str], extra_pids: Sequence[int] = ()) -> Dict[str, Any]:
-    ps = run(["ps", "-axo", "pid=,comm=,args="])
-    rows = ps_rows(ps)
+    rows = ps_rows(run(["ps", "-axo", "pid=,comm="]), run(["ps", "-axo", "pid=,args="]))
     own = own_ancestry()
     excluded = own + [pid for pid in extra_pids if pid not in own]
     running = run(["docker", "ps", "--format", "{{.Names}}"]).split()
@@ -171,7 +171,7 @@ def snapshot(out: Path, allowed: Sequence[str], extra_pids: Sequence[int] = ()) 
         "swapusage": run(["sysctl", "vm.swapusage"]).strip(),
         "docker_system_df": run(["docker", "system", "df"]),
         "docker_disk_image": image,
-        "campaign_processes": campaign_processes(ps, excluded),
+        "campaign_processes": campaign_processes(rows, excluded),
         "excluded_processes": [rows[pid] for pid in excluded if pid in rows],
         "containers": sorted(every),
         "foreign_containers": foreign_containers(running, allowed),

@@ -758,13 +758,15 @@ request, and the maintainer may change any of them before the freeze.
 - **The refusal messages.** The deployment guide quoted none of them; knotrel PR 474 adds a
   table of what each refusal names. A refused start passes when the node exits by itself with a
   non-zero status within 60 s and its log names each item of that table for the case: the key
-  id, `KNOTREL_CLUSTER_SIGNING_KEY_FILE`, the key's state and `admin/keys/<node>/<kid>`;
+  id, `KNOTREL_CLUSTER_SIGNING_KEY_FILE` and the key's state, and for a key not registered also
+  `admin/keys/<node>/<kid>` (the server is changing the advice for retired and revoked keys);
   `KNOTREL_CLUSTER_ETCD_AUTH=password` and the node's mode; the member's endpoint and
   `KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS`. Recorded finding: before PR 474 the guide said only
   "each message names the setting or the operator step to fix".
 - **"Provisioned"** means `cluster provision`, without starting the nodes: 41 at 128 (a
   `warning:` line exactly from the 33rd, the 42nd refused), 84 at 256 (a `warning:` line
-  exactly from the 68th, 80 % of 84 by the guide, the 85th refused). In addition, one node
+  exactly from the 68th, 80 % of 84 by the guide, the 85th refused). A refusal passes with exit
+  1 and the node limit in its text ("at most 41 nodes", "at most 84 nodes"). In addition, one node
   starts with 41 of 41 provisioned and must log the guide's warning at 80 % of the limit.
 - **"A member at 64"** is one member, the two others at 128; the refusal must name that member.
   The operator writes on that cluster with `KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS=64`, because every
@@ -817,9 +819,19 @@ request, and the maintainer may change any of them before the freeze.
   revisions faster than the tool read etcd), so two earlier `prepare` passes and one finalize
   run tested no interruption. The tool now runs the command in 2 ms slices, stopped between
   them, so etcd is read while the command cannot advance and the kill reaches a live process.
-- **"To be repeated"**: at most 3 runs of the case, as for F11, each with the next seed; a run
+- **"To be repeated"**: at most 3 runs of the case, as for F11; try 1 uses the case's seed s,
+  try n > 1 uses s × 10 + n − 1 (so seed 31 gives 31, 311, 312). A run
   that did not test its interruption still has its rerun judged (a wrong exit or state is a
-  FAIL, never repeated away). With no run interrupted the case is INCONCLUSIVE.
+  FAIL, never repeated away). With no run interrupted the case is INCONCLUSIVE. A command
+  that neither finishes nor reaches its point within 600 s, stops included, is an
+  infrastructure failure.
+- **The point of a single-step command** (`prepare`, `rollback`, `finalize`) is its first write,
+  as before. The tool can also kill it at its last write (`--kill-at last-write`): the same
+  command runs uninterrupted on the restored member first, its writes are counted, and the kill
+  lands once all of them are in etcd, so the operator never sees the answer. This is the case
+  of the guide's "a lost answer", used in the development repeats after the finalize defect.
+  The tool can also interrupt `abort` (`--interrupt abort`), which is not one of the plan's five
+  interruption points: development only, unless the maintainer adds it.
 
 **All drivers**
 
