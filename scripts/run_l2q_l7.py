@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Block L7 of the v1.8.0 layout-2 qualification: the node limit and the start settings.
+
+    run_l2q_l7.py --server-bin BIN --knotrel-dir DIR --out DIR [--base-port 26240]
+
+Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L7, on etcd 3.6.5 only,
+read with the clarifications of the plan's L7–L9 section (not separately approved). Three etcd
+clusters, one after another, each started by the candidate's ``scripts/etcd-layout2-check.sh``
+(its ``KNOTREL_L2_MAX_TXN_OPS`` variables set the members' ``--max-txn-ops``; the driver checks
+each member's flag with ``docker inspect`` and stops if a member runs another value):
+
+1. **Members at 128.** ``cluster provision`` of ``n1`` to ``n41``: each exits 0 with
+   ``limit: 41`` and ``members: <n>``, and has a ``warning:`` line exactly from ``n33`` (the
+   plan's 80 %); ``n42`` is refused (exit 1). Then ``n1`` starts and logs the guide's warning at
+   80 % of the limit. Then each start the plan expects refused, with what its message must name
+   (the guide's list, ``docs/cluster-deployment.md``, Starting a node on layout 2):
+
+   * a signing key not registered (``n2``, provisioned without ``--public-key``, started with a
+     new key): the key id, ``KNOTREL_CLUSTER_SIGNING_KEY_FILE``, ``not registered`` and
+     ``admin/keys/n2/<kid>``;
+   * a retired key (``n3``) and a revoked key (``n4``): the same with ``retired`` or
+     ``revoked``. The key is registered by ``provision --public-key``; the operator tool has no
+     command to retire or revoke a key, so its record is set to that state **directly in etcd as
+     root**, with the product's own encoding (the record's ``state`` field changed, every other
+     field kept). Recorded as a deviation in ``record.json``;
+   * ``KNOTREL_CLUSTER_ETCD_AUTH=transition`` and ``=none`` (``n1``):
+     ``KNOTREL_CLUSTER_ETCD_AUTH=password`` and the node's mode.
+
+2. **Members at 256**, operator and nodes with ``KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS=256``:
+   ``n1`` to ``n84`` provisioned (``limit: 84``, ``warning:`` exactly from ``n68``, 80 % by the
+   guide), ``n85`` refused.
+
+3. **One member at 64**, the two others at 128. The operator writes with
+   ``KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS=64`` (every writing command checks each member first, so
+   it could not provision at 128; recorded); ``n1`` then starts at the default 128 and must
+   refuse, naming that member's endpoint and ``KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS``.
+
+A refused start passes when the process exits by itself with a non-zero status within 60 s and
+its log holds every expected fragment. ``gates.json`` holds one gate per check above; every
+operator run and node log is kept. Exit 0 PASS, 3 FAIL, 1 infrastructure failure, 2 wrong
+command line, 5 driver error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import shutil
+import signal
+import sys
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import l2q_cluster as h  # noqa: E402
+from cli_paths import confined, confined_directory, confined_executable  # noqa: E402
+
+ETCD = "v3.6.5"
+#: --max-txn-ops: (node limit, first node with a warning line). 41 and 33 are the plan's; 84 is
+#: the plan's and 68 is 80 % of 84 rounded up, as the guide sets the warning.
+LIMITS = {128: (41, 33), 256: (84, 68)}
+NODE_WARNING = "has reached 80 % of the node limit"
+REFUSE_TIMEOUT_S = 60.0
+
+
+def first_warning(limit: int) -> int:
+    """The first node count with a warning: 80 % of ``limit``, rounded up (``5n >= 4 limit``).
+
+    >>> first_warning(41), first_warning(84)
+    (33, 68)
+    """
+    return -(-4 * limit // 5)
+
+
+def provision_gate(runs: Sequence[Dict[str, Any]], limit: int, warn_from: int) -> Dict[str, Any]:
+    """Provisions 1..limit: each exits 0 with ``limit`` and ``members`` right, and a
+    ``warning:`` line exactly from ``warn_from``. ``runs`` are the operator runs in order."""
+    problems = []
+    for n, run in enumerate(runs, start=1):
+        lines = h.parse_lines(run["stdout"])
+        want_warn = n >= warn_from
+        if run["exit"] != 0:
+            problems.append(f"n{n}: exit {run['exit']}")
+        elif lines.get("limit") != str(limit) or lines.get("members") != str(n):
+            problems.append(f"n{n}: limit {lines.get('limit')} members {lines.get('members')}")
+        elif ("warning" in lines) != want_warn:
+            problems.append(f"n{n}: warning {'missing' if want_warn else 'early'}")
+    if len(runs) != limit:
+        problems.append(f"{len(runs)} provisions, not {limit}")
+    return {"verdict": "FAIL" if problems else "PASS", "problems": problems,
+            "warnings_from": next((n for n, r in enumerate(runs, 1)
+                                   if "warning" in h.parse_lines(r["stdout"])), None)}
+
+
+def refused_gate(exit_status: Optional[int], log: str, fragments: Sequence[str]) -> Dict[str, Any]:
+    """A start refused as the guide says: the process exited by itself, non-zero, and its log
+    names every fragment."""
+    missing = [f for f in fragments if f not in log]
+    exited = exit_status is not None and exit_status != 0
+    return {"verdict": "PASS" if exited and not missing else "FAIL", "exit": exit_status,
+            "missing": missing, "fragments": list(fragments)}
+
+
+def with_state(value: bytes, state: str) -> bytes:
+    """A key record (``admin/keys/<node>/<kid>``) with ``state`` changed, every other field kept,
+    encoded as the product encodes it (compact JSON, keys sorted, as ``serde_json`` writes a
+    ``json!`` object).
+
+    >>> with_state(b'{"alg":"ed25519","kind":"key","public_key":"AA==","state":"active","v":1}', "retired")
+    b'{"alg":"ed25519","kind":"key","public_key":"AA==","state":"retired","v":1}'
+    """
+    doc = json.loads(value)
+    if doc.get("kind") != "key" or doc.get("state") not in ("active", "retired", "revoked"):
+        raise h.InfrastructureFailure(f"not a key record: {value[:200]!r}")
+    doc["state"] = state
+    return json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
+
+
+class Block:
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.args = args
+        self.ev = h.Evidence(args.out)
+        h.provenance(self.ev, args.knotrel_dir, {"knotrel-server": args.server_bin}, sys.argv)
+        self.gates: Dict[str, Dict[str, Any]] = {}
+        self.record: Dict[str, Any] = {"schema": "l2q-l7-record-1", "etcd": ETCD,
+                                       "deviations": [], "clusters": {}}
+        self.etcd: Optional[h.Etcd] = None
+        self.nodes: List[h.Node] = []
+
+    # --- helpers ----------------------------------------------------------------------------
+
+    def cluster(self, name: str, script_env: Dict[str, str], want: Dict[str, int],
+                max_txn_ops: Optional[int]) -> h.Operator:
+        self.stop_cluster()
+        self.etcd = h.Etcd(self.ev, self.args.knotrel_dir, ETCD, self.args.base_port,
+                           f"knotrel-l2q-l7-{name}", script_env, directory=f"etcd-{name}")
+        self.etcd.start()
+        flags = self.etcd.max_txn_ops()
+        expected = {f"{self.etcd.id}-e{i}": v for i, v in want.items()}
+        self.record["clusters"][name] = {"script_env": script_env, "members": flags}
+        if flags != expected:
+            raise h.InfrastructureFailure(
+                f"members run --max-txn-ops {flags}, not {expected}: the candidate's "
+                "etcd-layout2-check.sh must support KNOTREL_L2_MAX_TXN_OPS")
+        root = self.etcd.enable_auth()
+        op = h.Operator(self.ev, self.args.server_bin, self.etcd, root, max_txn_ops)
+        op.run("init")
+        return op
+
+    def stop_cluster(self) -> None:
+        for node in self.nodes:
+            node.stop(signal.SIGKILL)
+        self.nodes = []
+        if self.etcd is not None:
+            try:
+                self.etcd.logs()
+            finally:
+                self.etcd.stop()
+            self.etcd = None
+
+    def key(self, op: h.Operator, name: str) -> Dict[str, Any]:
+        path = self.ev.secrets / f"{name}-signing.pk8"
+        if path.exists():
+            path = self.ev.secrets / f"{name}-signing-{time.time_ns()}.pk8"
+        _, lines, _ = op.run("generate-key", str(path))
+        return {"path": path, "public_key": lines["public_key"], "kid": lines["kid"]}
+
+    def node(self, name: str, password: Path, key: Optional[Path], tag: str,
+             extra: Optional[Dict[str, str]] = None) -> h.Node:
+        assert self.etcd is not None
+        env = {**h.layout2_env(password, key), **(extra or {})}
+        node = h.Node(self.ev, self.args.server_bin, f"{name}-{tag}",
+                      self.ev.root / "work" / f"data-{name}-{tag}", self.etcd.vars, env)
+        node.env["KNOTREL_CLUSTER_NODE_ID"] = name
+        self.nodes.append(node)
+        return node.spawn()
+
+    def refused(self, gate: str, node: h.Node, fragments: Sequence[str]) -> None:
+        status = node.wait_exit(REFUSE_TIMEOUT_S)
+        if status is None:
+            node.stop(signal.SIGKILL)
+        self.gates[gate] = refused_gate(status, node.tail(20000), fragments)
+
+    def set_key_state(self, node: str, kid: str, state: str) -> None:
+        """The deviation: a key record put in ``state`` as root (no operator command does it)."""
+        assert self.etcd is not None
+        key = f"/knotrel/admin/keys/{node}/{kid}"
+        reply = json.loads(self.etcd.ctl("get", key, "-w", "json").stdout or "{}")
+        kvs = reply.get("kvs") or []
+        if len(kvs) != 1:
+            raise h.InfrastructureFailure(f"{key}: {len(kvs)} records")
+        value = with_state(base64.b64decode(kvs[0]["value"]), state)
+        self.etcd.ctl("put", key, value.decode())
+        self.record["deviations"].append(
+            f"{key} set to {state} with etcdctl put as root: the operator tool has no command "
+            "to retire or revoke a key")
+
+    def provision_all(self, op: h.Operator, count: int, keyed: Dict[str, Any]
+                      ) -> Dict[str, Path]:
+        passwords = {}
+        first = len(op.runs)
+        for n in range(1, count + 1):
+            name = f"n{n}"
+            public = keyed[name]["public_key"] if name in keyed else None
+            passwords[name], _ = op.provision(name, public)
+        self.provisions = [r for r in op.runs[first:] if r["args"][0] == "provision"]
+        return passwords
+
+    # --- the three clusters -----------------------------------------------------------------
+
+    def at_128(self) -> None:
+        op = self.cluster("128", {}, {1: 128, 2: 128, 3: 128}, None)
+        limit, warn_from = LIMITS[128]
+        keyed = {"n1": self.key(op, "n1")}
+        passwords = self.provision_all(op, limit, keyed)
+        self.gates["128: n1 to n41 provisioned, warning from n33"] = provision_gate(
+            self.provisions, limit, warn_from)
+        status, _, stderr = op.run("provision", f"n{limit + 1}", "--password-file",
+                                   str(self.ev.secret(f"n{limit + 1}-etcd-password")), expect=None)
+        self.gates["128: n42 refused"] = {"verdict": "PASS" if status == 1 else "FAIL",
+                                          "exit": status, "stderr": stderr.strip()}
+
+        n1 = self.node("n1", passwords["n1"], keyed["n1"]["path"], "warning")
+        n1.wait("/ready/cluster", 200, timeout=120)
+        deadline = time.monotonic() + 30
+        while NODE_WARNING not in n1.tail(200000) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.gates["128: n1 at 41 of 41 logs the 80 % warning"] = {
+            "verdict": "PASS" if NODE_WARNING in n1.tail(200000) else "FAIL",
+            "fragment": NODE_WARNING}
+        n1.stop()
+
+        fresh = self.key(op, "n2")
+        node = self.node("n2", passwords["n2"], fresh["path"], "unregistered")
+        self.refused("128: key not registered", node,
+                     [fresh["kid"], "KNOTREL_CLUSTER_SIGNING_KEY_FILE", "not registered",
+                      f"admin/keys/n2/{fresh['kid']}"])
+        for name, state in (("n3", "retired"), ("n4", "revoked")):
+            key = self.key(op, name)
+            op.provision(name, key["public_key"])          # registers it, active
+            self.set_key_state(name, key["kid"], state)
+            node = self.node(name, passwords[name], key["path"], state)
+            self.refused(f"128: key {state}", node,
+                         [key["kid"], "KNOTREL_CLUSTER_SIGNING_KEY_FILE", state,
+                          f"admin/keys/{name}/{key['kid']}"])
+        for mode in ("transition", "none"):
+            node = self.node("n1", passwords["n1"], keyed["n1"]["path"], f"auth-{mode}",
+                             {"KNOTREL_CLUSTER_ETCD_AUTH": mode})
+            self.refused(f"128: KNOTREL_CLUSTER_ETCD_AUTH={mode}", node,
+                         ["KNOTREL_CLUSTER_ETCD_AUTH=password", mode])
+        self.record["operator_runs_128"] = op.runs
+
+    def at_256(self) -> None:
+        op = self.cluster("256", {"KNOTREL_L2_MAX_TXN_OPS": "256"}, {1: 256, 2: 256, 3: 256}, 256)
+        limit, warn_from = LIMITS[256]
+        self.provision_all(op, limit, {})
+        self.gates["256: n1 to n84 provisioned, warning from n68"] = provision_gate(
+            self.provisions, limit, warn_from)
+        status, _, stderr = op.run("provision", f"n{limit + 1}", "--password-file",
+                                   str(self.ev.secret(f"n{limit + 1}-etcd-password-256")),
+                                   expect=None)
+        self.gates["256: n85 refused"] = {"verdict": "PASS" if status == 1 else "FAIL",
+                                          "exit": status, "stderr": stderr.strip()}
+        self.record["operator_runs_256"] = op.runs
+
+    def at_64(self) -> None:
+        op = self.cluster("64", {"KNOTREL_L2_MAX_TXN_OPS_E3": "64"}, {1: 128, 2: 128, 3: 64}, 64)
+        self.record["deviations"].append(
+            "cluster 64: the operator ran with KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS=64, because "
+            "every writing command checks each member first; the node started at the default 128")
+        assert self.etcd is not None
+        key = self.key(op, "n1")
+        password, _ = op.provision("n1", key["public_key"])
+        endpoint = self.etcd.vars["KNOTREL_TEST_L2_ENDPOINTS"].split(",")[2]
+        node = self.node("n1", password, key["path"], "member-64")
+        self.refused("64: a member below 128 is named", node,
+                     [endpoint, "KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS"])
+        self.record["operator_runs_64"] = op.runs
+
+    def run(self) -> Dict[str, Any]:
+        self.at_128()
+        self.at_256()
+        self.at_64()
+        verdict = "PASS" if all(g["verdict"] == "PASS" for g in self.gates.values()) else "FAIL"
+        result = {"verdict": verdict, "gates": self.gates}
+        self.ev.json("gates.json", {"summary": {"verdict": verdict,
+                                                "gates": {k: v["verdict"]
+                                                          for k, v in self.gates.items()}},
+                                    "gates": self.gates})
+        return result
+
+    def teardown(self) -> None:
+        try:
+            self.stop_cluster()
+        finally:
+            self.ev.json("record.json", self.record)
+            shutil.rmtree(self.ev.root / "work", ignore_errors=True)
+            self.ev.seal()
+
+
+def parse(argv: Optional[List[str]]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--server-bin", required=True,
+                   type=lambda v: confined_executable(v, "--server-bin"))
+    p.add_argument("--knotrel-dir", required=True,
+                   type=lambda v: confined_directory(v, "--knotrel-dir"))
+    p.add_argument("--out", required=True, type=lambda v: confined(v, "--out"))
+    p.add_argument("--base-port", type=int, default=26240)
+    args = p.parse_args(argv)
+    if args.out.exists() and any(args.out.iterdir()):
+        p.error("--out must be empty")
+    return args
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = parse(argv)
+    block = Block(args)
+    try:
+        result = block.run()
+    except h.InfrastructureFailure as failure:
+        print(f"infrastructure failure: {failure}", file=sys.stderr)
+        block.ev.json("status.json", {"status": "infrastructure failure", "reason": str(failure)})
+        return 1
+    except Exception as failure:  # a driver error, never a verdict
+        print(f"driver error: {type(failure).__name__}: {failure}", file=sys.stderr)
+        block.ev.json("status.json", {"status": "driver error",
+                                      "reason": f"{type(failure).__name__}: {failure}"})
+        return 5
+    finally:
+        block.teardown()
+    print(json.dumps({"block": "L7", "etcd": ETCD, "verdict": result["verdict"]}))
+    return 0 if result["verdict"] == "PASS" else 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

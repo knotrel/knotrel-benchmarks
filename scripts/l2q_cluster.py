@@ -186,12 +186,17 @@ class Etcd:
     """Three etcd members of one version, from the candidate's etcd-layout2-check.sh."""
 
     def __init__(self, evidence: Evidence, knotrel_dir: Path, tag: str, base: int,
-                 run_id: str) -> None:
+                 run_id: str, script_env: Optional[Dict[str, str]] = None,
+                 directory: str = "etcd") -> None:
+        """``script_env``: more variables for the script (L7's ``KNOTREL_L2_MAX_TXN_OPS``
+        and ``KNOTREL_L2_MAX_TXN_OPS_E<i>``); ``directory``: its folder in the evidence, for a
+        block that starts several clusters one after another."""
         if tag not in ETCD_IMAGES:
             raise InfrastructureFailure(f"etcd {tag} is not one of {sorted(ETCD_IMAGES)}")
         self.ev, self.knotrel_dir, self.tag, self.base = evidence, knotrel_dir, tag, base
         self.id = run_id
-        self.dir = evidence.root / "etcd"
+        self.script_env = dict(script_env or {})
+        self.dir = evidence.root / directory
         self.vars: Dict[str, str] = {}
 
     @property
@@ -208,9 +213,10 @@ class Etcd:
 
     def start(self) -> Dict[str, str]:
         script = self.knotrel_dir / "scripts" / "etcd-layout2-check.sh"
-        env = {"KNOTREL_L2_KEEP": "1", "KNOTREL_L2_ID": self.id}
+        env = {"KNOTREL_L2_KEEP": "1", "KNOTREL_L2_ID": self.id, **self.script_env}
         self.ev.command(["bash", str(script), str(self.dir), self.tag, str(self.base)], env,
-                        note="etcd: three members, TLS, --max-txn-ops 128")
+                        note="etcd: three members, TLS, --max-txn-ops "
+                             + ("128" if not self.script_env else "as the variables set"))
         done = subprocess.run(["bash", str(script), str(self.dir), self.tag, str(self.base)],
                               env={**os.environ, **env}, capture_output=True, text=True,
                               timeout=300)
@@ -223,8 +229,20 @@ class Etcd:
         if "KNOTREL_TEST_L2_ENDPOINTS" not in self.vars:
             raise InfrastructureFailure("etcd-layout2-check.sh printed no endpoints")
         self.digests = {c: self.image_digest(c) for c in self.containers}
-        self.ev.json("etcd/images.json", {"tag": self.tag, "containers": self.digests})
+        self.ev.json(f"{self.dir.name}/images.json", {"tag": self.tag, "containers": self.digests})
         return self.vars
+
+    def max_txn_ops(self) -> Dict[str, Optional[int]]:
+        """Each member's ``--max-txn-ops`` as its container was started (``docker
+        inspect``), ``None`` when the flag is absent."""
+        out = {}
+        for name in self.containers:
+            args = json.loads(self.run(["docker", "inspect", "--format", "{{json .Args}}",
+                                        name]).stdout)
+            value = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--max-txn-ops"),
+                         None)
+            out[name] = int(value) if value is not None else None
+        return out
 
     def image_digest(self, container: str) -> str:
         done = self.run(["docker", "inspect", "--format", "{{.Image}}", container])
