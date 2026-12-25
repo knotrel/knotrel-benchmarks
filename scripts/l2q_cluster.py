@@ -188,6 +188,45 @@ def parse_metrics(text: str) -> Dict[str, float]:
 
 # --- etcd -----------------------------------------------------------------------------------
 
+#: The campaign's host lock (``RUNBOOK``): a directory taken with an atomic ``mkdir`` and an
+#: ``owner.json`` naming the process that holds it. ``KNOTREL_QUAL_HOST_LOCK`` overrides the
+#: path (the unit tests).
+HOST_LOCK = Path("/Users/rt/workspace/knotrel/evidence/.qualification-host.lock")
+
+
+def ancestors(pid: int) -> List[int]:
+    """``pid`` and its parent processes up to ``init``, from ``ps``."""
+    chain = []
+    while pid > 1 and pid not in chain:
+        chain.append(pid)
+        out = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True,
+                             text=True).stdout.strip()
+        if not out.isdigit():
+            break
+        pid = int(out)
+    return chain
+
+
+def require_host_lock() -> Dict[str, Any]:
+    """Refuses Docker work unless the host lock is held by this process or one of its
+    parents (the script that took it): a driver started by hand, outside the lock, stops
+    here before any container starts. Returns the lock's owner record, kept with the run."""
+    lock = Path(os.environ.get("KNOTREL_QUAL_HOST_LOCK", str(HOST_LOCK)))
+    try:
+        owner = json.loads((lock / "owner.json").read_text())
+    except (OSError, ValueError) as missing:
+        raise InfrastructureFailure(
+            f"the host lock {lock} is not held ({missing}): take it before a run "
+            "(atomic mkdir with owner.json naming the process that runs the driver)") from None
+    holder = owner.get("pid")
+    mine = ancestors(os.getpid())
+    if not isinstance(holder, int) or holder not in mine:
+        raise InfrastructureFailure(
+            f"the host lock {lock} is held by process {holder} ({owner.get('what')}), "
+            f"not by this driver or its parents {mine}")
+    return {"lock": str(lock), "owner": owner, "driver_ancestors": mine}
+
+
 class Etcd:
     """Three etcd members of one version, from the candidate's etcd-layout2-check.sh."""
 
@@ -218,6 +257,7 @@ class Etcd:
         return done
 
     def start(self) -> Dict[str, str]:
+        self.ev.json("host-lock.json", require_host_lock())
         script = self.knotrel_dir / "scripts" / "etcd-layout2-check.sh"
         env = {"KNOTREL_L2_KEEP": "1", "KNOTREL_L2_ID": self.id, **self.script_env}
         self.ev.command(["bash", str(script), str(self.dir), self.tag, str(self.base)], env,
