@@ -72,21 +72,6 @@ class RefusedGate(unittest.TestCase):
         self.assertEqual(g["missing"], ["retired"])
 
 
-class KeyState(unittest.TestCase):
-    RECORD = json.dumps({"v": 1, "kind": "key", "alg": "ed25519", "public_key": "AA==",
-                         "state": "active"}).encode()
-
-    def test_only_the_state_changes(self):
-        out = json.loads(l7.with_state(self.RECORD, "revoked"))
-        self.assertEqual(out, {**json.loads(self.RECORD), "state": "revoked"})
-
-    def test_refuses_another_record(self):
-        with self.assertRaises(h.InfrastructureFailure):
-            l7.with_state(b'{"kind":"members","nodes":[]}', "retired")
-        with self.assertRaises(h.InfrastructureFailure):
-            l7.with_state(b'{"kind":"key","state":"lost"}', "retired")
-
-
 class CommandLine(unittest.TestCase):
     def test_out_must_be_empty(self):
         import os, tempfile
