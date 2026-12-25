@@ -96,6 +96,13 @@ What the oracle reads, and how it decides:
   that still sends to the node; F9: kill to the end of that segment). The calls are read one
   by one from the request log, whose `target` column names the node of each call's last
   attempt; both accepted classes are listed apart in `gates.json`.
+  **Amendment A3 (plan section 13, approved 2026-12-25):** for F8, F9 and F11-S (`G5_OWNERLESS_SCENARIOS`) a call whose last attempt
+  went to a live node (a recorded `target` other than the node taken away; none recorded
+  still fails) is also accepted when it ended at the client's deadline
+  (`deadline after …`, `transport:deadline`), meets the window of the node taken away, and
+  that node was the graph's last owner when the call ended, from the claim records
+  (`claims.json`), never from the call's error text (`in_ownerless_window`). Listed apart
+  as `transport_ownerless_graph`, by fault, last target, owner and graph.
 - **G6**: sampled while the load still runs after the last fault heals.
 - **G7** (F8): for every graph of the excluded node, `assign-adoption` exits 0, `adopt`
   answers 200, the catalog names `n4` as owner and claim holder at a higher epoch, and the
@@ -180,14 +187,25 @@ reads) writes to it.
   served just before the assignment's end and read just after it is not caught. No
   answered call of the graph at all is inconclusive. The source's other graphs are
   adopted by `n4` as in F8.
-- **F11-D** (`g7_destination_lost`): no operator command; the destination is restarted 15 s
-  after the kill. The source's applied `move_abort` must come within 6.2 s of the cutover
-  event, and its first write acknowledged after the cutover within 6.0 s of that abort
-  (plan A2.2), counting only a write sent after the cutover event or first refused with
-  `graph_moving` (a late answer to a write admitted before the cutover does not count). No commit; no ownership event for the graph after the kill (the epoch stays
-  the move's); the catalog names the source as owner and claim holder with no move; only
-  the source answers calls of the graph, and no answered call at all is inconclusive. No write acknowledged while the load had already
-  stopped is inconclusive; while it kept writing, a fail.
+- **F11-D** (`g7_destination_lost`, amendment A3, plan section 13, approved 2026-12-25): no operator
+  command; the destination is restarted 15 s after the kill, and the driver records when it
+  starts the process (`t_restart_ns`). **Until the restart:** the source's applied
+  `move_abort` must come within 6.2 s of the cutover event, and its first write acknowledged
+  after the cutover within 6.0 s of that abort (plan A2.2), counting only a write sent after
+  the cutover event or first refused with `graph_moving` (a late answer to a write admitted
+  before the cutover does not count); no commit, no claim by any node, and no write
+  acknowledged or call answered by the destination. **After the restart**, exactly one
+  outcome passes: *kept* (the source owns and holds the graph at the move's epoch, no move,
+  only the source answers) or *resumed* (one `move_start`, the source's `move_commit`, the
+  destination's `move_takeover` at the move's epoch + 1, in that order and with no other
+  claim; the catalog names the destination at that epoch; no answer by the destination read
+  before its takeover, or at all without one; no source write sent after its commit; no
+  source answer to a call first sent after the takeover, reads included). An answer or
+  claim by a third node fails, and so do a second commit and a later move that ends without
+  a commit; a move still open at the end is inconclusive only when the log shows the
+  beginning of one correct sequence and nothing else failed, and so is no answered call
+  of the graph at all, or no write acknowledged while the load had already stopped (while it
+  kept writing, a fail). The verdict names the outcome.
 - **G1 to G6** as in L4, over both load segments. G5's window for a killed node runs from
   the kill to its first `/health` 200 after a restart, or, for F11-S's source, to the end
   of the load segment that still sends to it. `f11.json` records every try.
