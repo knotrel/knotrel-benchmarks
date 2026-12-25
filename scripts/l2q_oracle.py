@@ -437,9 +437,53 @@ def in_window(call: Dict[str, Any], windows: Sequence[Dict[str, Any]]) -> Option
     return None
 
 
+#: The scenarios where a graph has no owner from the loss of its node until an operator's
+#: adoption, so a call can run to the client's deadline through live nodes (amendment A3,
+#: proposed): F8, F9 and F11-S.
+G5_OWNERLESS_SCENARIOS = ("F8", "F9", "F11-S")
+
+
+def is_deadline(cls: str) -> bool:
+    """A call that ended at the client's deadline (``transport:deadline``, ``deadline after
+    ...``), not one ended early by a reset or a refusal."""
+    return cls == "transport:deadline" or cls.startswith("deadline after ")
+
+
+def last_owner(claims: Sequence[Dict[str, Any]], graph: str, t_ns: int) -> Optional[str]:
+    """The node of the latest applied ownership event (``OWNERSHIP_EVENTS``) of ``graph`` at
+    or before ``t_ns``, from the claim records; None if there is none. Linear."""
+    latest = None
+    for e in claims:
+        if e["graph"] == graph and e["event"] in OWNERSHIP_EVENTS and e["t_ns"] <= t_ns \
+                and (latest is None or e["t_ns"] >= latest["t_ns"]):
+            latest = e
+    return latest["node"] if latest else None
+
+
+def in_ownerless_window(call: Dict[str, Any], windows: Sequence[Dict[str, Any]],
+                        claims: Sequence[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Amendment A3 (proposed): a call without an HTTP answer whose last attempt went to a
+    live node, admitted when it ended at the client's deadline (``is_deadline``), its
+    interval meets the window of the node taken away, and that node was the graph's last
+    owner when the call ended: the latest ownership event of the graph at or before the
+    call's end names it, so no other node had claimed the graph by then (claim records,
+    never the call's error text). Returns ``{"fault", "last_target", "owner", "graph"}`` or
+    None. O(windows x claims)."""
+    if not is_deadline(call.get("class", "")) or call.get("graph") is None:
+        return None
+    owner = last_owner(claims, call["graph"], call["t_end_ns"])
+    for w in windows:
+        if w["node"] == owner and call["t_start_ns"] <= w["end_ns"] \
+                and call["t_end_ns"] >= w["start_ns"]:
+            return {"fault": w["fault"], "last_target": call.get("node"), "owner": owner,
+                    "graph": call["graph"]}
+    return None
+
+
 def g5(exchanges: Dict[str, Any], finals: Dict[str, Any],
        transport_calls: Sequence[Dict[str, Any]] = (),
-       windows: Sequence[Dict[str, Any]] = (), amendment: bool = False) -> Verdict:
+       windows: Sequence[Dict[str, Any]] = (), amendment: bool = False,
+       ownerless: bool = False, claims: Sequence[Dict[str, Any]] = ()) -> Verdict:
     """G5: every HTTP answer received (``exchanges``) and every final outcome of the whole load
     is allowed.
 
@@ -452,6 +496,10 @@ def g5(exchanges: Dict[str, Any], finals: Dict[str, Any],
       paused or excluded, during that fault (``windows``: ``node``, ``start_ns``, ``end_ns``,
       ``fault``, built by the driver from recorded events). Accepted calls are listed apart;
       a call from another node or outside the window fails.
+    * With ``ownerless`` (amendment A3, proposed; the driver sets it for
+      ``G5_OWNERLESS_SCENARIOS``) a call not admitted so is also accepted when
+      ``in_ownerless_window`` admits it from the claim records (``claims``); these are listed
+      apart, by fault, last target, owner and graph. Everything else keeps failing.
 
     The transport classes of ``finals`` are not counted from the summary: they are the calls in
     ``transport_calls`` (a mismatch between the two counts is reported and fails the gate)."""
@@ -470,19 +518,27 @@ def g5(exchanges: Dict[str, Any], finals: Dict[str, Any],
             target = unconfirmed if (amendment and cls == "503 commit_unconfirmed") else others
             target[f"{where} {label}"] = target.get(f"{where} {label}", 0) + count
     admitted: Dict[str, int] = {}
+    ownerless_admitted: Dict[str, int] = {}
     refused: List[Dict[str, Any]] = []
     for call in transport_calls:
         fault = in_window(call, windows) if amendment else None
-        if fault is None:
-            refused.append(call)
-        else:
+        if fault is not None:
             key = f"{fault} {call.get('node')}"
             admitted[key] = admitted.get(key, 0) + 1
+            continue
+        alone = in_ownerless_window(call, windows, claims) if amendment and ownerless else None
+        if alone is not None:
+            key = (f"{alone['fault']} last_target={alone['last_target']} "
+                   f"owner={alone['owner']} graph={alone['graph']}")
+            ownerless_admitted[key] = ownerless_admitted.get(key, 0) + 1
+            continue
+        refused.append(call)
     consistent = summary_transport == len(transport_calls)
     ok = not others and not refused and consistent
     return verdict("G5", ok, {
         "others": others, "amendment": "A1" if amendment else None,
         "commit_unconfirmed": unconfirmed, "transport_in_fault_window": admitted,
+        "ownerless": ownerless, "transport_ownerless_graph": ownerless_admitted,
         "transport_refused": refused[:10], "transport_refused_count": len(refused),
         "transport_calls": len(transport_calls), "summary_transport": summary_transport,
         "windows": list(windows)})
@@ -866,62 +922,78 @@ def g7_source_lost(c: Dict[str, Any]) -> Verdict:
 
 
 def g7_destination_lost(c: Dict[str, Any]) -> Verdict:
-    """G7 for F11-D: the destination was killed in the cutover; no operator acts. The source
-    must abort within ``F11D_ABORT_S`` of the cutover event, keep the graph at the move's
-    epoch, and acknowledge a write within ``F11D_SERVE_S`` of the abort.
+    """G7 for F11-D (amendment A3, proposed): the destination was killed in the cutover; no
+    operator acts; the driver restarts it ``F11D_RESTART_S`` after the kill.
 
     ``c``: ``graph``, ``source``, ``destination``, ``epoch_move``, ``t_cutover_ns`` (the
     watch's receipt of the cutover; the bound started earlier, so this is lenient only by
-    the watch's delivery delay), ``t_kill_ns``, ``watch`` (the record's transitions),
-    ``events`` (applied audit events), ``final`` (catalog), ``acks`` (the load's
-    acknowledgment log for this graph, ``node_name`` included), ``t_load_end_ns`` (when the
-    load that writes the graph stopped), ``served`` (the load's 200 answers of the graph).
+    the watch's delivery delay), ``t_kill_ns``, ``t_restart_ns`` (when the driver started the
+    destination's process again), ``watch`` (the record's transitions), ``events`` (applied
+    audit events: ownership events and ``move_start``, ``move_commit``, ``move_abort``),
+    ``final`` (catalog), ``acks`` (the load's acknowledgment log for this graph,
+    ``node_name`` included), ``t_load_end_ns`` (when the load that writes the graph
+    stopped), ``served`` (the load's 200 answers of the graph, ``t_start_ns`` the first send,
+    ``t_end_ns`` when the answer was read).
 
-    FAIL if the move committed (a commit event, or the record ``committed``); if the source
-    logged no applied ``move_abort`` within the limit; if any node took the graph after the
-    kill (no new claim is allowed: the epoch stays); if the catalog does not name the source
-    as owner and claim holder at the move's epoch with no move left; if the destination
-    acknowledged a write after the cutover; if a node other than the source answered a call
-    of the graph; if the source's first write acknowledged after the cutover (counting only
-    a write sent after the cutover event, or first refused with ``graph_moving``) came later
-    than the limit after the abort, or none came although the load kept writing past the
-    limit. INCONCLUSIVE if no such write was acknowledged and the load stopped before the
-    limit, or no answered call of the graph was found at all. Linear."""
+    **Before the restart** (from the kill to ``t_restart_ns``, A2.1 unchanged): FAIL if the
+    move committed (a commit event, or the record ``committed``); if the source logged no
+    applied ``move_abort`` within ``F11D_ABORT_S`` of the cutover; if any node took the graph;
+    if the destination acknowledged a write after the cutover, or any node but the source
+    answered a call of the graph read before the restart; if the source's first write
+    acknowledged after the cutover (counting only a write sent after the cutover event or
+    first refused with ``graph_moving``) came more than ``F11D_SERVE_S`` after the abort, or
+    none came although the load kept writing past that limit (INCONCLUSIVE if it stopped).
+
+    **After the restart**, exactly one of two outcomes passes:
+
+    * *kept*: no ``move_start``, ``move_commit`` or ownership event of the graph after the
+      restart, and the catalog names the source as owner and claim holder at the move's epoch
+      with no move;
+    * *resumed*: the same pending request carried out again, once: exactly one
+      ``move_start`` (by the destination), then exactly one ``move_commit`` (by the source),
+      then exactly one ``move_takeover`` (by the destination, at the move's epoch + 1), in that
+      order, no other ownership event after the kill, and the catalog names the destination
+      as owner and claim holder at that epoch with no move. A call of the graph answered by
+      the destination and read before its takeover fails, as does a write acknowledged by
+      the source and sent after its commit.
+
+    In both, an answer or a claim by any third node fails. A move still open at the end
+    (``final["move"]``) is INCONCLUSIVE. INCONCLUSIVE too if no answered call of the graph
+    was found at all, or ``t_restart_ns`` is missing. Linear."""
+    if c.get("t_restart_ns") is None:
+        return verdict("G7", None, {"case": "F11-D", "graph": c["graph"],
+                                    "reason": "the destination's restart time is missing"})
     fails = []
-    g, t_cut = c["graph"], c["t_cutover_ns"]
-    commits = [e for e in c["events"] if e["graph"] == g and e["event"] == "move_commit"
-               and e["t_ns"] >= t_cut]
-    if commits or any(w.get("state") == "committed" for w in c["watch"]):
-        fails.append({"rule": "the move does not commit", "got": commits[:3]})
-    aborts = sorted((e for e in c["events"] if e["graph"] == g and e["event"] == "move_abort"
-                     and e["node"] == c["source"] and e["t_ns"] >= t_cut),
-                    key=lambda e: e["t_ns"])
+    g, t_cut, t_kill, t_back = c["graph"], c["t_cutover_ns"], c["t_kill_ns"], c["t_restart_ns"]
+    src, dst, epoch = c["source"], c["destination"], int(c["epoch_move"])
+    mine = [e for e in c["events"] if e["graph"] == g]
+    # Before the restart.
+    commits_early = [e for e in mine if e["event"] == "move_commit" and t_cut <= e["t_ns"] < t_back]
+    if commits_early or any(w.get("state") == "committed" and w["t_ns"] < t_back
+                            for w in c["watch"]):
+        fails.append({"rule": "the move does not commit before the restart",
+                      "got": commits_early[:3]})
+    aborts = sorted((e for e in mine if e["event"] == "move_abort" and e["node"] == src
+                     and e["t_ns"] >= t_cut), key=lambda e: e["t_ns"])
     t_abort = aborts[0]["t_ns"] if aborts else None
     abort_s = (t_abort - t_cut) / 1e9 if t_abort is not None else None
     if abort_s is None or abort_s > F11D_ABORT_S:
         fails.append({"rule": f"the source aborts within {F11D_ABORT_S} s of the cutover",
                       "abort_s": abort_s})
-    taken = _after(c["events"], g, c["t_kill_ns"], OWNERSHIP_EVENTS)
-    if taken:
-        fails.append({"rule": "no node takes the graph after the kill", "got": taken[:5]})
-    final = c["final"]
-    if final.get("owner") != c["source"] or final.get("claim") != c["source"] \
-            or final.get("epoch") is None or int(final["epoch"]) != int(c["epoch_move"]) \
-            or final.get("move"):
-        fails.append({"rule": "the source owns and holds the graph at the move's epoch, "
-                              "no move left", "got": final})
+    taken_early = [e for e in mine if e["event"] in OWNERSHIP_EVENTS and t_kill < e["t_ns"] < t_back]
+    if taken_early:
+        fails.append({"rule": "no node takes the graph before the restart", "got": taken_early[:5]})
     acked = [a for a in c["acks"] if a["graph"] == g and a["status"] == "acked"]
-    by_destination = [a for a in acked if a.get("node_name") == c["destination"]
-                      and a["t_ack_ns"] > t_cut]
+    by_destination = [a for a in acked if a.get("node_name") == dst and t_cut < a["t_ack_ns"] < t_back]
     if by_destination:
-        fails.append({"rule": "the destination acknowledges nothing after the cutover",
+        fails.append({"rule": "the destination acknowledges nothing before the restart",
                       "count": len(by_destination)})
-    wrong = served_wrongly(c.get("served") or [], c["source"], c["destination"])
-    if wrong:
-        fails.append({"rule": "only the source serves calls of the graph",
-                      "count": len(wrong), "got": wrong[:5]})
-    serve_s = None
-    inconclusive = None if c.get("served") else "no answered call of the graph was found"
+    served = c.get("served") or []
+    early_wrong = [x for x in served if x["node"] != src and x["t_end_ns"] < t_back]
+    if early_wrong:
+        fails.append({"rule": "only the source answers calls of the graph before the restart",
+                      "count": len(early_wrong), "got": early_wrong[:5]})
+    serve_s, inconclusive = None, None if served else "no answered call of the graph was found"
     if t_abort is not None:
         # The source admits writes again when it reads the abort, just before it clears the
         # record and logs ``move_abort``: its first write acknowledged after the cutover
@@ -929,7 +1001,7 @@ def g7_destination_lost(c: Dict[str, Any]) -> Verdict:
         # cutover event, or refused with ``graph_moving`` first (``moving`` > 0), shows that
         # the source serves again: one admitted before the cutover and answered just after
         # the watch's receipt does not.
-        after = sorted(a["t_ack_ns"] for a in acked if a.get("node_name") == c["source"]
+        after = sorted(a["t_ack_ns"] for a in acked if a.get("node_name") == src
                        and a["t_ack_ns"] > t_cut
                        and (a["t_send_ns"] > t_cut or int(a.get("moving") or 0) > 0))
         serve_s = (after[0] - t_abort) / 1e9 if after else None
@@ -941,9 +1013,65 @@ def g7_destination_lost(c: Dict[str, Any]) -> Verdict:
             fails.append({"rule": f"a write acknowledged within {F11D_SERVE_S} s of the abort",
                           "serve_s": None})
         elif serve_s is None:
-            inconclusive = "the load stopped before the serve limit"
+            inconclusive = inconclusive or "the load stopped before the serve limit"
+    # After the restart.
+    late = [e for e in mine if e["t_ns"] >= t_back]
+    starts = [e for e in late if e["event"] == "move_start"]
+    commits = [e for e in late if e["event"] == "move_commit"]
+    takeovers = [e for e in late if e["event"] == "move_takeover"]
+    claims = [e for e in mine if e["event"] in OWNERSHIP_EVENTS and e["t_ns"] > t_kill]
+    final = c["final"]
+    third = [x for x in served if x["node"] not in (src, dst)]
+    if third:
+        fails.append({"rule": "no third node answers a call of the graph", "got": third[:5]})
+    outcome = None
+    if not starts and not commits and not claims:
+        outcome = "kept"
+        if final.get("move"):
+            inconclusive = inconclusive or "a move is still open at the end"
+        elif final.get("owner") != src or final.get("claim") != src \
+                or final.get("epoch") is None or int(final["epoch"]) != epoch:
+            fails.append({"rule": "kept: the source owns and holds the graph at the move's "
+                                  "epoch, no move left", "got": final})
+        late_wrong = [x for x in served if x["node"] != src and x["t_end_ns"] >= t_back]
+        if late_wrong:
+            fails.append({"rule": "kept: only the source answers calls of the graph",
+                          "count": len(late_wrong), "got": late_wrong[:5]})
+    else:
+        outcome = "resumed"
+        if final.get("move") and len(starts) == 1 and not takeovers:
+            inconclusive = inconclusive or "a move is still open at the end"
+        shape = (len(starts) == 1 and len(commits) == 1 and len(takeovers) == 1
+                 and starts[0]["node"] == dst and commits[0]["node"] == src
+                 and takeovers[0]["node"] == dst and int(takeovers[0]["epoch"]) == epoch + 1
+                 and starts[0]["t_ns"] <= commits[0]["t_ns"] <= takeovers[0]["t_ns"]
+                 and claims == takeovers)
+        if not shape and not (inconclusive == "a move is still open at the end"):
+            fails.append({"rule": "resumed: one move_start, the source's move_commit, then the "
+                                  "destination's move_takeover at the move's epoch + 1, and no "
+                                  "other claim",
+                          "got": {"move_start": starts[:3], "move_commit": commits[:3],
+                                  "move_takeover": takeovers[:3],
+                                  "other_claims": [e for e in claims if e not in takeovers][:3]}})
+        if shape:
+            t_commit, t_take = commits[0]["t_ns"], takeovers[0]["t_ns"]
+            if final.get("move"):
+                inconclusive = inconclusive or "a move is still open at the end"
+            elif final.get("owner") != dst or final.get("claim") != dst \
+                    or final.get("epoch") is None or int(final["epoch"]) != epoch + 1:
+                fails.append({"rule": "resumed: the destination owns and holds the graph at the "
+                                      "move's epoch + 1, no move left", "got": final})
+            before_take = [x for x in served if x["node"] == dst and x["t_end_ns"] < t_take]
+            if before_take:
+                fails.append({"rule": "resumed: the destination answers only after its takeover",
+                              "count": len(before_take), "got": before_take[:5]})
+            after_commit = [a for a in acked if a.get("node_name") == src
+                            and a["t_send_ns"] > t_commit]
+            if after_commit:
+                fails.append({"rule": "resumed: the source acknowledges no write sent after its "
+                                      "commit", "count": len(after_commit)})
     detail = {"case": "F11-D", "graph": g, "abort_s": abort_s, "serve_s": serve_s,
-              "violations": fails}
+              "outcome": outcome, "violations": fails}
     if fails:
         return verdict("G7", False, detail)
     if inconclusive:

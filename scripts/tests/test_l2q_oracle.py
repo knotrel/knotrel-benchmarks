@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -685,7 +686,7 @@ class G7SourceLost(unittest.TestCase):
 class G7DestinationLost(unittest.TestCase):
     def case(self, **kw) -> dict:
         base = {"graph": "g", "source": "n1", "destination": "n2", "epoch_move": 5,
-                "t_cutover_ns": 10 * S, "t_kill_ns": int(10.01 * S),
+                "t_cutover_ns": 10 * S, "t_kill_ns": int(10.01 * S), "t_restart_ns": 25 * S,
                 "watch": [{"t_ns": 10 * S, "state": "cutover"},
                           {"t_ns": int(15.3 * S), "state": "aborted"}],
                 "events": [ev("move_abort", "n1", 15.4)],
@@ -724,8 +725,9 @@ class G7DestinationLost(unittest.TestCase):
     def test_epoch_changed_or_wrong_owner_fails(self):
         self.assertEqual(self.verdict(final={"owner": "n1", "epoch": 6, "move": None}), "FAIL")
         self.assertEqual(self.verdict(final={"owner": "n2", "epoch": 5, "move": None}), "FAIL")
-        self.assertEqual(self.verdict(final={"owner": "n1", "epoch": 5,
-                                             "move": {"state": "cutover"}}), "FAIL")
+        # A3: a move still open at the end is inconclusive, never a pass.
+        self.assertEqual(self.verdict(final={"owner": "n1", "claim": "n1", "epoch": 5,
+                                             "move": {"state": "cutover"}}), "INCONCLUSIVE")
 
     def test_destination_acknowledging_after_the_cutover_fails(self):
         acks = self.case()["acks"] + [acked("n2", int(10.2 * S))]
@@ -771,6 +773,247 @@ class G7DestinationLost(unittest.TestCase):
     def test_write_resumed_just_before_the_abort_line_passes(self):
         acks = [acked("n1", int(15.35 * S))]
         self.assertEqual(self.verdict(acks=acks), "PASS")
+
+
+# --- Amendment A3 (proposed): real rows and lines of the 63019b9 development runs ---------
+# F11-S seed 11 (etcd 3.6.5, 2026-12-25): the source n3 was killed in the cutover; the four
+# calls below were in flight and ran to the probe's 30 s deadline through live nodes while
+# their graphs had no owner (adoption by n4 at +70 s). Rows copied from load-main and
+# load-extra-1 requests.csv, claims from claims.json, the window from record.json.
+F11S_NODES = ["n1", "n2", "n3"]
+F11S_MAIN = ["g_705f29ab-0a6d-4513-88df-1e98b01f5d8c", "g_c1f6e627-bbe5-402d-8ff1-350623625cb8",
+             "g_e5b2c556-4e4c-486f-9911-fe7d6f0533c9", "g_46951fca-0a14-42a8-9473-89f57b4bf45e",
+             "g_5071b731-c5a2-41ce-a4c0-2bfabebb65e6", "g_f11a68b1-6f77-42ad-ad61-d1fbfcb6b9fb"]
+F11S_MOVED = F11S_MAIN[5]
+F11S_HEADER = ("kind,graph,t_start_ns,lat_ns,status,class,node,hops,moving,moving_wait_ns,"
+               "unavailable,resends,unreachable,version,measured,target")
+F11S_MAIN_ROWS = [
+    "read,2,1798184394917602000,30000458042,0,deadline after unreachable:connect "
+    "127.0.0.1:61468: Connection refused (os error 61),-1,83,0,0,191,0,83,,1,0",
+    "read,2,1798184394917318000,30000776334,0,deadline after unreachable:connect "
+    "127.0.0.1:61468: Connection refused (os error 61),-1,83,0,0,191,0,83,,1,0",
+    "read,5,1798184394919641000,30000978417,0,deadline after transport:timeout,-1,83,0,0,193,1,"
+    "83,,1,1"]
+F11S_EXTRA_ROWS = [
+    "write,0,1798184394908986000,30002812333,0,deadline after transport:timeout,-1,35,1,"
+    "5002352583,192,1,35,,1,1"]
+F11S_WINDOWS = [{"fault": "cutover-kill", "node": "n3", "start_ns": 1798184394918853000,
+                 "end_ns": 1798184454771675000}]
+F11S_CLAIMS = [
+    {"epoch": 1, "event": "claim", "graph": F11S_MAIN[2], "node": "n3", "t_ns": 1798184384872782000},
+    {"epoch": 1, "event": "create", "graph": F11S_MAIN[2], "node": "n3", "t_ns": 1798184384939383000},
+    {"epoch": 1, "event": "claim", "graph": F11S_MOVED, "node": "n3", "t_ns": 1798184385192903000},
+    {"epoch": 1, "event": "create", "graph": F11S_MOVED, "node": "n3", "t_ns": 1798184385260656000},
+    {"epoch": 2, "event": "adoption", "graph": F11S_MOVED, "node": "n4", "t_ns": 1798184465242269000},
+    {"epoch": 2, "event": "adoption", "graph": F11S_MAIN[2], "node": "n4", "t_ns": 1798184475724715000}]
+
+
+def f11s_calls(main_rows=None, extra_rows=None):
+    """The F11-S rows through the driver's own parser."""
+    import run_l2q_l4 as l4
+    out = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for rows, graphs in ((main_rows or F11S_MAIN_ROWS, F11S_MAIN),
+                             (extra_rows or F11S_EXTRA_ROWS, [F11S_MOVED])):
+            path = Path(tmp) / "requests.csv"
+            path.write_text("\n".join([F11S_HEADER, *rows]) + "\n")
+            out += l4.transport_calls(path, F11S_NODES, graphs)
+    return out
+
+
+class G5OwnerlessGraph(unittest.TestCase):
+    def verdict(self, calls=None, windows=F11S_WINDOWS, claims=F11S_CLAIMS, ownerless=True):
+        calls = f11s_calls() if calls is None else calls
+        return o.g5({}, {"transport": len(calls)}, calls, windows, amendment=True,
+                    ownerless=ownerless, claims=claims)
+
+    def test_parser_reads_last_target_and_graph(self):
+        calls = f11s_calls()
+        self.assertEqual([(c["node"], c["graph"]) for c in calls],
+                         [("n1", F11S_MAIN[2]), ("n1", F11S_MAIN[2]), ("n2", F11S_MOVED),
+                          ("n2", F11S_MOVED)])
+
+    def test_the_recorded_f11s_calls_are_admitted_and_listed_apart(self):
+        v = self.verdict()
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(v["detail"]["transport_ownerless_graph"], {
+            f"cutover-kill last_target=n1 owner=n3 graph={F11S_MAIN[2]}": 2,
+            f"cutover-kill last_target=n2 owner=n3 graph={F11S_MOVED}": 2})
+        self.assertEqual(v["detail"]["transport_in_fault_window"], {})
+
+    def test_the_recorded_calls_fail_without_the_rule(self):
+        self.assertEqual(self.verdict(ownerless=False)["verdict"], "FAIL")
+
+    def test_scenarios_with_an_ownerless_graph(self):
+        self.assertEqual(o.G5_OWNERLESS_SCENARIOS, ("F8", "F9", "F11-S"))
+
+    def test_a_call_ended_by_a_reset_not_the_deadline_fails(self):
+        row = F11S_MAIN_ROWS[2].replace("deadline after transport:timeout",
+                                        "transport:connection reset")
+        self.assertEqual(self.verdict(calls=f11s_calls(main_rows=[row]))["verdict"], "FAIL")
+
+    def test_a_call_outside_the_window_fails(self):
+        windows = [{**F11S_WINDOWS[0], "start_ns": 1798184424930000000}]
+        calls = f11s_calls(main_rows=[F11S_MAIN_ROWS[0]], extra_rows=[F11S_EXTRA_ROWS[0]])
+        calls = [c for c in calls if c["graph"] == F11S_MAIN[2]]
+        self.assertEqual(self.verdict(calls=calls, windows=windows)["verdict"], "FAIL")
+
+    def test_a_graph_owned_by_another_node_fails(self):
+        claims = [{**e, "node": "n1"} for e in F11S_CLAIMS if e["event"] != "adoption"]
+        self.assertEqual(self.verdict(claims=claims)["verdict"], "FAIL")
+
+    def test_a_graph_claimed_by_another_node_before_the_call_ended_fails(self):
+        claims = F11S_CLAIMS + [{"epoch": 2, "event": "adoption", "graph": F11S_MAIN[2],
+                                 "node": "n4", "t_ns": 1798184420000000000}]
+        calls = [c for c in f11s_calls() if c["graph"] == F11S_MAIN[2]]
+        self.assertEqual(self.verdict(calls=calls, claims=claims)["verdict"], "FAIL")
+
+    def test_no_claim_record_fails(self):
+        self.assertEqual(self.verdict(claims=[])["verdict"], "FAIL")
+
+    def test_the_error_text_is_not_used(self):
+        # The address in the class names the dead node; the owner comes from the claims.
+        claims = [{**e, "node": "n2"} for e in F11S_CLAIMS if e["event"] != "adoption"]
+        calls = [c for c in f11s_calls() if "61468" in c["class"]]
+        self.assertEqual(self.verdict(calls=calls, claims=claims)["verdict"], "FAIL")
+
+
+# F11-D seed 11 (etcd 3.6.5, 2026-12-25): the destination n2 was killed in the cutover and
+# restarted; the pending request was carried out again and committed. Audit lines copied
+# from the node logs; times from record.json.
+F11D_GRAPH = "g_820dc213-df80-4c99-8860-33bf9dc99aa9"
+
+
+def _audit(ts, event, node, epoch, reason):
+    return ("\x1b[2m" + ts + "\x1b[0m \x1b[32m INFO\x1b[0m \x1b[2mknotrel::audit::cluster\x1b[0m"
+            "\x1b[2m:\x1b[0m cluster audit event \x1b[3mevent\x1b[0m\x1b[2m=\x1b[0m\"" + event
+            + "\" \x1b[3mnode\x1b[0m\x1b[2m=\x1b[0m" + node + " \x1b[3mgraph\x1b[0m\x1b[2m=\x1b[0m\""
+            + F11D_GRAPH + "\" \x1b[3mepoch\x1b[0m\x1b[2m=\x1b[0m" + str(epoch)
+            + " \x1b[3moutcome\x1b[0m\x1b[2m=\x1b[0m\"applied\" \x1b[3mreason\x1b[0m\x1b[2m=\x1b[0m\""
+            + reason + "\"")
+
+
+F11D_LINES = [
+    _audit("2026-12-25T07:41:42.692299Z", "move_start", "n2", 1,
+           "migration record opened by the source for the destination"),
+    _audit("2026-12-25T07:41:48.071930Z", "move_abort", "n1", 1,
+           "the move ended without a commit; the source keeps or lost the graph"),
+    _audit("2026-12-25T07:41:59.447691Z", "move_start", "n2", 1,
+           "migration record opened by the source for the destination"),
+    _audit("2026-12-25T07:42:01.533250Z", "move_commit", "n1", 1,
+           "the move committed; the source released its claim"),
+    _audit("2026-12-25T07:42:01.853355Z", "move_takeover", "n2", 2,
+           "the destination claimed the moved graph"),
+]
+F11D_KILL = 1798184502930292000
+F11D_CUT = 1798184502930177000
+F11D_RESTART = F11D_KILL + 15_000_000_000  # the driver's earliest restart (not recorded then)
+T_COMMIT = 1798184521533250000
+T_TAKE = 1798184521853355000
+
+
+class G7DestinationLostResumedReal(unittest.TestCase):
+    def case(self, **kw) -> dict:
+        events = o.move_events_from_log("\n".join(F11D_LINES))
+        base = {"graph": F11D_GRAPH, "source": "n1", "destination": "n2", "epoch_move": 1,
+                "t_cutover_ns": F11D_CUT, "t_kill_ns": F11D_KILL, "t_restart_ns": F11D_RESTART,
+                "watch": [{"t_ns": F11D_CUT - 248_000_000, "state": "copying"},
+                          {"t_ns": F11D_CUT, "state": "cutover"}],
+                "events": events,
+                "final": {"owner": "n2", "claim": "n2", "epoch": "2", "move": None},
+                "acks": [acked("n1", F11D_KILL + 5.9 * S, F11D_KILL + 5.8 * S),
+                         acked("n1", T_COMMIT - 0.5 * S),
+                         acked("n2", F11D_KILL + 23.216664 * S)],
+                "t_load_end_ns": F11D_KILL + 60 * S,
+                "served": [answer("n1", (F11D_KILL + 6 * S) / S),
+                           {"kind": "write", "node": "n2", "t_start_ns": F11D_KILL + 18154586000,
+                            "t_end_ns": F11D_KILL + 23216702375}]}
+        acks = kw.pop("acks", None)
+        base = {**base, **kw}
+        if acks is not None:
+            base["acks"] = acks
+        for a in base["acks"]:
+            a["graph"] = F11D_GRAPH
+        return base
+
+    def verdict(self, **kw) -> dict:
+        return o.g7_destination_lost(self.case(**kw))
+
+    def test_the_recorded_run_passes_as_resumed(self):
+        v = self.verdict()
+        self.assertEqual(v["verdict"], "PASS", v["detail"])
+        self.assertEqual(v["detail"]["outcome"], "resumed")
+        self.assertAlmostEqual(v["detail"]["abort_s"], 5.141753, places=6)
+
+    def test_a_commit_before_the_restart_fails(self):
+        events = self.case()["events"] + [{"t_ns": F11D_KILL + 3 * S, "event": "move_commit",
+                                           "graph": F11D_GRAPH, "node": "n1", "epoch": 1}]
+        self.assertEqual(self.verdict(events=events)["verdict"], "FAIL")
+
+    def test_two_later_moves_fail(self):
+        extra = o.move_events_from_log("\n".join([
+            _audit("2026-12-25T07:42:10.000000Z", "move_start", "n2", 2, "again")]))
+        self.assertEqual(self.verdict(events=self.case()["events"] + extra)["verdict"], "FAIL")
+
+    def test_a_takeover_without_a_commit_fails(self):
+        events = [e for e in self.case()["events"] if e["event"] != "move_commit"]
+        self.assertEqual(self.verdict(events=events)["verdict"], "FAIL")
+
+    def test_a_takeover_at_another_epoch_fails(self):
+        events = [{**e, "epoch": 3} if e["event"] == "move_takeover" else e
+                  for e in self.case()["events"]]
+        self.assertEqual(self.verdict(events=events)["verdict"], "FAIL")
+
+    def test_an_answer_by_the_destination_before_its_takeover_fails(self):
+        served = self.case()["served"] + [{"kind": "read", "node": "n2",
+                                           "t_start_ns": T_COMMIT, "t_end_ns": T_TAKE - 1000}]
+        self.assertEqual(self.verdict(served=served)["verdict"], "FAIL")
+
+    def test_an_answer_by_the_destination_before_the_restart_fails(self):
+        served = self.case()["served"] + [{"kind": "read", "node": "n2",
+                                           "t_start_ns": F11D_KILL + S,
+                                           "t_end_ns": F11D_KILL + 2 * S}]
+        self.assertEqual(self.verdict(served=served)["verdict"], "FAIL")
+
+    def test_a_source_write_sent_after_its_commit_fails(self):
+        acks = self.case()["acks"] + [acked("n1", T_COMMIT + 0.2 * S, T_COMMIT + 0.1 * S)]
+        self.assertEqual(self.verdict(acks=acks)["verdict"], "FAIL")
+
+    def test_a_third_node_answer_or_claim_fails(self):
+        served = self.case()["served"] + [answer("n3", (F11D_KILL + 30 * S) / S)]
+        self.assertEqual(self.verdict(served=served)["verdict"], "FAIL")
+        events = self.case()["events"] + [{"t_ns": T_TAKE + S, "event": "claim",
+                                           "graph": F11D_GRAPH, "node": "n3", "epoch": 3}]
+        self.assertEqual(self.verdict(events=events)["verdict"], "FAIL")
+
+    def test_the_wrong_final_catalog_fails(self):
+        self.assertEqual(self.verdict(final={"owner": "n1", "claim": "n1", "epoch": "1",
+                                             "move": None})["verdict"], "FAIL")
+
+    def test_a_move_still_open_at_the_end_is_inconclusive(self):
+        events = [e for e in self.case()["events"]
+                  if e["event"] not in ("move_commit", "move_takeover")]
+        v = self.verdict(events=events, final={"owner": "n1", "claim": "n1", "epoch": "1",
+                                               "move": {"state": "copying"}},
+                         served=self.case()["served"][:1], acks=self.case()["acks"][:2])
+        self.assertEqual(v["verdict"], "INCONCLUSIVE", v["detail"])
+
+    def test_kept_after_the_restart_passes(self):
+        events = [e for e in self.case()["events"] if e["t_ns"] < F11D_RESTART]
+        v = self.verdict(events=events, final={"owner": "n1", "claim": "n1", "epoch": "1",
+                                               "move": None},
+                         served=self.case()["served"][:1], acks=self.case()["acks"][:2])
+        self.assertEqual((v["verdict"], v["detail"]["outcome"]), ("PASS", "kept"), v["detail"])
+
+    def test_kept_with_a_destination_answer_after_the_restart_fails(self):
+        events = [e for e in self.case()["events"] if e["t_ns"] < F11D_RESTART]
+        v = self.verdict(events=events, final={"owner": "n1", "claim": "n1", "epoch": "1",
+                                               "move": None},
+                         acks=self.case()["acks"][:2])
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_missing_restart_time_is_inconclusive(self):
+        self.assertEqual(self.verdict(t_restart_ns=None)["verdict"], "INCONCLUSIVE")
 
 if __name__ == "__main__":
     unittest.main()

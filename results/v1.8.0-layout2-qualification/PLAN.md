@@ -3,7 +3,9 @@
 **Status: APPROVED, 2026-12-24, not frozen.** Drafted 2026-12-20 for
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
 approved as written by the maintainer on 2026-12-24 (section 10), then amended by
-amendment A1 of 2026-12-24 (section 11) and amendment A2 of 2026-12-24 (section 12). Nothing has been collected. The smoke, the freeze and each collection window still need their own
+amendment A1 of 2026-12-24 (section 11) and amendment A2 of 2026-12-24 (section 12).
+Amendment A3 (section 13) is **proposed, not approved**: until the maintainer approves it,
+sections 11 and 12 apply as written. Nothing has been collected. The smoke, the freeze and each collection window still need their own
 go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
 labelled with its source; none is a result.
 
@@ -390,6 +392,9 @@ Every G5 verdict lists the accepted `503 commit_unconfirmed` answers and the acc
 without an answer (by fault and node) apart from the other answers. D3 still applies: a G5
 failure blocks layout 2 until the maintainer decides.
 
+*Amendment A3 (section 13, proposed, not approved) would add one more accepted case for F8,
+F9 and F11-S.*
+
 ### A1.2 Scenario F10: bulk import (approved)
 
 The bulk import of an empty durable graph ([ADR 0048](https://github.com/knotrel/knotrel/blob/5e08b1bbaf54eddfdc14cb9ec497c66d8b59675c/docs/architecture/0048-bulk-import-of-durable-graphs.md))
@@ -551,6 +556,9 @@ no move left; no answered call of the graph at all is INCONCLUSIVE; **G1** on th
 source; **G2, G3, G5, G6** as in L4, G5's window for the destination from the kill to its
 first `/health` 200 after the restart.
 
+*Amendment A3 (section 13, proposed, not approved) would split F11-D's expectation at the
+destination's restart.*
+
 **Seeds:** 1801 and 1802 for each case and each etcd version (D1), 8 observations.
 
 ### A2.2 F11-D's limits and where they come from (shown again with the freeze request)
@@ -607,3 +615,103 @@ estimates (section 7), not results.
 `l2q_oracle.py` (`f11_landing`, `f11_applied`, `g7_source_lost`, `g7_destination_lost`).
 They are checked by a development run on the release candidate before the freeze; until
 then F11 cannot be collected.
+
+## 13. Amendment A3 (proposed 2026-12-25, not approved)
+
+**Status: proposed, waiting for the maintainer's approval.** A3 changes rules the maintainer
+approved (A1.1 and A2.1), so nothing in this section applies until it is approved; until
+then sections 11 and 12 apply as written. It starts no measurement.
+
+**Why.** The first development runs of F11 on knotrel `63019b9` (2026-12-25, etcd 3.6.5,
+smoke profile, seed 11; development runs, not evidence) failed two rules although the
+product did nothing unsafe:
+
+- **F11-D failed G7.** The source aborted the move in 5.14 s and served again 0.86 s later,
+  within A2.2's limits. The operator's move request was still pending, because the
+  destination was killed before it could mark it failed. After its restart the destination
+  carried the request out again, as a pending request always is when its destination
+  returns, and that move committed. Nothing was served twice: the destination answered its
+  first call of the graph after its takeover. A2.1 expected the source to keep the graph
+  for good.
+- **F11-S failed G5.** Four calls in flight at the kill ran to the client's 30 s deadline,
+  bouncing between the two live nodes, which pointed to the lost owner, while the graph had
+  no owner until its adoption. A1.1 admits a call without an answer only if its last attempt
+  went to the node taken away; these calls' last attempt went to a live node.
+
+Both runs, judged again with the rules below, pass (A3.4). Their original FAIL verdicts stay
+on record.
+
+### A3.1 F11-D: the outcome after the destination's restart (proposed)
+
+Replaces F11-D's expectation in A2.1. The driver records when it starts the destination's
+process again (the restart).
+
+1. **From the kill to the restart:** A2.1 unchanged. The source ends the move without a
+   commit within L-abort, keeps the graph at the move's epoch, and acknowledges a write
+   within L-serve (A2.2); no other node claims the graph, and the destination acknowledges
+   no write and answers no call of it.
+2. **After the restart**, exactly one of two outcomes passes:
+   - **kept:** the source still owns and holds the graph at the move's epoch, with no move
+     left, and no node but the source answers a call of the graph;
+   - **resumed:** the same pending request was carried out again, once: one new
+     `move_start`, then the source's `move_commit`, then the destination's `move_takeover`
+     at the move's epoch + 1, in that order, with no other claim, and the catalog names the
+     destination as owner and claim holder with no move left. A call of the graph answered
+     by the destination and read before its takeover fails, as does a write acknowledged by
+     the source and sent after its commit.
+
+   In both, a claim or an answer by any other node fails. Anything else (a commit before
+   the restart, two later moves, a takeover without a commit) fails. A move still open at
+   the end is INCONCLUSIVE.
+3. **G1 and G2** apply to the whole run, on the final owner's copy.
+
+A pending request carried out when its destination returns is the product's documented
+behaviour; A3 does not ask for a change to it in 1.8.0. Withdrawing the request before the
+restart was considered and rejected: it would hide what an operator sees.
+
+### A3.2 G5: a call that runs out while its graph has no owner (proposed)
+
+Adds one case to A1.1. A call without an HTTP answer whose last attempt went to a **live**
+node is also accepted, only if all of these hold:
+
+- the scenario is F8, F9 or F11-S, where a graph has no owner from the loss of its node until
+  an operator adopts it;
+- the call ended at the client's deadline, not by a reset or a refusal;
+- its interval meets the window (A1.1, A2.1) of the node taken away;
+- that node was the graph's last owner and no other node had claimed the graph before the
+  call ended, both read from the claim records (the applied ownership events of the node
+  logs), never from the call's error text.
+
+Everything else still fails. The G5 verdict lists these calls apart, by fault, last target,
+owner and graph. F8 needs the case too: in an earlier development run of F8 (2026-12-24) a
+read of a graph owned by the excluded node ran to the deadline through 268 `503` answers
+and ended 21 s before the graph's adoption, as its claim records show. Earlier F9 runs had
+such reads as well (171 and 186 `503` answers), but they predate the current claim records,
+so their owner was not checked; F9 removes the owner the same way until an adoption.
+
+### A3.3 Time (no change proposed)
+
+A3 changes no window and no time. In the F11-S development run, 70 s passed from the kill to
+the adoption: the two load segments that still send to the source are stopped one after the
+other, and each stop waits for calls that run to the client's 30 s deadline (about 58 s
+together); `assign-adoption` then took 10.4 s. Each further graph of the source needs its
+own `assign-adoption`, about 10.5 s in that run. At the qualification profile (30 graphs, so
+about 10 on the source), this is an estimate of about 2.5 to 3 minutes from the kill to the
+last adoption, and of about 5.5 to 6 minutes per F11-S observation, at the limit of A2.3's
+6 minutes; F11-D needs about 3 minutes. These are estimates from one smoke run, not results:
+a development run at the qualification profile would measure them before the freeze.
+
+### A3.4 The two recorded runs, judged again
+
+Judged again from their recorded evidence (no new run) with the tools of this amendment's
+pull request; the original verdicts stay in their `gates.json`:
+
+| Run (knotrel `63019b9`, seed 11, etcd 3.6.5) | Recorded | Judged again |
+| --- | --- | --- |
+| F11-S, G5 | FAIL (4 calls) | PASS: 4 calls listed apart (owner `n3`, last target `n1` or `n2`) |
+| F11-D, G7 | FAIL | PASS, outcome *resumed*: abort 5.14 s, first write 0.86 s after it |
+
+That version of the driver did not record the restart time; it was taken as the earliest
+time the driver could start the process (kill + 15 s) and, separately, as the restarted
+process's first log line (kill + 15.007 s), with the same result.
+

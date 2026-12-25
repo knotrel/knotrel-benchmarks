@@ -222,10 +222,12 @@ class Load:
         return out
 
 
-def transport_calls(path: Path, names: Sequence[str]) -> List[Dict[str, Any]]:
+def transport_calls(path: Path, names: Sequence[str],
+                    graphs: Sequence[str] = ()) -> List[Dict[str, Any]]:
     """The calls of one segment's request log that ended without an HTTP answer, with the
     node of their last attempt by name (``target`` column; None when the probe recorded no
-    attempt)."""
+    attempt) and their graph by identifier (the log's index in the segment's ``--graphs``;
+    None when ``graphs`` is not given)."""
     if not path.exists():
         return []
     out = []
@@ -234,10 +236,12 @@ def transport_calls(path: Path, names: Sequence[str]) -> List[Dict[str, Any]]:
             if o.answer_class(row["class"]) != "transport":
                 continue
             target = int(row.get("target") or -1)
+            index = int(row.get("graph") or -1)
             start = int(row["t_start_ns"])
             out.append({"class": row["class"], "kind": row["kind"], "t_start_ns": start,
                         "t_end_ns": start + int(row["lat_ns"]),
-                        "node": names[target] if 0 <= target < len(names) else None})
+                        "node": names[target] if 0 <= target < len(names) else None,
+                        "graph": graphs[index] if 0 <= index < len(graphs) else None})
     return out
 
 
@@ -1064,6 +1068,7 @@ class Observation:
         restarted ``F11D_RESTART_S`` after the kill, once the abort and serve limits passed."""
         time.sleep(max(0.0, F11D_RESTART_S - (time.time_ns() - t["t_kill_ns"]) / 1e9))
         destination = self.nodes[t["destination"]]
+        t["t_restart_ns"] = time.time_ns()
         destination.spawn()
         t["t_window_end_ns"] = destination.wait("/health", 200)
         destination.wait("/ready/cluster", 200)
@@ -1097,6 +1102,7 @@ class Observation:
         else:
             out.append(o.g7_destination_lost({
                 **base, "t_cutover_ns": t["landing"]["t_cutover_ns"], "watch": t["watch"],
+                "t_restart_ns": t.get("t_restart_ns"),
                 "acks": [a for a in acks if a["graph"] == gid],
                 "t_load_end_ns": self.timeline.get("load_stopped", time.time_ns())}))
         self.ev.json("f11.json", {"case": f["case"], "tries": f["tries"], "final": final})
@@ -1219,11 +1225,14 @@ class Observation:
             verdicts.append(o.g2_graph(gid, mine, rows.get(gid, []), names))
         verdicts.append(o.g3(h.read_jsonl(self.ev.root / "polls.jsonl"),
                              h.read_jsonl(self.ev.root / "hints.jsonl")))
-        calls = [c for load in self.loads for c in transport_calls(load.requests, load.names)]
+        calls = [c for load in self.loads
+                 for c in transport_calls(load.requests, load.names, load.graphs)]
         exchanges = merge_counts([s["all"]["exchanges"] for s in self.summaries])
         finals = merge_counts([s["all"]["final"] for s in self.summaries])
         verdicts.append(o.g5(exchanges, finals, calls, fault_windows(self.faults),
-                             amendment=self.args.g5_amendment == "A1"))
+                             amendment=self.args.g5_amendment == "A1",
+                             ownerless=self.args.scenario in o.G5_OWNERLESS_SCENARIOS,
+                             claims=events))
         healed = progress["t_healed_ns"]
         if "reads" in progress:
             verdicts.append(o.g6(healed, progress["reads"], progress["ready"]))
