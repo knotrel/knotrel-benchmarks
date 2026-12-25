@@ -75,7 +75,10 @@ reconnected after a cut can stay unheard by its peers for up to about 25 s: Dock
 their packets during the cut instead of closing the connections, and TCP retries them only
 after its retransmission backoff. In F3 the next cut starts 10 s after the previous member
 is reconnected, so a cut can meet a cluster in which only one other member is heard; the
-record shows when that happened. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
+record shows when that happened. Before the end of a cut, the cut member is not heard, as expected;
+the record may then list no leader at all, because `etcdctl endpoint status` can print nothing when
+one endpoint does not answer. The first fault has no record when it comes less than 6 s into the
+fault phase. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
 `--profile smoke` (6 graphs of 1,000 nodes, short phases) is for tool checks only; its
 records say `preparatory: true` and are never analysed.
 
