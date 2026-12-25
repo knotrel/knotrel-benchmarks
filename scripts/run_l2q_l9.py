@@ -198,7 +198,8 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse(argv)
     out = os.path.realpath(args.out)
-    if not any(os.path.commonpath([root, out]) == root for root in cli_paths.allowed_roots()):
+    root = next((r for r in cli_paths.allowed_roots() if os.path.commonpath([r, out]) == r), "")
+    if not root or os.path.commonpath([root, out]) != root:
         print(f"run_l2q_l9: --out {out} is outside the allowed roots", file=sys.stderr)
         return 2
     args.out = Path(out)

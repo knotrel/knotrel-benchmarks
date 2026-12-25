@@ -825,13 +825,20 @@ request, and the maintainer may change any of them before the freeze.
   FAIL, never repeated away). With no run interrupted the case is INCONCLUSIVE. A command
   that neither finishes nor reaches its point within 600 s, stops included, is an
   infrastructure failure.
+- **The six seeded kill points** (on etcd 3.6.5, 1,000 graphs) are six L6 runs, one interruption
+  each, over the plan's five steps: `run` before the switch twice (two seeds, so two values of
+  k), and `prepare`, `run` after the switch, `rollback` and `finalize` once each. `prepare` runs
+  on the abort path, `rollback` on the rollback path, the other four on the finalize path. Each
+  is killed at the plan's point ("during": the first write, or k writes in for `run` before
+  the switch). The six seeds are named in the freeze request. Each may take up to 3 runs.
 - **The point of a single-step command** (`prepare`, `rollback`, `finalize`) is its first write,
   as before. The tool can also kill it at its last write (`--kill-at last-write`): the same
   command runs uninterrupted on the restored member first, its writes are counted, and the kill
   lands once all of them are in etcd, so the operator never sees the answer. This is the case
   of the guide's "a lost answer", used in the development repeats after the finalize defect.
   The tool can also interrupt `abort` (`--interrupt abort`), which is not one of the plan's five
-  interruption points: development only, unless the maintainer adds it.
+  interruption points: development only, shown with the freeze request as an optional sixth
+  step for the maintainer to decide.
 
 **All drivers**
 
