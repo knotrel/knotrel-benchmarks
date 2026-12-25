@@ -236,8 +236,12 @@ class Guide:
         self.ev = h.Evidence(args.out)
         h.provenance(self.ev, args.knotrel_dir, {"knotrel-server": args.server_bin,
                                                  "knotrel-server v1.7.0": args.v170_bin}, sys.argv)
-        path = Path(args.knotrel_dir) / GUIDE
-        self.markdown = path.read_text()
+        base = os.path.realpath(args.knotrel_dir)
+        guide = os.path.realpath(os.path.join(base, GUIDE))
+        if os.path.commonpath([base, guide]) != base:   # the guide stays inside the checkout
+            raise ToolError(f"{GUIDE} resolves outside {base}")
+        with open(guide, encoding="utf-8") as handle:
+            self.markdown = handle.read()
         self.examples = examples(self.markdown)
         self.values: Dict[str, str] = {}
         self.used: set = set()

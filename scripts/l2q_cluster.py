@@ -159,8 +159,13 @@ def provenance(ev: "Evidence", knotrel_dir: Path, binaries: Dict[str, Path],
 
 
 def sha256_file(path: Path) -> str:
+    """SHA-256 of a file the run executes or ships (a binary, a tool script, a lock file);
+    refused outside the allowed roots (``cli_paths``)."""
+    real = os.path.realpath(path)
+    if not any(os.path.commonpath([root, real]) == root for root in cli_paths.allowed_roots()):
+        raise InfrastructureFailure(f"{real} is outside the allowed roots")
     digest = hashlib.sha256()
-    with path.open("rb") as handle:
+    with open(real, "rb") as handle:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()

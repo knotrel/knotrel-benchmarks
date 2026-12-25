@@ -197,7 +197,12 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse(argv)
-    args.out.mkdir(parents=True, exist_ok=True)
+    out = os.path.realpath(args.out)
+    if not any(os.path.commonpath([root, out]) == root for root in cli_paths.allowed_roots()):
+        print(f"run_l2q_l9: --out {out} is outside the allowed roots", file=sys.stderr)
+        return 2
+    args.out = Path(out)
+    os.makedirs(out, exist_ok=True)
     try:
         snap = snapshot(args.out, args.allow_container, args.exclude_pid)
     except (subprocess.SubprocessError, OSError, ValueError) as error:
