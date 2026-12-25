@@ -21,6 +21,7 @@ Cost: one status request per chunk from etcd to the command, while not held.
 
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import signal
@@ -221,16 +222,26 @@ class EtcdRevision:
         finally:
             conn.close()
 
-    def __call__(self, index: int) -> int:
-        status, body = self._post(index, "/v3/maintenance/status", {})
+    def _call(self, index: int, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        status, reply = self._post(index, path, body)
         if status != 200 and self.root_password is not None:
             _, auth = self._post(index, "/v3/auth/authenticate",
                                  {"name": "root", "password": self.root_password})
             self.token = auth.get("token")
-            status, body = self._post(index, "/v3/maintenance/status", {})
+            status, reply = self._post(index, path, body)
         if status != 200:
-            raise RuntimeError(f"status of member {index}: HTTP {status} {body}")
-        return int(body["header"]["revision"])
+            raise RuntimeError(f"{path} on member {index}: HTTP {status} {reply}")
+        return reply
+
+    def __call__(self, index: int) -> int:
+        return int(self._call(index, "/v3/maintenance/status", {})["header"]["revision"])
+
+    def mod_revision(self, index: int, key: str) -> Optional[int]:
+        """The revision that last wrote ``key`` on member ``index`` (None if absent)."""
+        reply = self._call(index, "/v3/kv/range",
+                           {"key": base64.b64encode(key.encode()).decode()})
+        kvs = reply.get("kvs") or []
+        return int(kvs[0]["mod_revision"]) if kvs else None
 
 
 def upstreams_of(endpoints: str) -> List[Tuple[str, int]]:

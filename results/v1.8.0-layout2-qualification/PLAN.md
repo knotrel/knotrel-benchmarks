@@ -839,13 +839,16 @@ request, and the maintainer may change any of them before the freeze.
   The tool can also interrupt `abort` (`--interrupt abort`), which is not one of the plan's five
   interruption points: development only, shown with the freeze request as an optional sixth
   step for the maintainer to decide.
-- **How the last-write kill is placed.** The command reaches etcd through a TCP proxy on
-  127.0.0.1 that forwards every request but no answer once etcd's revision reaches the last
-  write; the command, alive and waiting for that answer, is killed 0.3 s later (inside its 5 s
-  etcd request limit). The run counts only with exit by `SIGKILL` and the revision still at the
-  last write once the command is gone; otherwise it is INCONCLUSIVE. Found on 26 December:
-  stopping the command in slices raced its own exit right after the last write (`rollback`
-  missed 3 times out of 3, `finalize` 2 out of 3).
+- **How the last-write kill and the two `run` points are placed.** The command reaches etcd
+  through a TCP proxy on 127.0.0.1 that forwards every request but no answer once etcd's
+  revision reaches the point; the command, alive and waiting for that answer, is killed 0.3 s
+  later (inside its 5 s etcd request limit). The point comes from the same command run
+  uninterrupted on the restored member first: its last write; for `run` after the switch, the
+  write of `admin/layout`; for `run` before it, the seeded k, at most the write just before
+  the switch. The run counts only with exit by `SIGKILL` and the revision still at the point
+  once the command is gone; otherwise it is INCONCLUSIVE. Found on 26 December: stopping the
+  command in slices raced its own exit right after the last write (`rollback` missed 3 times
+  out of 3, `finalize` 2 out of 3). The first-write points keep the stepped kill.
 
 **All drivers**
 

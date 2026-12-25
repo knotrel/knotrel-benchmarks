@@ -320,7 +320,13 @@ answers, so the command waits, alive, for an answer to a write already committed
 killed 0.3 s later. The kill record (`rerun after …` gate) gives the revision at the hold, the
 time from hold to kill (`hold_to_kill_ms`) and the revision once the command is gone
 (`no_later_write` when it is still the last write). The run counts as interrupted only with exit
-by `SIGKILL` and `no_later_write`; otherwise it is repeated like any other.
+by `SIGKILL` and `no_later_write`; otherwise it is repeated like any other. The two `run`
+points around the layout switch are held the same way. `run` also runs uninterrupted on the
+restored member first, and the revision that wrote `admin/layout` there gives the switch's
+place among its writes. After the switch: held at the switch write. Before it: held at the
+seeded k, at most the write just before the switch (the last copy batch). These two also need
+the switch on the expected side after the kill (`admin/layout` present and stage `switched`,
+or absent). The first-write points keep the stepped kill.
 `--interrupt abort` (with `--path abort`) is a development option, not a plan point.
 
 ## L7: the node limit and the start settings

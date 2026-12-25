@@ -12,7 +12,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import l2q_cluster as h  # noqa: E402
 import l2q_hold as hold  # noqa: E402
+import run_l2q_l6 as l6  # noqa: E402
+from unittest import mock  # noqa: E402
 
 # A stand-in for an operator command: connects to the first endpoint, sends "w\n" writes one at
 # a time and waits for each answer line before the next, like the etcd client; exits 0 after
@@ -176,6 +179,63 @@ class AnswerHoldTest(unittest.TestCase):
                              ",".join(f"https://127.0.0.1:{p}" for p in answers.ports))
         finally:
             answers.close()
+
+
+class KeyRevision(unittest.TestCase):
+    def reader(self, replies):
+        reader = hold.EtcdRevision.__new__(hold.EtcdRevision)
+        reader.root_password, reader.token = "pw", None
+        reader._post = mock.Mock(side_effect=replies)
+        return reader
+
+    def test_mod_revision_of_a_present_key(self):
+        reader = self.reader([(200, {"kvs": [{"mod_revision": "861"}]})])
+        self.assertEqual(reader.mod_revision(0, "/knotrel/admin/layout"), 861)
+        path, body = reader._post.call_args[0][1:]
+        self.assertEqual(path, "/v3/kv/range")
+        self.assertEqual(body["key"], "L2tub3RyZWwvYWRtaW4vbGF5b3V0")
+
+    def test_absent_key(self):
+        self.assertIsNone(self.reader([(200, {})]).mod_revision(0, "/k"))
+
+    def test_authenticates_once_when_asked(self):
+        reader = self.reader([(401, {}), (200, {"token": "t"}),
+                              (200, {"header": {"revision": "5"}})])
+        self.assertEqual(reader(0), 5)
+        self.assertEqual(reader.token, "t")
+
+
+class SwitchTarget(unittest.TestCase):
+    """Where the two ``run`` points are held, from the reference's switch revision."""
+
+    def target(self, interrupt, seeded, switched, before=800):
+        up = l6.Upgrade.__new__(l6.Upgrade)
+        up.op = mock.Mock(env={"KNOTREL_CLUSTER_ETCD_CA_FILE": "ca",
+                               "KNOTREL_OPERATOR_ETCD_CERT_FILE": "c",
+                               "KNOTREL_OPERATOR_ETCD_KEY_FILE": "k"})
+        reference = {}
+        with mock.patch.object(hold, "EtcdRevision") as reader:
+            reader.return_value.mod_revision.return_value = switched
+            got = up.switch_target(interrupt, seeded, before, "https://127.0.0.1:1", reference)
+        return got, reference
+
+    def test_after_the_switch_holds_at_the_switch_write(self):
+        self.assertEqual(self.target("run-after-switch", 2, 812)[0], 12)
+
+    def test_before_the_switch_keeps_the_seeded_k(self):
+        got, reference = self.target("run-before-switch", 3, 812)
+        self.assertEqual(got, 3)
+        self.assertEqual(reference, {"switch": 12, "seeded_k": 3})
+
+    def test_before_the_switch_is_never_the_switch_itself(self):
+        self.assertEqual(self.target("run-before-switch", 12, 812)[0], 11)
+        self.assertEqual(self.target("run-before-switch", 40, 812)[0], 11)
+
+    def test_no_switch_in_the_reference_is_an_infrastructure_failure(self):
+        with self.assertRaises(h.InfrastructureFailure):
+            self.target("run-after-switch", 1, None)
+        with self.assertRaises(h.InfrastructureFailure):
+            self.target("run-after-switch", 1, 790)
 
 
 if __name__ == "__main__":

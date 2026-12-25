@@ -27,9 +27,12 @@ path on a fresh cluster:
    nodes start on layout 1).
 
 ``--interrupt`` kills the operator command with ``SIGKILL`` at a seeded point, observed on
-etcd's revision (``kill_target``), then runs the same command again. The command runs in
-slices of ``SLICE_S`` and is stopped (``SIGSTOP``) between them, so etcd is read while it
-cannot advance and the kill always reaches a live process (``Upgrade.step_until``). The
+etcd's revision (``kill_target``), then runs the same command again. At the first write
+the command runs in slices of ``SLICE_S`` and is stopped (``SIGSTOP``) between them, so etcd
+is read while it cannot advance (``Upgrade.step_until``). At the last write and at the two
+``run`` points around the switch, whose revisions the uninterrupted reference gives, the
+answer to the write at the point is held back (``l2q_hold``), so the kill reaches a command
+alive and waiting for it (``Upgrade.held_kill``). The
 command counts as interrupted only if it ended by ``SIGKILL``; one that finished before the
 kill is recorded as not interrupted, its rerun is still judged (a wrong exit or state is a
 FAIL), and the run is repeated, at most ``MAX_TRIES`` runs in ``try-<n>/`` (try 1 uses ``--seed``, try n > 1
@@ -407,9 +410,30 @@ class Upgrade:
         out["running_ms"] = round((len(seen) + 1) * SLICE_S * 1000)
         return out
 
+    def switch_target(self, interrupt: str, seeded: int, before: int, restored: str,
+                      reference: Dict[str, Any]) -> int:
+        """Where a ``run`` point is held, from the uninterrupted reference on the restored
+        member: the switch is the write of ``admin/layout``, at offset ``switch`` from the
+        revision before the command. After the switch: hold at that write. Before it: the
+        seeded k, at most ``switch - 1`` (the last copy batch), so the hold is always on the
+        right side."""
+        member = hold_tool.EtcdRevision(
+            hold_tool.upstreams_of(restored), self.op.env["KNOTREL_CLUSTER_ETCD_CA_FILE"],
+            self.op.env["KNOTREL_OPERATOR_ETCD_CERT_FILE"],
+            self.op.env["KNOTREL_OPERATOR_ETCD_KEY_FILE"], root_password=h.ROOT_PASSWORD)
+        switched = member.mod_revision(0, "/knotrel/admin/layout")
+        if switched is None or switched <= before:
+            raise h.InfrastructureFailure("the uninterrupted run wrote no switch")
+        reference["switch"] = switched - before
+        reference["seeded_k"] = seeded
+        if interrupt == "run-after-switch":
+            return reference["switch"]
+        return min(seeded, reference["switch"] - 1)
+
     def held_kill(self, args: Sequence[str], start: int, target: int,
                   kill: Dict[str, Any]) -> subprocess.Popen:
-        """The last-write kill: the command runs through ``l2q_hold`` proxies that hold back
+        """The held kill (the last write, and the ``run`` points around the switch): the
+        command runs through ``l2q_hold`` proxies that hold back
         the answer once a member's revision is ``start + target``, and is killed while it
         waits. Records the revision at the hold, the time from hold to kill, and the revision
         once the command is gone (``no_later_write`` when it is still the target)."""
@@ -445,21 +469,33 @@ class Upgrade:
         restored = f"https://127.0.0.1:{self.args.base_port + 9}"
         target = kill_target(interrupt, self.args.seed, expected_txns)
         last_write = self.args.kill_at == "last-write"
+        at_switch = interrupt in ("run-before-switch", "run-after-switch")
+        held = last_write or at_switch
         uninterrupted: Optional[Tuple[int, Dict[str, str]]] = None
-        if last_write:
+        reference: Dict[str, Any] = {}
+        if held:
             # The same command uninterrupted on the restored member first: its writes, counted
-            # by the revision `status` prints, are the point.
+            # by the revision `status` prints, give the point.
             _, before, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
             code_there, _, _ = self.op.run(*args, endpoints=restored, expect=None)
             _, there, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
             uninterrupted = (code_there, there)
-            target = int(there["revision"]) - int(before["revision"])
+            writes = int(there["revision"]) - int(before["revision"])
+            reference = {"writes": writes}
+            if last_write:
+                target = writes
+            else:
+                target = self.switch_target(interrupt, target, int(before["revision"]),
+                                            restored, reference)
             if target < 1:
-                raise h.InfrastructureFailure(f"{' '.join(args)} wrote nothing uninterrupted")
+                raise h.InfrastructureFailure(f"{' '.join(args)}: no point to hold at "
+                                              f"({reference})")
         start = self.revision()
         kill = {"interrupt": interrupt, "kill_at": self.args.kill_at, "target_revisions": target,
                 "start_revision": start}
-        if last_write:
+        if reference:
+            kill["reference"] = reference
+        if held:
             proc = self.held_kill(args, start, target, kill)
         else:
             kill["slice_s"] = SLICE_S
@@ -475,10 +511,12 @@ class Upgrade:
         kill["point_ok"] = (
             (where["layout_key"] and where["stage"] == "switched")
             if interrupt == "run-after-switch" else
-            (not where["layout_key"]) if interrupt == "run-before-switch" else
-            # at the last write: every write landed before the kill, and none after it
-            (kill.get("killed_at_revision", start) - start >= target
-             and kill.get("no_later_write", False)) if last_write else True)
+            (not where["layout_key"]) if interrupt == "run-before-switch" else True)
+        if held:
+            # held at its point: every write up to it landed before the kill, and none after it
+            kill["point_ok"] = bool(kill["point_ok"]
+                                    and kill.get("killed_at_revision", start) - start >= target
+                                    and kill.get("no_later_write", False))
         if interrupt == "run-after-switch" and kill["killed"]:
             self.early_node("switched")
         code, rerun, _ = self.op.run(*args, expect=None)
