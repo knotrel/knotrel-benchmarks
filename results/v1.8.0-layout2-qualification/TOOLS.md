@@ -1,7 +1,7 @@
 # v1.8.0 layout 2 qualification: tools and how to run them
 
 This page belongs to the [qualification plan](PLAN.md) (section 9, step 2). It lists the
-tools of blocks L3 to L6, what each one records, and the commands to reproduce a run.
+tools of blocks L3 to L9, what each one records, and the commands to reproduce a run.
 Nothing on this page is a result. The seeds below are proposed; they are fixed by the freeze
 record (plan section 9, step 4) and published with it.
 
@@ -10,15 +10,23 @@ record (plan section 9, step 4) and published with it.
 - The candidate's `knotrel-server` (release build of the frozen commit) and its checkout as
   `../knotrel` next to this repository: the tools start etcd with the candidate's own
   `scripts/etcd-layout2-check.sh` and its fault hooks.
-- For L4, `cluster-probe` from `tools/cluster-probe`, built against the same checkout.
-- For L6, the published v1.7.0 binary (`knotrel-server-v1.7.0-aarch64-apple-darwin.tar.gz`
-  of the v1.7.0 release, checked against its `.sha256`).
+- For L4, `cluster-probe` from `tools/cluster-probe`, built against the same checkout with
+  `cargo build --release --locked`. Its `Cargo.lock` is resolved against the knotrel commit in
+  `tools/cluster-probe/KNOTREL_COMMIT` (CI checks it); it is refreshed only when the frozen
+  candidate changes what it resolves to. A build that fails with `--locked` stops: it never
+  falls back to an unlocked build.
+- For L6, `knotrel-server` of v1.7.0 built from source (commit `cc2883c`, `--release
+  --locked`), as plan section 2 sets it. The tools' development checks before the freeze used
+  the published release binary instead; the qualification does not.
 - Docker with the images `gcr.io/etcd-development/etcd:v3.5.21` and `:v3.6.5` already
   present; the tools never pull. The image digest of every member is recorded in
   `etcd/images.json`.
 - Python 3.12 with the standard library only.
 
-Each tool writes one evidence directory, which must be empty: `COMMANDS.txt` (every
+Each tool writes one evidence directory, which must be empty: `provenance.json` (the
+knotrel commit of `--knotrel-dir` and whether it has local changes, this repository's commit,
+the SHA-256 of every binary the run executes, of every tool script and of cluster-probe's
+`Cargo.lock` with its pinned knotrel commit, the Python version and the command line), `COMMANDS.txt` (every
 command, with its variables; secret files appear by path, passwords never), `SEEDS.txt`,
 `record.json`, `gates.json`, the logs of every node and etcd member, and `SHA256SUMS`.
 Passwords and signing keys are generated per run under `secrets/`, kept out of the archive
@@ -263,3 +271,87 @@ command at its first write, or when the layout record appears (after the switch)
 interrupted command, the candidate's `restore.sh` hook snapshots etcd into a throwaway
 member, where the same command then runs without interruption: the gate compares the
 `status` lines of both, except `revision` and `layout_id`.
+
+## Host lock and interrupted commands
+
+Every driver refuses to start etcd unless the campaign's host lock is held by the driver or by
+one of its parent processes, and keeps the lock's owner record with the run as
+`host-lock.json`. The lock is the directory `KNOTREL_QUAL_HOST_LOCK` names (default: the
+maintainer's `evidence/.qualification-host.lock`); a third party running the drivers elsewhere
+sets it to a path of their own. Take it with an atomic `mkdir` and an `owner.json` whose `pid`
+is the shell that then starts the driver, and release it afterwards:
+
+```bash
+export KNOTREL_QUAL_HOST_LOCK=$HOME/qualification-host.lock
+mkdir "$KNOTREL_QUAL_HOST_LOCK" || { cat "$KNOTREL_QUAL_HOST_LOCK/owner.json"; exit 1; }
+printf '{"campaign":"v1.8.0-layout2-qualification","what":"L5 on v3.6.5","pid":%d,"start":"%s"}\n' \
+  $$ "$(date -u +%FT%TZ)" > "$KNOTREL_QUAL_HOST_LOCK/owner.json"
+python3 scripts/run_l2q_l5.py --server-bin ... --knotrel-dir ... --out ...
+rm "$KNOTREL_QUAL_HOST_LOCK/owner.json"; rmdir "$KNOTREL_QUAL_HOST_LOCK"
+```
+
+In L6, an `--interrupt` run stops the operator command between 2 ms slices, reads etcd while
+it is stopped, and kills it at the seeded point. The command counts as interrupted only if it
+ended by `SIGKILL`. A run whose command finished first, or whose kill landed on the wrong
+side of the switch, is repeated, at most 3 runs, in `try-<n>/` with `tries.json` (try 1 uses
+`--seed` s, try n > 1 uses s × 10 + n − 1); the verdict is the last run's. A command that
+neither finishes nor reaches its point within 600 s is an infrastructure failure (exit 1).
+`--kill-at last-write` kills `prepare`, `abort`, `rollback` or `finalize` once all its writes
+are in etcd, counted on the restored member where the command runs uninterrupted first;
+`--interrupt abort` (with `--path abort`) is a development option, not a plan point.
+
+## L7: the node limit and the start settings
+
+```bash
+python3 scripts/run_l2q_l7.py --server-bin ../knotrel/target/release/knotrel-server \
+  --knotrel-dir ../knotrel --out ../evidence/v1.8.0-layout2-qualification/L7/v3.6.5
+```
+
+On etcd 3.6.5 only, three clusters one after another (plan section 14): members at 128 (41
+nodes provisioned with a `warning:` line exactly from the 33rd, the 42nd refused; a node started
+at 41 of 41 logs the 80 % warning; refused starts with a key not registered, `retired` or
+`revoked`, and with `KNOTREL_CLUSTER_ETCD_AUTH=transition` and `=none`), members at 256 (84
+provisioned, the `warning:` line from the 68th, the 85th refused), and one member at 64 (the
+node's start names that member). The `retired` and `revoked` records are set as root in etcd,
+because the operator tool has no command for them; `record.json` lists that deviation. Needs
+the candidate's `etcd-layout2-check.sh` with `KNOTREL_L2_MAX_TXN_OPS` (knotrel PR 474): the
+tool checks each member's flag and stops otherwise. `gates.json` has one gate per check.
+
+## L8: the operator guide's examples
+
+```bash
+python3 scripts/run_l2q_l8.py --server-bin ../knotrel/target/release/knotrel-server \
+  --v170-bin <v1.7.0>/knotrel-server --knotrel-dir ../knotrel --etcd v3.6.5 \
+  --out ../evidence/v1.8.0-layout2-qualification/L8/v3.6.5
+```
+
+Runs every `bash` example of `docs/cluster-operations.md` at the candidate (13 blocks at the
+time of writing), as written, with `knotrel-server` resolving to the binary under test and only
+the substitutions of the tool's table (`substitutions.json` records them with their values).
+Each procedure has a fresh cluster; the upgrade, abort and rollback procedures use L6's
+layout-1 setup, in `setup-<procedure>/`. `gates.json` holds each command with its exit status,
+output and comparison with the output the guide shows; `record.json` lists the steps the tool
+did in place of the guide's prose and the commands found only in the prose, which are not run.
+A guide that no longer matches the table (a placeholder left, an entry unused) stops the tool
+with exit 5.
+
+## L9: host checks before and after a window
+
+```bash
+python3 scripts/run_l2q_l9.py before --out ../evidence/v1.8.0-layout2-qualification/<window>/L9 \
+  --allow-container knotrel-l2q-
+# ... the window's blocks ...
+python3 scripts/run_l2q_l9.py after --out ../evidence/v1.8.0-layout2-qualification/<window>/L9 \
+  --allow-container knotrel-l2q-
+```
+
+`before.json` and `after.json` hold free disk, the `vm_stat` swap counters and
+`vm.swapusage`, `docker system df`, the allocated size of Docker Desktop's disk image, the
+campaign processes found (`knotrel-server`, `cargo`, `rustc`, `etcd`, `cluster-probe`, a
+benchmark driver `scripts/run_*.py`) and the containers. Only the run's own processes are
+left out, by process id: the script's own process and its parents, and any `--exclude-pid`;
+`excluded_processes` lists each one with its command line. `l9.json` says whether the window conforms: it does not when the swap-outs grew
+by more than 100 MB, or when a campaign process or a running container outside the allowed
+prefixes is found before or after. Stopped containers are listed apart and do not count.
+There is no gate: a non-conforming window's block is repeated once (plan section 4, L9).
+Exit status 0 conforming (or `before` written), 3 non-conforming, 1 a command failed.

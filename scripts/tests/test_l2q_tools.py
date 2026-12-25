@@ -95,6 +95,41 @@ class Harness(unittest.TestCase):
             self.assertIn("KNOTREL_OPERATOR_ETCD_PASSWORD_FILE=", commands)
             self.assertNotIn(secret.read_text(), commands)
 
+    def test_provenance_names_commits_binaries_and_scripts(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": tmp}):
+            repo = Path(tmp) / "knotrel"
+            repo.mkdir()
+            git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+            h.subprocess.run(git + ["init", "-q"], check=True)
+            (repo / "a").write_text("1")
+            h.subprocess.run(git + ["add", "a"], check=True)
+            h.subprocess.run(git + ["commit", "-q", "-m", "x"], check=True)
+            commit = h.subprocess.run(git + ["rev-parse", "HEAD"], check=True,
+                                      capture_output=True, text=True).stdout.strip()
+            binary = Path(tmp) / "knotrel-server"
+            binary.write_bytes(b"binary")
+            ev = h.Evidence(Path(tmp) / "ev")
+            import json
+            got = json.loads(h.provenance(ev, repo, {"knotrel-server": binary},
+                                          ["run_l2q_l4.py", "--seed", "1"]).read_text())
+            self.assertEqual(got["knotrel"]["commit"], commit)
+            self.assertFalse(got["knotrel"]["dirty"])
+            self.assertEqual(got["binaries"]["knotrel-server"]["sha256"],
+                             h.hashlib.sha256(b"binary").hexdigest())
+            self.assertIn("run_l2q_l4.py", got["scripts"])
+            self.assertIn("l2q_cluster.py", got["scripts"])
+            self.assertEqual(got["argv"], ["run_l2q_l4.py", "--seed", "1"])
+            self.assertIn("commit", got["tools"])
+            self.assertEqual(len(got["cluster_probe_cargo_lock"]["sha256"]), 64)
+            self.assertEqual(len(got["cluster_probe_cargo_lock"]["knotrel_commit"]), 40)
+            (repo / "a").write_text("2")
+            again = json.loads(h.provenance(ev, repo, {}, []).read_text())
+            self.assertTrue(again["knotrel"]["dirty"])
+            outside = json.loads(h.provenance(ev, Path(tmp) / "ev", {}, []).read_text())
+            self.assertIsNone(outside["knotrel"]["commit"])
+            self.assertIsNone(outside["knotrel"]["dirty"])
+
     def test_evidence_outside_the_allowed_roots_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
                 os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": ""}):
@@ -171,7 +206,7 @@ class L6(unittest.TestCase):
 
     def test_combinations(self):
         def ns(**kw):
-            base = {"path": "finalize", "interrupt": "none", "seed": None}
+            base = {"path": "finalize", "interrupt": "none", "seed": None, "kill_at": "first-write"}
             base.update(kw)
             return type("A", (), base)
 
@@ -181,6 +216,11 @@ class L6(unittest.TestCase):
         self.assertIsNotNone(l6.check_args(ns(path="rollback", interrupt="finalize", seed=1)))
         self.assertIsNotNone(l6.check_args(ns(interrupt="prepare")))
         self.assertIsNone(l6.check_args(ns(path="rollback", interrupt="rollback", seed=1)))
+        self.assertIsNone(l6.check_args(ns(path="abort", interrupt="abort", seed=1)))
+        self.assertIsNotNone(l6.check_args(ns(interrupt="abort", seed=1)))
+        self.assertIsNone(l6.check_args(ns(interrupt="finalize", seed=1, kill_at="last-write")))
+        self.assertIsNotNone(l6.check_args(ns(path="finalize", interrupt="run-before-switch",
+                                              seed=1, kill_at="last-write")))
 
 
 class ImportHelpers(unittest.TestCase):
@@ -321,3 +361,22 @@ class FaultWindows(unittest.TestCase):
         self.assertEqual([(c["node"], c["t_start_ns"], c["t_end_ns"]) for c in calls],
                          [("n3", 200, 230), (None, 300, 310)])
 
+
+
+class OperatorFiles(unittest.TestCase):
+    def test_provision_again_keeps_the_password_and_keys_get_new_paths(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                os.environ, {"LIFECYCLE_QUALIFICATION_ROOTS": tmp}):
+            op = h.Operator.__new__(h.Operator)
+            op.ev = h.Evidence(Path(tmp) / "ev")
+            calls = []
+            op.run = lambda *a, **k: (calls.append(a), (0, {"public_key": "ab", "kid": "k"}, ""))[1]
+            first, _ = op.provision("n3", None)
+            before = first.read_bytes()
+            again, _ = op.provision("n3", "ab")
+            self.assertEqual(again, first)
+            self.assertEqual(again.read_bytes(), before)
+            k1, _ = op.key("n2")
+            k1.write_bytes(b"x")
+            k2, _ = op.key("n2")
+            self.assertNotEqual(k1, k2)

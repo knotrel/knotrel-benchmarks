@@ -118,9 +118,54 @@ class Evidence:
         (self.root / "SHA256SUMS").write_text("".join(sums))
 
 
+def git_state(directory: Path) -> Dict[str, Any]:
+    """The commit checked out in ``directory`` and whether its tracked files differ from it.
+    ``None`` values when ``directory`` is not a git checkout (recorded, never guessed)."""
+    def git(*argv: str) -> Optional[str]:
+        try:
+            out = subprocess.run(["git", "-C", str(directory), *argv], capture_output=True,
+                                 text=True, timeout=30, check=True)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return out.stdout.strip()
+    commit = git("rev-parse", "HEAD")
+    status = git("status", "--porcelain", "--untracked-files=no") if commit else None
+    return {"commit": commit, "dirty": None if status is None else bool(status)}
+
+
+def provenance(ev: "Evidence", knotrel_dir: Path, binaries: Dict[str, Path],
+               argv: Sequence[str]) -> Path:
+    """Writes ``provenance.json`` at the start of a run: the knotrel commit of
+    ``knotrel_dir`` (whose scripts start etcd), the tools commit of this repository, the
+    SHA-256 of every binary the run executes, of every tool script and of cluster-probe's
+    ``Cargo.lock`` (with the knotrel commit it is pinned to), the Python version and the
+    driver's command line. A run folder then names what it ran without outside notes."""
+    here = Path(__file__).resolve().parent
+    lock = here.parent / "tools" / "cluster-probe" / "Cargo.lock"
+    pin = here.parent / "tools" / "cluster-probe" / "KNOTREL_COMMIT"
+    scripts = sorted(here.glob("l2q_*.py")) + sorted(here.glob("run_l2q_*.py")) + [here / "cli_paths.py"]
+    return ev.json("provenance.json", {
+        "argv": [str(a) for a in argv],
+        "binaries": {name: {"path": str(path), "sha256": sha256_file(Path(path))}
+                     for name, path in sorted(binaries.items())},
+        "knotrel": dict(git_state(Path(knotrel_dir)), dir=str(knotrel_dir)),
+        "python": sys.version.split()[0],
+        "scripts": {s.name: sha256_file(s) for s in scripts if s.is_file()},
+        "cluster_probe_cargo_lock": {
+            "sha256": sha256_file(lock) if lock.is_file() else None,
+            "knotrel_commit": pin.read_text().strip() if pin.is_file() else None},
+        "tools": git_state(here),
+    })
+
+
 def sha256_file(path: Path) -> str:
+    """SHA-256 of a file the run executes or ships (a binary, a tool script, a lock file);
+    refused outside the allowed roots (``cli_paths``)."""
+    real = os.path.realpath(path)
+    if not any(os.path.commonpath([root, real]) == root for root in cli_paths.allowed_roots()):
+        raise InfrastructureFailure(f"{real} is outside the allowed roots")
     digest = hashlib.sha256()
-    with path.open("rb") as handle:
+    with open(real, "rb") as handle:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
@@ -148,16 +193,60 @@ def parse_metrics(text: str) -> Dict[str, float]:
 
 # --- etcd -----------------------------------------------------------------------------------
 
+#: The campaign's host lock (``RUNBOOK``): a directory taken with an atomic ``mkdir`` and an
+#: ``owner.json`` naming the process that holds it. ``KNOTREL_QUAL_HOST_LOCK`` overrides the
+#: path (the unit tests).
+HOST_LOCK = Path("/Users/rt/workspace/knotrel/evidence/.qualification-host.lock")
+
+
+def ancestors(pid: int) -> List[int]:
+    """``pid`` and its parent processes up to ``init``, from ``ps``."""
+    chain = []
+    while pid > 1 and pid not in chain:
+        chain.append(pid)
+        out = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True,
+                             text=True).stdout.strip()
+        if not out.isdigit():
+            break
+        pid = int(out)
+    return chain
+
+
+def require_host_lock() -> Dict[str, Any]:
+    """Refuses Docker work unless the host lock is held by this process or one of its
+    parents (the script that took it): a driver started by hand, outside the lock, stops
+    here before any container starts. Returns the lock's owner record, kept with the run."""
+    lock = Path(os.environ.get("KNOTREL_QUAL_HOST_LOCK", str(HOST_LOCK)))
+    try:
+        owner = json.loads((lock / "owner.json").read_text())
+    except (OSError, ValueError) as missing:
+        raise InfrastructureFailure(
+            f"the host lock {lock} is not held ({missing}): take it before a run "
+            "(atomic mkdir with owner.json naming the process that runs the driver)") from None
+    holder = owner.get("pid")
+    mine = ancestors(os.getpid())
+    if not isinstance(holder, int) or holder not in mine:
+        raise InfrastructureFailure(
+            f"the host lock {lock} is held by process {holder} ({owner.get('what')}), "
+            f"not by this driver or its parents {mine}")
+    return {"lock": str(lock), "owner": owner, "driver_ancestors": mine}
+
+
 class Etcd:
     """Three etcd members of one version, from the candidate's etcd-layout2-check.sh."""
 
     def __init__(self, evidence: Evidence, knotrel_dir: Path, tag: str, base: int,
-                 run_id: str) -> None:
+                 run_id: str, script_env: Optional[Dict[str, str]] = None,
+                 directory: str = "etcd") -> None:
+        """``script_env``: more variables for the script (L7's ``KNOTREL_L2_MAX_TXN_OPS``
+        and ``KNOTREL_L2_MAX_TXN_OPS_E<i>``); ``directory``: its folder in the evidence, for a
+        block that starts several clusters one after another."""
         if tag not in ETCD_IMAGES:
             raise InfrastructureFailure(f"etcd {tag} is not one of {sorted(ETCD_IMAGES)}")
         self.ev, self.knotrel_dir, self.tag, self.base = evidence, knotrel_dir, tag, base
         self.id = run_id
-        self.dir = evidence.root / "etcd"
+        self.script_env = dict(script_env or {})
+        self.dir = evidence.root / directory
         self.vars: Dict[str, str] = {}
 
     @property
@@ -173,10 +262,12 @@ class Etcd:
         return done
 
     def start(self) -> Dict[str, str]:
+        self.ev.json("host-lock.json", require_host_lock())
         script = self.knotrel_dir / "scripts" / "etcd-layout2-check.sh"
-        env = {"KNOTREL_L2_KEEP": "1", "KNOTREL_L2_ID": self.id}
+        env = {"KNOTREL_L2_KEEP": "1", "KNOTREL_L2_ID": self.id, **self.script_env}
         self.ev.command(["bash", str(script), str(self.dir), self.tag, str(self.base)], env,
-                        note="etcd: three members, TLS, --max-txn-ops 128")
+                        note="etcd: three members, TLS, --max-txn-ops "
+                             + ("128" if not self.script_env else "as the variables set"))
         done = subprocess.run(["bash", str(script), str(self.dir), self.tag, str(self.base)],
                               env={**os.environ, **env}, capture_output=True, text=True,
                               timeout=300)
@@ -189,8 +280,20 @@ class Etcd:
         if "KNOTREL_TEST_L2_ENDPOINTS" not in self.vars:
             raise InfrastructureFailure("etcd-layout2-check.sh printed no endpoints")
         self.digests = {c: self.image_digest(c) for c in self.containers}
-        self.ev.json("etcd/images.json", {"tag": self.tag, "containers": self.digests})
+        self.ev.json(f"{self.dir.name}/images.json", {"tag": self.tag, "containers": self.digests})
         return self.vars
+
+    def max_txn_ops(self) -> Dict[str, Optional[int]]:
+        """Each member's ``--max-txn-ops`` as its container was started (``docker
+        inspect``), ``None`` when the flag is absent."""
+        out = {}
+        for name in self.containers:
+            args = json.loads(self.run(["docker", "inspect", "--format", "{{json .Args}}",
+                                        name]).stdout)
+            value = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--max-txn-ops"),
+                         None)
+            out[name] = int(value) if value is not None else None
+        return out
 
     def image_digest(self, container: str) -> str:
         done = self.run(["docker", "inspect", "--format", "{{.Image}}", container])
@@ -296,11 +399,16 @@ class Operator:
     def key(self, name: str) -> Tuple[Path, str]:
         """``generate-key`` into the secrets directory; returns the file and public key."""
         path = self.ev.secrets / f"{name}-signing.pk8"
+        if path.exists():                     # generate-key never replaces a key file
+            path = self.ev.secrets / f"{name}-signing-{time.time_ns()}.pk8"
         _, lines, _ = self.run("generate-key", str(path))
         return path, lines["public_key"]
 
     def provision(self, name: str, public_key: Optional[str]) -> Tuple[Path, Dict[str, str]]:
-        password = self.ev.secret(f"{name}-etcd-password")
+        """``provision``; a node provisioned again (to register a key) keeps its password
+        file, since ``provision`` keeps the etcd user's existing password."""
+        existing = self.ev.secrets / f"{name}-etcd-password"
+        password = existing if existing.exists() else self.ev.secret(f"{name}-etcd-password")
         args = ["provision", name, "--password-file", str(password)]
         if public_key:
             args += ["--public-key", public_key]

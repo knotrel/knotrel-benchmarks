@@ -741,3 +741,118 @@ restart time; it was taken as the earliest
 time the driver could start the process (kill + 15 s) and, separately, as the restarted
 process's first log line (kill + 15.007 s), with the same result.
 
+
+## 14. Clarifications of L7, L8 and L9 (2026-12-25, not separately approved)
+
+The tools of L7, L8 and L9 (`TOOLS.md`) read those blocks as below. Like the clarifications
+of A1.3, these were not put to the maintainer one by one; they are shown with the freeze
+request, and the maintainer may change any of them before the freeze.
+
+**L7**
+
+- **etcd at 256 and 64.** The candidate's `scripts/etcd-layout2-check.sh` sets every member's
+  `--max-txn-ops` from `KNOTREL_L2_MAX_TXN_OPS` (default 128), and one member's from
+  `KNOTREL_L2_MAX_TXN_OPS_E<i>` (knotrel PR 474, test infrastructure, in the frozen commit).
+  The member that `restore.sh` restores follows the cluster's value. The tool checks each
+  member's flag with `docker inspect` and stops if one differs.
+- **The refusal messages.** The deployment guide quoted none of them; knotrel PR 474 adds a
+  table of what each refusal names. A refused start passes when the node exits by itself with a
+  non-zero status within 60 s and its log names each item of that table for the case: the key
+  id, `KNOTREL_CLUSTER_SIGNING_KEY_FILE` and the key's state, and for a key not registered also
+  `admin/keys/<node>/<kid>` (the server is changing the advice for retired and revoked keys);
+  `KNOTREL_CLUSTER_ETCD_AUTH=password` and the node's mode; the member's endpoint and
+  `KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS`. Recorded finding: before PR 474 the guide said only
+  "each message names the setting or the operator step to fix".
+- **"Provisioned"** means `cluster provision`, without starting the nodes: 41 at 128 (a
+  `warning:` line exactly from the 33rd, the 42nd refused), 84 at 256 (a `warning:` line
+  exactly from the 68th, 80 % of 84 by the guide, the 85th refused). A refusal passes with exit
+  1 and the node limit in its text ("at most 41 nodes", "at most 84 nodes"). In addition, one node
+  starts with 41 of 41 provisioned and must log the guide's warning at 80 % of the limit.
+- **"A member at 64"** is one member, the two others at 128; the refusal must name that member.
+  The operator writes on that cluster with `KNOTREL_CLUSTER_ETCD_MAX_TXN_OPS=64`, because every
+  writing command first checks each member; the node starts at the default 128.
+- **Retired and revoked keys.** The operator tool of 1.8.0 has no command to retire or revoke a
+  key: the functions exist inside `knotrel-cluster` only, and the guides do not describe a key
+  rotation or revocation (a product and documentation gap, reported to the release). So the key
+  is registered by `provision --public-key`, then its record is set to `retired` or `revoked`
+  **directly in etcd as root**, with the product's encoding (only the `state` field of the JSON
+  record changes). Recorded as a deviation in `record.json`. "Not registered" is a node
+  provisioned without `--public-key` and started with a new key.
+- `KNOTREL_CLUSTER_ETCD_AUTH` "other than `password`" is tested with `transition` and `none`.
+  `none` is read two ways, both recorded and judged. **The gate** starts the node without a
+  password file, as an operator who runs without authentication would: within 60 s it must
+  exit by itself, non-zero, and name `KNOTREL_CLUSTER_ETCD_AUTH` and `password`; a node that
+  only retries is a FAIL, its log kept. **Also judged:** `none` with the password file left set,
+  which the configuration refuses before any layout-2 check ("KNOTREL_CLUSTER_ETCD_PASSWORD_FILE
+  requires KNOTREL_CLUSTER_ETCD_AUTH=password or transition"); it must exit and name the
+  variable and `password`.
+
+**L8**
+
+- **Substitutions.** The guide's examples use example hosts, file paths, keys, ids and
+  placeholders (`<digest>`, `<graph_id>`, `<new node>`, `$NODES`). They run with one declared
+  table of substitutions, saved with the run (`substitutions.json`); everything else runs as
+  written, through `bash -c`, with `knotrel-server` resolving to the binary under test. A
+  placeholder left, an unknown variable, or an entry of the table never used stops the tool
+  (exit 5): a guide that changed changes the table. An example that fails after only these
+  substitutions is a finding about the guide, not something the tool adapts.
+- **Every example** runs, including the upgrade procedures, which need a layout-1 cluster
+  written by v1.7.0: they run on L6's setup (100 graphs).
+- **"Against the L4 setup"** is read as one fresh cluster per procedure, with the L4 node
+  settings, in document order: the commands section, adding a node, the upgrade, aborting,
+  rolling back, and the lost node. Steps the guide gives in prose (starting nodes, creating a
+  graph, the verified backup) are done by the tool and listed in `record.json`.
+- **One terminal per procedure.** A variable an example sets (the upgrade's `NODES` in step 3)
+  stays set for the later examples of the same procedure, as in the operator's terminal; each
+  procedure starts with none.
+- **"Values aside".** Every line name the guide shows must be printed, with the same value,
+  except ids, keys, digests, counts, revisions, attempts and lease numbers
+  (`VALUE_NAMES` in the tool). Extra lines are listed, not failed. The expected exit status is
+  0 for every example, as none is shown failing. Commands that appear only in the prose are not
+  run; `record.json` lists them.
+
+**L6**
+
+- **"Finished before the kill"** is decided from the command's own exit: it was interrupted
+  only if it ended by `SIGKILL`. Found in the development runs of 25 December: the tool
+  counted a kill it had sent after the command had already finished (finalize writes its three
+  revisions faster than the tool read etcd), so two earlier `prepare` passes and one finalize
+  run tested no interruption. The tool now runs the command in 2 ms slices, stopped between
+  them, so etcd is read while the command cannot advance and the kill reaches a live process.
+- **"To be repeated"**: at most 3 runs of the case, as for F11; try 1 uses the case's seed s,
+  try n > 1 uses s × 10 + n − 1 (so seed 31 gives 31, 311, 312). A run
+  that did not test its interruption still has its rerun judged (a wrong exit or state is a
+  FAIL, never repeated away). With no run interrupted the case is INCONCLUSIVE. A command
+  that neither finishes nor reaches its point within 600 s, stops included, is an
+  infrastructure failure.
+- **The six seeded kill points** (on etcd 3.6.5, 1,000 graphs) are six L6 runs, one interruption
+  each, over the plan's five steps: `run` before the switch twice (two seeds, so two values of
+  k), and `prepare`, `run` after the switch, `rollback` and `finalize` once each. `prepare` runs
+  on the abort path, `rollback` on the rollback path, the other four on the finalize path. Each
+  is killed at the plan's point ("during": the first write, or k writes in for `run` before
+  the switch). The six seeds are named in the freeze request. Each may take up to 3 runs.
+- **The point of a single-step command** (`prepare`, `rollback`, `finalize`) is its first write,
+  as before. The tool can also kill it at its last write (`--kill-at last-write`): the same
+  command runs uninterrupted on the restored member first, its writes are counted, and the kill
+  lands once all of them are in etcd, so the operator never sees the answer. This is the case
+  of the guide's "a lost answer", used in the development repeats after the finalize defect.
+  The tool can also interrupt `abort` (`--interrupt abort`), which is not one of the plan's five
+  interruption points: development only, shown with the freeze request as an optional sixth
+  step for the maintainer to decide.
+
+**All drivers**
+
+- A driver refuses to start etcd unless the host lock is held by it or by a parent process
+  (the script that took it), and keeps the lock's owner record with the run. Found when a
+  development run was started by hand without the lock on 25 December.
+
+**L9**
+
+- **"No other campaign process"**: any `knotrel-server`, `cargo`, `rustc`, `etcd`,
+  `cluster-probe` or benchmark driver (`scripts/run_*.py`) process, or any running Docker
+  container outside the window's own name prefixes, before or after the window. Only the run's
+  own processes are left out, by process id (the script's own process and its parents, and any
+  `--exclude-pid`), and they are listed. Stopped containers are listed apart and do not count.
+- **Swap-outs** are the difference of `vm_stat`'s swap-out counter times the page size; above
+  100 MB (decimal) the window is non-conforming. The script records the rest and judges
+  nothing else.

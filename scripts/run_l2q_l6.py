@@ -3,7 +3,8 @@
 
     run_l2q_l6.py --v170-bin BIN --server-bin BIN --knotrel-dir DIR --out DIR
         --etcd v3.6.5|v3.5.21 --graphs 1000|10000 --path finalize|rollback|abort
-        [--interrupt none|prepare|run-before-switch|run-after-switch|rollback|finalize]
+        [--interrupt none|prepare|run-before-switch|run-after-switch|rollback|finalize|abort]
+        [--kill-at first-write|last-write]
         [--seed S] [--profile full|smoke] [--base-port 25980]
 
 Plan: ``results/v1.8.0-layout2-qualification/PLAN.md``, section 4, L6. One invocation is one
@@ -26,7 +27,14 @@ path on a fresh cluster:
    nodes start on layout 1).
 
 ``--interrupt`` kills the operator command with ``SIGKILL`` at a seeded point, observed on
-etcd's revision (``kill_point``), then runs the same command again. Before the interrupted
+etcd's revision (``kill_target``), then runs the same command again. The command runs in
+slices of ``SLICE_S`` and is stopped (``SIGSTOP``) between them, so etcd is read while it
+cannot advance and the kill always reaches a live process (``Upgrade.step_until``). The
+command counts as interrupted only if it ended by ``SIGKILL``; one that finished before the
+kill is recorded as not interrupted, its rerun is still judged (a wrong exit or state is a
+FAIL), and the run is repeated, at most ``MAX_TRIES`` runs in ``try-<n>/`` (try 1 uses ``--seed``, try n > 1
+uses seed × 10 + n − 1)
+(``tries.json``); with no try interrupted the case is INCONCLUSIVE, never PASS. Before the interrupted
 command the hook snapshots etcd into the throwaway member, and the same command runs there
 without interruption; the two final states are compared.
 
@@ -58,6 +66,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
 import shutil
 import signal
@@ -73,7 +82,22 @@ from cli_paths import confined, confined_directory, confined_executable  # noqa:
 
 GRAPH_SEED = 5_000_001
 NODES = ("n1", "n2", "n3")
-INTERRUPTS = ("none", "prepare", "run-before-switch", "run-after-switch", "rollback", "finalize")
+INTERRUPTS = ("none", "prepare", "run-before-switch", "run-after-switch", "rollback", "finalize",
+              "abort")
+#: ``--kill-at``: where a single-step command (prepare, abort, rollback, finalize) is killed.
+#: ``first-write`` (default): one revision after it starts. ``last-write``: at its last write,
+#: counted on the restored member where the same command runs uninterrupted first, so the
+#: writes are done and the answer is lost (the operator never sees it).
+KILL_AT = ("first-write", "last-write")
+#: How long the operator command runs between two stops (``Upgrade.step_until``).
+SLICE_S = 0.002
+#: Wall time an interrupted command may take with its stops before the run is an
+#: infrastructure failure (a command that hangs).
+STEP_LIMIT_S = 600
+#: Runs of one interrupted case at most, as for F11: a run whose command finished before
+#: the kill is repeated with the next try's seed; with no try interrupted the case is
+#: INCONCLUSIVE.
+MAX_TRIES = 3
 PROFILES = {"full": {"data_graphs": 20, "n": 10_000, "batches": 50},
             "smoke": {"data_graphs": 2, "n": 1_000, "batches": 5}}
 STATE_LINES = ("layout", "operation", "layout1_graphs", "layout2_keys", "leased_keys",
@@ -109,8 +133,13 @@ def kill_target(interrupt: str, seed: int, expected_txns: int) -> int:
 
 def check_args(args: argparse.Namespace) -> Optional[str]:
     """The combinations the plan defines."""
-    if args.path == "abort" and args.interrupt not in ("none", "prepare"):
-        return "--path abort accepts --interrupt none or prepare"
+    if args.path == "abort" and args.interrupt not in ("none", "prepare", "abort"):
+        return "--path abort accepts --interrupt none, prepare or abort"
+    if args.interrupt == "abort" and args.path != "abort":
+        return "--interrupt abort needs --path abort"
+    if args.kill_at == "last-write" and args.interrupt not in ("prepare", "abort", "rollback",
+                                                               "finalize"):
+        return "--kill-at last-write is for prepare, abort, rollback and finalize"
     if args.interrupt == "rollback" and args.path != "rollback":
         return "--interrupt rollback needs --path rollback"
     if args.interrupt == "finalize" and args.path != "finalize":
@@ -126,7 +155,9 @@ class Upgrade:
         import run_v140q_storage as st
         self.n1, self.st = n1, st
         self.args, self.p = args, PROFILES[args.profile]
+        self.untested = False
         self.ev = h.Evidence(args.out)
+        h.provenance(self.ev, args.knotrel_dir, {"knotrel-server": args.server_bin, "knotrel-server v1.7.0": args.v170_bin}, sys.argv)
         self.etcd = h.Etcd(self.ev, args.knotrel_dir, args.etcd, args.base_port,
                            f"knotrel-l2q-l6-{args.etcd.replace('.', '-')}")
         self.nodes: Dict[str, h.Node] = {}
@@ -327,6 +358,51 @@ class Upgrade:
                                   "rolling_back") if w in record), None)
         return {"layout_key": bool(layout), "stage": stage}
 
+    def step_until(self, proc: subprocess.Popen, interrupt: str, start: int, target: int
+                   ) -> Dict[str, Any]:
+        """Runs the operator command in slices of ``SLICE_S`` and stops it (``SIGSTOP``)
+        between them; while it is stopped the tool reads etcd, however slowly, and when the
+        point is reached sends ``SIGKILL`` to the stopped process, which cannot finish
+        first. A request in flight when it is stopped may still be applied by etcd: that is
+        the lost-answer case the rerun must handle. Returns the revisions seen at each stop
+        and the revision the kill was sent at (absent if the command finished first)."""
+        seen: List[int] = []
+        t0 = time.monotonic()
+        os.kill(proc.pid, signal.SIGSTOP)
+        out: Dict[str, Any] = {}
+        while True:
+            if time.monotonic() - t0 > STEP_LIMIT_S:
+                proc.kill()
+                raise h.InfrastructureFailure(
+                    f"the interrupted command neither finished nor reached its point within "
+                    f"{STEP_LIMIT_S} s ({len(seen)} stops)")
+            os.kill(proc.pid, signal.SIGCONT)
+            time.sleep(SLICE_S)
+            try:
+                os.kill(proc.pid, signal.SIGSTOP)
+            except ProcessLookupError:
+                pass
+            if proc.poll() is not None:        # finished during the slice: not interrupted
+                break
+            rev = self.revision()
+            seen.append(rev)
+            if interrupt == "run-after-switch":
+                hit = bool(self.etcd.ctl("get", "/knotrel/admin/layout", "--keys-only",
+                                         check=False).stdout.strip())
+            else:
+                hit = rev - start >= target
+            if hit:
+                proc.send_signal(signal.SIGKILL)
+                out["killed_at_revision"] = rev
+                break
+        out["revisions_at_stops"] = sorted(set(seen))
+        out["stops"] = len(seen)
+        # Wall time (stops included) and the time the command could run, to compare with the
+        # same command run without stops on the restored member (client timeouts).
+        out["wall_ms"] = round((time.monotonic() - t0) * 1000)
+        out["running_ms"] = round((len(seen) + 1) * SLICE_S * 1000)
+        return out
+
     def interrupted(self, args: Sequence[str], interrupt: str, expected_txns: int
                     ) -> Tuple[Dict[str, Any], Dict[str, str]]:
         """Runs one operator command, killed with SIGKILL at the seeded point, then again; the
@@ -337,41 +413,51 @@ class Upgrade:
         self.etcd.hook("restore.sh")
         restored = f"https://127.0.0.1:{self.args.base_port + 9}"
         target = kill_target(interrupt, self.args.seed, expected_txns)
+        last_write = self.args.kill_at == "last-write"
+        uninterrupted: Optional[Tuple[int, Dict[str, str]]] = None
+        if last_write:
+            # The same command uninterrupted on the restored member first: its writes, counted
+            # by the revision `status` prints, are the point.
+            _, before, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
+            code_there, _, _ = self.op.run(*args, endpoints=restored, expect=None)
+            _, there, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
+            uninterrupted = (code_there, there)
+            target = int(there["revision"]) - int(before["revision"])
+            if target < 1:
+                raise h.InfrastructureFailure(f"{' '.join(args)} wrote nothing uninterrupted")
         start = self.revision()
         proc = self.op.popen(*args)
-        kill = {"interrupt": interrupt, "target_revisions": target, "start_revision": start}
-        while proc.poll() is None:
-            rev = self.revision()
-            if interrupt == "run-after-switch":
-                layout = self.etcd.ctl("get", "/knotrel/admin/layout", "--keys-only",
-                                       check=False).stdout.strip()
-                hit = bool(layout)
-            else:
-                hit = rev - start >= target
-            if hit:
-                proc.send_signal(signal.SIGKILL)
-                kill["killed_at_revision"] = rev
-                break
-            time.sleep(0.02)
+        kill = {"interrupt": interrupt, "kill_at": self.args.kill_at, "target_revisions": target,
+                "start_revision": start, "slice_s": SLICE_S}
+        kill.update(self.step_until(proc, interrupt, start, target))
         proc.communicate(timeout=60)
         kill["exit"] = proc.returncode
-        kill["killed"] = "killed_at_revision" in kill
+        # Interrupted means ended by the kill; a process that finished first was not.
+        kill["killed"] = proc.returncode == -signal.SIGKILL
+        kill["interrupted"] = kill["killed"]
         kill["after_kill"] = self.switch_state()
         where = kill["after_kill"]
         kill["point_ok"] = (
             (where["layout_key"] and where["stage"] == "switched")
             if interrupt == "run-after-switch" else
-            (not where["layout_key"]) if interrupt == "run-before-switch" else True)
+            (not where["layout_key"]) if interrupt == "run-before-switch" else
+            # at the last write: every write landed before the kill
+            (kill.get("killed_at_revision", start) - start >= target) if last_write else True)
         if interrupt == "run-after-switch" and kill["killed"]:
             self.early_node("switched")
         code, rerun, _ = self.op.run(*args, expect=None)
         _, here, _ = self.op.run("upgrade-layout", "status")
-        code_there, _, _ = self.op.run(*args, endpoints=restored, expect=None)
-        _, there, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
+        if uninterrupted is None:
+            code_there, _, _ = self.op.run(*args, endpoints=restored, expect=None)
+            _, there, _ = self.op.run("upgrade-layout", "status", endpoints=restored)
+        else:
+            code_there, there = uninterrupted
         ok: Optional[bool] = (code == 0 and code_there == 0
                               and state_digest(here) == state_digest(there))
-        if ok and not (kill["killed"] and kill["point_ok"]):
-            ok = None
+        if ok and not (kill["interrupted"] and kill["point_ok"]):
+            ok = None                          # the run did not test the interruption
+        if not (kill["interrupted"] and kill["point_ok"]):
+            self.untested = True
         self.gate(f"rerun after {interrupt}", ok,
                   {"kill": kill, "rerun_exit": code, "uninterrupted_exit": code_there,
                    "here": here, "uninterrupted": there})
@@ -486,7 +572,10 @@ class Upgrade:
         self.early_node("frozen")
         if self.args.path == "abort":
             self.op.run("upgrade-layout", "abort", "--dry-run")
-            self.op.run("upgrade-layout", "abort", "--yes")
+            if interrupt == "abort":
+                self.interrupted(["upgrade-layout", "abort", "--yes"], interrupt, 1)
+            else:
+                self.op.run("upgrade-layout", "abort", "--yes")
             self.start_layout1()
             self.check_after(before, 1)
             return self.finish()
@@ -563,6 +652,7 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
     p.add_argument("--path", choices=("finalize", "rollback", "abort"), default="finalize")
     p.add_argument("--interrupt", choices=INTERRUPTS, default="none")
     p.add_argument("--seed", type=int)
+    p.add_argument("--kill-at", choices=KILL_AT, default="first-write")
     p.add_argument("--profile", choices=sorted(PROFILES), default="full")
     p.add_argument("--base-port", type=int, default=25980)
     args = p.parse_args(argv)
@@ -576,24 +666,50 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
     return args
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    args = parse(argv)
+def attempt(args: argparse.Namespace) -> Tuple[str, bool]:
+    """One run; returns its word (or the failure class) and whether it left its interruption
+    untested (the command finished before the kill, or the kill landed on the wrong side of
+    the switch)."""
     run = Upgrade(args)
     try:
         word = run.run()
     except h.InfrastructureFailure as failure:
         print(f"infrastructure failure: {failure}", file=sys.stderr)
         run.ev.json("status.json", {"status": "infrastructure failure", "reason": str(failure)})
-        return 1
+        return "INFRASTRUCTURE", False
     except Exception as failure:  # a driver error, never a verdict
         print(f"driver error: {type(failure).__name__}: {failure}", file=sys.stderr)
         run.ev.json("status.json", {"status": "driver error",
                                     "reason": f"{type(failure).__name__}: {failure}"})
-        return 5
+        return "DRIVER", False
     finally:
         run.teardown()
+    return word, run.untested
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = parse(argv)
+    tries: List[Dict[str, Any]] = []
+    out = args.out
+    for n in range(1, (MAX_TRIES if args.interrupt != "none" else 1) + 1):
+        one = argparse.Namespace(**vars(args))
+        if args.interrupt != "none":
+            one.out = out / f"try-{n}"
+            one.seed = args.seed * 10 + n - 1 if n > 1 else args.seed
+        word, missed = attempt(one)
+        tries.append({"try": n, "out": str(one.out), "seed": one.seed, "word": word,
+                      "interruption_untested": missed})
+        # Only a run that did not test the interruption is repeated; a FAIL never is.
+        if not (word == "INCONCLUSIVE" and missed):
+            break
+    if args.interrupt != "none":
+        (out / "tries.json").write_text(json.dumps(tries, indent=2) + "\n")
+    word = tries[-1]["word"]
+    if word in ("INFRASTRUCTURE", "DRIVER"):
+        return {"INFRASTRUCTURE": 1, "DRIVER": 5}[word]
     print(json.dumps({"block": "L6", "path": args.path, "interrupt": args.interrupt,
-                      "etcd": args.etcd, "graphs": args.graphs, "verdict": word}))
+                      "etcd": args.etcd, "graphs": args.graphs, "verdict": word,
+                      "tries": len(tries)}))
     return {"PASS": 0, "FAIL": 3, "INCONCLUSIVE": 4}[word]
 
 
