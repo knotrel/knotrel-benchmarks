@@ -19,8 +19,10 @@ whether the window conforms, with every reason. Each snapshot records:
 * the ``vm_stat`` counters (page size, swap-ins, swap-outs) and ``sysctl vm.swapusage``;
 * ``docker system df`` and the allocated size of Docker Desktop's disk image, when present;
 * the campaign processes found: ``knotrel-server``, ``cargo``, ``rustc``, ``etcd``,
-  ``cluster-probe`` and any benchmark driver (``scripts/run_*.py``) other than this script's own
-  process and its parents;
+  ``cluster-probe`` and any benchmark driver (``scripts/run_*.py``). Only the run's own
+  processes are left out, by process id: this script's process and its parents (the window's
+  own shell and script), and any ``--exclude-pid``. Every process left out is listed with its
+  command line in ``excluded_processes``;
 * the Docker containers whose name does not start with an allowed prefix: running ones count,
   stopped ones are listed apart (they use no processor or memory).
 
@@ -72,6 +74,17 @@ def parse_vm_stat(text: str) -> Dict[str, int]:
             raise ValueError(f"vm_stat: no {name}")
         out[name.lower()] = int(m.group(1))
     return out
+
+
+def ps_rows(ps_text: str) -> Dict[int, Dict[str, Any]]:
+    """The rows of ``ps -axo pid=,comm=,args=`` by process id."""
+    rows = {}
+    for line in ps_text.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) >= 2 and parts[0].isdigit():
+            rows[int(parts[0])] = {"pid": int(parts[0]), "command": parts[1],
+                                   "args": parts[2] if len(parts) > 2 else ""}
+    return rows
 
 
 def campaign_processes(ps_text: str, exclude: Sequence[int]) -> List[Dict[str, Any]]:
@@ -140,7 +153,11 @@ def disk(path: Path) -> Dict[str, int]:
     return {"free": usage.free, "total": usage.total}
 
 
-def snapshot(out: Path, allowed: Sequence[str]) -> Dict[str, Any]:
+def snapshot(out: Path, allowed: Sequence[str], extra_pids: Sequence[int] = ()) -> Dict[str, Any]:
+    ps = run(["ps", "-axo", "pid=,comm=,args="])
+    rows = ps_rows(ps)
+    own = own_ancestry()
+    excluded = own + [pid for pid in extra_pids if pid not in own]
     running = run(["docker", "ps", "--format", "{{.Names}}"]).split()
     every = run(["docker", "ps", "-a", "--format", "{{.Names}}"]).split()
     image = None
@@ -154,8 +171,8 @@ def snapshot(out: Path, allowed: Sequence[str]) -> Dict[str, Any]:
         "swapusage": run(["sysctl", "vm.swapusage"]).strip(),
         "docker_system_df": run(["docker", "system", "df"]),
         "docker_disk_image": image,
-        "campaign_processes": campaign_processes(run(["ps", "-axo", "pid=,comm=,args="]),
-                                                 own_ancestry()),
+        "campaign_processes": campaign_processes(ps, excluded),
+        "excluded_processes": [rows[pid] for pid in excluded if pid in rows],
         "containers": sorted(every),
         "foreign_containers": foreign_containers(running, allowed),
         "foreign_stopped_containers": foreign_containers(sorted(set(every) - set(running)), allowed),
@@ -173,6 +190,8 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
     p.add_argument("--out", required=True, type=lambda v: cli_paths.confined(v, "--out"))
     p.add_argument("--allow-container", action="append", default=[],
                    help="a container name prefix of this window (repeatable)")
+    p.add_argument("--exclude-pid", action="append", type=int, default=[],
+                   help="a process id of this run, left out of the campaign processes (repeatable)")
     return p.parse_args(argv)
 
 
@@ -180,7 +199,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parse(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     try:
-        snap = snapshot(args.out, args.allow_container)
+        snap = snapshot(args.out, args.allow_container, args.exclude_pid)
     except (subprocess.SubprocessError, OSError, ValueError) as error:
         print(f"run_l2q_l9: {error}", file=sys.stderr)
         return 1

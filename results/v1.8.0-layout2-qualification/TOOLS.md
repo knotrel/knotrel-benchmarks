@@ -1,7 +1,7 @@
 # v1.8.0 layout 2 qualification: tools and how to run them
 
 This page belongs to the [qualification plan](PLAN.md) (section 9, step 2). It lists the
-tools of blocks L3 to L6, what each one records, and the commands to reproduce a run.
+tools of blocks L3 to L6 and L9, what each one records, and the commands to reproduce a run.
 Nothing on this page is a result. The seeds below are proposed; they are fixed by the freeze
 record (plan section 9, step 4) and published with it.
 
@@ -11,14 +11,18 @@ record (plan section 9, step 4) and published with it.
   `../knotrel` next to this repository: the tools start etcd with the candidate's own
   `scripts/etcd-layout2-check.sh` and its fault hooks.
 - For L4, `cluster-probe` from `tools/cluster-probe`, built against the same checkout.
-- For L6, the published v1.7.0 binary (`knotrel-server-v1.7.0-aarch64-apple-darwin.tar.gz`
-  of the v1.7.0 release, checked against its `.sha256`).
+- For L6, `knotrel-server` of v1.7.0 built from source (commit `cc2883c`, `--release
+  --locked`), as plan section 2 sets it. The tools' development checks before the freeze used
+  the published release binary instead; the qualification does not.
 - Docker with the images `gcr.io/etcd-development/etcd:v3.5.21` and `:v3.6.5` already
   present; the tools never pull. The image digest of every member is recorded in
   `etcd/images.json`.
 - Python 3.12 with the standard library only.
 
-Each tool writes one evidence directory, which must be empty: `COMMANDS.txt` (every
+Each tool writes one evidence directory, which must be empty: `provenance.json` (the
+knotrel commit of `--knotrel-dir` and whether it has local changes, this repository's commit,
+the SHA-256 of every binary the run executes and of every tool script, the Python version and
+the command line), `COMMANDS.txt` (every
 command, with its variables; secret files appear by path, passwords never), `SEEDS.txt`,
 `record.json`, `gates.json`, the logs of every node and etcd member, and `SHA256SUMS`.
 Passwords and signing keys are generated per run under `secrets/`, kept out of the archive
@@ -263,3 +267,24 @@ command at its first write, or when the layout record appears (after the switch)
 interrupted command, the candidate's `restore.sh` hook snapshots etcd into a throwaway
 member, where the same command then runs without interruption: the gate compares the
 `status` lines of both, except `revision` and `layout_id`.
+
+## L9: host checks before and after a window
+
+```bash
+python3 scripts/run_l2q_l9.py before --out ../evidence/v1.8.0-layout2-qualification/<window>/L9 \
+  --allow-container knotrel-l2q-
+# ... the window's blocks ...
+python3 scripts/run_l2q_l9.py after --out ../evidence/v1.8.0-layout2-qualification/<window>/L9 \
+  --allow-container knotrel-l2q-
+```
+
+`before.json` and `after.json` hold free disk, the `vm_stat` swap counters and
+`vm.swapusage`, `docker system df`, the allocated size of Docker Desktop's disk image, the
+campaign processes found (`knotrel-server`, `cargo`, `rustc`, `etcd`, `cluster-probe`, a
+benchmark driver `scripts/run_*.py`) and the containers. Only the run's own processes are
+left out, by process id: the script's own process and its parents, and any `--exclude-pid`;
+`excluded_processes` lists each one with its command line. `l9.json` says whether the window conforms: it does not when the swap-outs grew
+by more than 100 MB, or when a campaign process or a running container outside the allowed
+prefixes is found before or after. Stopped containers are listed apart and do not count.
+There is no gate: a non-conforming window's block is repeated once (plan section 4, L9).
+Exit status 0 conforming (or `before` written), 3 non-conforming, 1 a command failed.

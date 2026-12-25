@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import doctest
 import sys
+import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -44,6 +46,26 @@ class Processes(unittest.TestCase):
 
     def test_own_process_is_listed_when_not_excluded(self):
         self.assertIn(13, [p["pid"] for p in l9.campaign_processes(self.PS, exclude=[])])
+
+    def test_ps_rows(self):
+        rows = l9.ps_rows(self.PS)
+        self.assertEqual(rows[12]["args"], "python3 scripts/run_l2q_l4.py --seed 1")
+        self.assertNotIn("header", str(rows))
+
+    def test_snapshot_lists_excluded_processes(self):
+        ps = "  1 launchd launchd\n 500 /bin/zsh zsh w.sh\n 501 cargo cargo build\n 502 cargo cargo test\n"
+        def fake(argv):
+            if argv[0] == "ps" and argv[1] == "-axo":
+                return ps
+            if argv[0] == "vm_stat":
+                return VM.format(1)
+            return ""
+        with mock.patch.object(l9, "run", side_effect=fake), \
+                mock.patch.object(l9, "own_ancestry", return_value=[500]), \
+                tempfile.TemporaryDirectory() as tmp:
+            snap = l9.snapshot(Path(tmp), [], [501])
+        self.assertEqual([p["pid"] for p in snap["campaign_processes"]], [502])
+        self.assertEqual([p["pid"] for p in snap["excluded_processes"]], [500, 501])
 
     def test_foreign_containers(self):
         self.assertEqual(l9.foreign_containers(["knotrel-l2q-f8-1-e1", "other", ""], ["knotrel-l2q-"]),
