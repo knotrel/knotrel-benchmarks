@@ -439,7 +439,7 @@ def in_window(call: Dict[str, Any], windows: Sequence[Dict[str, Any]]) -> Option
 
 #: The scenarios where a graph has no owner from the loss of its node until an operator's
 #: adoption, so a call can run to the client's deadline through live nodes (amendment A3,
-#: proposed): F8, F9 and F11-S.
+#: approved 2026-12-25): F8, F9 and F11-S.
 G5_OWNERLESS_SCENARIOS = ("F8", "F9", "F11-S")
 
 
@@ -462,7 +462,7 @@ def last_owner(claims: Sequence[Dict[str, Any]], graph: str, t_ns: int) -> Optio
 
 def in_ownerless_window(call: Dict[str, Any], windows: Sequence[Dict[str, Any]],
                         claims: Sequence[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """Amendment A3 (proposed): a call without an HTTP answer whose last attempt went to a
+    """Amendment A3 (approved 2026-12-25): a call without an HTTP answer whose last attempt went to a
     live node (a recorded node other than the window's; a call with no recorded node is never
     admitted, as in A1.1), admitted when it ended at the client's deadline (``is_deadline``), its
     interval meets the window of the node taken away, and that node was the graph's last
@@ -499,7 +499,7 @@ def g5(exchanges: Dict[str, Any], finals: Dict[str, Any],
       paused or excluded, during that fault (``windows``: ``node``, ``start_ns``, ``end_ns``,
       ``fault``, built by the driver from recorded events). Accepted calls are listed apart;
       a call from another node or outside the window fails.
-    * With ``ownerless`` (amendment A3, proposed; the driver sets it for
+    * With ``ownerless`` (amendment A3, approved 2026-12-25; the driver sets it for
       ``G5_OWNERLESS_SCENARIOS``) a call not admitted so is also accepted when
       ``in_ownerless_window`` admits it from the claim records (``claims``); these are listed
       apart, by fault, last target, owner and graph. Everything else keeps failing.
@@ -925,7 +925,7 @@ def g7_source_lost(c: Dict[str, Any]) -> Verdict:
 
 
 def g7_destination_lost(c: Dict[str, Any]) -> Verdict:
-    """G7 for F11-D (amendment A3, proposed): the destination was killed in the cutover; no
+    """G7 for F11-D (amendment A3, approved 2026-12-25): the destination was killed in the cutover; no
     operator acts; the driver restarts it ``F11D_RESTART_S`` after the kill.
 
     ``c``: ``graph``, ``source``, ``destination``, ``epoch_move``, ``t_cutover_ns`` (the

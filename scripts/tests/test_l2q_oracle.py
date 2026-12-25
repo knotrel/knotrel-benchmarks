@@ -775,7 +775,7 @@ class G7DestinationLost(unittest.TestCase):
         self.assertEqual(self.verdict(acks=acks), "PASS")
 
 
-# --- Amendment A3 (proposed): real rows and lines of the 63019b9 development runs ---------
+# --- Amendment A3 (approved 2026-12-25): real rows and lines of the 63019b9 development runs ---------
 # F11-S seed 11 (etcd 3.6.5, 2026-12-25): the source n3 was killed in the cutover; the four
 # calls below were in flight and ran to the probe's 30 s deadline through live nodes while
 # their graphs had no owner (adoption by n4 at +70 s). Rows copied from load-main and

@@ -96,8 +96,7 @@ What the oracle reads, and how it decides:
   that still sends to the node; F9: kill to the end of that segment). The calls are read one
   by one from the request log, whose `target` column names the node of each call's last
   attempt; both accepted classes are listed apart in `gates.json`.
-  **Amendment A3 (plan section 13, proposed, not approved; in the tool so that it can be
-  reviewed):** for F8, F9 and F11-S (`G5_OWNERLESS_SCENARIOS`) a call whose last attempt
+  **Amendment A3 (plan section 13, approved 2026-12-25):** for F8, F9 and F11-S (`G5_OWNERLESS_SCENARIOS`) a call whose last attempt
   went to a live node (a recorded `target` other than the node taken away; none recorded
   still fails) is also accepted when it ended at the client's deadline
   (`deadline after …`, `transport:deadline`), meets the window of the node taken away, and
@@ -188,7 +187,7 @@ reads) writes to it.
   served just before the assignment's end and read just after it is not caught. No
   answered call of the graph at all is inconclusive. The source's other graphs are
   adopted by `n4` as in F8.
-- **F11-D** (`g7_destination_lost`, as amendment A3 proposes, plan section 13): no operator
+- **F11-D** (`g7_destination_lost`, amendment A3, plan section 13, approved 2026-12-25): no operator
   command; the destination is restarted 15 s after the kill, and the driver records when it
   starts the process (`t_restart_ns`). **Until the restart:** the source's applied
   `move_abort` must come within 6.2 s of the cutover event, and its first write acknowledged

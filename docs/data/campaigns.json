@@ -10,7 +10,7 @@
    "scope": "Correctness and safety qualification of control-plane layout 2 for cluster mode (knotrel#409): model gate and trace replay, fault injection with a three-node cluster under load (scenarios F1-F11, gates G1-G8), the limits of a compromised node's etcd credentials, and the upgrade from layout 1 with v1.7.0 data. Not a performance comparison.",
    "decision_url": "https://github.com/knotrel/knotrel/issues/409#issuecomment-8035680625",
    "summary": [
-    "Plan approved by the maintainer on 2026-12-24, amended the same day by amendment A1 (accepted answers during a fault; bulk import, F10) and amendment A2 (a node lost during a move's cutover, F11; eight windows); not frozen yet.",
+    "Plan approved by the maintainer on 2026-12-24, amended the same day by amendment A1 (accepted answers during a fault; bulk import, F10) and amendment A2 (a node lost during a move's cutover, F11; eight windows), then on 2026-12-25 by amendment A3 (F11-D after the destination's restart; calls that run out while a graph has no owner); not frozen yet.",
     "No observation has been collected: the candidate, the seeds and the collection windows are fixed at the freeze."
    ],
    "plans": [
@@ -21,6 +21,10 @@
     {
      "label": "Plan with amendment A1, 2026-12-24 (not frozen)",
      "url": "https://github.com/knotrel/knotrel-benchmarks/blob/2cfe646b3028d2e5c28d5482a23fbd64066b734c/results/v1.8.0-layout2-qualification/PLAN.md"
+    },
+    {
+     "label": "Plan with amendment A2, 2026-12-24 (not frozen)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/1cd7f8e3fdce0775bae69ee27d4fc00c04f272a8/results/v1.8.0-layout2-qualification/PLAN.md"
     }
    ],
    "attempts": [
