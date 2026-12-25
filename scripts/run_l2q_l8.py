@@ -38,16 +38,34 @@ prose (starting nodes, creating a graph, the verified backup) are done by the to
    ``exclude``, ``n2`` is provisioned and ``n1`` and ``n2`` serve; before ``assign-adoption``,
    a graph is created on ``n1``, ``n1`` is stopped, and ``n3`` is provisioned and started on a
    copy of ``n1``'s data.
-2. *Adding a node*: layout 2 with ``n1`` to ``n3`` provisioned.
-3. *Upgrading a cluster from layout 1*, 4. *Aborting an upgrade*, 5. *Rolling back*: L6's
-   setup (100 graphs written by v1.7.0, the rolling upgrade, authentication on), nodes
-   stopped; 4 runs ``prepare`` first, 5 runs ``prepare`` and ``run`` first.
-6. *A lost node*: layout 2, ``n1`` to ``n3`` serving, a graph on ``n1``; ``n1`` is killed and
+2. *The key commands* (``list-keys``, ``retire-key``, ``revoke-key``), on a cluster of their
+   own: ``n1`` to ``n3`` serve; two graphs created on ``n1`` are moved to ``n2`` and ``n3``
+   with real moves and taken, so ``n1``'s first key signed both handovers; a second key is
+   registered for ``n1`` and ``n1`` restarts on it. ``list-keys`` shows the state after
+   ``retire-key``, so it runs after the two ``retire-key`` examples; ``cluster exclude n3
+   --yes`` runs between the ``revoke-key`` dry run and ``--yes``, as the shown output says.
+3. *Adding a node*: layout 2 with ``n1`` to ``n3`` provisioned.
+4. *Upgrading a cluster from layout 1*: L6's setup (100 graphs written by v1.7.0, the rolling
+   upgrade, authentication on), nodes stopped; after ``run``, the nodes start on layout 2 and
+   must serve (step 6, judged with the examples), a new verified backup is taken (step 7) and
+   ``finalize`` runs with its digest.
+5. *Rotating a node's signing key*: ``n1`` to ``n3`` serving, a graph moved from ``n1`` to
+   ``n2`` under the first key; the tool restarts ``n1`` on the new file (step 2).
+6. *When a signing key is exposed*: two graphs moved from ``n1`` to ``n2`` and ``n3`` under
+   the first key; the tool does step 1 (new key, restart), step 3 (``n2``'s graph answers
+   ``GET /v1/graphs/{graph_id}/stats`` with 200 and is confirmed; ``n3`` is excluded) and step
+   5 (``n4`` started on a copy of ``n3``'s data, then ``assign-adoption``); the checks of
+   steps 3 and 5 are judged with the examples.
+7. *Aborting an upgrade*, 8. *Rolling back*: L6's setup, nodes stopped; 7 runs ``prepare``
+   first, 8 runs ``prepare`` and ``run`` first.
+9. *A lost node*: layout 2, ``n1`` to ``n3`` serving, a graph on ``n1``; ``n1`` is killed and
    ``n4`` is provisioned and started on a copy of its data.
 
 **The gate**, per command: exit status 0 (the guide shows no example that fails), and for a
 command with a shown output, every shown line present, with the same value unless the line's
 name is one of ``VALUE_NAMES`` (ids, keys, digests, counts, revisions, attempts, lease numbers).
+The guide's key ids and graph ids are substituted with the run's, so lines that hold them are
+compared exactly; a comma-separated list is compared as a set, since its order follows the ids.
 Extra lines are listed, not failed. Exit 0 PASS, 3 FAIL, 1 infrastructure failure, 2 wrong
 command line, 5 driver error (a tool error such as a placeholder left).
 """
@@ -77,7 +95,8 @@ GUIDE = Path("docs/cluster-operations.md")
 VALUE_NAMES = frozenset({
     "public_key", "kid", "layout_id", "members", "limit", "attempts", "exclusion_attempts",
     "record_attempts", "record_epoch", "leases_to_revoke", "leases_revoked", "revision",
-    "layout1_graphs", "layout2_keys", "leased_keys", "backup_digest", "manifest_digest"})
+    "layout1_graphs", "layout2_keys", "leased_keys", "backup_digest", "manifest_digest",
+    "layout1_keys_to_delete"})
 #: The guide's text replaced by this run's values: (guide text, name of the run's value). The
 #: value names are filled by the driver (``Guide.values``); every entry must be used.
 SUBSTITUTIONS: Tuple[Tuple[str, str], ...] = (
@@ -89,13 +108,19 @@ SUBSTITUTIONS: Tuple[Tuple[str, str], ...] = (
     ("/secure/", "secure_dir"),
     ("927eec22128bc0e70bac630486617409e81e982c9427031fdee332dcb0ebd170", "n1_public_key"),
     ("g_85699ce2-4026-48e4-9f73-a0d2c035b4ea", "commands_graph"),
-    ("<public_key printed above>", "n4_public_key"),
+    ("<public_key printed above>", "printed_public_key"),
     ("<n1 public key>", "upgrade_n1_public_key"),
     ("<n2 public key>", "upgrade_n2_public_key"),
     ("<n3 public key>", "upgrade_n3_public_key"),
     ("<digest>", "backup_digest"),
     ("<graph_id>", "lost_graph"),
     ("<new node>", "new_node"),
+    ("0802425bd6f43a5e0b6d8ef9ff63f1e1", "keys_old_kid"),
+    ("13c7606e04999202d47e0378379f79d9", "keys_new_kid"),
+    ("g_e4fc17fb-0afd-400c-a19e-fcc4c098e701", "keys_graph_confirmed"),
+    ("g_985481bf-e02b-4be1-9d6b-59d0382f74d6", "keys_graph_stopped"),
+    ("<old kid>", "old_kid"),
+    ("<graph>=<holder>", "exposed_confirm"),
 )
 #: The examples the procedures know, in document order: (section, number of command lines).
 #: An example the guide adds, removes or changes in length stops the tool (exit 5), so a new
@@ -108,9 +133,20 @@ MANIFEST: Tuple[Tuple[str, int], ...] = (
     ("`exclude <node> (--yes | --dry-run)`", 1),
     ("`exclude <node> (--yes | --dry-run)`", 1),
     ("`assign-adoption <graph> <node> (--yes | --dry-run)`", 1),
+    ("`list-keys <node>`", 1),
+    ("`retire-key <node> <kid> (--yes | --dry-run)`", 1),
+    ("`retire-key <node> <kid> (--yes | --dry-run)`", 1),
+    ("`revoke-key <node> <kid> [--confirm <graph>=<holder>]... (--yes | --dry-run)`", 1),
+    ("`revoke-key <node> <kid> [--confirm <graph>=<holder>]... (--yes | --dry-run)`", 1),
     ("Adding a node", 3),
     ("Upgrading a cluster from layout 1", 3),
     ("Upgrading a cluster from layout 1", 2),
+    ("Upgrading a cluster from layout 1", 1),
+    ("Upgrading a cluster from layout 1", 1),
+    ("Rotating a node's signing key", 3),
+    ("Rotating a node's signing key", 2),
+    ("When a signing key is exposed", 1),
+    ("When a signing key is exposed", 2),
     ("Aborting an upgrade", 2),
     ("Rolling back to layout 1", 2),
     ("A lost node: exclusion, then adoption", 2),
@@ -218,10 +254,22 @@ def compare(shown: str, printed: str) -> Dict[str, Any]:
     for name, value in want:
         if name not in got:
             problems.append(f"{name}: not printed")
-        elif name not in VALUE_NAMES and got[name] != value:
+        elif name not in VALUE_NAMES and not same_value(got[name], value):
             problems.append(f"{name}: printed {got[name]!r}, guide {value!r}")
     extra = sorted(set(got) - {n for n, _ in want})
     return {"ok": not problems, "problems": problems, "extra_lines": extra}
+
+
+def same_value(printed: str, shown: str) -> bool:
+    """Equal values; a comma-separated list (``g_1=n2,g_2=n3``) is compared as a set, since its
+    order follows the ids, which are the run's own.
+
+    >>> same_value("g_b=n2,g_a=n3", "g_a=n3,g_b=n2"), same_value("a", "b")
+    (True, False)
+    """
+    if printed == shown:
+        return True
+    return "," in shown and sorted(printed.split(",")) == sorted(shown.split(","))
 
 
 class ToolError(Exception):
@@ -249,7 +297,7 @@ class Guide:
         self.steps: List[str] = []
         self.record: Dict[str, Any] = {
             "schema": "l2q-l8-record-1", "etcd": args.etcd, "guide": str(GUIDE),
-            "guide_sha256": h.sha256_file(path), "prose_commands_not_run": prose_commands(self.markdown),
+            "guide_sha256": h.sha256_file(Path(guide)), "prose_commands_not_run": prose_commands(self.markdown),
             "examples": len(self.examples)}
         self.bin = self.ev.root / "work" / "bin"
         self.bin.mkdir(parents=True, exist_ok=True)
@@ -307,10 +355,10 @@ class Guide:
 
     def on_key(self, command: str, public_key: str) -> None:
         """A key the guide generated is the value later examples name."""
-        if "n1-signing" in command:
+        if "/n1-signing.pk8" in command:
             self.values["n1_public_key"] = public_key
-        if "n4-signing" in command:
-            self.values["n4_public_key"] = public_key
+        else:                                  # the key the next example names
+            self.values["printed_public_key"] = public_key
 
     def step(self, text: str) -> None:
         self.steps.append(text)
@@ -364,6 +412,59 @@ class Guide:
             raise h.InfrastructureFailure(f"graph on {node.name}: {status} {reply}")
         return reply["id"]
 
+    def keygen(self, op: h.Operator, path: Path) -> Dict[str, str]:
+        """``generate-key`` into ``path`` by the tool: the file, public key and key id."""
+        _, lines, _ = op.run("generate-key", str(path))
+        return {"path": str(path), "public_key": lines["public_key"], "kid": lines["kid"]}
+
+    def serving_trio(self, etcd: h.Etcd, op: h.Operator, name: str
+                     ) -> Tuple[Dict[str, h.Node], Dict[str, str]]:
+        """``init``, then ``n1`` to ``n3`` provisioned and serving; ``n1``'s password and key
+        are the files the guide names (``/secure/n1-etcd-password``, ``/secure/n1-signing.pk8``).
+        Returns the nodes and ``n1``'s first key."""
+        op.run("init")
+        password1 = self.secure / "n1-etcd-password"
+        password1.write_text(os.urandom(24).hex())
+        first = self.keygen(op, self.secure / "n1-signing.pk8")
+        op.run("provision", "n1", "--password-file", str(password1),
+               "--public-key", first["public_key"])
+        nodes = {"n1": self.node(etcd, "n1", password1, Path(first["path"]), f"{name}-n1")}
+        for other in ("n2", "n3"):
+            key, public = op.key(other)
+            password, _ = op.provision(other, public)
+            nodes[other] = self.node(etcd, other, password, key, f"{name}-{other}")
+        for node in nodes.values():
+            node.wait("/ready/cluster", 200, timeout=120)
+        return nodes, first
+
+    def move(self, nodes: Dict[str, h.Node], gid: str, source: str, destination: str) -> None:
+        """A real move (``POST /v1/cluster/graphs/{gid}/move`` on the owner, as in L4), waited
+        until the destination has taken the graph: it owns it and no move is open."""
+        status, _, reply = nodes[source].req(
+            "POST", f"/v1/cluster/graphs/{gid}/move",
+            json.dumps({"destination": destination}).encode())
+        if status != 202:
+            raise h.InfrastructureFailure(f"move of {gid} to {destination}: {status} {reply}")
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            status, _, body = nodes[destination].try_req("GET", f"/v1/cluster/graphs/{gid}")
+            if status == 200 and body.get("owner") == destination and not body.get("move"):
+                return
+            time.sleep(0.2)
+        raise h.InfrastructureFailure(f"{destination} did not take {gid} within 120 s")
+
+    def restart_on(self, node: h.Node, key: Path) -> None:
+        """Restarts ``node`` with ``KNOTREL_CLUSTER_SIGNING_KEY_FILE`` naming ``key``."""
+        node.stop()
+        node.env["KNOTREL_CLUSTER_SIGNING_KEY_FILE"] = str(key)
+        node.spawn()
+        node.wait("/ready/cluster", 200, timeout=120)
+
+    def tool_check(self, section: str, what: str, ok: bool, detail: Any) -> None:
+        """A check of a prose step the tool performs, judged with the examples."""
+        self.results.append({"section": section, "line": None, "guide": what, "ok": ok,
+                             "detail": detail})
+
     def end_cluster(self) -> None:
         while self.cleanups:
             try:
@@ -400,6 +501,45 @@ class Guide:
         self.step("commands: created a graph on n1, killed n1, provisioned n3 and started it on "
                   "a copy of n1's data (assign-adoption's precondition)")
         self.run_examples(self.examples[self.next_example]["section"], dict(env))
+        self.end_cluster()
+        self.key_commands()
+
+    def key_commands(self) -> None:
+        """The key commands' examples (list-keys, retire-key, revoke-key) on their own cluster:
+        they show a node ``n1`` whose old key signed two handovers that were taken, one to
+        ``n2`` (confirmed) and one to ``n3`` (excluded between the dry run and ``--yes``).
+        ``list-keys`` shows the state after ``retire-key``, so it runs after the two
+        ``retire-key`` examples (recorded)."""
+        etcd, op, env = self.layout2("keys")
+        nodes, first = self.serving_trio(etcd, op, "keys")
+        confirmed, stopped = self.graph(nodes["n1"]), self.graph(nodes["n1"])
+        self.move(nodes, confirmed, "n1", "n2")
+        self.move(nodes, stopped, "n1", "n3")
+        second = self.keygen(op, self.secure / "n1-signing-2.pk8")
+        op.run("provision", "n1", "--password-file", str(self.secure / "n1-etcd-password"),
+               "--public-key", second["public_key"])
+        self.restart_on(nodes["n1"], Path(second["path"]))
+        self.values.update({"keys_old_kid": first["kid"], "keys_new_kid": second["kid"],
+                            "keys_graph_confirmed": confirmed, "keys_graph_stopped": stopped})
+        self.step("keys: n1 to n3 serving; two graphs on n1 moved to n2 and n3 (taken, signed "
+                  "with n1's first key); a second key registered for n1 and n1 restarted on it")
+        listing = self.examples[self.next_example]
+        if listing["section"] != "`list-keys <node>`":
+            raise ToolError("the list-keys example is no longer first among the key commands")
+        self.next_example += 1
+        self.run_examples("`retire-key <node> <kid> (--yes | --dry-run)`", dict(env))
+        self.step("keys: list-keys run after the two retire-key examples, whose state it shows")
+        self.run_example(listing, dict(env))
+        revoke = "`revoke-key <node> <kid> [--confirm <graph>=<holder>]... (--yes | --dry-run)`"
+        if [e["section"] for e in self.examples[self.next_example:self.next_example + 2]] \
+                != [revoke] * 2:
+            raise ToolError("the revoke-key examples are no longer the two next ones")
+        self.run_example(self.examples[self.next_example], dict(env))   # dry run: refuse
+        self.next_example += 1
+        op.run("exclude", "n3", "--yes")
+        self.step("keys: `cluster exclude n3 --yes` between the revoke-key dry run and --yes")
+        self.run_example(self.examples[self.next_example], dict(env))   # --confirm ... --yes
+        self.next_example += 1
         self.end_cluster()
 
     def adding(self) -> None:
@@ -462,6 +602,80 @@ class Guide:
         self.step("upgrading: verified backup (step 4) by the tool; <digest> is prepare's")
         self.next_example += 1
         self.run_example(first[1], env)        # run: dry run, then --yes
+        up.start_layout2()
+        ok, detail = up.serving(up.graphs)
+        self.tool_check("Upgrading a cluster from layout 1",
+                        "step 6: the nodes started on layout 2 serve", ok, detail)
+        _, now, _ = up.op.run("upgrade-layout", "status")
+        second = now.get("backup_digest")
+        if second is None:
+            raise h.InfrastructureFailure("upgrade-layout status printed no backup_digest")
+        up.verified_backup(second, "L8 step 7")
+        self.values["backup_digest"] = second
+        self.step("upgrading: nodes started on layout 2 and checked (step 6); a new verified "
+                  "backup (step 7); <digest> is now its digest")
+        for _ in range(2):                     # finalize: dry run, then --yes
+            if self.examples[self.next_example]["section"] != "Upgrading a cluster from layout 1":
+                raise ToolError("the upgrade procedure no longer ends with its finalize examples")
+            self.run_example(self.examples[self.next_example], env)
+            self.next_example += 1
+        self.end_cluster()
+
+    def rotating(self) -> None:
+        """Rotating a node's signing key: n1 to n3 serving, a graph moved n1 to n2 under the
+        first key; step 1 is the guide's, step 2 (restart on the new file) the tool's, step 3
+        the guide's."""
+        etcd, op, env = self.layout2("rotation")
+        nodes, first = self.serving_trio(etcd, op, "rotation")
+        self.move(nodes, self.graph(nodes["n1"]), "n1", "n2")
+        self.values["old_kid"] = first["kid"]
+        self.step("rotation: n1 to n3 serving, a graph moved from n1 to n2 (taken) under n1's "
+                  "first key")
+        section = "Rotating a node's signing key"
+        self.run_example(self.examples[self.next_example], dict(env))   # step 1
+        self.next_example += 1
+        self.restart_on(nodes["n1"], self.secure / "n1-signing-2.pk8")
+        self.step("rotation: n1 restarted on /secure/n1-signing-2.pk8 (step 2)")
+        self.run_examples(section, dict(env))                           # step 3
+        self.end_cluster()
+
+    def exposed(self) -> None:
+        """When a signing key is exposed: two graphs moved from n1 (to n2 and n3) under the
+        exposed key; the tool does step 1 (new key, restart), step 3 (checks n2 holds its
+        graph, excludes n3, which it cannot vouch for in this run) and step 5 (a node on n3's
+        data, then ``assign-adoption``)."""
+        section = "When a signing key is exposed"
+        etcd, op, env = self.layout2("exposed")
+        nodes, first = self.serving_trio(etcd, op, "exposed")
+        kept, lost = self.graph(nodes["n1"]), self.graph(nodes["n1"])
+        self.move(nodes, kept, "n1", "n2")
+        self.move(nodes, lost, "n1", "n3")
+        second = self.keygen(op, self.secure / "n1-signing-2.pk8")
+        op.run("provision", "n1", "--password-file", str(self.secure / "n1-etcd-password"),
+               "--public-key", second["public_key"])
+        self.restart_on(nodes["n1"], Path(second["path"]))
+        self.values.update({"old_kid": first["kid"], "exposed_confirm": f"{kept}=n2"})
+        self.step("exposed: n1 to n3 serving, graphs moved from n1 to n2 and n3 (taken) under "
+                  "n1's first key; a new key registered and n1 restarted on it (step 1)")
+        self.run_example(self.examples[self.next_example], dict(env))   # step 2
+        self.next_example += 1
+        status, _, _ = nodes["n2"].try_req("GET", f"/v1/graphs/{kept}/stats")
+        self.tool_check(section, "step 3: GET /v1/graphs/{graph_id}/stats on the holder "
+                        "answers 200", status == 200, {"graph": kept, "status": status})
+        op.run("exclude", "n3", "--yes")
+        self.step("exposed: step 3, n2's graph checked (stats 200) and confirmed; "
+                  "`cluster exclude n3 --yes`")
+        self.run_examples(section, dict(env))                           # step 4
+        nodes["n3"].stop(signal.SIGKILL)
+        shutil.copytree(self.ev.root / "work" / "exposed-n3", self.ev.root / "work" / "exposed-n4")
+        key4, public4 = op.key("n4")
+        password4, _ = op.provision("n4", public4)
+        self.node(etcd, "n4", password4, key4, "exposed-n4").wait("/health", 200, timeout=120)
+        code, lines, _ = op.run("assign-adoption", lost, "n4", "--yes", expect=None)
+        self.tool_check(section, "step 5: assign-adoption of the stopped graph to a node on the "
+                        "excluded holder's data", code == 0, {"exit": code, "lines": lines})
+        self.step("exposed: step 5, n3 stopped, n4 provisioned and started on a copy of its "
+                  "data, `cluster assign-adoption <graph> n4 --yes`")
         self.end_cluster()
 
     def aborting(self) -> None:
@@ -500,8 +714,8 @@ class Guide:
         problems = manifest_problems(self.examples)
         if problems:
             raise ToolError("the guide's examples changed: " + "; ".join(problems))
-        for procedure in (self.commands, self.adding, self.upgrading, self.aborting,
-                          self.rolling_back, self.lost_node):
+        for procedure in (self.commands, self.adding, self.upgrading, self.rotating,
+                          self.exposed, self.aborting, self.rolling_back, self.lost_node):
             self.shell_vars = {}               # one terminal session per procedure
             procedure()
         if self.next_example != len(self.examples):

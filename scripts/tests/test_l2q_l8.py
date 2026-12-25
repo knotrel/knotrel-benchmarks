@@ -65,11 +65,19 @@ class Reading(unittest.TestCase):
                                                     "etcdctl snapshot save"])
 
 
+class Values(unittest.TestCase):
+    def test_lists_compare_as_sets(self):
+        shown = "held_under_key: g_a=n3,g_b=n2\nrevoked: true"
+        self.assertTrue(l8.compare(shown, "held_under_key: g_b=n2,g_a=n3\nrevoked: true")["ok"])
+        bad = l8.compare(shown, "held_under_key: g_b=n2\nrevoked: true")
+        self.assertEqual(bad["problems"], ["held_under_key: printed 'g_b=n2', guide 'g_a=n3,g_b=n2'"])
+
+
 class Substitutions(unittest.TestCase):
     def test_substitute_and_record(self):
         used = set()
         out = l8.substitute("provision n4 --password-file /secure/x --public-key <public_key printed above>",
-                            {"secure_dir": "/run/s/", "n4_public_key": "ab"}, used)
+                            {"secure_dir": "/run/s/", "printed_public_key": "ab"}, used)
         self.assertEqual(out, "provision n4 --password-file /run/s/x --public-key ab")
         self.assertEqual(used, {"/secure/", "<public_key printed above>"})
 
@@ -94,9 +102,9 @@ class Manifest(unittest.TestCase):
         found = [{"section": s, "commands": ["c"] * n} for s, n in l8.MANIFEST]
         self.assertEqual(l8.manifest_problems(found), [])
         added = found + [{"section": "Rotating a key", "commands": ["c"]}]
-        self.assertIn("14 examples in the guide, 13 in the tool", l8.manifest_problems(added))
+        self.assertIn("25 examples in the guide, 24 in the tool", l8.manifest_problems(added))
         longer = [dict(e) for e in found]
-        longer[7] = {"section": "Adding a node", "commands": ["c"] * 4}
+        longer[12] = {"section": "Adding a node", "commands": ["c"] * 4}
         self.assertEqual(len(l8.manifest_problems(longer)), 1)
 
 
