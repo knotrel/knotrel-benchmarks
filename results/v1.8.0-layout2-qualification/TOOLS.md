@@ -272,6 +272,19 @@ interrupted command, the candidate's `restore.sh` hook snapshots etcd into a thr
 member, where the same command then runs without interruption: the gate compares the
 `status` lines of both, except `revision` and `layout_id`.
 
+## Host lock and interrupted commands
+
+Every driver refuses to start etcd unless the campaign's host lock
+(`evidence/.qualification-host.lock`) is held by the driver or by one of its parent processes:
+the script that takes the lock (atomic `mkdir`, `owner.json` with its `pid`) starts the driver.
+The owner record is kept with the run as `host-lock.json`.
+
+In L6, an `--interrupt` run stops the operator command between 2 ms slices, reads etcd while
+it is stopped, and kills it at the seeded point. The command counts as interrupted only if it
+ended by `SIGKILL`. A run whose command finished first, or whose kill landed on the wrong
+side of the switch, is repeated with the next seed, at most 3 runs, in `try-<n>/` with
+`tries.json`; the verdict is the last run's.
+
 ## L7: the node limit and the start settings
 
 ```bash

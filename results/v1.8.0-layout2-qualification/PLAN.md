@@ -799,6 +799,24 @@ request, and the maintainer may change any of them before the freeze.
   0 for every example, as none is shown failing. Commands that appear only in the prose are not
   run; `record.json` lists them.
 
+**L6**
+
+- **"Finished before the kill"** is decided from the command's own exit: it was interrupted
+  only if it ended by `SIGKILL`. Found in the development runs of 25 December: the tool
+  counted a kill it had sent after the command had already finished (finalize writes its three
+  revisions faster than the tool read etcd), so two earlier `prepare` passes and one finalize
+  run tested no interruption. The tool now runs the command in 2 ms slices, stopped between
+  them, so etcd is read while the command cannot advance and the kill reaches a live process.
+- **"To be repeated"**: at most 3 runs of the case, as for F11, each with the next seed; a run
+  that did not test its interruption still has its rerun judged (a wrong exit or state is a
+  FAIL, never repeated away). With no run interrupted the case is INCONCLUSIVE.
+
+**All drivers**
+
+- A driver refuses to start etcd unless the host lock is held by it or by a parent process
+  (the script that took it), and keeps the lock's owner record with the run. Found when a
+  development run was started by hand without the lock on 25 December.
+
 **L9**
 
 - **"No other campaign process"**: any `knotrel-server`, `cargo`, `rustc`, `etcd`,
