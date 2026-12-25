@@ -1,7 +1,7 @@
 # v1.8.0 layout 2 qualification: tools and how to run them
 
 This page belongs to the [qualification plan](PLAN.md) (section 9, step 2). It lists the
-tools of blocks L3 to L6 and L9, what each one records, and the commands to reproduce a run.
+tools of blocks L3 to L9, what each one records, and the commands to reproduce a run.
 Nothing on this page is a result. The seeds below are proposed; they are fixed by the freeze
 record (plan section 9, step 4) and published with it.
 
@@ -267,6 +267,41 @@ command at its first write, or when the layout record appears (after the switch)
 interrupted command, the candidate's `restore.sh` hook snapshots etcd into a throwaway
 member, where the same command then runs without interruption: the gate compares the
 `status` lines of both, except `revision` and `layout_id`.
+
+## L7: the node limit and the start settings
+
+```bash
+python3 scripts/run_l2q_l7.py --server-bin ../knotrel/target/release/knotrel-server \
+  --knotrel-dir ../knotrel --out ../evidence/v1.8.0-layout2-qualification/L7/v3.6.5
+```
+
+On etcd 3.6.5 only, three clusters one after another (plan section 14): members at 128 (41
+nodes provisioned with a `warning:` line exactly from the 33rd, the 42nd refused; a node started
+at 41 of 41 logs the 80 % warning; refused starts with a key not registered, `retired` or
+`revoked`, and with `KNOTREL_CLUSTER_ETCD_AUTH=transition` and `=none`), members at 256 (84
+provisioned, the `warning:` line from the 68th, the 85th refused), and one member at 64 (the
+node's start names that member). The `retired` and `revoked` records are set as root in etcd,
+because the operator tool has no command for them; `record.json` lists that deviation. Needs
+the candidate's `etcd-layout2-check.sh` with `KNOTREL_L2_MAX_TXN_OPS` (knotrel PR 474): the
+tool checks each member's flag and stops otherwise. `gates.json` has one gate per check.
+
+## L8: the operator guide's examples
+
+```bash
+python3 scripts/run_l2q_l8.py --server-bin ../knotrel/target/release/knotrel-server \
+  --v170-bin <v1.7.0>/knotrel-server --knotrel-dir ../knotrel --etcd v3.6.5 \
+  --out ../evidence/v1.8.0-layout2-qualification/L8/v3.6.5
+```
+
+Runs every `bash` example of `docs/cluster-operations.md` at the candidate (13 blocks at the
+time of writing), as written, with `knotrel-server` resolving to the binary under test and only
+the substitutions of the tool's table (`substitutions.json` records them with their values).
+Each procedure has a fresh cluster; the upgrade, abort and rollback procedures use L6's
+layout-1 setup, in `setup-<procedure>/`. `gates.json` holds each command with its exit status,
+output and comparison with the output the guide shows; `record.json` lists the steps the tool
+did in place of the guide's prose and the commands found only in the prose, which are not run.
+A guide that no longer matches the table (a placeholder left, an entry unused) stops the tool
+with exit 5.
 
 ## L9: host checks before and after a window
 
