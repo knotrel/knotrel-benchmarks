@@ -576,7 +576,8 @@ def availability(cuts: Sequence[Dict[str, Any]], lease_lost: Sequence[Dict[str, 
                  unknown: Sequence[Dict[str, Any]], nodes: Sequence[str],
                  tail_ns: int = AVAILABILITY_TAIL_NS) -> Verdict:
     """Amendment A4.1 (approved 2026-12-26): while at most one etcd member is cut off, the
-    nodes stay available. Judged per cut, over ``[t_on_ns, t_off_ns + tail_ns]``:
+    nodes stay available. Judged per cut, over ``[t_on_ns, t_off_ns + tail_ns]``, the tail cut
+    short where the next cut begins (each call or event then belongs to one cut only):
 
     * ``cuts``: ``member``, ``kind`` (``whole`` or ``peers``), ``t_on_ns`` (the cut's hook
       started), ``t_cut_ns`` (it returned), ``t_off_ns`` (the reconnection returned),
@@ -601,8 +602,12 @@ def availability(cuts: Sequence[Dict[str, Any]], lease_lost: Sequence[Dict[str, 
     ``O((L + R + C + U) * K)`` for K cuts."""
     unknown_keys = {(u.get("graph"), u.get("t_send_ns")) for u in unknown}
     results = []
-    for cut in cuts:
+    ordered = sorted(cuts, key=lambda c: c["t_on_ns"])
+    for i, cut in enumerate(ordered):
         start, end = cut["t_on_ns"], cut["t_off_ns"] + tail_ns
+        if i + 1 < len(ordered):
+            # The tail stops where the next cut begins: what follows is that cut's.
+            end = min(end, ordered[i + 1]["t_on_ns"] - 1)
         inside = lambda t: start <= t <= end  # noqa: E731
         reasons: List[str] = []
         lost = [e for e in lease_lost if inside(e["t_ns"])]

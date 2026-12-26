@@ -155,6 +155,13 @@ class AvailabilityGate(unittest.TestCase):
                   lost=[{"t_ns": 110 * S, "node": "n1"}])
         self.assertEqual(v["verdict"], "FAIL")
 
+    def test_the_tail_stops_where_the_next_cut_begins(self):
+        later = cut(t_on_ns=125 * S, t_cut_ns=125 * S, t_off_ns=145 * S)
+        v = judge(cuts=[cut(), later], ready=ready_ok(99, 160),
+                  calls=[call(125.1, 126, unavailable=1)])
+        self.assertEqual([c["verdict"] for c in v["detail"]["cuts"]], ["PASS", "FAIL"])
+        self.assertEqual(v["detail"]["cuts"][0]["window_ns"][1], 125 * S - 1)
+
     def test_a_node_without_ready_samples_is_inconclusive(self):
         ready = [r for r in ready_ok() if r["node"] != "n3"]
         self.assertEqual(judge(ready=ready)["verdict"], "INCONCLUSIVE")
