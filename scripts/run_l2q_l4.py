@@ -445,6 +445,29 @@ def wait_for_moving(read: Callable[[], Dict[str, Dict[str, Any]]], drained: str,
         sleep(period_s)
 
 
+def cut_in_order(s: Dict[str, Any], seen: Callable[[], Dict[str, Any]],
+                 probe: Callable[[], Dict[str, Any]],
+                 cut: Callable[[Dict[str, Any]], Dict[str, Any]],
+                 record: Callable[[], Dict[str, Any]]) -> Dict[str, Any]:
+    """F7's cut, in this order (A5, and its clarification of 2026-12-26): for the cut marked
+    ``during: drain``, ``seen`` waits until a graph of the drained node is seen moving; then
+    ``probe`` (the check of A4.2, ``probe_cut``); then ``cut`` makes the cut and returns its
+    fault record; only then ``record`` (``in_progress``) is taken, so that bookkeeping never
+    delays the cut. The record is stored in the cut's fault record, marked as taken after the
+    cut's start, with its own times. Returns the cut's fault record."""
+    step = dict(s)
+    if s.get("during") == "drain":
+        step["trigger"] = seen()
+    checked = probe()
+    step["cut_probe"] = checked
+    step["cluster_before"] = {**checked.get("check", {}), "heard": checked["heard"]}
+    done = cut(step)
+    running = record()
+    done["in_progress"] = {**running, "taken": "after the cut's start",
+                           "cut_start_ns": done.get("t_start_ns")}
+    return done
+
+
 def availability_cuts(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """A4.1: the cuts of one member (``partition`` ``on`` or ``peers``) paired with the
     reconnection that follows, with what was recorded before each: ``heard_at_start`` from
@@ -815,7 +838,7 @@ class Observation:
                 self.summaries.append(load.finish())
 
     # Faults.
-    def step(self, s: Dict[str, Any]) -> None:
+    def step(self, s: Dict[str, Any]) -> Dict[str, Any]:
         action = s["action"]
         record = {**s, "t_start_ns": time.time_ns()}
         if action == "leader-move":
@@ -890,6 +913,7 @@ class Observation:
             raise ValueError(action)
         record["t_end_ns"] = time.time_ns()
         self.faults.append(record)
+        return record
 
     def connections(self) -> Dict[str, Optional[str]]:
         """A4.1: the etcd member each running node is connected to now (``e1``..``e3``), from
@@ -1407,21 +1431,22 @@ class Observation:
                     s = {**s, "cluster_before": first}
                 wait = t0 + int(s["at_s"] * 1e9) - time.time_ns()
                 if s.get("probe_before"):
-                    # F7's cut: one probe, then what is still in progress, then the cut; the
-                    # schedule moves by the time both took (CUT_PROBE_CALL_S).
+                    # F7's cut (cut_in_order): a move seen (A5), the probe, the cut, then the
+                    # in-progress record; the schedule moves by the time before the cut.
                     if wait > 0:
                         time.sleep(wait / 1e9)
                     due = t0 + int(s["at_s"] * 1e9)
-                    if s.get("during") == "drain":
-                        s = {**s, "trigger": self.drain_move_seen()}
-                    probe = probe_cut(lambda: self.etcd.heard(timeout=CUT_PROBE_CALL_S))
-                    running = self.in_progress()
-                    slip = max(0, time.time_ns() - due)
-                    t0 += slip
-                    s = {**s, "cut_probe": probe, "in_progress": running,
-                         "slip_s": round(slip / 1e9, 3),
-                         "cluster_before": {**probe.get("check", {}), "heard": probe["heard"]}}
-                    self.step(s)
+
+                    def cut(st: Dict[str, Any]) -> Dict[str, Any]:
+                        nonlocal t0
+                        slip = max(0, time.time_ns() - due)
+                        t0 += slip
+                        return self.step({**st, "slip_s": round(slip / 1e9, 3)})
+
+                    cut_in_order(s, self.drain_move_seen,
+                                 lambda: probe_cut(lambda: self.etcd.heard(
+                                     timeout=CUT_PROBE_CALL_S)),
+                                 cut, self.in_progress)
                     continue
                 if s.get("wait_heard"):
                     if wait > 0:
@@ -1493,7 +1518,7 @@ class Observation:
         return {**result, "drained": drained, "candidates": len(candidates)}
 
     def in_progress(self) -> Dict[str, Any]:
-        """F7, just before the cut: what is still in progress. Records only, never fails the
+        """F7, right after the cut has started (``cut_in_order``): what is still in progress. Records only, never fails the
         run (an unreadable part is recorded as an error):
 
         * ``move_open``: the scenario's move still has a ``move`` in its graph's catalog entry;

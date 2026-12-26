@@ -655,3 +655,42 @@ class F7OverlapTest(unittest.TestCase):
     def test_no_drain_move_is_inconclusive(self):
         events = [e for e in f7_events() if e["graph"] == "g0"]
         self.assertEqual(o.f7_overlap(f7_record(), events)["verdict"], "INCONCLUSIVE")
+
+
+class F7CutOrderTest(unittest.TestCase):
+    """F7's cut in order: move seen, heard check, cut, then the in-progress record (A5 and its
+    clarification of 2026-12-26: the record is bookkeeping and must not delay the cut)."""
+
+    def run_cut(self, s):
+        log = []
+        def seen():
+            log.append("seen")
+            return {"seen": True, "graphs": ["g1"]}
+        def probe():
+            log.append("probe")
+            return {"heard": True, "check": {"heard": True}}
+        def cut(step):
+            log.append("cut")
+            self.assertNotIn("in_progress", step)   # nothing recorded before the cut
+            return {**step, "t_start_ns": time.time_ns(), "t_end_ns": time.time_ns()}
+        def record():
+            log.append("record")
+            t = time.time_ns()
+            return {"t_start_ns": t, "moving": {}, "t_end_ns": time.time_ns()}
+        return log, l4.cut_in_order(s, seen, probe, cut, record)
+
+    def test_order_seen_probe_cut_record(self):
+        log, done = self.run_cut({"action": "partition", "state": "on", "during": "drain"})
+        self.assertEqual(log, ["seen", "probe", "cut", "record"])
+        rec = done["in_progress"]
+        self.assertEqual(rec["taken"], "after the cut's start")
+        self.assertEqual(rec["cut_start_ns"], done["t_start_ns"])
+        self.assertGreaterEqual(rec["t_start_ns"], done["t_start_ns"])
+        self.assertIn("t_end_ns", rec)
+        self.assertEqual(done["trigger"]["graphs"], ["g1"])
+        self.assertIs(done["cluster_before"]["heard"], True)
+
+    def test_a_cut_not_tied_to_the_drain_waits_for_no_move(self):
+        log, done = self.run_cut({"action": "partition", "state": "on", "probe_before": True})
+        self.assertEqual(log, ["probe", "cut", "record"])
+        self.assertNotIn("trigger", done)

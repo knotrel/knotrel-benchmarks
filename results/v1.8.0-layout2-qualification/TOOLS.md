@@ -156,14 +156,23 @@ once right before the cut. That check is kept in the step's `cut_probe`, with it
 start, end, duration and result, and gives the cut's `cluster_before`. Each of its two
 `etcdctl` calls may take at most 2 s, so it takes at most about 4 s. A check that fails or
 times out records the cut as not heard (INCONCLUSIVE for the availability gate), never as
-heard. Right after it, the step's `in_progress` records what was still in progress:
+heard. Right after the cut has started, the step's `in_progress` records what was still in
+progress. It is marked `taken: after the cut's start`, with its own `t_start_ns` and
+`t_end_ns` and the cut's start (`cut_start_ns`):
 - `move_open`: whether the scenario's move still had a `move` in its catalog entry;
 - `moving`: every graph with a `move`, so the drain's moves too;
 - `drained_owns`: the graphs the drained node still owned;
 - `drain`: the drained node's drain state from `GET /v1/cluster/nodes`.
 
-The cut and every later step move by the time both took, kept as `slip_s`. So F7 may take up
-to about 4 s longer. The check never waits: whatever it finds, the cut is made.
+The cut and every later step move by the time the check took, kept as `slip_s`. So F7 may
+take up to about 4 s longer. The check never waits: whatever it finds, the cut is made.
+
+*Clarification of 2026-12-26 (the coordinator's decision): the `in_progress` record is
+taken after the cut has started, not before.* The approved A5 says the member is cut as soon
+as a graph is seen moving. Reading 30 graphs for the record took about 0.5 s before the cut.
+The record is bookkeeping, not part of the check, because the audit events already prove the
+overlap. Taking it afterwards changes nothing in how Knotrel is judged. The runs made before
+this change took the record before the cut and are kept as they are.
 
 ### F7 (amendment A5)
 
@@ -174,10 +183,16 @@ to about 4 s longer. The check never waits: whatever it finds, the cut is made.
 - **When the cut starts.** After the drain's `202`, `wait_for_moving` reads the catalog every
   0.25 s, at most 30 s. It reads only the graphs the drained node owned when the wait began,
   leaving out the scenario's own graph. The cut starts once one of them has a `move`. The step
-  keeps the wait in `trigger` (`seen`, `graphs`, `waited_s`, `reads`). Then come the check
-  right before the cut (`cut_probe`), the `in_progress` record and the cut. The cut and every
-  later step move by the time all this took (`slip_s`). If nothing is seen within 30 s, the
-  cut is made anyway.
+  keeps the wait in `trigger` (`seen`, `graphs`, `waited_s`, `reads`). The order is
+  `cut_in_order`: the move seen, the check right before the cut (`cut_probe`), the cut, then
+  the `in_progress` record (above). The cut and every later step move by the time before the
+  cut (`slip_s`). If nothing is seen within 30 s, the cut is made anyway. The catalog is read
+  every 0.25 s, as the approved text implies; a move is visible there for less time than it
+  lasts, so the first move or two can be missed.
+- **The smoke profile usually cannot show the overlap and does not count as a check of it.**
+  It has 2 graph moves within about 0.8 s, shorter than the time from seeing a move to the cut,
+  and its F7 runs usually come out INCONCLUSIVE on `faults applied`. Only the full profile,
+  which the windows run, checks the overlap.
 - **`faults applied` (`f7_overlap`; its exact form is a clarification, not separately
   approved).** From the nodes' audit events:
   - the first leader move's hook started at or after the move's `202` and before the moved

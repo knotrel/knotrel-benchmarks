@@ -1065,6 +1065,12 @@ showed no graph moving. The records of those runs are kept unchanged.
   scenario's own graph, has a move in progress, with the check of A4.2 just before it. If no
   move is seen within 30 s, the cut is made anyway, and the run does not count (below). The
   later steps move by the time waited.
+  - *Clarification of 2026-12-26, not separately approved:* the record of what was still in
+    progress (TOOLS.md, `in_progress`) is taken after the cut has started, not before. The
+    approved text cuts the member as soon as a graph is seen moving. Reading 30 graphs for
+    that record took about 0.5 s, and it is bookkeeping, not part of the check: the audit
+    events prove the overlap. Nothing in how Knotrel is judged changes. The development runs
+    made before this took the record before the cut and are kept as they are.
 - **Second leader move:** 10 s after the reconnection, instead of at +12 s, which would now
   fall inside the cut. The drain ends 6 s after it, as it ended 6 s after the reconnection
   before.
@@ -1084,8 +1090,9 @@ showed no graph moving. The records of those runs are kept unchanged.
   repeated under section 6. The verdict also records, without judging them: the time from the
   cut to the drain's last `move_takeover`, the time at least one drain move was in progress
   while the member was cut off, and how many drain moves started or ended in that time.
-- **Smoke profile:** it has only 2 drain moves within about 1 s, so a smoke run may miss the
-  overlap and come out INCONCLUSIVE. The smoke profile checks the tools only.
+- **Smoke profile:** it has only 2 drain moves within about 1 s, shorter than the time from
+  seeing a move to the cut, so its F7 runs usually come out INCONCLUSIVE on `faults applied`.
+  The smoke profile does not count as a check of the overlap; only the full profile does.
 - **Minutes:** none. F7 keeps a 20 s cut. It now ends 16 s after the reconnection (6 s
   before A5), but its cut comes about 7 s earlier (after the drain's first move, about +6 s
   at the full profile, instead of +14 s), so it takes about as long as before. W3b and W4b and the 630-minute cap of A4.4 are unchanged.
