@@ -114,6 +114,15 @@ F11_EXTRA_CLIENTS, F11_EXTRA_READ_PCT = 2, 20
 ETCD_FAULTS = ("leader-move", "leader-kill", "partition", "pause-leader")
 #: How long before such a fault the probe starts; it takes at most two 2 s etcdctl calls.
 HEARD_PROBE_LEAD_S = 6.0
+#: Amendment A4.2 (approved 2026-12-26): a step marked ``wait_heard`` starts only once every
+#: member is heard, checked every ``HEARD_WAIT_PERIOD_S``; not heard within
+#: ``HEARD_WAIT_LIMIT_S`` is an infrastructure failure. Later steps move by the wait.
+HEARD_WAIT_PERIOD_S = 1.0
+HEARD_WAIT_LIMIT_S = 60.0
+#: Scenarios judged by the availability gate of amendment A4.1 (both cut one member).
+AVAILABILITY_SCENARIOS = ("F3", "F7")
+#: How often the ``/ready`` sampler of those scenarios asks each node.
+READY_PERIOD_S = 0.25
 
 
 # --- Fault schedules (pure) -----------------------------------------------------------------
@@ -130,11 +139,25 @@ def fault_plan(scenario: str, seed: int, nodes: Sequence[str] = NODES) -> List[D
         return [{"at_s": jitter, "action": "leader-kill"}]
     if scenario == "F3":
         order = rng.sample([1, 2, 3], 3)
-        steps = []
+        steps: List[Dict[str, Any]] = []
         for i, member in enumerate(order):
-            steps.append({"at_s": jitter + 30 * i, "action": "partition", "member": member,
-                          "state": "on"})
+            on: Dict[str, Any] = {"at_s": jitter + 30 * i, "action": "partition",
+                                  "member": member, "state": "on"}
+            if i:
+                on["wait_heard"] = True  # A4.2: the first cut is unchanged
+            steps.append(on)
             steps.append({"at_s": jitter + 30 * i + 20, "action": "partition", "member": member,
+                          "state": "off"})
+        # A4.1: e1 cut off its peers only, first while it leads, then while it follows; each
+        # cut is followed by the whole cuts' 10 s before the next step.
+        base = jitter + 90
+        for j, role in enumerate(("leader", "follower")):
+            at = base + 32 * j
+            steps.append({"at_s": at, "action": "leader-move" if role == "leader"
+                          else "leader-away", "member": 1, "wait_heard": True})
+            steps.append({"at_s": at + 2, "action": "partition", "member": 1,
+                          "state": "peers", "role": role, "wait_heard": True})
+            steps.append({"at_s": at + 22, "action": "partition", "member": 1,
                           "state": "off"})
         return steps
     if scenario == "F4":
@@ -252,6 +275,27 @@ def transport_calls(path: Path, names: Sequence[str],
     return out
 
 
+def request_calls(path: Path, names: Sequence[str],
+                  graphs: Sequence[str]) -> List[Dict[str, Any]]:
+    """A4.1: every call of one segment's request log: final ``class``, ``unavailable`` (its
+    ``503 graph_owner_unavailable`` answers), start and end (Unix ns), the node of its last
+    attempt by name, and its graph by identifier."""
+    if not path.exists():
+        return []
+    out = []
+    with path.open() as handle:
+        for row in csv.DictReader(handle):
+            target = int(row.get("target") or -1)
+            index = int(row.get("graph") or -1)
+            start = int(row["t_start_ns"])
+            out.append({"class": row["class"], "kind": row["kind"], "t_start_ns": start,
+                        "t_end_ns": start + int(row["lat_ns"]),
+                        "unavailable": int(row.get("unavailable") or 0),
+                        "node": names[target] if 0 <= target < len(names) else None,
+                        "graph": graphs[index] if 0 <= index < len(graphs) else None})
+    return out
+
+
 def served_calls(path: Path, names: Sequence[str], graphs: Sequence[str],
                  graph: str) -> List[Dict[str, Any]]:
     """F11: the calls of one segment's request log for ``graph`` answered 200 (reads and
@@ -311,6 +355,45 @@ def fault_windows(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     out.append({"fault": a, "node": t["killed"], "start_ns": t["t_kill_ns"],
                                 "end_ns": end})
     return out
+
+
+def members_from_lsof(text: str, endpoints: Sequence[str]) -> List[str]:
+    """The members (``e1``..``e3``, in endpoint order) that ``lsof -Fn`` output shows
+    connections to (``n127.0.0.1:52011->127.0.0.1:24941``), sorted, without repeats."""
+    ports = {e.rsplit(":", 1)[1].strip("/"): f"e{i + 1}" for i, e in enumerate(endpoints)}
+    found = set()
+    for line in text.splitlines():
+        if line.startswith("n") and "->" in line:
+            port = line.rsplit(":", 1)[1]
+            if port in ports:
+                found.add(ports[port])
+    return sorted(found)
+
+
+def availability_cuts(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A4.1: the cuts of one member (``partition`` ``on`` or ``peers``) paired with the
+    reconnection that follows, with what was recorded before each: ``heard_at_start`` from
+    the A4.2 wait when the step had one, else from the probe ``HEARD_PROBE_LEAD_S`` before
+    it, else None. A cut never reconnected is closed at the end of the record."""
+    cuts: List[Dict[str, Any]] = []
+    open_cut: Optional[Dict[str, Any]] = None
+    for f in faults:
+        if f.get("action") != "partition":
+            continue
+        if f["state"] in ("on", "peers"):
+            wait = f.get("heard_wait") or {}
+            before = f.get("cluster_before") or {}
+            heard = wait.get("heard") if wait else before.get("heard")
+            open_cut = {"member": f["member"], "kind": "whole" if f["state"] == "on"
+                        else "peers", "role": f.get("role"), "leader": f.get("leader"),
+                        "t_on_ns": f["t_start_ns"], "t_cut_ns": f["t_end_ns"],
+                        "t_off_ns": f["t_end_ns"], "heard_at_start": heard,
+                        "connections": f.get("connections") or {}}
+            cuts.append(open_cut)
+        elif f["state"] == "off" and open_cut is not None:
+            open_cut["t_off_ns"] = f["t_end_ns"]
+            open_cut = None
+    return cuts
 
 
 def merge_counts(tables: Sequence[Dict[str, Any]]) -> Dict[str, int]:
@@ -462,6 +545,30 @@ class ImportSampler(threading.Thread):
         self.file.close()
 
 
+class ReadySampler(threading.Thread):
+    """A4.1: ``GET /ready`` of every running node every ``period``, one JSON line each
+    (``t_ns``, ``node``, ``status``; status 0 when the node does not answer)."""
+
+    def __init__(self, obs: "Observation", out: Path, period: float = READY_PERIOD_S) -> None:
+        super().__init__(daemon=True)
+        self.obs, self.out, self.period = obs, out, period
+        self.halt = threading.Event()
+
+    def run(self) -> None:
+        with self.out.open("a") as handle:
+            while not self.halt.is_set():
+                for node in self.obs.running():
+                    status = node.try_req("GET", "/ready")[0]
+                    handle.write(json.dumps({"t_ns": time.time_ns(), "node": node.name,
+                                             "status": status}) + "\n")
+                handle.flush()
+                self.halt.wait(self.period)
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(timeout=10)
+
+
 class Observation:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
@@ -479,6 +586,7 @@ class Observation:
         self.import_graphs: List[str] = []
         self.import_steps: List[Dict[str, Any]] = []
         self.sampler: Optional[ImportSampler] = None
+        self.ready_sampler: Optional[ReadySampler] = None
         run_id = f"knotrel-l2q-{args.scenario.lower()}-{args.seed}"
         self.etcd = h.Etcd(self.ev, args.knotrel_dir, args.etcd, args.base_port, run_id)
 
@@ -588,10 +696,23 @@ class Observation:
         action = s["action"]
         record = {**s, "t_start_ns": time.time_ns()}
         if action == "leader-move":
-            record["out"] = self.etcd.hook("leader-move.sh")
+            # With ``member``, the leadership moves to that member (A4.1).
+            member = [str(s["member"])] if "member" in s else []
+            record["out"] = self.etcd.hook("leader-move.sh", *member)
+        elif action == "leader-away":
+            # A4.1: the member must not lead; moved away only when it leads.
+            lead = self.etcd.leader()
+            record["leader_before"] = lead
+            record["out"] = (self.etcd.hook("leader-move.sh") if lead == f"e{s['member']}"
+                             else f"e{s['member']} does not lead")
         elif action == "leader-kill":
             record["out"] = self.etcd.hook("leader-kill.sh")
         elif action == "partition":
+            if s["state"] in ("on", "peers"):
+                if s["state"] == "peers":
+                    record["leader"] = self.etcd.leader()
+                record["connections"] = self.connections()
+                record["t_start_ns"] = time.time_ns()
             record["out"] = self.etcd.hook("partition.sh", str(s["member"]), s["state"])
         elif action == "pause-leader":
             record["member"] = self.etcd.pause_leader(s["seconds"])
@@ -646,6 +767,20 @@ class Observation:
             raise ValueError(action)
         record["t_end_ns"] = time.time_ns()
         self.faults.append(record)
+
+    def connections(self) -> Dict[str, Optional[str]]:
+        """A4.1: the etcd member each running node is connected to now (``e1``..``e3``), from
+        its established TCP connections; None when it has none to a member."""
+        endpoints = self.etcd.vars["KNOTREL_TEST_L2_ENDPOINTS"].split(",")
+        out: Dict[str, Optional[str]] = {}
+        for node in self.running():
+            done = subprocess.run(["lsof", "-nP", "-a", "-p", str(node.pid()), "-iTCP",
+                                   "-sTCP:ESTABLISHED", "-Fn"],
+                                  capture_output=True, text=True, timeout=10)
+            members = members_from_lsof(done.stdout, endpoints)
+            out[node.name] = members[0] if len(members) == 1 else (
+                ",".join(members) if members else None)
+        return out
 
     def pick_owner(self, pick: int) -> Tuple[str, List[str]]:
         owners = {g: self.owner(g) for g in self.graphs}
@@ -1129,12 +1264,28 @@ class Observation:
         if self.args.scenario == "F10":
             self.sampler = ImportSampler(self, self.ev.root / "import-samples.jsonl")
             self.sampler.start()
+        if self.args.scenario in AVAILABILITY_SCENARIOS:
+            self.ready_sampler = ReadySampler(self, self.ev.root / "ready.jsonl")
+            self.ready_sampler.start()
         try:
             self.start_load("main", self.running())
             time.sleep(self.p["warmup_s"])
+            # A4.1: whether every member is heard before a first cut that comes too soon for
+            # the probe below (F3's first cut, 0 to 5 s after the warm-up); records only.
+            first = self.etcd.heard() if self.args.scenario in AVAILABILITY_SCENARIOS else None
             t0 = self.mark("faults_start")
-            for s in plan:
+            for index, s in enumerate(plan):
+                if index == 0 and first is not None:
+                    s = {**s, "cluster_before": first}
                 wait = t0 + int(s["at_s"] * 1e9) - time.time_ns()
+                if s.get("wait_heard"):
+                    if wait > 0:
+                        time.sleep(wait / 1e9)
+                    s = {**s, "heard_wait": self.wait_heard()}
+                    # The schedule moves by the wait (A4.2).
+                    t0 += int(s["heard_wait"]["waited_s"] * 1e9)
+                    self.step(s)
+                    continue
                 if s["action"] in ETCD_FAULTS and wait > HEARD_PROBE_LEAD_S * 1e9:
                     # Recorded in the wait, so the schedule does not move.
                     time.sleep(wait / 1e9 - HEARD_PROBE_LEAD_S)
@@ -1164,7 +1315,28 @@ class Observation:
             poller.stop()
             if self.sampler is not None:
                 self.sampler.stop()
+            if self.ready_sampler is not None:
+                self.ready_sampler.stop()
         return self.judge(progress, verification)
+
+    def wait_heard(self) -> Dict[str, Any]:
+        """A4.2: checks every ``HEARD_WAIT_PERIOD_S`` until every member is heard
+        (``Etcd.heard``) and returns the checks; not heard within ``HEARD_WAIT_LIMIT_S`` is an
+        infrastructure failure (the window is repeated once, section 6)."""
+        start = time.monotonic()
+        checks = []
+        while True:
+            check = self.etcd.heard()
+            checks.append({k: check[k] for k in ("t_ns", "heard", "health_exit", "leaders")})
+            waited = time.monotonic() - start
+            if check["heard"]:
+                return {"heard": True, "waited_s": round(waited, 3), "checks": checks}
+            if waited >= HEARD_WAIT_LIMIT_S:
+                self.faults.append({"action": "heard-wait", "heard": False, "checks": checks,
+                                    "t_end_ns": time.time_ns()})
+                raise h.InfrastructureFailure(
+                    f"the etcd cluster was not heard within {HEARD_WAIT_LIMIT_S:.0f} s")
+            time.sleep(HEARD_WAIT_PERIOD_S)
 
     def progress(self, bound_s: float = 31.0) -> Dict[str, Any]:
         """G6 data, sampled from the end of healing for ``bound_s`` while the load still runs:
@@ -1240,6 +1412,8 @@ class Observation:
                              h.read_jsonl(self.ev.root / "hints.jsonl")))
         calls = [c for load in self.loads
                  for c in transport_calls(load.requests, load.names, load.graphs)]
+        calls_all = [c for load in self.loads
+                     for c in request_calls(load.requests, load.names, load.graphs)]
         exchanges = merge_counts([s["all"]["exchanges"] for s in self.summaries])
         finals = merge_counts([s["all"]["final"] for s in self.summaries])
         verdicts.append(o.g5(exchanges, finals, calls, fault_windows(self.faults),
@@ -1277,16 +1451,21 @@ class Observation:
             if f["action"] == "adoption-race":
                 verdicts.append(o.g7_race(f["runs"], f["adopts"], f["owner_after"],
                                           f["claim_after"]))
-        not_applied = [{"action": f["action"], "status": f.get("status")} for f in self.faults
+        not_applied = [{"action": f["action"], "status": f.get("status"), "role": f.get("role"),
+                        "leader": f.get("leader")} for f in self.faults
                        if (f["action"] in ("move", "drain") and f.get("status") != 202)
                        or (f["action"] == "end-drain" and f.get("status") != 204)
                        or (f["action"] == "wait-drain" and not f.get("drained"))
+                       or (f["action"] == "partition" and f.get("role") is not None
+                           and (f.get("leader") == f"e{f['member']}") != (f["role"] == "leader"))
                        or (f["action"] == "move" and not any(
                            e["event"] == "move_takeover" and e["graph"] == f.get("graph")
                            and e["node"] == f.get("destination") for e in events))]
         if not_applied:
             # The schedule was not applied: the observation tested less than the plan says.
             verdicts.append(o.verdict("faults applied", None, {"not_applied": not_applied}))
+        if self.args.scenario in AVAILABILITY_SCENARIOS:
+            verdicts.append(self.availability_verdict(calls_all))
         if self.args.scenario == "F10":
             verdicts.extend(self.import_verdicts(rows))
         if self.args.scenario in ("F11-S", "F11-D"):
@@ -1303,6 +1482,17 @@ class Observation:
             "unknown": sum(a["status"] == "unknown" for a in acks),
             "operator_runs": self.op.runs})
         return result["verdict"]
+
+    def availability_verdict(self, calls: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """A4.1's gate over this run's cuts (``availability_cuts``)."""
+        cuts = availability_cuts(self.faults)
+        self.ev.json("cuts.json", cuts)
+        lost = [e for node in self.nodes.values() if node.log.exists()
+                for e in o.lease_lost_from_log(node.log.read_text(errors="replace"))]
+        unknown = [a for load in self.loads for a in h.read_jsonl(load.ack)
+                   if a.get("status") == "unknown"]
+        return o.availability(cuts, lost, h.read_jsonl(self.ev.root / "ready.jsonl"), calls,
+                              unknown, list(NODES))
 
     def teardown(self) -> None:
         for load in self.loads:

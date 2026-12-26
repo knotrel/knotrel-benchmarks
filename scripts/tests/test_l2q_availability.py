@@ -1,0 +1,337 @@
+"""Amendment A4 of the 1.8.0 layout-2 qualification (approved 2026-12-26): F3's peers-only
+cuts and its wait until every member is heard (A4.2), and the availability gate of F3 and F7
+(A4.1). Pure tests: no etcd, no server."""
+
+import random
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import l2q_cluster as h  # noqa: E402
+import l2q_oracle as o  # noqa: E402
+import run_l2q_l4 as l4  # noqa: E402
+
+S = 1_000_000_000
+NODES = ["n1", "n2", "n3"]
+
+
+def cut(**kw):
+    """One whole cut of e2 from 100 s to 120 s, every member heard before it; n2 used e2."""
+    base = {"member": 2, "kind": "whole", "t_on_ns": 100 * S, "t_cut_ns": 100 * S + S // 2,
+            "t_off_ns": 120 * S, "heard_at_start": True,
+            "connections": {"n1": "e1", "n2": "e2", "n3": "e3"}}
+    base.update(kw)
+    return base
+
+
+def ready_ok(start=99, end=135):
+    return [{"t_ns": t * S, "node": n, "status": 200} for t in range(start, end) for n in NODES]
+
+
+def call(start_s, end_s, cls="200", node="n1", graph="g1", unavailable=0):
+    return {"t_start_ns": int(start_s * S), "t_end_ns": int(end_s * S), "class": cls,
+            "node": node, "graph": graph, "unavailable": unavailable}
+
+
+def judge(cuts=None, lost=(), ready=None, calls=(), unknown=()):
+    return o.availability([cut()] if cuts is None else cuts, list(lost),
+                          ready_ok() if ready is None else ready, list(calls), list(unknown),
+                          NODES)
+
+
+class AvailabilityGate(unittest.TestCase):
+    def test_a_quiet_cut_passes(self):
+        v = judge(calls=[call(101, 101.01), call(110, 110.2, node="n2")])
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(v["detail"]["cuts"][0]["verdict"], "PASS")
+
+    def test_lease_lost_during_a_one_member_cut_fails(self):
+        v = judge(lost=[{"t_ns": 115 * S, "node": "n2"}])
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertIn("lease_lost", v["detail"]["cuts"][0]["reasons"][0])
+
+    def test_lease_lost_logged_after_the_reconnection_still_fails(self):
+        # Within the lease wait after the member is back: caused by the cut.
+        self.assertEqual(judge(lost=[{"t_ns": 128 * S, "node": "n1"}])["verdict"], "FAIL")
+
+    def test_lease_lost_long_after_the_cut_is_not_this_gate(self):
+        self.assertEqual(judge(lost=[{"t_ns": 200 * S, "node": "n1"}])["verdict"], "PASS")
+
+    def test_ready_not_200_fails(self):
+        ready = ready_ok() + [{"t_ns": 110 * S, "node": "n3", "status": 503}]
+        v = judge(ready=ready)
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertIn("/ready not 200", v["detail"]["cuts"][0]["reasons"][0])
+
+    def test_a_node_that_does_not_answer_ready_fails(self):
+        ready = ready_ok() + [{"t_ns": 110 * S, "node": "n3", "status": 0}]
+        self.assertEqual(judge(ready=ready)["verdict"], "FAIL")
+
+    def test_a_retried_503_graph_owner_unavailable_fails(self):
+        # The call ended 200 after the probe retried a 503 graph_owner_unavailable.
+        v = judge(calls=[call(105, 106, unavailable=1)])
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertIn("503 graph_owner_unavailable", v["detail"]["cuts"][0]["reasons"][0])
+
+    def test_a_final_503_graph_owner_unavailable_fails(self):
+        self.assertEqual(judge(calls=[call(105, 106, cls="503 graph_owner_unavailable")])
+                         ["verdict"], "FAIL")
+
+    def test_a_final_failure_fails(self):
+        for cls in ("transport timeout", "500 internal", "503 cluster_unavailable",
+                    "503 commit_unconfirmed"):
+            with self.subTest(cls=cls):
+                v = judge(calls=[call(105, 106, cls=cls)])
+                self.assertEqual(v["verdict"], "FAIL")
+                self.assertIn("final failure", v["detail"]["cuts"][0]["reasons"][-1])
+
+    def test_a_call_that_straddles_the_cut_start_counts(self):
+        self.assertEqual(judge(calls=[call(99, 100.2, cls="500 internal")])["verdict"], "FAIL")
+
+    def test_a_failure_outside_the_window_is_not_this_gate(self):
+        self.assertEqual(judge(calls=[call(90, 91, cls="500 internal")])["verdict"], "PASS")
+
+    def test_a_move_refusal_is_not_a_final_failure(self):
+        # F7 moves a graph and drains a node; G5 judges those answers.
+        self.assertEqual(judge(calls=[call(105, 106, cls="503 graph_moving")])["verdict"],
+                         "PASS")
+
+    def test_one_unknown_outcome_in_flight_on_the_cut_member_is_allowed(self):
+        c = call(100.1, 106, cls="transport timeout", node="n2")
+        v = judge(calls=[c], unknown=[{"graph": "g1", "t_send_ns": c["t_start_ns"]}])
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(v["detail"]["cuts"][0]["unknown_allowed"], {"n2": 1})
+
+    def test_a_second_unknown_outcome_on_the_same_node_fails(self):
+        a = call(100.1, 106, cls="transport timeout", node="n2")
+        b = call(100.2, 107, cls="transport timeout", node="n2", graph="g2")
+        unknown = [{"graph": "g1", "t_send_ns": a["t_start_ns"]},
+                   {"graph": "g2", "t_send_ns": b["t_start_ns"]}]
+        self.assertEqual(judge(calls=[a, b], unknown=unknown)["verdict"], "FAIL")
+
+    def test_an_unknown_outcome_sent_after_the_cut_fails(self):
+        c = call(103, 106, cls="transport timeout", node="n2")
+        self.assertEqual(judge(calls=[c], unknown=[{"graph": "g1", "t_send_ns":
+                                                    c["t_start_ns"]}])["verdict"], "FAIL")
+
+    def test_an_unknown_outcome_on_a_node_of_another_member_fails(self):
+        c = call(100.1, 106, cls="transport timeout", node="n1")
+        self.assertEqual(judge(calls=[c], unknown=[{"graph": "g1", "t_send_ns":
+                                                    c["t_start_ns"]}])["verdict"], "FAIL")
+
+    def test_a_failure_that_is_not_an_unknown_outcome_fails(self):
+        c = call(100.1, 106, cls="transport timeout", node="n2")
+        self.assertEqual(judge(calls=[c])["verdict"], "FAIL")
+
+    def test_without_recorded_connections_any_node_may_have_one(self):
+        c = call(100.1, 106, cls="transport timeout", node="n1")
+        v = judge(cuts=[cut(connections={})], calls=[c],
+                  unknown=[{"graph": "g1", "t_send_ns": c["t_start_ns"]}])
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_a_cut_that_began_unheard_is_inconclusive_never_pass_or_fail(self):
+        for heard in (False, None):
+            with self.subTest(heard=heard):
+                quiet = judge(cuts=[cut(heard_at_start=heard)])
+                self.assertEqual(quiet["verdict"], "INCONCLUSIVE")
+                lost = judge(cuts=[cut(heard_at_start=heard)],
+                             lost=[{"t_ns": 115 * S, "node": "n2"}])
+                self.assertEqual(lost["verdict"], "INCONCLUSIVE")
+                # What happened is still listed.
+                self.assertTrue(lost["detail"]["cuts"][0]["lease_lost"])
+
+    def test_one_unheard_cut_makes_the_gate_inconclusive(self):
+        later = cut(t_on_ns=200 * S, t_cut_ns=200 * S, t_off_ns=220 * S, heard_at_start=False)
+        v = judge(cuts=[cut(), later], ready=ready_ok(99, 240))
+        self.assertEqual([c["verdict"] for c in v["detail"]["cuts"]], ["PASS", "INCONCLUSIVE"])
+        self.assertEqual(v["verdict"], "INCONCLUSIVE")
+
+    def test_a_fail_in_any_judged_cut_wins(self):
+        later = cut(t_on_ns=200 * S, t_cut_ns=200 * S, t_off_ns=220 * S, heard_at_start=False)
+        v = judge(cuts=[cut(), later], ready=ready_ok(99, 240),
+                  lost=[{"t_ns": 110 * S, "node": "n1"}])
+        self.assertEqual(v["verdict"], "FAIL")
+
+    def test_a_node_without_ready_samples_is_inconclusive(self):
+        ready = [r for r in ready_ok() if r["node"] != "n3"]
+        self.assertEqual(judge(ready=ready)["verdict"], "INCONCLUSIVE")
+
+    def test_no_cut_is_inconclusive(self):
+        self.assertEqual(judge(cuts=[])["verdict"], "INCONCLUSIVE")
+
+    def test_summary_keeps_the_gate_apart(self):
+        v = judge(lost=[{"t_ns": 115 * S, "node": "n2"}])
+        self.assertEqual(o.summary([v])["gates"], {"availability": "FAIL"})
+
+
+class Parsing(unittest.TestCase):
+    def test_lease_lost_line(self):
+        line = ("\x1b[2m2026-12-25T09:28:50.878104Z\x1b[0m \x1b[32m INFO\x1b[0m "
+                "\x1b[2mknotrel::audit::cluster\x1b[0m\x1b[2m:\x1b[0m cluster audit event "
+                "\x1b[3mevent\x1b[0m\x1b[2m=\x1b[0m\"lease_lost\" \x1b[3mnode\x1b[0m"
+                "\x1b[2m=\x1b[0mn1 \x1b[3moutcome\x1b[0m\x1b[2m=\x1b[0m\"lost\"")
+        events = o.lease_lost_from_log(line + "\nother line\n")
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["node"], "n1")
+        self.assertEqual(events[0]["t_ns"], o.parse_ts("2026-12-25T09:28:50.878104"))
+
+    def test_other_audit_events_are_not_lease_lost(self):
+        line = ('2026-12-25T09:28:50Z INFO cluster audit event event="claim" node=n1 '
+                'graph="g" epoch=3 outcome="applied"')
+        self.assertEqual(o.lease_lost_from_log(line), [])
+
+    def test_members_from_lsof(self):
+        endpoints = ["https://127.0.0.1:24941", "https://127.0.0.1:24942",
+                     "https://127.0.0.1:24943"]
+        text = ("p123\nf12\nn127.0.0.1:50001->127.0.0.1:24942\nf13\n"
+                "n127.0.0.1:50002->127.0.0.1:24942\nf14\nn127.0.0.1:27111->127.0.0.1:60000\n")
+        self.assertEqual(l4.members_from_lsof(text, endpoints), ["e2"])
+        self.assertEqual(l4.members_from_lsof("p1\n", endpoints), [])
+
+    def test_request_calls_keep_unavailable_and_names(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "requests.csv"
+            path.write_text(
+                "kind,graph,t_start_ns,lat_ns,status,class,node,hops,moving,moving_wait_ns,"
+                "unavailable,resends,unreachable,version,measured,target\n"
+                "write,1,1000,500,200,200,0,0,0,0,2,0,0,7,1,1\n")
+            calls = l4.request_calls(path, ["n1", "n2", "n3"], ["ga", "gb"])
+        self.assertEqual(calls, [{"class": "200", "kind": "write", "t_start_ns": 1000,
+                                  "t_end_ns": 1500, "unavailable": 2, "node": "n2",
+                                  "graph": "gb"}])
+
+
+class Cuts(unittest.TestCase):
+    def test_cuts_pair_with_their_reconnection_and_take_heard(self):
+        faults = [
+            {"action": "partition", "member": 3, "state": "on", "t_start_ns": 10, "t_end_ns": 11,
+             "cluster_before": {"heard": True}, "connections": {"n1": "e3"}},
+            {"action": "partition", "member": 3, "state": "off", "t_start_ns": 30,
+             "t_end_ns": 31},
+            {"action": "leader-move", "member": 1, "t_start_ns": 40, "t_end_ns": 41},
+            {"action": "partition", "member": 1, "state": "peers", "role": "leader",
+             "leader": "e1", "t_start_ns": 50, "t_end_ns": 51,
+             "heard_wait": {"heard": True, "waited_s": 3.0}},
+            {"action": "partition", "member": 1, "state": "off", "t_start_ns": 70,
+             "t_end_ns": 71},
+            {"action": "partition", "member": 2, "state": "on", "t_start_ns": 80,
+             "t_end_ns": 81},
+        ]
+        cuts = l4.availability_cuts(faults)
+        self.assertEqual([(c["member"], c["kind"], c["t_on_ns"], c["t_cut_ns"], c["t_off_ns"],
+                           c["heard_at_start"]) for c in cuts],
+                         [(3, "whole", 10, 11, 31, True), (1, "peers", 50, 51, 71, True),
+                          (2, "whole", 80, 81, 81, None)])
+        self.assertEqual(cuts[0]["connections"], {"n1": "e3"})
+        self.assertEqual(cuts[1]["role"], "leader")
+
+
+class F3Schedule(unittest.TestCase):
+    def old_whole_cuts(self, seed):
+        """F3 as approved before A4 (7843455), for the comparison."""
+        rng = random.Random(f"l2q-l4-F3-{seed}")
+        jitter = round(rng.uniform(0.0, 5.0), 3)
+        order = rng.sample([1, 2, 3], 3)
+        out = []
+        for i, member in enumerate(order):
+            out.append((jitter + 30 * i, member, "on"))
+            out.append((jitter + 30 * i + 20, member, "off"))
+        return out
+
+    def test_the_whole_cuts_are_unchanged_for_every_seed(self):
+        for seed in (1801, 1802, 7, 21):
+            plan = l4.fault_plan("F3", seed)
+            self.assertEqual([(s["at_s"], s["member"], s["state"]) for s in plan[:6]],
+                             self.old_whole_cuts(seed))
+
+    def test_only_later_cuts_wait_until_heard(self):
+        plan = l4.fault_plan("F3", 1801)
+        ons = [s for s in plan if s["action"] == "partition" and s["state"] != "off"]
+        self.assertNotIn("wait_heard", ons[0])
+        self.assertTrue(all(s.get("wait_heard") for s in ons[1:]))
+        self.assertEqual(len(ons), 5)
+
+    def test_the_peers_only_cuts_of_e1_lead_then_follow(self):
+        plan = l4.fault_plan("F3", 1802)[6:]
+        self.assertEqual([(s["action"], s.get("state"), s.get("role")) for s in plan],
+                         [("leader-move", None, None), ("partition", "peers", "leader"),
+                          ("partition", "off", None), ("leader-away", None, None),
+                          ("partition", "peers", "follower"), ("partition", "off", None)])
+        self.assertTrue(all(s["member"] == 1 for s in plan))
+        # 20 s per cut, then the whole cuts' 10 s before the next step.
+        self.assertAlmostEqual(plan[2]["at_s"] - plan[1]["at_s"], 20)
+        self.assertAlmostEqual(plan[3]["at_s"] - plan[2]["at_s"], 10)
+        self.assertAlmostEqual(plan[5]["at_s"] - plan[4]["at_s"], 20)
+        self.assertAlmostEqual(plan[0]["at_s"] - l4.fault_plan("F3", 1802)[5]["at_s"], 10)
+
+    def test_f7_is_unchanged(self):
+        self.assertFalse(any(s.get("wait_heard") for s in l4.fault_plan("F7", 1801)))
+        self.assertEqual(sum(s["action"] == "partition" for s in l4.fault_plan("F7", 1801)), 2)
+
+    def test_both_scenarios_are_judged(self):
+        self.assertEqual(l4.AVAILABILITY_SCENARIOS, ("F3", "F7"))
+
+
+class FakeEtcd:
+    def __init__(self, answers):
+        self.answers = list(answers)
+        self.calls = 0
+
+    def heard(self):
+        self.calls += 1
+        heard = self.answers.pop(0) if self.answers else False
+        return {"t_ns": self.calls, "heard": heard, "health_exit": 0 if heard else 1,
+                "leaders": {}, "health": ""}
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+def observation(answers):
+    obs = l4.Observation.__new__(l4.Observation)
+    obs.etcd = FakeEtcd(answers)
+    obs.faults = []
+    return obs
+
+
+class WaitHeard(unittest.TestCase):
+    def run_wait(self, answers):
+        obs, clock = observation(answers), Clock()
+        with mock.patch.object(l4.time, "monotonic", clock.monotonic), \
+                mock.patch.object(l4.time, "sleep", clock.sleep):
+            return obs, obs.wait_heard()
+
+    def test_a_heard_cluster_does_not_wait(self):
+        _, out = self.run_wait([True])
+        self.assertEqual((out["heard"], out["waited_s"], len(out["checks"])), (True, 0.0, 1))
+
+    def test_checks_every_second_until_heard(self):
+        obs, out = self.run_wait([False, False, False, True])
+        self.assertEqual(out["waited_s"], 3.0)
+        self.assertEqual(obs.etcd.calls, 4)
+
+    def test_not_heard_within_60_s_is_an_infrastructure_failure(self):
+        obs, clock = observation([]), Clock()
+        with mock.patch.object(l4.time, "monotonic", clock.monotonic), \
+                mock.patch.object(l4.time, "sleep", clock.sleep), \
+                self.assertRaises(h.InfrastructureFailure):
+            obs.wait_heard()
+        self.assertEqual(obs.etcd.calls, 61)
+        self.assertFalse(obs.faults[-1]["heard"])
+        self.assertEqual(len(obs.faults[-1]["checks"]), 61)
+
+
+if __name__ == "__main__":
+    unittest.main()

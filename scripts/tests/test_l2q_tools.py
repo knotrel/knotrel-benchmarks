@@ -37,8 +37,10 @@ class FaultPlans(unittest.TestCase):
         self.assertEqual([s["action"] for s in f1], ["leader-move"] * 5)
         self.assertEqual(f1[1]["at_s"] - f1[0]["at_s"], 10)
         f3 = l4.fault_plan("F3", 7)
-        self.assertEqual(sorted(s["member"] for s in f3 if s["state"] == "on"), [1, 2, 3])
-        self.assertTrue(all(abs(b["at_s"] - a["at_s"] - 20) < 1e-9 for a, b in zip(f3[::2], f3[1::2])))
+        whole = f3[:6]
+        self.assertEqual(sorted(s["member"] for s in whole if s["state"] == "on"), [1, 2, 3])
+        self.assertTrue(all(abs(b["at_s"] - a["at_s"] - 20) < 1e-9
+                            for a, b in zip(whole[::2], whole[1::2])))
         self.assertEqual(l4.fault_plan("F4", 7)[0]["seconds"], 6.0)
         f6 = l4.fault_plan("F6", 7)[0]
         self.assertGreater(f6["seconds"], 10.1)
