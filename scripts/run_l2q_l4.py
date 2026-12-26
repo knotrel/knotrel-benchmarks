@@ -120,6 +120,13 @@ HEARD_PROBE_LEAD_S = 6.0
 #: ``HEARD_WAIT_LIMIT_S`` is an infrastructure failure. Later steps move by the wait.
 HEARD_WAIT_PERIOD_S = 1.0
 HEARD_WAIT_LIMIT_S = 60.0
+#: F7's cut (A4.2: "checked just before"; how, a clarification of 2026-12-26, not separately
+#: approved): it comes 2 s after a leader move, too soon for the probe above, so a step marked
+#: ``probe_before`` gets one probe right before it, and that step and every later one move by
+#: the time the probe and the in-progress record take (the slip, recorded). Each of the probe's
+#: two ``etcdctl`` calls may take at most ``CUT_PROBE_CALL_S``, so the probe adds at most
+#: about 4 s. A probe that fails or times out records the cut as not heard, never as heard.
+CUT_PROBE_CALL_S = 2.0
 #: Scenarios judged by the availability gate of amendment A4.1 (both cut one member).
 AVAILABILITY_SCENARIOS = ("F3", "F7")
 #: How often the ``/ready`` sampler of those scenarios asks each node.
@@ -189,7 +196,8 @@ def fault_plan(scenario: str, seed: int, nodes: Sequence[str] = NODES) -> List[D
                 {"at_s": jitter + 1, "action": "drain", "node": drained},
                 {"at_s": jitter + 2, "action": "leader-move"},
                 {"at_s": jitter + 12, "action": "leader-move"},
-                {"at_s": jitter + 14, "action": "partition", "member": member, "state": "on"},
+                {"at_s": jitter + 14, "action": "partition", "member": member, "state": "on",
+                 "probe_before": True},
                 {"at_s": jitter + 34, "action": "partition", "member": member, "state": "off"},
                 {"at_s": jitter + 40, "action": "wait-drain", "node": drained},
                 {"at_s": jitter + 40, "action": "end-drain", "node": drained}]
@@ -381,6 +389,25 @@ def members_from_lsof(text: str, endpoints: Sequence[str]) -> List[str]:
             if port in ports:
                 found.add(ports[port])
     return sorted(found)
+
+
+def probe_cut(heard: Callable[[], Dict[str, Any]]) -> Dict[str, Any]:
+    """One probe right before a cut (``probe_before``, F7): calls ``heard`` (``Etcd.heard``)
+    once and returns its start and end (Unix ns), its duration, and ``heard``. ``heard`` is
+    true only when the probe answered and found every member heard; a probe that raised (an
+    ``etcdctl`` call past its timeout, a Docker error) records ``heard`` false with the error,
+    so the availability gate judges the cut INCONCLUSIVE, never PASS."""
+    t_start = time.time_ns()
+    try:
+        check = heard()
+        out: Dict[str, Any] = {"heard": check.get("heard") is True,
+                               "check": {k: check.get(k) for k in
+                                         ("t_ns", "heard", "health_exit", "leaders")}}
+    except Exception as error:  # any failure leaves the cut not heard
+        out = {"heard": False, "error": f"{type(error).__name__}: {error}"[:400]}
+    t_end = time.time_ns()
+    return {"t_start_ns": t_start, "t_end_ns": t_end,
+            "duration_s": round((t_end - t_start) / 1e9, 3), **out}
 
 
 def availability_cuts(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1344,6 +1371,21 @@ class Observation:
                 if index == 0 and first is not None:
                     s = {**s, "cluster_before": first}
                 wait = t0 + int(s["at_s"] * 1e9) - time.time_ns()
+                if s.get("probe_before"):
+                    # F7's cut: one probe, then what is still in progress, then the cut; the
+                    # schedule moves by the time both took (CUT_PROBE_CALL_S).
+                    if wait > 0:
+                        time.sleep(wait / 1e9)
+                    due = t0 + int(s["at_s"] * 1e9)
+                    probe = probe_cut(lambda: self.etcd.heard(timeout=CUT_PROBE_CALL_S))
+                    running = self.in_progress()
+                    slip = max(0, time.time_ns() - due)
+                    t0 += slip
+                    s = {**s, "cut_probe": probe, "in_progress": running,
+                         "slip_s": round(slip / 1e9, 3),
+                         "cluster_before": {**probe.get("check", {}), "heard": probe["heard"]}}
+                    self.step(s)
+                    continue
                 if s.get("wait_heard"):
                     if wait > 0:
                         time.sleep(wait / 1e9)
@@ -1386,6 +1428,48 @@ class Observation:
             for sampler in self.graph_samplers:
                 sampler.stop()
         return self.judge(progress, verification)
+
+    def in_progress(self) -> Dict[str, Any]:
+        """F7, just before the cut: what is still in progress. Records only, never fails the
+        run (an unreadable part is recorded as an error):
+
+        * ``move_open``: the scenario's move still has a ``move`` in its graph's catalog entry;
+        * ``moving``: every graph whose catalog entry has a ``move`` (the drain's moves too),
+          with its owner;
+        * ``drained_owns``: the graphs the drained node still owns;
+        * ``drain``: the drained node's drain state from ``GET /v1/cluster/nodes`` (null once
+          the drain ended).
+
+        One catalog read per graph and one node list: O(graphs) requests."""
+        out: Dict[str, Any] = {"t_start_ns": time.time_ns()}
+        moved = next((f.get("graph") for f in self.faults if f["action"] == "move"), None)
+        drained = next((f["node"] for f in self.faults if f["action"] == "drain"), None)
+        try:
+            entries = {g: self.detail(g) for g in self.graphs}
+            out["moving"] = {g: {"owner": d.get("owner"), "move": d.get("move")}
+                             for g, d in entries.items() if d.get("move")}
+            out["move_open"] = moved in out["moving"] if moved else None
+            out["drained_owns"] = sorted(g for g, d in entries.items()
+                                         if drained and d.get("owner") == drained)
+        except h.InfrastructureFailure as error:
+            out["catalog_error"] = str(error)[:400]
+        if drained:
+            out["drained"] = drained
+            listed = None
+            for name in self.names:
+                if self.nodes[name].running():
+                    status, _, body = self.nodes[name].try_req("GET", "/v1/cluster/nodes")
+                    if status == 200 and isinstance(body, dict):
+                        listed = body
+                        break
+            if listed is None:
+                out["nodes_error"] = "no node listed the cluster nodes"
+            else:
+                row = next((n for n in listed.get("nodes", []) if n.get("node") == drained), {})
+                out["drain"] = row.get("drain")
+                out["drained_graphs"] = (row.get("capacity") or {}).get("graphs")
+        out["t_end_ns"] = time.time_ns()
+        return out
 
     def wait_heard(self) -> Dict[str, Any]:
         """A4.2: checks every ``HEARD_WAIT_PERIOD_S`` until every member is heard

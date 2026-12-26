@@ -3,6 +3,7 @@ cuts and its wait until every member is heard (A4.2), and the availability gate 
 (A4.1). Pure tests: no etcd, no server."""
 
 import random
+import subprocess
 import sys
 import time
 import unittest
@@ -451,3 +452,91 @@ class WaitHeard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class F7CutProbeTest(unittest.TestCase):
+    """F7's cut gets one probe right before it (A4.2 "checked just before"; the 2026-12-26
+    clarification): it comes too soon after a leader move for the probe the driver takes
+    ``HEARD_PROBE_LEAD_S`` ahead of an etcd fault."""
+
+    #: F3's schedules before this change, copied from ``fault_plan`` at 2b1fbae0.
+    F3_1801 = [
+        {"at_s": 0.904, "action": "partition", "member": 3, "state": "on"},
+        {"at_s": 20.904, "action": "partition", "member": 3, "state": "off"},
+        {"at_s": 30.904, "action": "partition", "member": 2, "state": "on", "wait_heard": True},
+        {"at_s": 50.903999999999996, "action": "partition", "member": 2, "state": "off"},
+        {"at_s": 60.904, "action": "partition", "member": 1, "state": "on", "wait_heard": True},
+        {"at_s": 80.904, "action": "partition", "member": 1, "state": "off"},
+        {"at_s": 90.904, "action": "leader-move", "member": 1, "wait_heard": True},
+        {"at_s": 92.904, "action": "partition", "member": 1, "state": "peers", "role": "leader",
+         "wait_heard": True},
+        {"at_s": 112.904, "action": "partition", "member": 1, "state": "off"},
+        {"at_s": 122.904, "action": "leader-away", "member": 1, "wait_heard": True},
+        {"at_s": 124.904, "action": "partition", "member": 1, "state": "peers",
+         "role": "follower", "wait_heard": True},
+        {"at_s": 144.904, "action": "partition", "member": 1, "state": "off"}]
+
+    def test_f3_schedule_is_unchanged(self):
+        self.assertEqual(l4.fault_plan("F3", 1801), self.F3_1801)
+        for seed in range(1800, 1820):
+            self.assertFalse(any(s.get("probe_before") for s in l4.fault_plan("F3", seed)))
+
+    def test_f7_cut_too_soon_for_the_lead_probe_is_probed_just_before(self):
+        for seed in range(1800, 1820):
+            plan = l4.fault_plan("F7", seed)
+            cuts = [i for i, s in enumerate(plan)
+                    if s["action"] == "partition" and s["state"] == "on"]
+            self.assertEqual(len(cuts), 1)
+            cut = plan[cuts[0]]
+            self.assertLess(cut["at_s"] - plan[cuts[0] - 1]["at_s"], l4.HEARD_PROBE_LEAD_S)
+            self.assertTrue(cut.get("probe_before"))
+            self.assertFalse(any(s.get("probe_before") for i, s in enumerate(plan)
+                                 if i != cuts[0]))
+
+    def test_f7_schedule_is_otherwise_unchanged(self):
+        """F7 seed 1801 before this change (2b1fbae0); only the cut's flag is new."""
+        before = [
+            {"at_s": 0.921, "action": "move", "graph_index": 144131534, "avoid": "n2"},
+            {"at_s": 1.921, "action": "drain", "node": "n2"},
+            {"at_s": 2.9210000000000003, "action": "leader-move"},
+            {"at_s": 12.921, "action": "leader-move"},
+            {"at_s": 14.921, "action": "partition", "member": 3, "state": "on"},
+            {"at_s": 34.921, "action": "partition", "member": 3, "state": "off"},
+            {"at_s": 40.921, "action": "wait-drain", "node": "n2"},
+            {"at_s": 40.921, "action": "end-drain", "node": "n2"}]
+        plan = l4.fault_plan("F7", 1801)
+        self.assertEqual([{k: v for k, v in s.items() if k != "probe_before"} for s in plan],
+                         before)
+
+    def test_probe_that_finds_every_member_heard(self):
+        probe = l4.probe_cut(lambda: {"t_ns": 1, "heard": True, "health_exit": 0,
+                                      "leaders": {"e1": "a"}, "health": "x"})
+        self.assertIs(probe["heard"], True)
+        self.assertNotIn("health", probe["check"])
+        self.assertLessEqual(probe["t_start_ns"], probe["t_end_ns"])
+
+    def test_probe_that_times_out_leaves_the_cut_not_heard(self):
+        def timeout():
+            raise subprocess.TimeoutExpired(["docker", "exec"], l4.CUT_PROBE_CALL_S)
+        probe = l4.probe_cut(timeout)
+        self.assertIs(probe["heard"], False)
+        self.assertIn("TimeoutExpired", probe["error"])
+        # As the driver records it before the cut, the gate's cut is not heard: INCONCLUSIVE.
+        fault = {"action": "partition", "member": 3, "state": "on", "t_start_ns": 10,
+                 "t_end_ns": 20, "cut_probe": probe,
+                 "cluster_before": {**probe.get("check", {}), "heard": probe["heard"]}}
+        off = {"action": "partition", "member": 3, "state": "off", "t_start_ns": 30,
+               "t_end_ns": 40}
+        cuts = l4.availability_cuts([fault, off])
+        self.assertIs(cuts[0]["heard_at_start"], False)
+        v = o.availability(cuts, [], [], [], [], ["n1", "n2", "n3"], limit_ns=6 * 10**9)
+        self.assertEqual(v["verdict"], "INCONCLUSIVE")
+
+    def test_probe_answer_without_heard_true_is_not_heard(self):
+        for answer in ({"heard": False}, {"heard": None}, {}, {"heard": "yes"}):
+            self.assertIs(l4.probe_cut(lambda a=answer: a)["heard"], False)
+
+    def test_probe_that_fails_otherwise_is_not_heard(self):
+        def broken():
+            raise h.InfrastructureFailure("docker: no such container")
+        self.assertIs(l4.probe_cut(broken)["heard"], False)

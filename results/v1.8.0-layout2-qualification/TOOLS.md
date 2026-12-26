@@ -149,6 +149,21 @@ checked every second. The checks are kept in the step's `heard_wait`, and the re
 schedule moves by the time waited. A cluster not heard within 60 s ends the run as an
 infrastructure failure (exit 1). F7 cuts once and does not wait.
 
+**F7's cut is checked just before (A4.2; how, a clarification of 2026-12-26, not separately
+approved).** F7's cut comes 2 s after a leader move, too soon for the check 6 s ahead, so the
+run checks once right before the cut. That check is kept in the step's `cut_probe`, with its
+start, end, duration and result, and gives the cut's `cluster_before`. Each of its two
+`etcdctl` calls may take at most 2 s, so it takes at most about 4 s. A check that fails or
+times out records the cut as not heard (INCONCLUSIVE for the availability gate), never as
+heard. Right after it, the step's `in_progress` records what was still in progress:
+- `move_open`: whether the scenario's move still had a `move` in its catalog entry;
+- `moving`: every graph with a `move`, so the drain's moves too;
+- `drained_owns`: the graphs the drained node still owned;
+- `drain`: the drained node's drain state from `GET /v1/cluster/nodes`.
+
+The cut and every later step move by the time both took, kept as `slip_s`. So F7 may take up
+to about 4 s longer. Nothing waits: whatever the check finds, the cut is made.
+
 **The availability gate (A4.1), `availability` in `gates.json`, F3 and F7.** Each cut of one
 member (whole or peers only) is judged from the start of the cut to 11.1 s after the member is
 reconnected (a lease lost because of the cut is logged within the lease TTL times 1.1, plus one
