@@ -694,3 +694,23 @@ class F7CutOrderTest(unittest.TestCase):
         log, done = self.run_cut({"action": "partition", "state": "on", "probe_before": True})
         self.assertEqual(log, ["probe", "cut", "record"])
         self.assertNotIn("trigger", done)
+
+
+class F7MissedOverlapWithAFailTest(unittest.TestCase):
+    """A run that misses the overlap is repeated only for that: a FAIL of any other gate in it
+    stays a FAIL (the run's verdict is its worst gate, FAIL over INCONCLUSIVE)."""
+
+    def test_a_missed_overlap_does_not_hide_a_fail(self):
+        missed = o.f7_overlap(f7_record(cut_start=9.0, cut_end=9.3), f7_events())
+        self.assertEqual(missed["verdict"], "INCONCLUSIVE")
+        failed = o.verdict("G1", False, {"graph": "g1", "reason": "an acknowledged write lost"})
+        passed = o.verdict("G2", True, {})
+        s = o.summary([passed, missed, failed])
+        self.assertEqual(s["gates"]["faults applied"], "INCONCLUSIVE")
+        self.assertEqual(s["gates"]["G1"], "FAIL")
+        self.assertEqual(s["verdict"], "FAIL")
+
+    def test_a_missed_overlap_alone_is_inconclusive(self):
+        missed = o.f7_overlap(f7_record(lead_start=1.2), f7_events())
+        s = o.summary([o.verdict("G1", True, {}), missed])
+        self.assertEqual(s["verdict"], "INCONCLUSIVE")

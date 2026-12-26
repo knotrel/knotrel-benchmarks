@@ -1087,7 +1087,14 @@ showed no graph moving. The records of those runs are kept unchanged.
     102 ms between moves.
 
   If either condition fails, the verdict is INCONCLUSIVE, never PASS or FAIL, and the run is
-  repeated under section 6. The verdict also records, without judging them: the time from the
+  repeated under section 6.
+  - *A FAIL stays a FAIL.* A run that misses the overlap is repeated only for that reason. A
+    FAIL of any other gate in the same run stays a FAIL and is never repeated away: the run's
+    verdict is its worst gate, FAIL over INCONCLUSIVE.
+  - *If the repetition also misses the overlap:* section 6 allows one repetition, so F7 for
+    that seed and etcd version ends INCONCLUSIVE. Section 6's PASS needs every gate met, so
+    the qualification is then not complete, and the maintainer decides. There are four formal
+    F7 runs (seeds 1801 and 1802 on both versions, D1), each with at most one repetition. The verdict also records, without judging them: the time from the
   cut to the drain's last `move_takeover`, the time at least one drain move was in progress
   while the member was cut off, and how many drain moves started or ended in that time.
 - **Smoke profile:** it has only 2 drain moves within about 1 s, shorter than the time from
