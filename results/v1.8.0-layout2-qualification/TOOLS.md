@@ -73,12 +73,12 @@ every member answered a linearizable read and all three named the same leader. T
 starts 6 s before the fault and does not move the schedule; it only records. A member
 reconnected after a cut can stay unheard by its peers for up to about 25 s: Docker drops
 their packets during the cut instead of closing the connections, and TCP retries them only
-after its retransmission backoff. In F3 the next cut starts 10 s after the previous member
-is reconnected, so a cut can meet a cluster in which only one other member is heard; the
-record shows when that happened. Before the end of a cut, the cut member is not heard, as expected;
-the record may then list no leader at all, because `etcdctl endpoint status` can print nothing when
-one endpoint does not answer. The first fault has no record when it comes less than 6 s into the
-fault phase. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
+after its retransmission backoff. In F3 (amendment A4.2) every cut after the first therefore
+waits until the whole cluster is heard (see below). Before the end of a cut, the cut member is not
+heard, as expected; the record may then list no leader at all, because `etcdctl endpoint status` can
+print nothing when one endpoint does not answer. The first fault has no record when it comes less
+than 6 s into the fault phase, except in F3 and F7, where the check is made at the end of the
+warm-up. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
 `--profile smoke` (6 graphs of 1,000 nodes, short phases) is for tool checks only; its
 records say `preparatory: true` and are never analysed.
 
@@ -132,6 +132,44 @@ What the oracle reads, and how it decides:
   `assign-adoption` runs for one graph name `n4` and `n5` at the same time, then both adopt
   at the same time: exactly one answers 200, the other 409 `adoption_not_assigned`, and the
   catalog names the winner as owner and claim holder.
+
+### F3 and F7: availability while one member is cut (amendment A4)
+
+**F3's schedule.** The three whole cuts are unchanged (each member for 20 s, in a seeded order,
+the next one 10 s after the previous one is reconnected), and then e1 is cut off its peers only
+(`partition.sh 1 peers`; its clients still reach it) for 20 s, twice: first while it leads
+(`leader-move.sh 1` just before), then while it follows (`leader-move.sh` moves the leadership away
+first if e1 leads). Each is followed by the same 10 s as the whole cuts. The record names the
+leader when each peers-only cut began; a cut whose leader was not the one planned makes the run
+INCONCLUSIVE ("faults applied").
+
+**Waiting until etcd is heard (A4.2).** Every F3 cut after the first, and the leader move before
+each peers-only cut, starts only once the whole cluster is heard (as in `cluster_before`),
+checked every second. The checks are kept in the step's `heard_wait`, and the rest of the
+schedule moves by the time waited. A cluster not heard within 60 s ends the run as an
+infrastructure failure (exit 1). F7 cuts once and does not wait.
+
+**The availability gate (A4.1), `availability` in `gates.json`, F3 and F7.** Each cut of one
+member (whole or peers only) is judged from the start of the cut to 11.1 s after the member is
+reconnected (a lease lost because of the cut is logged within the lease TTL times 1.1, plus one
+second). It fails for any of:
+
+- a `lease_lost` audit event in a node log;
+- a `/ready` answer other than 200 (the run asks every node every 0.25 s, `ready.jsonl`; no answer
+  counts as not 200);
+- a call of the load that got a `503 graph_owner_unavailable`, even one the probe then retried, or
+  that ended with a final class other than `200`, `200 noop` or `503 graph_moving` (F7 moves a graph
+  and drains a node; G5 judges those answers).
+
+One exception: a write in flight when the cut began that ended with an unknown outcome, at most
+once per node, from a node connected to the cut member (the run records each node's member from its
+TCP connections when the cut begins, in `connections`). G1 already accounts for it.
+
+A cut that began with a member not heard (or with no record of it) is INCONCLUSIVE for this gate,
+never PASS and never FAIL: two members may then have been out, and losing a lease is correct. What
+happened in it is still listed. With A4.2 only F3's first cut and F7's cut can begin so. A cut
+during which a node gave no `/ready` answer at all is INCONCLUSIVE too. `cuts.json` keeps the cuts
+as judged.
 
 ### F10: bulk import (amendment A1)
 

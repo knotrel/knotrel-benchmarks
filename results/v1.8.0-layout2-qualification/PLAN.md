@@ -4,8 +4,8 @@
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
 approved as written by the maintainer on 2026-12-24 (section 10), then amended by
 amendment A1 of 2026-12-24 (section 11), amendment A2 of 2026-12-24 (section 12) and
-amendment A3 of 2026-12-25 (section 13). Amendment A4 (section 15) is a draft, **not
-approved**: nothing in it applies until the maintainer approves it. Nothing has been collected. The smoke, the freeze and each collection window still need their own
+amendment A3 of 2026-12-25 (section 13) and amendment A4 of 2026-12-26 (section 15).
+Nothing has been collected. The smoke, the freeze and each collection window still need their own
 go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
 labelled with its source; none is a result.
 
@@ -22,7 +22,8 @@ consistency contract.
   through the upgrade from layout 1 written by v1.7.0.
 - Ten blocks, L0 to L9. Every gate is declared below before any collection.
 - About **9.0 h of collection** with amendment A1's scenario F10 and amendment A2's
-  scenario F11, cap **9.5 h** (unchanged), in **eight windows of at most 80 min** (A2.3),
+  scenario F11, cap **9.5 h** (unchanged), in **nine windows of at most 80 min** (A2.3,
+  with W1 split in two by A4.3),
   on any days before the gate deadline of 2027-01-21 (section 7).
 - About **14 GB peak** extra disk, start threshold **30 GB free**, stop floor **15 GB**
   (section 8).
@@ -300,8 +301,8 @@ Estimates; sources in brackets.
 | L4 F11 (amendment A2), 2 cases × 2 seeds × 6 min | 24 min | 48 min |
 | **Collection** | | **about 9.0 h** (538 min) |
 
-Eight windows of at most 80 min, as amendment A2 sets them (A2.3; before A2: six windows
-of at most 90 min). **Cap: 9.5 h.** If the projected total passes the cap,
+Nine windows of at most 80 min: amendment A2's eight (A2.3; before A2: six windows of at
+most 90 min), with W1 split into W1a and W1b by amendment A4.3. **Cap: 9.5 h.** If the projected total passes the cap,
 collection stops and the maintainer decides. Windows yield to the benchmark campaign's
 scheduled windows (knotrel-benchmarks#15) through the host lock.
 
@@ -331,7 +332,7 @@ Start threshold **30 GB free** on the volume, stop floor **15 GB**. Free today:
    one L6 path, to calibrate the time budget. Not evidence.
 4. Freeze: candidate commit after the last layout-2 change, freeze record committed
    here, seeds published.
-5. Windows W1–W6, then the report and the campaign page.
+5. Windows W1a, W1b and W2–W6, then the report and the campaign page.
 
 ## 10. Approval and open choices
 
@@ -878,14 +879,24 @@ request, and the maintainer may change any of them before the freeze.
   100 MB (decimal) the window is non-conforming. The script records the rest and judges
   nothing else.
 
-## 15. Amendment A4 (draft of 2026-12-26, NOT APPROVED)
+## 15. Amendment A4 (2026-12-26)
 
-**Status: draft, not approved.** Proposed after the development runs of 25 and 26 December
-and the smoke of 26 December. Nothing here applies until the maintainer approves it, as a
-whole or change by change. The tools are changed only after that approval, and before the
-freeze. Times are estimates from development runs, with their source; none is a result.
+**Status: approved by the maintainer on 2026-12-26**, all three changes. Question asked by
+the coordinator: "Approvi le tre modifiche al piano di prova della 1.8.0: il guasto in più
+con la regola di disponibilità, l'attesa tra un guasto e l'altro e la prima finestra divisa
+in due?" ("Do you approve the three changes to the 1.8.0 test plan: the extra fault with the
+availability rule, the wait between one fault and the next, and the first window split in
+two?"). Answer: "approv", a yes to all three. What the coordinator described with it: A4.1,
+about 6 min; A4.2, about 3 min, 8 at most; A4.3, W1a 55 min and W1b 25 min, so nine windows
+and the same total; 547 to 552 min of 570 overall. The approval does not cover the freeze
+or any collection window.
 
-### A4.1 F3 and F7: a member that stops answering (not approved)
+Proposed after the development runs of 25 and 26 December and the smoke of 26 December.
+Times are estimates from development runs, with their source; none is a result. **A4.3's
+minutes are being corrected** (below): the figures described with the question counted the
+L1 suites of one etcd version only.
+
+### A4.1 F3 and F7: a member that stops answering (approved)
 
 Knotrel PR 478 (in the candidate) fixed a node that kept waiting on an etcd member that had
 stopped answering until its lease ran out. F3 cuts each member off peers and clients
@@ -904,10 +915,10 @@ every gate. F3 never cuts a member off its peers alone, the second case PR 478 f
   outcome, which G1 already handles.
 - **Minutes:** about 1.5 min per F3 run (two cuts of 20 s and their recovery); 2 seeds × 2
   etcd versions = **+6 min**, in W3a and W4a (each 55 → 58 min).
-- **Tools:** `run_l2q_l4.py` gains the two steps and the gate; `Etcd.stop()` also removes
-  the `<id>-peer` network.
+- **Tools:** `run_l2q_l4.py` gains the two steps and the gate (TOOLS.md, "F3 and F7").
+  `Etcd.stop()` already removed the `<id>-peer` network before this amendment.
 
-### A4.2 F3: the next cut waits until every member is heard (not approved)
+### A4.2 F3: the next cut waits until every member is heard (approved)
 
 A member reconnected after a cut can stay unheard by its peers for up to about 25 s (Docker
 drops the members' packets instead of closing their connections, and TCP retries only after
@@ -918,14 +929,18 @@ unheard, and only one of three members is heard: two members out, not one.
   linearizable read and all three name one leader, the tools' `cluster_before`), checked
   every second, at most 60 s. Not heard within 60 s: infrastructure failure (exit 1,
   repeated once, section 6). The first cut and F7 are unchanged.
-- **With A4.1,** the availability gate then applies to every F3 cut. **Without A4.2,** the
-  gate judges only cuts that began with every member heard; any other cut is INCONCLUSIVE
-  for that gate.
+- **How the gate treats a cut that began with a member not heard.** Such a cut is
+  INCONCLUSIVE for the availability gate, never PASS and never FAIL (two members may then
+  have been out, and losing a lease is then correct), and what happened in it is still
+  listed. So is a cut with no record of whether every member was heard. With A4.2 only F3's
+  first cut and F7's single cut can begin so: both are checked just before (F3 at the end of
+  the warm-up), and an INCONCLUSIVE gate makes the run INCONCLUSIVE (section 6), which is
+  repeated, never counted as a pass.
 - **Minutes:** at most 2 waits per F3 run, 0 to about 25 s each, 60 s at the limit:
   **+3 min** in normal cases, **+8 min** at the limit, over 2 seeds × 2 versions, in W3a and
   W4a.
 
-### A4.3 W1 split in two windows (not approved)
+### A4.3 W1 split in two windows (approved; minutes being corrected)
 
 Since knotrel PR 478 the layout-2 suite waits after each reconnected member until all three
 members hear each other. Measured: 13 suites (10 on 3.6.5, 3 on 3.5.21), 732 to 786 s,
@@ -938,10 +953,15 @@ median 749 s; the smoke of 26 December, 772 s. W1's work becomes about 3 × 12.5
 | W1b | L1: 3 × stall suite | both | 25 min |
 
 Together 80 min, as W1 now: the total does not change, and no window passes 80 min (A2.3).
-Without A4.3, W1 stays one window: its work still fits with about 25 to 27 min left instead of 41,
-and a repeated suite may move to the repetition time.
 
-### A4.4 Total
+**Correction (2026-12-26, after the approval).** L1 runs 3 repetitions **per etcd version**
+(section 4); W1's 80 min were 2 × (3 × 8 + 3 × 5) = 78 min. The figures above count one
+version only. Measured on 25 December, a stall suite also runs about 6 min, not 5: its four
+test parts take 325 to 335 s (41, 41, 51 and 201 s), plus the cluster starts. With the measured
+suites, L1 is 2 × (3 × 12.5 to 13.1 + 3 × 6) = 111 to 115 min, not 53. The minutes of W1a and W1b, and the total, wait for the maintainer's decision;
+reported to the coordinator on 2026-12-26.
+
+### A4.4 Total (as described with the question; see the correction of A4.3)
 
 | | Collection (section 7) | Margin to the 570 min cap |
 | --- | --- | --- |
