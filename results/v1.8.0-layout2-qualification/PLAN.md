@@ -1,6 +1,6 @@
 # v1.8.0 control-plane layout 2: qualification plan
 
-**Status: FROZEN, 2026-12-26** ([freeze record](FREEZE.json), [seeds](SEEDS.txt)): candidate
+**Status: FROZEN, 2026-12-26** ([freeze record](FREEZE.json), [seeds](SEEDS.txt), [addenda](FREEZE-ADDENDA.json)): candidate
 knotrel `d22e07a`, tools at knotrel-benchmarks `f04314a`. Drafted 2026-12-20 for
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
 approved as written by the maintainer on 2026-12-24 (section 10), then amended by
