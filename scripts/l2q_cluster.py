@@ -425,11 +425,15 @@ class Operator:
                                         f" (wanted {expect}): {done.stderr.strip()[-500:]}")
         return done.returncode, lines, done.stderr
 
-    def popen(self, *args: str) -> subprocess.Popen:
-        """Starts one command without waiting (F9, the L6 interruptions)."""
+    def popen(self, *args: str, endpoints: Optional[str] = None) -> subprocess.Popen:
+        """Starts one command without waiting (F9, the L6 interruptions); ``endpoints``
+        replaces the etcd endpoints (L6's answer hold)."""
+        env = dict(self.env)
+        if endpoints is not None:
+            env["KNOTREL_CLUSTER_ETCD_ENDPOINTS"] = endpoints
         argv = [str(self.binary), "cluster", *args]
-        self.ev.command(argv, self.env, note="operator (background)")
-        return subprocess.Popen(argv, env={"PATH": os.environ.get("PATH", ""), **self.env},
+        self.ev.command(argv, env, note="operator (background)")
+        return subprocess.Popen(argv, env={"PATH": os.environ.get("PATH", ""), **env},
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def key(self, name: str) -> Tuple[Path, str]:
