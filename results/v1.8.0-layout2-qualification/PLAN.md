@@ -921,7 +921,8 @@ every gate. F3 never cuts a member off its peers alone, the second case PR 478 f
   recovery wait of the whole cuts. The record names the leader when each peers-only cut
   began and each node's etcd member(s) when each cut began.
 - **Added gate, `availability` (F3 and F7), per cut of one member:** from the start of the
-  cut to 11.1 s after the reconnection (cut short where the next cut begins), it fails for
+  cut to 11.1 s after the reconnection (cut short where the next fault step, a leader move or
+  another cut, begins), it fails for
   any `lease_lost` audit event, any `/ready` answer other than 200 (asked every 0.25 s), any
   `503 graph_owner_unavailable` and any final failure in the load, except the calls below.
 - **Excused calls (the corrected rule, approved in the second step):** a call that got at

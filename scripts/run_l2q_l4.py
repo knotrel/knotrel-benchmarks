@@ -387,10 +387,17 @@ def availability_cuts(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """A4.1: the cuts of one member (``partition`` ``on`` or ``peers``) paired with the
     reconnection that follows, with what was recorded before each: ``heard_at_start`` from
     the A4.2 wait when the step had one, else from the probe ``HEARD_PROBE_LEAD_S`` before
-    it, else None. A cut never reconnected is closed at the end of the record."""
+    it, else None. A cut never reconnected is closed at the end of the record. After its
+    reconnection, a cut's tail ends where the next fault step starts (``t_until_ns``): a
+    leader move or another cut is not that cut's."""
     cuts: List[Dict[str, Any]] = []
     open_cut: Optional[Dict[str, Any]] = None
+    ended: Optional[Dict[str, Any]] = None
     for f in faults:
+        if ended is not None and "t_start_ns" in f:
+            # The next fault step (a leader move, another cut) ends the reconnected cut's tail.
+            ended["t_until_ns"] = f["t_start_ns"]
+            ended = None
         if f.get("action") != "partition":
             continue
         if f["state"] in ("on", "peers"):
@@ -405,7 +412,7 @@ def availability_cuts(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
             cuts.append(open_cut)
         elif f["state"] == "off" and open_cut is not None:
             open_cut["t_off_ns"] = f["t_end_ns"]
-            open_cut = None
+            ended, open_cut = open_cut, None
     return cuts
 
 

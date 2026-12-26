@@ -152,7 +152,8 @@ infrastructure failure (exit 1). F7 cuts once and does not wait.
 **The availability gate (A4.1), `availability` in `gates.json`, F3 and F7.** Each cut of one
 member (whole or peers only) is judged from the start of the cut to 11.1 s after the member is
 reconnected (a lease lost because of the cut is logged within the lease TTL times 1.1, plus one
-second). It fails for any of:
+second), cut short where the next fault step (a leader move or another cut) begins, so that each
+call belongs to one fault only. It fails for any of:
 
 - a `lease_lost` audit event in a node log;
 - a `/ready` answer other than 200 (the run asks every node every 0.25 s, `ready.jsonl`; no answer

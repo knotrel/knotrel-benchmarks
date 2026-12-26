@@ -579,8 +579,9 @@ def availability(cuts: Sequence[Dict[str, Any]], lease_lost: Sequence[Dict[str, 
                  limit_ns: int, tail_ns: int = AVAILABILITY_TAIL_NS) -> Verdict:
     """Amendment A4.1 (approved 2026-12-26, its exception corrected and approved the same
     day): while at most one etcd member is cut off, the nodes stay available. Judged per cut,
-    over ``[t_on_ns, t_off_ns + tail_ns]``, the tail cut short where the next cut begins (each
-    call or event then belongs to one cut only):
+    over ``[t_on_ns, t_off_ns + tail_ns]``, the tail cut short where the next cut begins, or
+    where the next fault step begins (``t_until_ns``, a leader move), so each call or event
+    belongs to one fault only:
 
     * ``cuts``: ``member``, ``kind`` (``whole`` or ``peers``), ``t_on_ns`` (the cut's hook
       started), ``t_off_ns`` (the reconnection returned), ``heard_at_start`` (every member
@@ -614,6 +615,9 @@ def availability(cuts: Sequence[Dict[str, Any]], lease_lost: Sequence[Dict[str, 
         if i + 1 < len(ordered):
             # The tail stops where the next cut begins: what follows is that cut's.
             end = min(end, ordered[i + 1]["t_on_ns"] - 1)
+        if cut.get("t_until_ns") is not None:
+            # ... or where the next fault step begins (a leader move): not this cut's either.
+            end = min(end, cut["t_until_ns"] - 1)
         inside = lambda t: start <= t <= end  # noqa: E731
         reasons: List[str] = []
         lost = [e for e in lease_lost if inside(e["t_ns"])]

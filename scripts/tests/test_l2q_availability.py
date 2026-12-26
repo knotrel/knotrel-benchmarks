@@ -193,6 +193,13 @@ class AvailabilityGate(unittest.TestCase):
         self.assertEqual([c["verdict"] for c in v["detail"]["cuts"]], ["PASS", "FAIL"])
         self.assertEqual(v["detail"]["cuts"][0]["window_ns"][1], 125 * S - 1)
 
+    def test_the_tail_stops_where_the_next_fault_step_begins(self):
+        # A leader move 10 s after the reconnection refuses one call: not the cut's.
+        v = judge(cuts=[cut(t_until_ns=130 * S)], calls=[call(130.1, 130.2, unavailable=1)])
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(v["detail"]["cuts"][0]["window_ns"][1], 130 * S - 1)
+        self.assertEqual(judge(calls=[call(130.1, 130.2, unavailable=1)])["verdict"], "FAIL")
+
     def test_a_node_without_ready_samples_is_inconclusive(self):
         ready = [r for r in ready_ok() if r["node"] != "n3"]
         self.assertEqual(judge(ready=ready)["verdict"], "INCONCLUSIVE")
@@ -309,6 +316,7 @@ class Cuts(unittest.TestCase):
              "t_end_ns": 81},
         ]
         cuts = l4.availability_cuts(faults)
+        self.assertEqual([c.get("t_until_ns") for c in cuts], [40, 80, None])
         self.assertEqual([(c["member"], c["kind"], c["t_on_ns"], c["t_cut_ns"], c["t_off_ns"],
                            c["heard_at_start"]) for c in cuts],
                          [(3, "whole", 10, 11, 31, True), (1, "peers", 50, 51, 71, True),
