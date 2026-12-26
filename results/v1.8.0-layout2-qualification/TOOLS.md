@@ -187,7 +187,7 @@ this change took the record before the cut and are kept as they are.
   `cut_in_order`: the move seen, the check right before the cut (`cut_probe`), the cut, then
   the `in_progress` record (above). The cut and every later step move by the time before the
   cut (`slip_s`). If nothing is seen within 30 s, the cut is made anyway. The catalog is read
-  every 0.25 s, as the approved text implies; a move is visible there for less time than it
+  every 0.25 s, as plan section 16 says; a move is visible there for less time than it
   lasts, so the first move or two can be missed.
 - **The smoke profile usually cannot show the overlap and does not count as a check of it.**
   It has 2 graph moves within about 0.8 s, shorter than the time from seeing a move to the cut,
