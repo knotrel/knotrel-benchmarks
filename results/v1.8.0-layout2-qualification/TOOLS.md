@@ -159,11 +159,25 @@ second). It fails for any of:
   counts as not 200);
 - a call of the load that got a `503 graph_owner_unavailable`, even one the probe then retried, or
   that ended with a final class other than `200`, `200 noop` or `503 graph_moving` (F7 moves a graph
-  and drains a node; G5 judges those answers).
+  and drains a node; G5 judges those answers), unless the call is excused.
 
-One exception: a write in flight when the cut began that ended with an unknown outcome, at most
-once per node, from a node connected to the cut member (the run records each node's member from its
-TCP connections when the cut begins, in `connections`). G1 already accounts for it.
+**Excused calls**, judged call by call: a call that got at most one `503 graph_owner_unavailable`
+and ended, with success or, for a write, with an unknown outcome, within the limit of the cut's
+start. The request log has no time for the refusal itself, only that it came before the call
+ended, so the call's end is held to the limit. Excused calls are listed in the verdict with
+their node, send time and wait. The limit is the sum of two options:
+`--etcd-request-timeout-s` (default 5.0, the candidate's `EtcdConfig::DEFAULT_REQUEST_TIMEOUT`)
+and `--availability-allowance-s` (default 1.0, a declared allowance). Both must be finite and
+above zero. Both and their sum are in `record.json`, `gates.json` and the verdict, with
+`conforming` false when either differs from its default; the qualification uses the defaults.
+The run also records each node's etcd member(s) from its TCP connections when each cut begins
+(`connections`), for the record only.
+
+**Graph reads, recorded and not judged.** In F3 and F7 one thread per node sends
+`GET /v1/graphs/{g}/stats` every 0.25 s, over the graphs in turn (the owner answers 200, the
+others 421; both locate the graph through the catalog), each allowed 10 s, and writes the send
+time, status and wait to `graph-reads.jsonl`. The `/ready` sampler and these reads use their own
+connections.
 
 A cut that began with a member not heard (or with no record of it) is INCONCLUSIVE for this gate,
 never PASS and never FAIL: two members may then have been out, and losing a lease is correct. What

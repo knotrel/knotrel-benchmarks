@@ -21,9 +21,9 @@ consistency contract.
   three-member etcd **3.5 and 3.6**, with fault injection, under client load, and
   through the upgrade from layout 1 written by v1.7.0.
 - Ten blocks, L0 to L9. Every gate is declared below before any collection.
-- About **9.0 h of collection** with amendment A1's scenario F10 and amendment A2's
-  scenario F11, cap **9.5 h** (unchanged), in **nine windows of at most 80 min** (A2.3,
-  with W1 split in two by A4.3),
+- About **9.7 h of collection** (582 min) with amendment A1's scenario F10, amendment A2's
+  scenario F11 and amendment A4, cap **10.5 h** (630 min, A4.4; 9.5 h before A4), in **nine
+  windows of at most 80 min** (A2.3, with W1 split in two by A4.3),
   on any days before the gate deadline of 2027-01-21 (section 7).
 - About **14 GB peak** extra disk, start threshold **30 GB free**, stop floor **15 GB**
   (section 8).
@@ -302,7 +302,8 @@ Estimates; sources in brackets.
 | **Collection** | | **about 9.0 h** (538 min) |
 
 Nine windows of at most 80 min: amendment A2's eight (A2.3; before A2: six windows of at
-most 90 min), with W1 split into W1a and W1b by amendment A4.3. **Cap: 9.5 h.** If the projected total passes the cap,
+most 90 min), with W1 split into W1a and W1b by amendment A4.3. **Cap: 10.5 h** (630 min,
+amendment A4.4; 9.5 h before it). With A4 the collection is about 582 min (A4.4). If the projected total passes the cap,
 collection stops and the maintainer decides. Windows yield to the benchmark campaign's
 scheduled windows (knotrel-benchmarks#15) through the host lock.
 
@@ -881,20 +882,30 @@ request, and the maintainer may change any of them before the freeze.
 
 ## 15. Amendment A4 (2026-12-26)
 
-**Status: approved by the maintainer on 2026-12-26**, all three changes. Question asked by
-the coordinator: "Approvi le tre modifiche al piano di prova della 1.8.0: il guasto in più
-con la regola di disponibilità, l'attesa tra un guasto e l'altro e la prima finestra divisa
-in due?" ("Do you approve the three changes to the 1.8.0 test plan: the extra fault with the
-availability rule, the wait between one fault and the next, and the first window split in
-two?"). Answer: "approv", a yes to all three. What the coordinator described with it: A4.1,
-about 6 min; A4.2, about 3 min, 8 at most; A4.3, W1a 55 min and W1b 25 min, so nine windows
-and the same total; 547 to 552 min of 570 overall. The approval does not cover the freeze
-or any collection window.
+**Status: approved by the maintainer on 2026-12-26**, in two steps.
 
-Proposed after the development runs of 25 and 26 December and the smoke of 26 December.
-Times are estimates from development runs, with their source; none is a result. **A4.3's
-minutes are being corrected** (below): the figures described with the question counted the
-L1 suites of one etcd version only.
+1. **First question**, asked by the coordinator: "Approvi le tre modifiche al piano di prova
+   della 1.8.0: il guasto in più con la regola di disponibilità, l'attesa tra un guasto e
+   l'altro e la prima finestra divisa in due?" ("Do you approve the three changes to the
+   1.8.0 test plan: the extra fault with the availability rule, the wait between one fault
+   and the next, and the first window split in two?"). Answer: "approv", a yes to all three.
+   Described with it: A4.1 about 6 min; A4.2 about 3 min, 8 at most; A4.3 W1a 55 and W1b
+   25 min, the same total; 547 to 552 min of 570. That description of A4.3 counted the L1
+   suites of one etcd version only, so A4.3's approval was not used (A4.3 below).
+2. **Second question**, after the first development run of A4.1 failed the gate as first
+   written (A4.1 below): "Approvi la regola di disponibilità corretta e i nuovi tempi delle
+   finestre, con il limite totale a 10 ore e mezza?" ("Do you approve the corrected
+   availability rule and the new window times, with the total cap at ten and a half
+   hours?"). Answer: "ok, ma i 6 secondi sembrano arbitrari. se lo sono, andrebbe reso
+   configurabile con un default." ("ok, but the 6 seconds look arbitrary. If they are, they
+   should be made configurable with a default."). Described with it: a request already in
+   flight may get one "retry later" within 6 s of the cut's start and must then succeed, or
+   for a write end with an unknown outcome; anything else fails; the first run stays
+   recorded as failed. W1a 65 and W1b 65 min, W2 55 min, cap 630 min. The 6 s is built from
+   two declared parts, each a tool option with a default (A4.1).
+
+Neither approval covers the freeze or any collection window. Times are estimates from
+development runs, with their source; none is a result.
 
 ### A4.1 F3 and F7: a member that stops answering (approved)
 
@@ -907,16 +918,45 @@ every gate. F3 never cuts a member off its peers alone, the second case PR 478 f
 - **Added step (F3, in the same run, after the three whole cuts):** e1 cut off its peers
   only for 20 s (`partition.sh 1 peers`), twice: while e1 leads (`leader-move.sh 1` first),
   then while it follows (the leadership moved away first). Each cut is followed by the
-  recovery wait of the whole cuts. `faults.json` records which member led and which member
-  each node was connected to when each cut began.
-- **Added gate (F3 and F7, while at most one member is cut off):** no `lease_lost` audit
-  event; `/ready` stays 200 on every node; no `503 graph_owner_unavailable` and no final
-  failure in the load. A request in flight on the cut member may end once with an unknown
-  outcome, which G1 already handles.
+  recovery wait of the whole cuts. The record names the leader when each peers-only cut
+  began and each node's etcd member(s) when each cut began.
+- **Added gate, `availability` (F3 and F7), per cut of one member:** from the start of the
+  cut to 11.1 s after the reconnection (cut short where the next cut begins), it fails for
+  any `lease_lost` audit event, any `/ready` answer other than 200 (asked every 0.25 s), any
+  `503 graph_owner_unavailable` and any final failure in the load, except the calls below.
+- **Excused calls (the corrected rule, approved in the second step):** a call that got at
+  most one `503 graph_owner_unavailable` and then ended with success, or for a write with an
+  unknown outcome (G1 handles those), **within the limit of the cut's start**. The limit
+  counts from the cut's start, not from the call's own send. Excused calls are listed in the
+  verdict by cut, node, send time and wait. Why: a request whose etcd read uses the
+  connection to the silent member waits for the etcd request timeout and is then refused with
+  this "retry later" answer, which applied nothing; the deployment guide documents both.
+- **The limit, and where its parts come from.** The limit is the sum of two driver options,
+  never one written number. `--etcd-request-timeout-s`, default **5.0**: the candidate's
+  etcd request timeout, `EtcdConfig::DEFAULT_REQUEST_TIMEOUT` in
+  `crates/knotrel-cluster/src/etcd/mod.rs` (5 s at `0cac122`, read from the source as for
+  A2.2); the server always uses it, no setting changes it, and the only override in the
+  server's code is in a test. `--availability-allowance-s`, default **1.0**: a declared
+  allowance, as in A2.2, for the client's retry and the time to read the answer. Both, and
+  their sum, are recorded in `record.json` and in the verdict. Zero, negative or non-finite
+  values are refused. **The qualification runs with the defaults:** a run with other values
+  is recorded as non-conforming, so the limit cannot be tuned to a result.
+- **Recorded, not judged:** in F3 and F7 each node also gets one graph read every 0.25 s
+  (`GET /v1/graphs/{g}/stats` over the graphs in turn, allowed 10 s), with its wait, in
+  `graph-reads.jsonl`. It shows how long requests sent during a cut wait; no gate judges it,
+  and it is shown with the freeze request.
+- **First development run (26 December, `0cac122`, F3 smoke, etcd 3.6.5, seed 1801):** FAIL
+  under the gate as first written, which allowed no 503. In the cut of e1, the member all
+  three nodes used, one call per node in flight sent 0.1 s into the cut got one 503 after
+  5.1 s, and its retry answered 200. In the peers-only cut while e1 led, one read got the
+  same answer after 1.45 s, when e2 won the election and etcd answered "leader changed". No
+  lease was lost, `/ready` stayed 200, and no call failed in the end. That FAIL stays on
+  record. Judged again from the kept files under the corrected rule: PASS, four calls
+  excused.
 - **Minutes:** about 1.5 min per F3 run (two cuts of 20 s and their recovery); 2 seeds × 2
-  etcd versions = **+6 min**, in W3a and W4a (each 55 → 58 min).
-- **Tools:** `run_l2q_l4.py` gains the two steps and the gate (TOOLS.md, "F3 and F7").
-  `Etcd.stop()` already removed the `<id>-peer` network before this amendment.
+  etcd versions = **+6 min**, in W3a and W4a.
+- **Tools:** `run_l2q_l4.py` and `l2q_oracle.py` (TOOLS.md, "F3 and F7"). `Etcd.stop()`
+  already removed the `<id>-peer` network before this amendment.
 
 ### A4.2 F3: the next cut waits until every member is heard (approved)
 
@@ -925,10 +965,11 @@ drops the members' packets instead of closing their connections, and TCP retries
 its backoff). The next cut, 10 s later, can then begin while the previous member is still
 unheard, and only one of three members is heard: two members out, not one.
 
-- **Change:** each later cut of F3 starts only once every member is heard (each answers a
-  linearizable read and all three name one leader, the tools' `cluster_before`), checked
-  every second, at most 60 s. Not heard within 60 s: infrastructure failure (exit 1,
-  repeated once, section 6). The first cut and F7 are unchanged.
+- **Change:** each later cut of F3, and the leader move before each peers-only cut, starts
+  only once every member is heard (each answers a linearizable read and all three name one
+  leader, the tools' `cluster_before`), checked every second, at most 60 s. Not heard within
+  60 s: infrastructure failure (exit 1, repeated once, section 6). The first cut and F7 are
+  unchanged.
 - **How the gate treats a cut that began with a member not heard.** Such a cut is
   INCONCLUSIVE for the availability gate, never PASS and never FAIL (two members may then
   have been out, and losing a lease is then correct), and what happened in it is still
@@ -940,39 +981,49 @@ unheard, and only one of three members is heard: two members out, not one.
   **+3 min** in normal cases, **+8 min** at the limit, over 2 seeds × 2 versions, in W3a and
   W4a.
 
-### A4.3 W1 split in two windows (approved; minutes being corrected)
+### A4.3 W1 split in two windows, one per etcd version (approved)
 
-Since knotrel PR 478 the layout-2 suite waits after each reconnected member until all three
-members hear each other. Measured: 13 suites (10 on 3.6.5, 3 on 3.5.21), 732 to 786 s,
-median 749 s; the smoke of 26 December, 772 s. W1's work becomes about 3 × 12.5 + 3 × 5 =
-53 min (planned 39).
+L1 runs 3 repetitions of each suite **per etcd version** (section 4). Since knotrel PR 478
+the layout-2 suite waits after each reconnected member until all three members hear each
+other. Measured: 13 layout-2 suites (10 on 3.6.5, 3 on 3.5.21), 732 to 786 s, median 749 s;
+the smoke of 26 December, 772 s. A stall suite runs four test parts of 325 to 335 s in all
+(41, 41, 51 and 201 s, four runs on 25 December), plus the cluster starts: about 6 min, not
+the 5 planned. Per version: 3 × 12.5 to 13.1 + 3 × 6 = 55.5 to 57.3 min; both versions 111
+to 115 min against W1's 80.
 
 | Window | Content | etcd | Time |
 | --- | --- | --- | --- |
-| W1a | L1: 3 × layout-2 suite | both | 55 min |
-| W1b | L1: 3 × stall suite | both | 25 min |
+| W1a | L1: 3 × layout-2 suite + 3 × stall suite | 3.6.5 | 65 min |
+| W1b | L1: 3 × layout-2 suite + 3 × stall suite | 3.5.21 | 65 min |
 
-Together 80 min, as W1 now: the total does not change, and no window passes 80 min (A2.3).
+Commands, as in section 4 with `<tag>` the window's version:
 
-**Correction (2026-12-26, after the approval).** L1 runs 3 repetitions **per etcd version**
-(section 4); W1's 80 min were 2 × (3 × 8 + 3 × 5) = 78 min. The figures above count one
-version only. Measured on 25 December, a stall suite also runs about 6 min, not 5: its four
-test parts take 325 to 335 s (41, 41, 51 and 201 s), plus the cluster starts. With the measured
-suites, L1 is 2 × (3 × 12.5 to 13.1 + 3 × 6) = 111 to 115 min, not 53. The minutes of W1a and W1b, and the total, wait for the maintainer's decision;
-reported to the coordinator on 2026-12-26.
+```bash
+bash scripts/etcd-layout2-check.sh "$EV/L1/<tag>/run<i>" <tag> 24940    # i = 1, 2, 3
+bash scripts/etcd-stall-check.sh   "$EV/L1/<tag>/stall<i>" <tag> 23940  # i = 1, 2, 3
+```
 
-### A4.4 Total (as described with the question; see the correction of A4.3)
+The first approval's description of A4.3 (W1a 55 min of layout-2 suites, W1b 25 min of
+stall suites, both versions, the same total) counted one version only; it was not used.
 
-| | Collection (section 7) | Margin to the 570 min cap |
+### A4.4 Windows and total (approved in the second step)
+
+| Window | Before A4 | With A4 |
 | --- | --- | --- |
-| Today (A1 to A3) | 538 min | 32 min |
-| With A4.1 | 544 min | 26 min |
-| With A4.1 and A4.2 | 547 to 552 min | 23 to 18 min |
-| A4.3 alone | 538 min | 32 min |
+| W1 / W1a + W1b | 80 min | 65 + 65 min |
+| W2 | 70 min | 55 min |
+| W3a, W4a | 55 min each | about 60 min each (A4.1 +3, A4.2 +1.5, at most +4) |
+| Collection (section 7) | 538 min | **582 min**, 587 at A4.2's limit |
+| Cap | 570 min | **630 min** (10.5 h) |
 
-W2 is unchanged. Development runs of 26 December: L2, the 55 batches of 2,000 seeds,
-3 at a time, 997 s; L3, 1,000 traces on etcd 3.6.5, 912 s, cluster start included (just
-over the 15 min estimate of section 7; 104 traces took 95 s on 3.6.5 and 97 s on 3.5.21).
-Together about 47 min for L2 and both replays, within W2's 70 min. Section 7's L2 figure
-("W1: 36 min") does not say how many batches ran at a time; W2 runs L2 3 at a time, as
-measured here (the ADR 0051 gate of 24 December ran 4 at a time: 61 batches in 19 min).
+So 538 + 50 (W1) − 15 (W2) + 6 (A4.1) + 3 (A4.2) = 582 min, and 587 with A4.2's 8 min,
+leaving 48 to 43 min for repetitions. Nine windows, none over 80 min.
+
+**W2 from 70 to 55 min.** Development runs of 26 December on `d982ece`: L2, the 55 batches
+of 2,000 seeds, 3 at a time, 997 s (16.6 min, the test binary built before); L3, 1,000
+traces on etcd 3.6.5, 912 s (15.2 min, the replay alone; the cluster start comes on top),
+just over section 7's 15 min. L3 on 3.5.21 was not run at 1,000 traces: 104 traces took 97 s
+on 3.5.21 and 95 s on 3.6.5, so about 15.5 min. Together about 47.3 min, plus two cluster
+starts. Section 7's L2 figure ("W1: 36 min") does not say how many batches ran at a time;
+W2 runs L2 3 at a time, as measured (the ADR 0051 gate of 24 December ran 4 at a time: 61
+batches in 19 min).
