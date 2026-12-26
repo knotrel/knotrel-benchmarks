@@ -1,0 +1,165 @@
+{
+ "campaign": "v1.8.0-layout2-qualification",
+ "issue": "https://github.com/knotrel/knotrel/issues/409",
+ "frozen_utc": "2026-12-26T14:44:07Z",
+ "frozen_epoch": 1798296247,
+ "approval": {
+  "date": "2026-12-26",
+  "by": "the maintainer, relayed verbatim by the coordinator session \"Knotrel next release\"",
+  "question": "Approvi il blocco della versione `d22e07a` di Knotrel e degli strumenti `f04314a` per la qualifica della 1.8.0, con le scelte della tabella?",
+  "answer": "Approve tutto",
+  "covers": "the freeze of the candidate and the tools, with the choices of the table below; no collection window: each window needs its own go-ahead",
+  "choices_in_the_table": [
+   "D1: two seeds per fault scenario and etcd version",
+   "D2: the upgrade starts only from data written by v1.7.0",
+   "D3: an unexpected status code (G5) blocks layout 2 until the maintainer decides, even with no data lost",
+   "D4: a campaign page of its own",
+   "A1.3: missing evidence gives INCONCLUSIVE, never PASS",
+   "A2: F11-D limits, 6.2 s to abort and 6.0 s to accept writes again",
+   "L7: 41 and 84 nodes registered (provisioned) without starting them all",
+   "L8: the guide's examples run as written except names, paths and keys",
+   "the record-only graph-read sampler of F3 and F7 is recorded, not judged",
+   "L6: six interruption points, without the optional abort interruption",
+   "binaries identified by their SHA-256 and kept; third parties compare the code sections"
+  ],
+  "also_told": [
+   "the rehearsal left out the L1 stall suite and had a 25-minute limit instead of 20",
+   "four formal F7 runs (seeds 1801 and 1802 on both etcd versions), one repetition each; a second miss of the overlap leaves the qualification incomplete",
+   "30 GB free is the minimum at the start of each window",
+   "nine windows of 55 to 80 minutes, each with its own go-ahead, and a reboot before the first"
+  ],
+  "part_of_the_frozen_plan_not_named_one_by_one_in_the_question": [
+   "the detailed A1.3 readings of the gates (plan section 11.A1.3)",
+   "the L7 refusals and the retired and revoked keys (plan section 14)",
+   "the L9 thresholds (swap growth above 100 MB, other campaign processes or containers)",
+   "the exact form of F7's overlap check, faults applied (plan section 16, A5.1)",
+   "what knotrel PR 478 changed in the suites L1 runs",
+   "the cluster-probe pin at knotrel d982ece"
+  ]
+ },
+ "candidate": {
+  "repository": "knotrel/knotrel",
+  "commit": "d22e07ab7535045ced8f9d5d40637b424e0d26c5",
+  "tree": "9427028539da34293d4bed87a9216b4edec2b643",
+  "clean_checkout": true,
+  "cargo_lock_sha256": "94e77a3fae004077671fb4f8621ae6c316942744c5377a05dfdedb36db83da2e",
+  "ci_on_main": "42 check runs, all success (read 2026-12-26 at the freeze)",
+  "crate_version_at_commit": "1.7.0 (the 1.8.0 version bump is a later release step)"
+ },
+ "tools": {
+  "repository": "knotrel/knotrel-benchmarks",
+  "commit": "f04314a468bf2be25518af73ff9ab614dfd20845",
+  "plan": "results/v1.8.0-layout2-qualification/PLAN.md at that commit (amendments A1 to A5)",
+  "cluster_probe_pin": "d982ece917e86ee2943d262560172b87f52967c7",
+  "cluster_probe_cargo_lock_sha256": "b86d2c5fc63338f3312e0b9372f4534895975d480960ee0367c18fe5fd774837",
+  "python": "Python 3.12.10"
+ },
+ "upgrade_source": {
+  "version": "v1.7.0",
+  "commit": "cc2883c71f28af699dd45ea18f1ef30774f205d4",
+  "built_from_source": true
+ },
+ "toolchain": {
+  "rustc": [
+   "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+   "binary: rustc",
+   "commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a",
+   "commit-date: 2026-11-09",
+   "host: aarch64-apple-darwin",
+   "release: 1.100.0",
+   "LLVM version: 23.1.5"
+  ],
+  "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+  "target": "aarch64-apple-darwin"
+ },
+ "build": {
+  "environment": {
+   "CARGO_INCREMENTAL": "0",
+   "CARGO_PROFILE_DEV_DEBUG": "0",
+   "CARGO_BUILD_JOBS": "3"
+  },
+  "commands": {
+   "knotrel-server": "cargo build --release --locked -p knotrel-server",
+   "L1 test binaries": [
+    "cargo test -p knotrel-cluster --locked --lib --no-run",
+    "cargo test -p knotrel-cluster --locked --test etcd_stall --no-run",
+    "cargo test -p knotrel-server --locked --features test-support --lib --no-run"
+   ],
+   "v1.7.0 knotrel-server": "cargo build --release --locked -p knotrel-server (at cc2883c)",
+   "cluster-probe": "cargo build --release --locked (tools/cluster-probe at the pin)"
+  },
+  "built_utc": {
+   "knotrel-server and L1 test binaries": "2026-12-26, from a clean checkout of the candidate, one build at a time",
+   "v1.7.0 and cluster-probe": "2026-12-26, for the rehearsal on 0cac122; unchanged since (same pin and Cargo.lock)"
+  },
+  "build_records": "409-l2q-development-scratch-2026-12-25-part24 (candidate: logs with every Compiling line, provenance, times) and part15 (v1.7.0, cluster-probe)",
+  "not_built_yet": "L2's test binary (cargo test -p knotrel-cluster --lib --all-features --locked --no-run, with CARGO_PROFILE_TEST_DEBUG=0): a different feature set from L1's, needed by W2; its SHA-256 is added to this record before W2"
+ },
+ "binaries": {
+  "knotrel-server": "62146e0983421b97bfd763f929b5ce259214fac68e5911617a6fe37b3c396860",
+  "knotrel-server-v1.7.0": "abb1707388a308434182a719d9a53da5f73d620ab0b0f12c948c1ee41d4f85e9",
+  "cluster-probe": "331fc54c4daebed3f7f211f9a5e0879cd4950e10456899f4a7475e6bd19b9cdb",
+  "test: knotrel-cluster lib": "f625c7f1597b1820a4acde4fa886c551461de778e0788544515edd6e6ec1fb09",
+  "test: knotrel-cluster etcd_stall": "0d785f75a85f001b5cab8cfe050929d19cda42664e96a7d22cdec979808964e2",
+  "test: knotrel-server lib (test-support)": "ae776be0b83ee5b9ba160dc735b2e6b8b8f34503d2fb87b2ab8755abc8ae5e25",
+  "kept": "evidence/v1.8.0-layout2-qualification/frozen/ (with SHA256SUMS) and the evidence parts above",
+  "identity": "identified by SHA-256: a rebuild of the same commit differs in the build time mimalloc writes into its banner and in the Mach-O UUID (19 bytes); third parties compare the code and data sections"
+ },
+ "etcd_images": {
+  "gcr.io/etcd-development/etcd:v3.5.21": "sha256:fd158fbe55240e252947bbd2e8dddc217997ff43978071fac2bd202b6ad15c03",
+  "gcr.io/etcd-development/etcd:v3.6.5": "sha256:042ef9c02799eb9303abf1aa99b09f09d94b8ee3ba0c2dd3f42dc4e1d3dce534"
+ },
+ "host": {
+  "model": "Mac15,12",
+  "cpu": "Apple M3",
+  "cores": 8,
+  "memory_bytes": 17179869184,
+  "macos": "26.5.2",
+  "macos_build": "25F84",
+  "docker_engine": "29.1.2",
+  "docker_desktop": "4.54.0",
+  "free_disk_gb_at_freeze": 30
+ },
+ "seeds": {
+  "L4": "1801 and 1802 for every scenario (F1-F11-D) and etcd version (v3.5.21, v3.6.5)",
+  "L6": {
+   "run before the switch": [
+    6101,
+    6102
+   ],
+   "prepare": 6103,
+   "run after the switch": 6104,
+   "rollback": 6105,
+   "finalize": 6106,
+   "rule": "plan section 14: try n > 1 uses s * 10 + n - 1; prepare on the abort path, rollback on the rollback path, the others on the finalize path; single-step commands are killed at their first write"
+  },
+  "L2": "the W1 sweep's fixed seed ranges (8 classes x 10,000 in batches of 2,000, 5 interleaved classes x 2,000, KeyCompromise confirmed/lost/partial)",
+  "L3": "KNOTREL_TEST_L2_REPLAY_SEEDS=125 per class (1,000 traces)"
+ },
+ "rehearsal": {
+  "on": "d22e07a, tools f04314a, 2026-12-26 15:02:46 to 15:22:55 (20 min 9 s; limit 25 min)",
+  "result": "L1 layout-2 suite on v3.6.5 PASS (42 + 17 tests, 798 s); L4 F8 seed 14 PASS G1-G7 (249 s); L6 run before the switch, 1,000 graphs, seed 9101, PASS first try (159 s); L9 before and after conforming; no swap-out; no container left",
+  "deviations": [
+   "the L1 stall suite left out (it ran on the same product code that day)",
+   "limit 25 minutes instead of the plan's 20 (approved 2026-12-26)"
+  ],
+  "evidence": "409-l2q-development-scratch-2026-12-25-part25"
+ },
+ "windows": {
+  "W1a": "L1 v3.6.5, 65 min",
+  "W1b": "L1 v3.5.21, 65 min",
+  "W2": "L2 and L3, 55 min",
+  "W3a": "L4 F1-F5, F10 on v3.6.5, 60 min",
+  "W3b": "L4 F6-F9, F11-S, F11-D on v3.6.5, 60 min",
+  "W4a": "as W3a on v3.5.21, 60 min",
+  "W4b": "as W3b on v3.5.21, 60 min",
+  "W5": "L6, 80 min",
+  "W6": "L5 both versions, L7, L8, 75 min",
+  "rules": "each window needs its own go-ahead; a reboot before W1a; 30 GB free at each start, stop floor 15 GB; collection about 582 min, cap 630 min",
+  "run_sheet": "evidence/v1.8.0-layout2-qualification/run/window.sh (check | run <W>)"
+ },
+ "notes": [
+  "TOOLS.md's example table for L6 pairs the seeds with other cases (prepare 6101 on the finalize path) than the freeze request; plan section 14 names the freeze request, so the seeds above govern. TOOLS.md is not changed, so that the frozen tools commit stays f04314a.",
+  "The freeze request's W5 paragraph described the last-write hold for prepare, rollback and finalize; plan section 14 kills single-step commands at their first write, and the last-write kill is a development option. The run sheet follows the plan."
+ ]
+}

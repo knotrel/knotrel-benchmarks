@@ -1,13 +1,14 @@
 # v1.8.0 control-plane layout 2: qualification plan
 
-**Status: APPROVED, 2026-12-24, not frozen.** Drafted 2026-12-20 for
+**Status: FROZEN, 2026-12-26** ([freeze record](FREEZE.json), [seeds](SEEDS.txt)): candidate
+knotrel `d22e07a`, tools at knotrel-benchmarks `f04314a`. Drafted 2026-12-20 for
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
 approved as written by the maintainer on 2026-12-24 (section 10), then amended by
 amendment A1 of 2026-12-24 (section 11), amendment A2 of 2026-12-24 (section 12) and
 amendment A3 of 2026-12-25 (section 13), amendment A4 of 2026-12-26 (section 15) and
 amendment A5 of 2026-12-26 (section 16).
-Nothing has been collected. The smoke, the freeze and each collection window still need their own
-go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
+The maintainer approved the freeze on 2026-12-26. Nothing has been collected: each collection
+window still needs its own go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
 labelled with its source; none is a result.
 
 This is a **correctness qualification** of control-plane layout 2 on real etcd. It has
@@ -333,7 +334,8 @@ Start threshold **30 GB free** on the volume, stop floor **15 GB**. Free today:
 3. A smoke of at most 20 minutes under the host lock: L1 once on 3.6.5, one L4 scenario,
    one L6 path, to calibrate the time budget. Not evidence.
 4. Freeze: candidate commit after the last layout-2 change, freeze record committed
-   here, seeds published.
+   here, seeds published. Done on 2026-12-26 with the maintainer's approval:
+   [FREEZE.json](FREEZE.json) and [SEEDS.txt](SEEDS.txt).
 5. Windows W1a, W1b and W2–W6, then the report and the campaign page.
 
 ## 10. Approval and open choices
