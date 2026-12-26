@@ -359,7 +359,7 @@ python3 scripts/run_l2q_l8.py --server-bin ../knotrel/target/release/knotrel-ser
 ```
 
 Runs every `bash` example of `docs/cluster-operations.md` at the candidate (24 blocks at knotrel
-3702c59), as written, with `knotrel-server` resolving to the binary under test and only the
+d982ece, unchanged since 3702c59), as written, with `knotrel-server` resolving to the binary under test and only the
 substitutions of the tool's table (`substitutions.json` records them with their values). The
 guide's key ids and graph ids are replaced by the run's, so the lines that show them are compared
 exactly; a comma-separated list is compared as a set. Each procedure has a fresh cluster; the
