@@ -276,6 +276,27 @@ class F3Schedule(unittest.TestCase):
         self.assertEqual(l4.AVAILABILITY_SCENARIOS, ("F3", "F7"))
 
 
+class Connections(unittest.TestCase):
+    def test_each_running_node_gets_the_member_of_its_connections(self):
+        class Node:
+            def __init__(self, name, pid):
+                self.name, self.pid = name, pid  # ``pid`` is a property of h.Node
+
+        obs = l4.Observation.__new__(l4.Observation)
+        obs.etcd = mock.Mock(vars={"KNOTREL_TEST_L2_ENDPOINTS":
+                                   "https://127.0.0.1:1,https://127.0.0.1:2,https://127.0.0.1:3"})
+        nodes = [Node("n1", 11), Node("n2", 12), Node("n3", 13)]
+        outputs = {"11": "n127.0.0.1:9->127.0.0.1:2\n", "12": "",
+                   "13": "n127.0.0.1:9->127.0.0.1:1\nn127.0.0.1:8->127.0.0.1:3\n"}
+
+        def run(argv, **_):
+            return mock.Mock(stdout=outputs[argv[argv.index("-p") + 1]])
+
+        with mock.patch.object(obs, "running", return_value=nodes), \
+                mock.patch.object(l4.subprocess, "run", side_effect=run):
+            self.assertEqual(obs.connections(), {"n1": "e2", "n2": None, "n3": "e1,e3"})
+
+
 class FakeEtcd:
     def __init__(self, answers):
         self.answers = list(answers)

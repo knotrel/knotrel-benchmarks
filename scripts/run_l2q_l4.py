@@ -774,7 +774,7 @@ class Observation:
         endpoints = self.etcd.vars["KNOTREL_TEST_L2_ENDPOINTS"].split(",")
         out: Dict[str, Optional[str]] = {}
         for node in self.running():
-            done = subprocess.run(["lsof", "-nP", "-a", "-p", str(node.pid()), "-iTCP",
+            done = subprocess.run(["lsof", "-nP", "-a", "-p", str(node.pid), "-iTCP",
                                    "-sTCP:ESTABLISHED", "-Fn"],
                                   capture_output=True, text=True, timeout=10)
             members = members_from_lsof(done.stdout, endpoints)
