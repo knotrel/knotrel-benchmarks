@@ -4,6 +4,7 @@ cuts and its wait until every member is heard (A4.2), and the availability gate 
 
 import random
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -31,15 +32,18 @@ def ready_ok(start=99, end=135):
     return [{"t_ns": t * S, "node": n, "status": 200} for t in range(start, end) for n in NODES]
 
 
-def call(start_s, end_s, cls="200", node="n1", graph="g1", unavailable=0):
+LIMIT = 6 * S  # 5 s etcd request timeout + 1 s allowance, the defaults
+
+
+def call(start_s, end_s, cls="200", node="n1", graph="g1", unavailable=0, kind="read"):
     return {"t_start_ns": int(start_s * S), "t_end_ns": int(end_s * S), "class": cls,
-            "node": node, "graph": graph, "unavailable": unavailable}
+            "node": node, "graph": graph, "unavailable": unavailable, "kind": kind}
 
 
-def judge(cuts=None, lost=(), ready=None, calls=(), unknown=()):
+def judge(cuts=None, lost=(), ready=None, calls=(), unknown=(), limit=LIMIT):
     return o.availability([cut()] if cuts is None else cuts, list(lost),
                           ready_ok() if ready is None else ready, list(calls), list(unknown),
-                          NODES)
+                          NODES, limit_ns=limit)
 
 
 class AvailabilityGate(unittest.TestCase):
@@ -70,15 +74,47 @@ class AvailabilityGate(unittest.TestCase):
         ready = ready_ok() + [{"t_ns": 110 * S, "node": "n3", "status": 0}]
         self.assertEqual(judge(ready=ready)["verdict"], "FAIL")
 
-    def test_a_retried_503_graph_owner_unavailable_fails(self):
-        # The call ended 200 after the probe retried a 503 graph_owner_unavailable.
-        v = judge(calls=[call(105, 106, unavailable=1)])
+    def test_one_retry_later_then_success_within_the_limit_is_excused(self):
+        # The recorded case: sent 0.1 s into the cut, one refusal, 200 after 5.1 s.
+        v = judge(calls=[call(100.101, 105.209, unavailable=1, node="n2")])
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertEqual(v["detail"]["cuts"][0]["excused"],
+                         [{"node": "n2", "kind": "read", "graph": "g1", "class": "200",
+                           "refusals": 1, "sent_s": 0.101, "wait_s": 5.108}])
+
+    def test_excused_per_call_not_per_node(self):
+        calls = [call(100.1, 105.2, unavailable=1, node="n2", graph=f"g{i}") for i in range(5)]
+        self.assertEqual(len(judge(calls=calls)["detail"]["cuts"][0]["excused"]), 5)
+        self.assertEqual(judge(calls=calls)["verdict"], "PASS")
+
+    def test_two_refusals_fail(self):
+        v = judge(calls=[call(100.1, 105.2, unavailable=2)])
         self.assertEqual(v["verdict"], "FAIL")
         self.assertIn("503 graph_owner_unavailable", v["detail"]["cuts"][0]["reasons"][0])
 
+    def test_a_refusal_ending_after_the_limit_fails(self):
+        self.assertEqual(judge(calls=[call(100.5, 106.2, unavailable=1)])["verdict"], "FAIL")
+
+    def test_the_limit_counts_from_the_cut_not_from_the_call(self):
+        # Sent 3 s into the cut, its own wait 4 s (under 5 s), but it ends 7 s after the start.
+        self.assertEqual(judge(calls=[call(103, 107, unavailable=1)])["verdict"], "FAIL")
+
+    def test_the_limit_is_what_the_caller_gives(self):
+        c = call(100.5, 106.2, unavailable=1)
+        self.assertEqual(judge(calls=[c], limit=7 * S)["verdict"], "PASS")
+
+    def test_a_retried_503_long_after_the_cut_fails(self):
+        v = judge(calls=[call(115, 116, unavailable=1)])
+        self.assertEqual(v["verdict"], "FAIL")
+
     def test_a_final_503_graph_owner_unavailable_fails(self):
-        self.assertEqual(judge(calls=[call(105, 106, cls="503 graph_owner_unavailable")])
+        self.assertEqual(judge(calls=[call(100.1, 101, cls="503 graph_owner_unavailable")])
                          ["verdict"], "FAIL")
+
+    def test_a_refusal_then_a_final_failure_fails(self):
+        v = judge(calls=[call(100.1, 102, cls="500 internal", unavailable=1)])
+        self.assertEqual(v["verdict"], "FAIL")
+        self.assertEqual(len(v["detail"]["cuts"][0]["failed"]), 1)
 
     def test_a_final_failure_fails(self):
         for cls in ("transport timeout", "500 internal", "503 cluster_unavailable",
@@ -99,38 +135,33 @@ class AvailabilityGate(unittest.TestCase):
         self.assertEqual(judge(calls=[call(105, 106, cls="503 graph_moving")])["verdict"],
                          "PASS")
 
-    def test_one_unknown_outcome_in_flight_on_the_cut_member_is_allowed(self):
-        c = call(100.1, 106, cls="transport timeout", node="n2")
+    def test_a_write_with_an_unknown_outcome_within_the_limit_is_excused(self):
+        c = call(100.1, 105.3, cls="transport timeout", node="n2", kind="write")
         v = judge(calls=[c], unknown=[{"graph": "g1", "t_send_ns": c["t_start_ns"]}])
         self.assertEqual(v["verdict"], "PASS")
-        self.assertEqual(v["detail"]["cuts"][0]["unknown_allowed"], {"n2": 1})
+        self.assertEqual(v["detail"]["cuts"][0]["excused"][0]["class"], "transport timeout")
 
-    def test_a_second_unknown_outcome_on_the_same_node_fails(self):
-        a = call(100.1, 106, cls="transport timeout", node="n2")
-        b = call(100.2, 107, cls="transport timeout", node="n2", graph="g2")
-        unknown = [{"graph": "g1", "t_send_ns": a["t_start_ns"]},
-                   {"graph": "g2", "t_send_ns": b["t_start_ns"]}]
-        self.assertEqual(judge(calls=[a, b], unknown=unknown)["verdict"], "FAIL")
+    def test_a_write_with_a_refusal_and_then_an_unknown_outcome_is_excused(self):
+        c = call(100.1, 105.3, cls="transport timeout", kind="write", unavailable=1)
+        v = judge(calls=[c], unknown=[{"graph": "g1", "t_send_ns": c["t_start_ns"]}])
+        self.assertEqual(v["verdict"], "PASS")
 
-    def test_an_unknown_outcome_sent_after_the_cut_fails(self):
-        c = call(103, 106, cls="transport timeout", node="n2")
+    def test_an_unknown_outcome_after_the_limit_fails(self):
+        c = call(100.1, 106.5, cls="transport timeout", kind="write")
         self.assertEqual(judge(calls=[c], unknown=[{"graph": "g1", "t_send_ns":
                                                     c["t_start_ns"]}])["verdict"], "FAIL")
 
-    def test_an_unknown_outcome_on_a_node_of_another_member_fails(self):
-        c = call(100.1, 106, cls="transport timeout", node="n1")
+    def test_a_read_cannot_end_with_an_unknown_outcome(self):
+        c = call(100.1, 101, cls="transport timeout", kind="read")
         self.assertEqual(judge(calls=[c], unknown=[{"graph": "g1", "t_send_ns":
                                                     c["t_start_ns"]}])["verdict"], "FAIL")
 
     def test_a_failure_that_is_not_an_unknown_outcome_fails(self):
-        c = call(100.1, 106, cls="transport timeout", node="n2")
+        c = call(100.1, 106, cls="transport timeout", node="n2", kind="write")
         self.assertEqual(judge(calls=[c])["verdict"], "FAIL")
 
-    def test_without_recorded_connections_any_node_may_have_one(self):
-        c = call(100.1, 106, cls="transport timeout", node="n1")
-        v = judge(cuts=[cut(connections={})], calls=[c],
-                  unknown=[{"graph": "g1", "t_send_ns": c["t_start_ns"]}])
-        self.assertEqual(v["verdict"], "PASS")
+    def test_the_limit_is_kept_in_the_verdict(self):
+        self.assertEqual(judge()["detail"]["limit_ns"], LIMIT)
 
     def test_a_cut_that_began_unheard_is_inconclusive_never_pass_or_fail(self):
         for heard in (False, None):
@@ -158,7 +189,7 @@ class AvailabilityGate(unittest.TestCase):
     def test_the_tail_stops_where_the_next_cut_begins(self):
         later = cut(t_on_ns=125 * S, t_cut_ns=125 * S, t_off_ns=145 * S)
         v = judge(cuts=[cut(), later], ready=ready_ok(99, 160),
-                  calls=[call(125.1, 126, unavailable=1)])
+                  calls=[call(132, 133, unavailable=1)])
         self.assertEqual([c["verdict"] for c in v["detail"]["cuts"]], ["PASS", "FAIL"])
         self.assertEqual(v["detail"]["cuts"][0]["window_ns"][1], 125 * S - 1)
 
@@ -172,6 +203,55 @@ class AvailabilityGate(unittest.TestCase):
     def test_summary_keeps_the_gate_apart(self):
         v = judge(lost=[{"t_ns": 115 * S, "node": "n2"}])
         self.assertEqual(o.summary([v])["gates"], {"availability": "FAIL"})
+
+
+class Limit(unittest.TestCase):
+    def test_defaults_come_from_the_source_and_conform(self):
+        args = l4.parse(["--print-plan", "--scenario", "F3", "--seed", "1"])
+        self.assertEqual((args.etcd_request_timeout_s, args.availability_allowance_s),
+                         (5.0, 1.0))
+        self.assertEqual(l4.availability_limit(args),
+                         {"etcd_request_timeout_s": 5.0, "allowance_s": 1.0, "limit_s": 6.0,
+                          "conforming": True})
+        self.assertEqual(l4.availability_limit_ns(args), 6 * S)
+
+    def test_other_values_are_recorded_as_non_conforming(self):
+        args = l4.parse(["--print-plan", "--scenario", "F3", "--seed", "1",
+                         "--availability-allowance-s", "2.5"])
+        limit = l4.availability_limit(args)
+        self.assertEqual((limit["limit_s"], limit["conforming"]), (7.5, False))
+
+    def test_zero_negative_and_non_finite_values_are_refused(self):
+        for value in ("0", "-1", "nan", "inf", "-inf", "five"):
+            for option in ("--etcd-request-timeout-s", "--availability-allowance-s"):
+                with self.subTest(option=option, value=value), \
+                        mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                    l4.parse(["--print-plan", "--scenario", "F3", "--seed", "1", option, value])
+
+
+class Samplers(unittest.TestCase):
+    def test_graph_reads_are_recorded_with_their_wait(self):
+        import json
+        import tempfile
+
+        class Node:
+            name, port = "n1", 1
+
+            def running(self):
+                return True
+
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "graph-reads.jsonl"
+            sampler = l4.GraphReadSampler(Node(), ["ga", "gb"], out, period=0.001)
+            answers = iter([(200, {}), (421, {}), (0, None)])
+            sampler.client = mock.Mock(get=lambda path: next(answers, (200, {})))
+            sampler.start()
+            time.sleep(0.05)
+            sampler.stop()
+            rows = [json.loads(line) for line in out.read_text().splitlines()]
+        self.assertEqual([r["status"] for r in rows[:3]], [200, 421, 0])
+        self.assertEqual([r["graph"] for r in rows[:3]], ["ga", "gb", "ga"])
+        self.assertTrue(all("wait_ms" in r and r["node"] == "n1" for r in rows))
 
 
 class Parsing(unittest.TestCase):

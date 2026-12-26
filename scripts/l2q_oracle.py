@@ -559,6 +559,8 @@ AVAILABILITY_TAIL_NS = 11_100_000_000
 #: Final classes that are not a failure of the cut: success, and the refusal of a move that
 #: the scenario itself started (F7 moves a graph and drains a node; G5 judges those).
 AVAILABILITY_FINAL_OK = ("200", "200 noop", "503 graph_moving")
+#: Final classes of success, for the calls a cut excuses.
+AVAILABILITY_SUCCESS = ("200", "200 noop")
 
 
 def lease_lost_from_log(text: str) -> List[Dict[str, Any]]:
@@ -574,29 +576,33 @@ def lease_lost_from_log(text: str) -> List[Dict[str, Any]]:
 def availability(cuts: Sequence[Dict[str, Any]], lease_lost: Sequence[Dict[str, Any]],
                  ready: Sequence[Dict[str, Any]], calls: Sequence[Dict[str, Any]],
                  unknown: Sequence[Dict[str, Any]], nodes: Sequence[str],
-                 tail_ns: int = AVAILABILITY_TAIL_NS) -> Verdict:
-    """Amendment A4.1 (approved 2026-12-26): while at most one etcd member is cut off, the
-    nodes stay available. Judged per cut, over ``[t_on_ns, t_off_ns + tail_ns]``, the tail cut
-    short where the next cut begins (each call or event then belongs to one cut only):
+                 limit_ns: int, tail_ns: int = AVAILABILITY_TAIL_NS) -> Verdict:
+    """Amendment A4.1 (approved 2026-12-26, its exception corrected and approved the same
+    day): while at most one etcd member is cut off, the nodes stay available. Judged per cut,
+    over ``[t_on_ns, t_off_ns + tail_ns]``, the tail cut short where the next cut begins (each
+    call or event then belongs to one cut only):
 
     * ``cuts``: ``member``, ``kind`` (``whole`` or ``peers``), ``t_on_ns`` (the cut's hook
-      started), ``t_cut_ns`` (it returned), ``t_off_ns`` (the reconnection returned),
-      ``heard_at_start`` (every member heard just before the cut: ``True``, ``False`` or
-      ``None`` when not recorded) and ``connections`` (node -> member it was connected to
-      when the cut began; may be empty).
+      started), ``t_off_ns`` (the reconnection returned), ``heard_at_start`` (every member
+      heard just before the cut: ``True``, ``False`` or ``None`` when not recorded) and
+      ``connections`` (recorded, not judged).
+    * **Excused calls** (per call): a call that got at most one ``503 graph_owner_unavailable``
+      and ended within ``limit_ns`` of the cut's start (``t_on_ns``), with success, or, for a
+      write, with an unknown outcome (``unknown``: the probe's ``status: "unknown"``
+      acknowledgments, matched by ``graph`` and ``t_send_ns``). The request log gives no time
+      for the refusal itself, only that it came before the call ended, so the call's end is
+      what is held to the limit. ``limit_ns`` is the etcd request timeout plus a declared
+      allowance; the driver builds it from two options. Excused calls are listed by node,
+      send time and wait.
     * FAIL for any of: a ``lease_lost`` event (``lease_lost``: ``t_ns``, ``node``); a
-      ``/ready`` sample other than 200 (``ready``: ``t_ns``, ``node``, ``status``); a call
-      that overlaps the window and met ``503 graph_owner_unavailable`` (``calls``:
-      ``t_start_ns``, ``t_end_ns``, ``class``, ``unavailable``, ``graph``, ``node``) or
-      ended in a final class outside ``AVAILABILITY_FINAL_OK``.
-    * One exception: a write in flight when the cut began (sent before ``t_cut_ns``) that
-      ended with an unknown outcome (``unknown``: the probe's ``status: "unknown"``
-      acknowledgments, ``graph`` and ``t_send_ns``), at most once per node, and only from a
-      node connected to the cut member when ``connections`` names any. G1 accounts for it.
+      ``/ready`` sample other than 200 (``ready``: ``t_ns``, ``node``, ``status``); a call that
+      overlaps the window, is not excused, and met ``503 graph_owner_unavailable`` (``calls``:
+      ``t_start_ns``, ``t_end_ns``, ``class``, ``unavailable``, ``graph``, ``node``, ``kind``)
+      or ended in a final class outside ``AVAILABILITY_FINAL_OK``.
     * INCONCLUSIVE, never PASS and never FAIL: a cut that began with a member not heard
-      (``heard_at_start`` false or not recorded): two members may have been out, and losing
-      leases is then correct; what happened is still listed. INCONCLUSIVE too, unless it
-      failed: a cut during which some node gave no ``/ready`` sample.
+      (``heard_at_start`` false or not recorded): two members may then have been out, and
+      losing leases is then correct; what happened is still listed. INCONCLUSIVE too, unless
+      it failed: a cut during which some node gave no ``/ready`` sample.
     * The gate is the worst cut; no cut at all is INCONCLUSIVE.
 
     ``O((L + R + C + U) * K)`` for K cuts."""
@@ -620,27 +626,30 @@ def availability(cuts: Sequence[Dict[str, Any]], lease_lost: Sequence[Dict[str, 
                            f"{sorted({r['node'] for r in not_ready})}")
         silent = sorted(set(nodes) - {r["node"] for r in samples})
         overlapping = [c for c in calls if c["t_start_ns"] <= end and c["t_end_ns"] >= start]
-        unavailable = [c for c in overlapping
-                       if int(c.get("unavailable") or 0) > 0
-                       or c["class"] == "503 graph_owner_unavailable"]
+        excused, unavailable, failed = [], [], []
+        for c in overlapping:
+            refusals = int(c.get("unavailable") or 0)
+            if c["class"] == "503 graph_owner_unavailable":
+                refusals = max(refusals, 1)
+            succeeded = c["class"] in AVAILABILITY_SUCCESS
+            unknown_write = (c.get("kind") == "write"
+                             and (c.get("graph"), c["t_start_ns"]) in unknown_keys)
+            if refusals == 0 and c["class"] in AVAILABILITY_FINAL_OK:
+                continue
+            if refusals <= 1 and (succeeded or unknown_write) \
+                    and c["t_end_ns"] <= start + limit_ns:
+                excused.append({"node": c.get("node"), "kind": c.get("kind"),
+                                "graph": c.get("graph"), "class": c["class"],
+                                "refusals": refusals,
+                                "sent_s": round((c["t_start_ns"] - start) / 1e9, 3),
+                                "wait_s": round((c["t_end_ns"] - c["t_start_ns"]) / 1e9, 3)})
+                continue
+            if refusals:
+                unavailable.append(c)
+            if c["class"] not in AVAILABILITY_FINAL_OK:
+                failed.append(c)
         if unavailable:
             reasons.append(f"503 graph_owner_unavailable in {len(unavailable)} calls")
-        member = f"e{cut['member']}"
-        connected = {n for n, m in (cut.get("connections") or {}).items() if m == member}
-        allowed: Dict[str, int] = {}
-        failed = []
-        for c in overlapping:
-            if c["class"] in AVAILABILITY_FINAL_OK:
-                continue
-            node = c.get("node")
-            in_flight = ((c.get("graph"), c["t_start_ns"]) in unknown_keys
-                         and c["t_start_ns"] <= cut.get("t_cut_ns", start)
-                         and (not connected or node in connected)
-                         and allowed.get(str(node), 0) == 0)
-            if in_flight:
-                allowed[str(node)] = 1
-            else:
-                failed.append(c)
         if failed:
             reasons.append(f"final failure in {len(failed)} calls")
         if cut.get("heard_at_start") is not True:
@@ -659,14 +668,15 @@ def availability(cuts: Sequence[Dict[str, Any]], lease_lost: Sequence[Dict[str, 
             reasons.append(f"no /ready sample from {silent}")
         results.append({"member": cut["member"], "kind": cut["kind"],
                         "verdict": "INCONCLUSIVE" if ok is None else ("PASS" if ok else "FAIL"),
-                        "reasons": reasons, "unknown_allowed": allowed,
+                        "reasons": reasons, "excused": excused,
                         "lease_lost": lost[:10], "not_ready": not_ready[:10],
                         "unavailable": unavailable[:10], "failed": failed[:10],
                         "window_ns": [start, end]})
     words = [r["verdict"] for r in results]
     ok_all: Optional[bool] = (False if "FAIL" in words else
                               None if ("INCONCLUSIVE" in words or not words) else True)
-    return verdict("availability", ok_all, {"cuts": results, "tail_ns": tail_ns})
+    return verdict("availability", ok_all, {"cuts": results, "tail_ns": tail_ns,
+                                            "limit_ns": limit_ns})
 
 
 # --- G6: progress ---------------------------------------------------------------------------

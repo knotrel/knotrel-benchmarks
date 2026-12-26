@@ -62,6 +62,7 @@ import argparse
 import base64
 import csv
 import json
+import math
 import random
 import shutil
 import signal
@@ -123,6 +124,18 @@ HEARD_WAIT_LIMIT_S = 60.0
 AVAILABILITY_SCENARIOS = ("F3", "F7")
 #: How often the ``/ready`` sampler of those scenarios asks each node.
 READY_PERIOD_S = 0.25
+#: The availability gate's limit for an excused call (A4.1) is built from two parts, never
+#: written as one number: the etcd request timeout of the candidate, which the server always
+#: uses and no setting changes (``EtcdConfig::DEFAULT_REQUEST_TIMEOUT`` in
+#: ``crates/knotrel-cluster/src/etcd/mod.rs``, 5 s at 0cac122), and a declared allowance,
+#: as in A2.2. The qualification runs with these defaults; a run with other values is
+#: recorded as non-conforming.
+ETCD_REQUEST_TIMEOUT_S = 5.0
+AVAILABILITY_ALLOWANCE_S = 1.0
+#: The record-only graph reads of F3 and F7 (A4.1): one per node every ``period``, each
+#: allowed this long, so a wait of several seconds is measured rather than cut short.
+GRAPH_READ_PERIOD_S = 0.25
+GRAPH_READ_TIMEOUT_S = 10.0
 
 
 # --- Fault schedules (pure) -----------------------------------------------------------------
@@ -547,19 +560,23 @@ class ImportSampler(threading.Thread):
 
 class ReadySampler(threading.Thread):
     """A4.1: ``GET /ready`` of every running node every ``period``, one JSON line each
-    (``t_ns``, ``node``, ``status``; status 0 when the node does not answer)."""
+    (``t_ns``, ``node``, ``status``; status 0 when the node does not answer within 1 s). Its
+    own connections, so it never shares the driver's client between threads."""
 
     def __init__(self, obs: "Observation", out: Path, period: float = READY_PERIOD_S) -> None:
         super().__init__(daemon=True)
         self.obs, self.out, self.period = obs, out, period
         self.halt = threading.Event()
+        self.clients: Dict[str, h.ShortClient] = {}
 
     def run(self) -> None:
         with self.out.open("a") as handle:
             while not self.halt.is_set():
                 for node in self.obs.running():
-                    status = node.try_req("GET", "/ready")[0]
-                    handle.write(json.dumps({"t_ns": time.time_ns(), "node": node.name,
+                    client = self.clients.setdefault(node.name, h.ShortClient(node.port))
+                    t = time.time_ns()
+                    status = client.get("/ready")[0]
+                    handle.write(json.dumps({"t_ns": t, "node": node.name,
                                              "status": status}) + "\n")
                 handle.flush()
                 self.halt.wait(self.period)
@@ -567,6 +584,42 @@ class ReadySampler(threading.Thread):
     def stop(self) -> None:
         self.halt.set()
         self.join(timeout=10)
+
+
+class GraphReadSampler(threading.Thread):
+    """A4.1, recorded and not judged: one node's ``GET /v1/graphs/{g}/stats`` every
+    ``period``, over the graphs in turn (the owner answers 200, any other node 421; both
+    locate the graph through the catalog). One JSON line each: ``t_ns`` (sent), ``node``,
+    ``graph``, ``status`` (0 when no answer within ``timeout``), ``wait_ms``. One thread per
+    node, so a read that waits never delays another node's."""
+
+    def __init__(self, node: h.Node, graphs: Sequence[str], out: Path,
+                 period: float = GRAPH_READ_PERIOD_S,
+                 timeout: float = GRAPH_READ_TIMEOUT_S) -> None:
+        super().__init__(daemon=True)
+        self.node, self.graphs, self.out = node, list(graphs), out
+        self.period, self.client = period, h.ShortClient(node.port, timeout=timeout)
+        self.halt = threading.Event()
+
+    def run(self) -> None:
+        index = 0
+        with self.out.open("a") as handle:
+            while not self.halt.is_set():
+                graph = self.graphs[index % len(self.graphs)]
+                index += 1
+                t = time.time_ns()
+                status = self.client.get(f"/v1/graphs/{graph}/stats")[0] \
+                    if self.node.running() else 0
+                handle.write(json.dumps({"t_ns": t, "node": self.node.name, "graph": graph,
+                                         "status": status,
+                                         "wait_ms": round((time.time_ns() - t) / 1e6, 3)})
+                             + "\n")
+                handle.flush()
+                self.halt.wait(self.period)
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(timeout=GRAPH_READ_TIMEOUT_S + 5)
 
 
 class Observation:
@@ -587,6 +640,7 @@ class Observation:
         self.import_steps: List[Dict[str, Any]] = []
         self.sampler: Optional[ImportSampler] = None
         self.ready_sampler: Optional[ReadySampler] = None
+        self.graph_samplers: List[GraphReadSampler] = []
         run_id = f"knotrel-l2q-{args.scenario.lower()}-{args.seed}"
         self.etcd = h.Etcd(self.ev, args.knotrel_dir, args.etcd, args.base_port, run_id)
 
@@ -1267,6 +1321,11 @@ class Observation:
         if self.args.scenario in AVAILABILITY_SCENARIOS:
             self.ready_sampler = ReadySampler(self, self.ev.root / "ready.jsonl")
             self.ready_sampler.start()
+            self.graph_samplers = [GraphReadSampler(self.nodes[n], self.graphs,
+                                                    self.ev.root / "graph-reads.jsonl")
+                                   for n in NODES]
+            for sampler in self.graph_samplers:
+                sampler.start()
         try:
             self.start_load("main", self.running())
             time.sleep(self.p["warmup_s"])
@@ -1317,6 +1376,8 @@ class Observation:
                 self.sampler.stop()
             if self.ready_sampler is not None:
                 self.ready_sampler.stop()
+            for sampler in self.graph_samplers:
+                sampler.stop()
         return self.judge(progress, verification)
 
     def wait_heard(self) -> Dict[str, Any]:
@@ -1472,7 +1533,8 @@ class Observation:
             verdicts.extend(self.f11_verdicts(acks))
         result = o.summary(verdicts)
         self.ev.json("gates.json", {"summary": result, "verdicts": verdicts,
-                                    "g5_amendment": self.args.g5_amendment})
+                                    "g5_amendment": self.args.g5_amendment,
+                                    "availability_limit": availability_limit(self.args)})
         self.ev.json("record.json", {
             "schema": "l2q-l4-record-1", "scenario": self.args.scenario, "seed": self.args.seed,
             "etcd": self.args.etcd, "profile": self.args.profile,
@@ -1480,6 +1542,7 @@ class Observation:
             "faults": self.faults, "summaries": self.summaries, "progress": progress,
             "acked": sum(a["status"] == "acked" for a in acks),
             "unknown": sum(a["status"] == "unknown" for a in acks),
+            "availability_limit": availability_limit(self.args),
             "operator_runs": self.op.runs})
         return result["verdict"]
 
@@ -1491,8 +1554,10 @@ class Observation:
                 for e in o.lease_lost_from_log(node.log.read_text(errors="replace"))]
         unknown = [a for load in self.loads for a in h.read_jsonl(load.ack)
                    if a.get("status") == "unknown"]
-        return o.availability(cuts, lost, h.read_jsonl(self.ev.root / "ready.jsonl"), calls,
-                              unknown, list(NODES))
+        verdict = o.availability(cuts, lost, h.read_jsonl(self.ev.root / "ready.jsonl"), calls,
+                                 unknown, list(NODES), limit_ns=availability_limit_ns(self.args))
+        verdict["detail"]["limit"] = availability_limit(self.args)
+        return verdict
 
     def teardown(self) -> None:
         for load in self.loads:
@@ -1506,6 +1571,31 @@ class Observation:
             self.etcd.stop()
         shutil.rmtree(self.ev.root / "work", ignore_errors=True)
         self.ev.seal()
+
+
+def positive_seconds(value: str) -> float:
+    """A finite, strictly positive number of seconds (argparse type)."""
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {value!r}")
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError(f"must be finite and above zero: {value!r}")
+    return seconds
+
+
+def availability_limit(args: argparse.Namespace) -> Dict[str, Any]:
+    """A4.1's limit for an excused call, with its two parts and whether they are the
+    qualification's defaults (a run with other values is non-conforming)."""
+    timeout, allowance = args.etcd_request_timeout_s, args.availability_allowance_s
+    return {"etcd_request_timeout_s": timeout, "allowance_s": allowance,
+            "limit_s": round(timeout + allowance, 9),
+            "conforming": (timeout, allowance) == (ETCD_REQUEST_TIMEOUT_S,
+                                                   AVAILABILITY_ALLOWANCE_S)}
+
+
+def availability_limit_ns(args: argparse.Namespace) -> int:
+    return round((args.etcd_request_timeout_s + args.availability_allowance_s) * 1e9)
 
 
 def parse(argv: Optional[List[str]]) -> argparse.Namespace:
@@ -1522,6 +1612,15 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
     p.add_argument("--g5-amendment", choices=("A1", "none"), default="A1",
                    help="A1: the plan as amended on 2026-12-24 (default); none: the plan as "
                         "first approved")
+    p.add_argument("--etcd-request-timeout-s", type=positive_seconds,
+                   default=ETCD_REQUEST_TIMEOUT_S,
+                   help="A4.1: the candidate's etcd request timeout, part of the availability "
+                        "limit (default 5.0, from the source; other values are recorded as "
+                        "non-conforming)")
+    p.add_argument("--availability-allowance-s", type=positive_seconds,
+                   default=AVAILABILITY_ALLOWANCE_S,
+                   help="A4.1: the declared allowance added to it (default 1.0; other values "
+                        "are recorded as non-conforming)")
     p.add_argument("--print-plan", action="store_true")
     args = p.parse_args(argv)
     if args.print_plan:
