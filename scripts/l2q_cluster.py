@@ -335,18 +335,20 @@ class Etcd:
             raise InfrastructureFailure("leader.sh found no leader")
         return words[0]
 
-    def heard(self) -> Dict[str, Any]:
+    def heard(self, timeout: float = 10) -> Dict[str, Any]:
         """Whether the whole cluster is heard now: a linearizable read through each member
         succeeds (``endpoint health``) and all three members name the same leader. Records
         only, never waits or fails: a member reconnected after a cut can keep stale
         connections to its peers for up to about 25 s (Docker drops their packets during the
         cut instead of closing them, and TCP retries only after its retransmission backoff),
         so a fault that follows soon after may meet a cluster in which two members are not
-        heard. See :func:`cluster_heard`."""
+        heard. See :func:`cluster_heard`. ``timeout``: the most each of its two ``etcdctl``
+        calls may take, in seconds (``subprocess.TimeoutExpired`` beyond it)."""
         t0 = time.time_ns()
-        health = self.ctl("endpoint", "health", "--command-timeout=2s", check=False, timeout=10)
+        health = self.ctl("endpoint", "health", "--command-timeout=2s", check=False,
+                          timeout=timeout)
         status = self.ctl("endpoint", "status", "-w", "json", "--command-timeout=2s",
-                          check=False, timeout=10)
+                          check=False, timeout=timeout)
         return {"t_ns": t0, **cluster_heard(health.returncode, status.stdout),
                 "health": (health.stdout + health.stderr)[-600:]}
 

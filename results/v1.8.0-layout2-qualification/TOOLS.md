@@ -73,12 +73,12 @@ every member answered a linearizable read and all three named the same leader. T
 starts 6 s before the fault and does not move the schedule; it only records. A member
 reconnected after a cut can stay unheard by its peers for up to about 25 s: Docker drops
 their packets during the cut instead of closing the connections, and TCP retries them only
-after its retransmission backoff. In F3 the next cut starts 10 s after the previous member
-is reconnected, so a cut can meet a cluster in which only one other member is heard; the
-record shows when that happened. Before the end of a cut, the cut member is not heard, as expected;
-the record may then list no leader at all, because `etcdctl endpoint status` can print nothing when
-one endpoint does not answer. The first fault has no record when it comes less than 6 s into the
-fault phase. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
+after its retransmission backoff. In F3 (amendment A4.2) every cut after the first therefore
+waits until the whole cluster is heard (see below). Before the end of a cut, the cut member is not
+heard, as expected; the record may then list no leader at all, because `etcdctl endpoint status` can
+print nothing when one endpoint does not answer. The first fault has no record when it comes less
+than 6 s into the fault phase, except in F3 and F7, where the check is made at the end of the
+warm-up. Proposed seeds: **1801 and 1802** for every scenario and version (D1).
 `--profile smoke` (6 graphs of 1,000 nodes, short phases) is for tool checks only; its
 records say `preparatory: true` and are never analysed.
 
@@ -132,6 +132,114 @@ What the oracle reads, and how it decides:
   `assign-adoption` runs for one graph name `n4` and `n5` at the same time, then both adopt
   at the same time: exactly one answers 200, the other 409 `adoption_not_assigned`, and the
   catalog names the winner as owner and claim holder.
+
+### F3 and F7: availability while one member is cut (amendment A4)
+
+**F3's schedule.** The three whole cuts are unchanged (each member for 20 s, in a seeded order,
+the next one 10 s after the previous one is reconnected), and then e1 is cut off its peers only
+(`partition.sh 1 peers`; its clients still reach it) for 20 s, twice: first while it leads
+(`leader-move.sh 1` just before), then while it follows (`leader-move.sh` moves the leadership away
+first if e1 leads). Each is followed by the same 10 s as the whole cuts. The record names the
+leader when each peers-only cut began; a cut whose leader was not the one planned makes the run
+INCONCLUSIVE ("faults applied").
+
+**Waiting until etcd is heard (A4.2).** Every F3 cut after the first, and the leader move before
+each peers-only cut, starts only once the whole cluster is heard (as in `cluster_before`),
+checked every second. The checks are kept in the step's `heard_wait`, and the rest of the
+schedule moves by the time waited. A cluster not heard within 60 s ends the run as an
+infrastructure failure (exit 1). F7 cuts once and does not wait.
+
+**F7's cut is checked just before (A4.2; how, a clarification of 2026-12-26, not separately
+approved).** F7's cut comes too soon after the step before it for the check 6 s ahead (2 s
+after a leader move before A5; right after a drain move is seen since A5), so the run checks
+once right before the cut. That check is kept in the step's `cut_probe`, with its
+start, end, duration and result, and gives the cut's `cluster_before`. Each of its two
+`etcdctl` calls may take at most 2 s, so it takes at most about 4 s. A check that fails or
+times out records the cut as not heard (INCONCLUSIVE for the availability gate), never as
+heard. Right after the cut has started, the step's `in_progress` records what was still in
+progress. It is marked `taken: after the cut's start`, with its own `t_start_ns` and
+`t_end_ns` and the cut's start (`cut_start_ns`):
+- `move_open`: whether the scenario's move still had a `move` in its catalog entry;
+- `moving`: every graph with a `move`, so the drain's moves too;
+- `drained_owns`: the graphs the drained node still owned;
+- `drain`: the drained node's drain state from `GET /v1/cluster/nodes`.
+
+The cut and every later step move by the time the check took, kept as `slip_s`. So F7 may
+take up to about 4 s longer. The check never waits: whatever it finds, the cut is made.
+
+*Clarification of 2026-12-26 (the coordinator's decision): the `in_progress` record is
+taken after the cut has started, not before.* The approved A5 says the member is cut as soon
+as a graph is seen moving. Reading 30 graphs for the record took about 0.5 s before the cut.
+The record is bookkeeping, not part of the check, because the audit events already prove the
+overlap. Taking it afterwards changes nothing in how Knotrel is judged. The runs made before
+this change took the record before the cut and are kept as they are.
+
+### F7 (amendment A5)
+
+- **Schedule.** The move, then right after its `202` the first leader move (`during: move`),
+  then the drain. The cut (`during: drain`) comes next, then its end 20 s later, the second
+  leader move 10 s after the reconnection, and the drain's end 6 s after that. The seed picks
+  the same graph, drained node and member as before A5.
+- **When the cut starts.** After the drain's `202`, `wait_for_moving` reads the catalog every
+  0.25 s, at most 30 s. It reads only the graphs the drained node owned when the wait began,
+  leaving out the scenario's own graph. The cut starts once one of them has a `move`. The step
+  keeps the wait in `trigger` (`seen`, `graphs`, `waited_s`, `reads`). The order is
+  `cut_in_order`: the move seen, the check right before the cut (`cut_probe`), the cut, then
+  the `in_progress` record (above). The cut and every later step move by the time before the
+  cut (`slip_s`). If nothing is seen within 30 s, the cut is made anyway. The catalog is read
+  every 0.25 s, as plan section 16 says; a move is visible there for less time than it
+  lasts, so the first move or two can be missed.
+- **The smoke profile usually cannot show the overlap and does not count as a check of it.**
+  It has 2 graph moves within about 0.8 s, shorter than the time from seeing a move to the cut,
+  and its F7 runs usually come out INCONCLUSIVE on `faults applied`. Only the full profile,
+  which the windows run, checks the overlap.
+- **`faults applied` (`f7_overlap`; its exact form is a clarification, not separately
+  approved).** From the nodes' audit events:
+  - the first leader move's hook started at or after the move's `202` and before the moved
+    graph's `move_takeover`;
+  - the cut's hook started at or after the drain's first `move_start` and ended before the
+    drain's last `move_takeover`. A cut that begins in a gap between two drain moves counts.
+
+  If either fails, the verdict is INCONCLUSIVE, never FAIL. The verdict also records the time
+  from the cut to the drain's last move, the time a drain move was in progress while the
+  member was cut off, and how many drain moves started or ended then.
+
+**The availability gate (A4.1), `availability` in `gates.json`, F3 and F7.** Each cut of one
+member (whole or peers only) is judged from the start of the cut to 11.1 s after the member is
+reconnected (a lease lost because of the cut is logged within the lease TTL times 1.1, plus one
+second), cut short where the next fault step (a leader move or another cut) begins, so that each
+call belongs to one fault only. It fails for any of:
+
+- a `lease_lost` audit event in a node log;
+- a `/ready` answer other than 200 (the run asks every node every 0.25 s, `ready.jsonl`; no answer
+  counts as not 200);
+- a call of the load that got a `503 graph_owner_unavailable`, even one the probe then retried, or
+  that ended with a final class other than `200`, `200 noop` or `503 graph_moving` (F7 moves a graph
+  and drains a node; G5 judges those answers), unless the call is excused.
+
+**Excused calls**, judged call by call: a call that got at most one `503 graph_owner_unavailable`
+and ended, with success or, for a write, with an unknown outcome, within the limit of the cut's
+start. The request log has no time for the refusal itself, only that it came before the call
+ended, so the call's end is held to the limit. Excused calls are listed in the verdict with
+their node, send time and wait. The limit is the sum of two options:
+`--etcd-request-timeout-s` (default 5.0, the candidate's `EtcdConfig::DEFAULT_REQUEST_TIMEOUT`)
+and `--availability-allowance-s` (default 1.0, a declared allowance). Both must be finite and
+above zero. Both and their sum are in `record.json`, `gates.json` and the verdict, with
+`conforming` false when either differs from its default; the qualification uses the defaults.
+The run also records each node's etcd member(s) from its TCP connections when each cut begins
+(`connections`), for the record only.
+
+**Graph reads, recorded and not judged.** In F3 and F7 one thread per node sends
+`GET /v1/graphs/{g}/stats` every 0.25 s, over the graphs in turn (the owner answers 200, the
+others 421; both locate the graph through the catalog), each allowed 10 s, and writes the send
+time, status and wait to `graph-reads.jsonl`. The `/ready` sampler and these reads use their own
+connections.
+
+A cut that began with a member not heard (or with no record of it) is INCONCLUSIVE for this gate,
+never PASS and never FAIL: two members may then have been out, and losing a lease is correct. What
+happened in it is still listed. With A4.2 only F3's first cut and F7's cut can begin so. A cut
+during which a node gave no `/ready` answer at all is INCONCLUSIVE too. `cuts.json` keeps the cuts
+as judged.
 
 ### F10: bulk import (amendment A1)
 

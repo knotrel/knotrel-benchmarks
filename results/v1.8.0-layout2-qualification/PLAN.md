@@ -4,7 +4,9 @@
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
 approved as written by the maintainer on 2026-12-24 (section 10), then amended by
 amendment A1 of 2026-12-24 (section 11), amendment A2 of 2026-12-24 (section 12) and
-amendment A3 of 2026-12-25 (section 13). Nothing has been collected. The smoke, the freeze and each collection window still need their own
+amendment A3 of 2026-12-25 (section 13), amendment A4 of 2026-12-26 (section 15) and
+amendment A5 of 2026-12-26 (section 16).
+Nothing has been collected. The smoke, the freeze and each collection window still need their own
 go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
 labelled with its source; none is a result.
 
@@ -20,8 +22,9 @@ consistency contract.
   three-member etcd **3.5 and 3.6**, with fault injection, under client load, and
   through the upgrade from layout 1 written by v1.7.0.
 - Ten blocks, L0 to L9. Every gate is declared below before any collection.
-- About **9.0 h of collection** with amendment A1's scenario F10 and amendment A2's
-  scenario F11, cap **9.5 h** (unchanged), in **eight windows of at most 80 min** (A2.3),
+- About **9.7 h of collection** (582 min) with amendment A1's scenario F10, amendment A2's
+  scenario F11 and amendment A4, cap **10.5 h** (630 min, A4.4; 9.5 h before A4), in **nine
+  windows of at most 80 min** (A2.3, with W1 split in two by A4.3),
   on any days before the gate deadline of 2027-01-21 (section 7).
 - About **14 GB peak** extra disk, start threshold **30 GB free**, stop floor **15 GB**
   (section 8).
@@ -299,8 +302,9 @@ Estimates; sources in brackets.
 | L4 F11 (amendment A2), 2 cases × 2 seeds × 6 min | 24 min | 48 min |
 | **Collection** | | **about 9.0 h** (538 min) |
 
-Eight windows of at most 80 min, as amendment A2 sets them (A2.3; before A2: six windows
-of at most 90 min). **Cap: 9.5 h.** If the projected total passes the cap,
+Nine windows of at most 80 min: amendment A2's eight (A2.3; before A2: six windows of at
+most 90 min), with W1 split into W1a and W1b by amendment A4.3. **Cap: 10.5 h** (630 min,
+amendment A4.4; 9.5 h before it). With A4 the collection is about 582 min (A4.4). If the projected total passes the cap,
 collection stops and the maintainer decides. Windows yield to the benchmark campaign's
 scheduled windows (knotrel-benchmarks#15) through the host lock.
 
@@ -330,7 +334,7 @@ Start threshold **30 GB free** on the volume, stop floor **15 GB**. Free today:
    one L6 path, to calibrate the time budget. Not evidence.
 4. Freeze: candidate commit after the last layout-2 change, freeze record committed
    here, seeds published.
-5. Windows W1–W6, then the report and the campaign page.
+5. Windows W1a, W1b and W2–W6, then the report and the campaign page.
 
 ## 10. Approval and open choices
 
@@ -778,6 +782,16 @@ request, and the maintainer may change any of them before the freeze.
   **directly in etcd as root**, with the product's encoding (only the `state` field of the JSON
   record changes). Recorded as a deviation in `record.json`. "Not registered" is a node
   provisioned without `--public-key` and started with a new key.
+  - *Note of 2026-12-26 (correction; the text above is kept as written on 2026-12-25).* The
+    first two sentences no longer hold. Since knotrel PR 475 (ADR 0052) the operator tool has
+    `list-keys`, `retire-key` and `revoke-key`, and `docs/cluster-operations.md` describes
+    them. The L7 tool (knotrel-benchmarks PR 188) now reaches both states as the guide does: a
+    second key registered, then `retire-key` or `revoke-key --yes` of the old one, and
+    `list-keys` must list the old key in that state (a gate of its own). It writes nothing to
+    etcd as root, and no deviation is recorded for this. Two limits remain, as the guide
+    states them: a node signs with a new key only after a restart on that key, and
+    `revoke-key` refuses until every holder of the node's graphs is confirmed by hand
+    (`--confirm <graph>=<holder>`) or stopped. "Not registered" is unchanged.
 - `KNOTREL_CLUSTER_ETCD_AUTH` "other than `password`" is tested with `transition` and `none`.
   `none` is read two ways, both recorded and judged. **The gate** starts the node without a
   password file, as an operator who runs without authentication would: within 60 s it must
@@ -866,3 +880,229 @@ request, and the maintainer may change any of them before the freeze.
 - **Swap-outs** are the difference of `vm_stat`'s swap-out counter times the page size; above
   100 MB (decimal) the window is non-conforming. The script records the rest and judges
   nothing else.
+
+## 15. Amendment A4 (2026-12-26)
+
+**Status: approved by the maintainer on 2026-12-26**, in two steps.
+
+1. **First question**, asked by the coordinator: "Approvi le tre modifiche al piano di prova
+   della 1.8.0: il guasto in più con la regola di disponibilità, l'attesa tra un guasto e
+   l'altro e la prima finestra divisa in due?" ("Do you approve the three changes to the
+   1.8.0 test plan: the extra fault with the availability rule, the wait between one fault
+   and the next, and the first window split in two?"). Answer: "approv", a yes to all three.
+   Described with it: A4.1 about 6 min; A4.2 about 3 min, 8 at most; A4.3 W1a 55 and W1b
+   25 min, the same total; 547 to 552 min of 570. That description of A4.3 counted the L1
+   suites of one etcd version only, so A4.3's approval was not used (A4.3 below).
+2. **Second question**, after the first development run of A4.1 failed the gate as first
+   written (A4.1 below): "Approvi la regola di disponibilità corretta e i nuovi tempi delle
+   finestre, con il limite totale a 10 ore e mezza?" ("Do you approve the corrected
+   availability rule and the new window times, with the total cap at ten and a half
+   hours?"). Answer: "ok, ma i 6 secondi sembrano arbitrari. se lo sono, andrebbe reso
+   configurabile con un default." ("ok, but the 6 seconds look arbitrary. If they are, they
+   should be made configurable with a default."). Described with it: a request already in
+   flight may get one "retry later" within 6 s of the cut's start and must then succeed, or
+   for a write end with an unknown outcome; anything else fails; the first run stays
+   recorded as failed. W1a 65 and W1b 65 min, W2 55 min, cap 630 min. The 6 s is built from
+   two declared parts, each a tool option with a default (A4.1).
+
+Neither approval covers the freeze or any collection window. Times are estimates from
+development runs, with their source; none is a result.
+
+### A4.1 F3 and F7: a member that stops answering (approved)
+
+Knotrel PR 478 (in the candidate) fixed a node that kept waiting on an etcd member that had
+stopped answering until its lease ran out. F3 cuts each member off peers and clients
+together, and no gate looks at availability while a member is cut: in both development
+runs before PR 478, all three nodes lost their lease during the cut of e1 and F3 passed
+every gate. F3 never cuts a member off its peers alone, the second case PR 478 fixes.
+
+- **Added step (F3, in the same run, after the three whole cuts):** e1 cut off its peers
+  only for 20 s (`partition.sh 1 peers`), twice: while e1 leads (`leader-move.sh 1` first),
+  then while it follows (the leadership moved away first). Each cut is followed by the
+  recovery wait of the whole cuts. The record names the leader when each peers-only cut
+  began and each node's etcd member(s) when each cut began.
+- **Added gate, `availability` (F3 and F7), per cut of one member:** from the start of the
+  cut to 11.1 s after the reconnection (cut short where the next fault step, a leader move or
+  another cut, begins), it fails for
+  any `lease_lost` audit event, any `/ready` answer other than 200 (asked every 0.25 s), any
+  `503 graph_owner_unavailable` and any final failure in the load, except the calls below.
+- **Excused calls (the corrected rule, approved in the second step):** a call that got at
+  most one `503 graph_owner_unavailable` and then ended with success, or for a write with an
+  unknown outcome (G1 handles those), **within the limit of the cut's start**. The limit
+  counts from the cut's start, not from the call's own send. Excused calls are listed in the
+  verdict by cut, node, send time and wait. Why: a request whose etcd read uses the
+  connection to the silent member waits for the etcd request timeout and is then refused with
+  this "retry later" answer, which applied nothing; the deployment guide documents both.
+- **The limit, and where its parts come from.** The limit is the sum of two driver options,
+  never one written number. `--etcd-request-timeout-s`, default **5.0**: the candidate's
+  etcd request timeout, `EtcdConfig::DEFAULT_REQUEST_TIMEOUT` in
+  `crates/knotrel-cluster/src/etcd/mod.rs` (5 s at `0cac122`, read from the source as for
+  A2.2); the server always uses it, no setting changes it, and the only override in the
+  server's code is in a test. `--availability-allowance-s`, default **1.0**: a declared
+  allowance, as in A2.2, for the client's retry and the time to read the answer. Both, and
+  their sum, are recorded in `record.json` and in the verdict. Zero, negative or non-finite
+  values are refused. **The qualification runs with the defaults:** a run with other values
+  is recorded as non-conforming, so the limit cannot be tuned to a result.
+- **Recorded, not judged:** in F3 and F7 each node also gets one graph read every 0.25 s
+  (`GET /v1/graphs/{g}/stats` over the graphs in turn, allowed 10 s), with its wait, in
+  `graph-reads.jsonl`. It shows how long requests sent during a cut wait; no gate judges it,
+  and it is shown with the freeze request.
+- **First development run (26 December, `0cac122`, F3 smoke, etcd 3.6.5, seed 1801):** FAIL
+  under the gate as first written, which allowed no 503. In the cut of e1, the member all
+  three nodes used, one call per node in flight sent 0.1 s into the cut got one 503 after
+  5.1 s, and its retry answered 200. In the peers-only cut while e1 led, one read got the
+  same answer after 1.45 s, when e2 won the election and etcd answered "leader changed". No
+  lease was lost, `/ready` stayed 200, and no call failed in the end. That FAIL stays on
+  record. Judged again from the kept files under the corrected rule: PASS, four calls
+  excused.
+- **Minutes:** about 1.5 min per F3 run (two cuts of 20 s and their recovery); 2 seeds × 2
+  etcd versions = **+6 min**, in W3a and W4a.
+- **Tools:** `run_l2q_l4.py` and `l2q_oracle.py` (TOOLS.md, "F3 and F7"). `Etcd.stop()`
+  already removed the `<id>-peer` network before this amendment.
+
+### A4.2 F3: the next cut waits until every member is heard (approved)
+
+A member reconnected after a cut can stay unheard by its peers for up to about 25 s (Docker
+drops the members' packets instead of closing their connections, and TCP retries only after
+its backoff). The next cut, 10 s later, can then begin while the previous member is still
+unheard, and only one of three members is heard: two members out, not one.
+
+- **Change:** each later cut of F3, and the leader move before each peers-only cut, starts
+  only once every member is heard (each answers a linearizable read and all three name one
+  leader, the tools' `cluster_before`), checked every second, at most 60 s. Not heard within
+  60 s: infrastructure failure (exit 1, repeated once, section 6). The first cut and F7 are
+  unchanged.
+- **How the gate treats a cut that began with a member not heard.** Such a cut is
+  INCONCLUSIVE for the availability gate, never PASS and never FAIL (two members may then
+  have been out, and losing a lease is then correct), and what happened in it is still
+  listed. So is a cut with no record of whether every member was heard. With A4.2 only F3's
+  first cut and F7's single cut can begin so: both are checked just before (F3 at the end of
+  the warm-up), and an INCONCLUSIVE gate makes the run INCONCLUSIVE (section 6), which is
+  repeated, never counted as a pass.
+- **Minutes:** at most 2 waits per F3 run, 0 to about 25 s each, 60 s at the limit:
+  **+3 min** in normal cases, **+8 min** at the limit, over 2 seeds × 2 versions, in W3a and
+  W4a.
+
+### A4.3 W1 split in two windows, one per etcd version (approved)
+
+L1 runs 3 repetitions of each suite **per etcd version** (section 4). Since knotrel PR 478
+the layout-2 suite waits after each reconnected member until all three members hear each
+other. Measured: 13 layout-2 suites (10 on 3.6.5, 3 on 3.5.21), 732 to 786 s, median 749 s;
+the smoke of 26 December, 772 s. A stall suite runs four test parts of 325 to 335 s in all
+(41, 41, 51 and 201 s, four runs on 25 December), plus the cluster starts: about 6 min, not
+the 5 planned. Per version: 3 × 12.5 to 13.1 + 3 × 6 = 55.5 to 57.3 min; both versions 111
+to 115 min against W1's 80.
+
+| Window | Content | etcd | Time |
+| --- | --- | --- | --- |
+| W1a | L1: 3 × layout-2 suite + 3 × stall suite | 3.6.5 | 65 min |
+| W1b | L1: 3 × layout-2 suite + 3 × stall suite | 3.5.21 | 65 min |
+
+Commands, as in section 4 with `<tag>` the window's version:
+
+```bash
+bash scripts/etcd-layout2-check.sh "$EV/L1/<tag>/run<i>" <tag> 24940    # i = 1, 2, 3
+bash scripts/etcd-stall-check.sh   "$EV/L1/<tag>/stall<i>" <tag> 23940  # i = 1, 2, 3
+```
+
+The first approval's description of A4.3 (W1a 55 min of layout-2 suites, W1b 25 min of
+stall suites, both versions, the same total) counted one version only; it was not used.
+
+### A4.4 Windows and total (approved in the second step)
+
+| Window | Before A4 | With A4 |
+| --- | --- | --- |
+| W1 / W1a + W1b | 80 min | 65 + 65 min |
+| W2 | 70 min | 55 min |
+| W3a, W4a | 55 min each | about 60 min each (A4.1 +3, A4.2 +1.5, at most +4) |
+| Collection (section 7) | 538 min | **582 min**, 587 at A4.2's limit |
+| Cap | 570 min | **630 min** (10.5 h) |
+
+So 538 + 50 (W1) − 15 (W2) + 6 (A4.1) + 3 (A4.2) = 582 min, and 587 with A4.2's 8 min,
+leaving 48 to 43 min for repetitions. Nine windows, none over 80 min.
+
+**W2 from 70 to 55 min.** Development runs of 26 December on `d982ece`: L2, the 55 batches
+of 2,000 seeds, 3 at a time, 997 s (16.6 min, the test binary built before); L3, 1,000
+traces on etcd 3.6.5, 912 s (15.2 min, the replay alone; the cluster start comes on top),
+just over section 7's 15 min. L3 on 3.5.21 was not run at 1,000 traces: 104 traces took 97 s
+on 3.5.21 and 95 s on 3.6.5, so about 15.5 min. Together about 47.3 min, plus two cluster
+starts. Section 7's L2 figure ("W1: 36 min") does not say how many batches ran at a time;
+W2 runs L2 3 at a time, as measured (the ADR 0051 gate of 24 December ran 4 at a time: 61
+batches in 19 min).
+
+## 16. Amendment A5 (2026-12-26)
+
+**Status: approved by the maintainer on 2026-12-26.** Question, asked by the coordinator:
+"Approvi questa modifica al piano di prova della 1.8.0, cioè far capitare il cambio di leader
+e l'isolamento di un server etcd mentre i grafi si stanno spostando?" ("Do you approve this
+change to the 1.8.0 test plan, that is, making the leader change and the isolation of an etcd
+server happen while the graphs are moving?"). Answer: "approvo la modifica" ("I approve the
+change"). Described with it:
+- the leader move starts as soon as a graph's move is accepted, not 2 s after the start;
+- the member is cut as soon as a graph is seen moving, not at a fixed time;
+- the second leader move goes to 10 s after the reconnection;
+- if the records show that the fault did not fall during the moves, the run does not count
+  and is repeated;
+- no longer collection is expected, and the cap stays 630 min;
+- about an hour of tool work and 12 minutes of runs;
+- the margin is about 2 s, so some runs may need repeating.
+
+The approval covers neither the freeze nor any collection window.
+
+### A5.1 F7: the faults fall while the graphs move (approved)
+
+Section 3 says F7 is "a move and a drain started, then F1 and F3 during them". No F7
+development run before A5 had that. In all eight runs with readable audit events, from knotrel
+`4c8fae8` to the merge build of 26 December, the move ended before the first leader move (2 s
+after the start). The drain's graph moves (2 at the smoke profile, 10 at the full profile)
+ended 6 to 11 s before the cut (+14 to +15 s). The run record at the cut, added on 26 December,
+showed no graph moving. The records of those runs are kept unchanged.
+
+- **Leader move during the move:** the first leader move starts as soon as the move request
+  is accepted (`202`).
+- **Cut during the drain:** after the drain is accepted, the catalog of the graphs the drained
+  node owns is read every 0.25 s. The cut starts as soon as one of them, other than the
+  scenario's own graph, has a move in progress, with the check of A4.2 just before it. If no
+  move is seen within 30 s, the cut is made anyway, and the run does not count (below). The
+  later steps move by the time waited.
+  - *Clarification of 2026-12-26, not separately approved:* the record of what was still in
+    progress (TOOLS.md, `in_progress`) is taken after the cut has started, not before. The
+    approved text cuts the member as soon as a graph is seen moving. Reading 30 graphs for
+    that record took about 0.5 s, and it is bookkeeping, not part of the check: the audit
+    events prove the overlap. Nothing in how Knotrel is judged changes. The development runs
+    made before this took the record before the cut and are kept as they are.
+- **Second leader move:** 10 s after the reconnection, instead of at +12 s, which would now
+  fall inside the cut. The drain ends 6 s after it, as it ended 6 s after the reconnection
+  before.
+- **Whether the faults fell during the moves** (verdict `faults applied`; this exact form is a
+  clarification of 2026-12-26, not separately approved). From the nodes' audit events:
+  - the first leader move started at or after the move's `202` and before the moved graph's
+    `move_takeover`;
+  - the cut started at or after the drain's first `move_start`, and the cut was in place (its
+    hook ended) before the drain's last `move_takeover`. Any moment in between is either inside
+    a graph move or in a gap that ends with the next `move_start`. So a graph move is in
+    progress at some moment while the member is cut off, unless a gap outlasts the 20 s cut.
+    A cut that begins in a short gap between two moves therefore counts. The drain moves
+    graphs one at a time per destination, and the development runs showed gaps of 66 to
+    102 ms between moves.
+
+  If either condition fails, the verdict is INCONCLUSIVE, never PASS or FAIL, and the run is
+  repeated under section 6.
+  - *A FAIL stays a FAIL.* A run that misses the overlap is repeated only for that reason. A
+    FAIL of any other gate in the same run stays a FAIL and is never repeated away: the run's
+    verdict is its worst gate, FAIL over INCONCLUSIVE.
+  - *If the repetition also misses the overlap:* section 6 allows one repetition, so F7 for
+    that seed and etcd version ends INCONCLUSIVE. Section 6's PASS needs every gate met, so
+    the qualification is then not complete, and the maintainer decides. There are four formal
+    F7 runs (seeds 1801 and 1802 on both versions, D1), each with at most one repetition. The verdict also records, without judging them: the time from the
+  cut to the drain's last `move_takeover`, the time at least one drain move was in progress
+  while the member was cut off, and how many drain moves started or ended in that time.
+- **Smoke profile:** it has only 2 drain moves within about 1 s, shorter than the time from
+  seeing a move to the cut, so its F7 runs usually come out INCONCLUSIVE on `faults applied`.
+  The smoke profile does not count as a check of the overlap; only the full profile does.
+- **Minutes:** none. F7 keeps a 20 s cut. It now ends 16 s after the reconnection (6 s
+  before A5), but its cut comes about 7 s earlier (after the drain's first move, about +6 s
+  at the full profile, instead of +14 s), so it takes about as long as before. W3b and W4b and the 630-minute cap of A4.4 are unchanged.
+- **Tools:** `run_l2q_l4.py` (`fault_plan`, `wait_for_moving`) and `l2q_oracle.py`
+  (`f7_overlap`); TOOLS.md, "F7 (amendment A5)".
+

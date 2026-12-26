@@ -62,6 +62,7 @@ import argparse
 import base64
 import csv
 import json
+import math
 import random
 import shutil
 import signal
@@ -114,6 +115,39 @@ F11_EXTRA_CLIENTS, F11_EXTRA_READ_PCT = 2, 20
 ETCD_FAULTS = ("leader-move", "leader-kill", "partition", "pause-leader")
 #: How long before such a fault the probe starts; it takes at most two 2 s etcdctl calls.
 HEARD_PROBE_LEAD_S = 6.0
+#: Amendment A4.2 (approved 2026-12-26): a step marked ``wait_heard`` starts only once every
+#: member is heard, checked every ``HEARD_WAIT_PERIOD_S``; not heard within
+#: ``HEARD_WAIT_LIMIT_S`` is an infrastructure failure. Later steps move by the wait.
+HEARD_WAIT_PERIOD_S = 1.0
+HEARD_WAIT_LIMIT_S = 60.0
+#: F7's cut (A4.2: "checked just before"; how, a clarification of 2026-12-26, not separately
+#: approved): it comes 2 s after a leader move, too soon for the probe above, so a step marked
+#: ``probe_before`` gets one probe right before it, and that step and every later one move by
+#: the time the probe and the in-progress record take (the slip, recorded). Each of the probe's
+#: two ``etcdctl`` calls may take at most ``CUT_PROBE_CALL_S``, so the probe adds at most
+#: about 4 s. A probe that fails or times out records the cut as not heard, never as heard.
+CUT_PROBE_CALL_S = 2.0
+#: Amendment A5: F7's cut waits until a graph of the drained node is seen moving in the
+#: catalog, read every ``F7_MOVE_SEEN_PERIOD_S``, at most ``F7_MOVE_SEEN_LIMIT_S``; none seen
+#: and the cut is made anyway, and ``faults applied`` is INCONCLUSIVE (``o.f7_overlap``).
+F7_MOVE_SEEN_PERIOD_S = 0.25
+F7_MOVE_SEEN_LIMIT_S = 30.0
+#: Scenarios judged by the availability gate of amendment A4.1 (both cut one member).
+AVAILABILITY_SCENARIOS = ("F3", "F7")
+#: How often the ``/ready`` sampler of those scenarios asks each node.
+READY_PERIOD_S = 0.25
+#: The availability gate's limit for an excused call (A4.1) is built from two parts, never
+#: written as one number: the etcd request timeout of the candidate, which the server always
+#: uses and no setting changes (``EtcdConfig::DEFAULT_REQUEST_TIMEOUT`` in
+#: ``crates/knotrel-cluster/src/etcd/mod.rs``, 5 s at 0cac122), and a declared allowance,
+#: as in A2.2. The qualification runs with these defaults; a run with other values is
+#: recorded as non-conforming.
+ETCD_REQUEST_TIMEOUT_S = 5.0
+AVAILABILITY_ALLOWANCE_S = 1.0
+#: The record-only graph reads of F3 and F7 (A4.1): one per node every ``period``, each
+#: allowed this long, so a wait of several seconds is measured rather than cut short.
+GRAPH_READ_PERIOD_S = 0.25
+GRAPH_READ_TIMEOUT_S = 10.0
 
 
 # --- Fault schedules (pure) -----------------------------------------------------------------
@@ -130,11 +164,25 @@ def fault_plan(scenario: str, seed: int, nodes: Sequence[str] = NODES) -> List[D
         return [{"at_s": jitter, "action": "leader-kill"}]
     if scenario == "F3":
         order = rng.sample([1, 2, 3], 3)
-        steps = []
+        steps: List[Dict[str, Any]] = []
         for i, member in enumerate(order):
-            steps.append({"at_s": jitter + 30 * i, "action": "partition", "member": member,
-                          "state": "on"})
+            on: Dict[str, Any] = {"at_s": jitter + 30 * i, "action": "partition",
+                                  "member": member, "state": "on"}
+            if i:
+                on["wait_heard"] = True  # A4.2: the first cut is unchanged
+            steps.append(on)
             steps.append({"at_s": jitter + 30 * i + 20, "action": "partition", "member": member,
+                          "state": "off"})
+        # A4.1: e1 cut off its peers only, first while it leads, then while it follows; each
+        # cut is followed by the whole cuts' 10 s before the next step.
+        base = jitter + 90
+        for j, role in enumerate(("leader", "follower")):
+            at = base + 32 * j
+            steps.append({"at_s": at, "action": "leader-move" if role == "leader"
+                          else "leader-away", "member": 1, "wait_heard": True})
+            steps.append({"at_s": at + 2, "action": "partition", "member": 1,
+                          "state": "peers", "role": role, "wait_heard": True})
+            steps.append({"at_s": at + 22, "action": "partition", "member": 1,
                           "state": "off"})
         return steps
     if scenario == "F4":
@@ -146,17 +194,23 @@ def fault_plan(scenario: str, seed: int, nodes: Sequence[str] = NODES) -> List[D
         return [{"at_s": jitter, "action": "pause-node", "node": rng.choice(list(nodes)),
                  "seconds": 15.0}]
     if scenario == "F7":
+        # Amendment A5 (approved 2026-12-26): the first leader move starts as soon as the move
+        # is accepted (same time as the move, so right after its 202); the cut starts once a
+        # graph of the drained node is seen moving (``during: drain``, ``F7_MOVE_SEEN_*``),
+        # with the check of A4.2 just before it, and later steps move by that wait; the second
+        # leader move comes 10 s after the reconnection. The seed draws the same targets.
         drained = rng.choice(list(nodes))
         member = rng.choice([1, 2, 3])
         return [{"at_s": jitter, "action": "move", "graph_index": rng.randrange(1 << 30),
                  "avoid": drained},
+                {"at_s": jitter, "action": "leader-move", "during": "move"},
                 {"at_s": jitter + 1, "action": "drain", "node": drained},
-                {"at_s": jitter + 2, "action": "leader-move"},
-                {"at_s": jitter + 12, "action": "leader-move"},
-                {"at_s": jitter + 14, "action": "partition", "member": member, "state": "on"},
-                {"at_s": jitter + 34, "action": "partition", "member": member, "state": "off"},
-                {"at_s": jitter + 40, "action": "wait-drain", "node": drained},
-                {"at_s": jitter + 40, "action": "end-drain", "node": drained}]
+                {"at_s": jitter + 1, "action": "partition", "member": member, "state": "on",
+                 "probe_before": True, "during": "drain"},
+                {"at_s": jitter + 21, "action": "partition", "member": member, "state": "off"},
+                {"at_s": jitter + 31, "action": "leader-move"},
+                {"at_s": jitter + 37, "action": "wait-drain", "node": drained},
+                {"at_s": jitter + 37, "action": "end-drain", "node": drained}]
     if scenario == "F8":
         return [{"at_s": jitter, "action": "exclude-and-adopt", "pick": rng.randrange(1 << 30),
                  "target": "n4"}]
@@ -252,6 +306,27 @@ def transport_calls(path: Path, names: Sequence[str],
     return out
 
 
+def request_calls(path: Path, names: Sequence[str],
+                  graphs: Sequence[str]) -> List[Dict[str, Any]]:
+    """A4.1: every call of one segment's request log: final ``class``, ``unavailable`` (its
+    ``503 graph_owner_unavailable`` answers), start and end (Unix ns), the node of its last
+    attempt by name, and its graph by identifier."""
+    if not path.exists():
+        return []
+    out = []
+    with path.open() as handle:
+        for row in csv.DictReader(handle):
+            target = int(row.get("target") or -1)
+            index = int(row.get("graph") or -1)
+            start = int(row["t_start_ns"])
+            out.append({"class": row["class"], "kind": row["kind"], "t_start_ns": start,
+                        "t_end_ns": start + int(row["lat_ns"]),
+                        "unavailable": int(row.get("unavailable") or 0),
+                        "node": names[target] if 0 <= target < len(names) else None,
+                        "graph": graphs[index] if 0 <= index < len(graphs) else None})
+    return out
+
+
 def served_calls(path: Path, names: Sequence[str], graphs: Sequence[str],
                  graph: str) -> List[Dict[str, Any]]:
     """F11: the calls of one segment's request log for ``graph`` answered 200 (reads and
@@ -311,6 +386,119 @@ def fault_windows(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     out.append({"fault": a, "node": t["killed"], "start_ns": t["t_kill_ns"],
                                 "end_ns": end})
     return out
+
+
+def members_from_lsof(text: str, endpoints: Sequence[str]) -> List[str]:
+    """The members (``e1``..``e3``, in endpoint order) that ``lsof -Fn`` output shows
+    connections to (``n127.0.0.1:52011->127.0.0.1:24941``), sorted, without repeats."""
+    ports = {e.rsplit(":", 1)[1].strip("/"): f"e{i + 1}" for i, e in enumerate(endpoints)}
+    found = set()
+    for line in text.splitlines():
+        if line.startswith("n") and "->" in line:
+            port = line.rsplit(":", 1)[1]
+            if port in ports:
+                found.add(ports[port])
+    return sorted(found)
+
+
+def probe_cut(heard: Callable[[], Dict[str, Any]]) -> Dict[str, Any]:
+    """One probe right before a cut (``probe_before``, F7): calls ``heard`` (``Etcd.heard``)
+    once and returns its start and end (Unix ns), its duration, and ``heard``. ``heard`` is
+    true only when the probe answered and found every member heard; a probe that raised (an
+    ``etcdctl`` call past its timeout, a Docker error) records ``heard`` false with the error,
+    so the availability gate judges the cut INCONCLUSIVE, never PASS."""
+    t_start = time.time_ns()
+    try:
+        check = heard()
+        out: Dict[str, Any] = {"heard": check.get("heard") is True,
+                               "check": {k: check.get(k) for k in
+                                         ("t_ns", "heard", "health_exit", "leaders")}}
+    except Exception as error:  # any failure leaves the cut not heard
+        out = {"heard": False, "error": f"{type(error).__name__}: {error}"[:400]}
+    t_end = time.time_ns()
+    return {"t_start_ns": t_start, "t_end_ns": t_end,
+            "duration_s": round((t_end - t_start) / 1e9, 3), **out}
+
+
+def wait_for_moving(read: Callable[[], Dict[str, Dict[str, Any]]], drained: str,
+                    exclude: Optional[str], period_s: float = F7_MOVE_SEEN_PERIOD_S,
+                    limit_s: float = F7_MOVE_SEEN_LIMIT_S,
+                    sleep: Callable[[float], None] = time.sleep,
+                    clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
+    """A5: reads the catalog (``read``: graph -> catalog entry) every ``period_s`` until a
+    graph that ``drained`` owns, other than ``exclude`` (the scenario's own move), has a
+    ``move`` in progress; returns ``seen`` with those graphs, the time waited and the number of
+    reads. Not seen within ``limit_s``: ``seen`` false. At most ``limit_s / period_s + 1``
+    reads."""
+    start = clock()
+    reads = 0
+    while True:
+        entries = read()
+        reads += 1
+        moving = sorted(g for g, d in entries.items() if g != exclude
+                        and d.get("owner") == drained and d.get("move"))
+        waited = round(clock() - start, 3)
+        if moving:
+            return {"seen": True, "graphs": moving, "waited_s": waited, "reads": reads}
+        if waited >= limit_s:
+            return {"seen": False, "graphs": [], "waited_s": waited, "reads": reads}
+        sleep(period_s)
+
+
+def cut_in_order(s: Dict[str, Any], seen: Callable[[], Dict[str, Any]],
+                 probe: Callable[[], Dict[str, Any]],
+                 cut: Callable[[Dict[str, Any]], Dict[str, Any]],
+                 record: Callable[[], Dict[str, Any]]) -> Dict[str, Any]:
+    """F7's cut, in this order (A5, and its clarification of 2026-12-26): for the cut marked
+    ``during: drain``, ``seen`` waits until a graph of the drained node is seen moving; then
+    ``probe`` (the check of A4.2, ``probe_cut``); then ``cut`` makes the cut and returns its
+    fault record; only then ``record`` (``in_progress``) is taken, so that bookkeeping never
+    delays the cut. The record is stored in the cut's fault record, marked as taken after the
+    cut's start, with its own times. Returns the cut's fault record."""
+    step = dict(s)
+    if s.get("during") == "drain":
+        step["trigger"] = seen()
+    checked = probe()
+    step["cut_probe"] = checked
+    step["cluster_before"] = {**checked.get("check", {}), "heard": checked["heard"]}
+    done = cut(step)
+    running = record()
+    done["in_progress"] = {**running, "taken": "after the cut's start",
+                           "cut_start_ns": done.get("t_start_ns")}
+    return done
+
+
+def availability_cuts(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A4.1: the cuts of one member (``partition`` ``on`` or ``peers``) paired with the
+    reconnection that follows, with what was recorded before each: ``heard_at_start`` from
+    the A4.2 wait when the step had one, else from the probe ``HEARD_PROBE_LEAD_S`` before
+    it, else None. A cut never reconnected is closed at the end of the record. After its
+    reconnection, a cut's tail ends where the next fault step starts (``t_until_ns``): a
+    leader move or another cut is not that cut's."""
+    cuts: List[Dict[str, Any]] = []
+    open_cut: Optional[Dict[str, Any]] = None
+    ended: Optional[Dict[str, Any]] = None
+    for f in faults:
+        if ended is not None and "t_start_ns" in f:
+            # The next fault step (a leader move, another cut) ends the reconnected cut's tail.
+            ended["t_until_ns"] = f["t_start_ns"]
+            ended = None
+        if f.get("action") != "partition":
+            continue
+        if f["state"] in ("on", "peers"):
+            wait = f.get("heard_wait") or {}
+            before = f.get("cluster_before") or {}
+            heard = wait.get("heard") if wait else before.get("heard")
+            open_cut = {"member": f["member"], "kind": "whole" if f["state"] == "on"
+                        else "peers", "role": f.get("role"), "leader": f.get("leader"),
+                        "t_on_ns": f["t_start_ns"], "t_cut_ns": f["t_end_ns"],
+                        "t_off_ns": f["t_end_ns"], "heard_at_start": heard,
+                        "connections": f.get("connections") or {}}
+            cuts.append(open_cut)
+        elif f["state"] == "off" and open_cut is not None:
+            open_cut["t_off_ns"] = f["t_end_ns"]
+            ended, open_cut = open_cut, None
+    return cuts
 
 
 def merge_counts(tables: Sequence[Dict[str, Any]]) -> Dict[str, int]:
@@ -462,6 +650,70 @@ class ImportSampler(threading.Thread):
         self.file.close()
 
 
+class ReadySampler(threading.Thread):
+    """A4.1: ``GET /ready`` of every running node every ``period``, one JSON line each
+    (``t_ns``, ``node``, ``status``; status 0 when the node does not answer within 1 s). Its
+    own connections, so it never shares the driver's client between threads."""
+
+    def __init__(self, obs: "Observation", out: Path, period: float = READY_PERIOD_S) -> None:
+        super().__init__(daemon=True)
+        self.obs, self.out, self.period = obs, out, period
+        self.halt = threading.Event()
+        self.clients: Dict[str, h.ShortClient] = {}
+
+    def run(self) -> None:
+        with self.out.open("a") as handle:
+            while not self.halt.is_set():
+                for node in self.obs.running():
+                    client = self.clients.setdefault(node.name, h.ShortClient(node.port))
+                    t = time.time_ns()
+                    status = client.get("/ready")[0]
+                    handle.write(json.dumps({"t_ns": t, "node": node.name,
+                                             "status": status}) + "\n")
+                handle.flush()
+                self.halt.wait(self.period)
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(timeout=10)
+
+
+class GraphReadSampler(threading.Thread):
+    """A4.1, recorded and not judged: one node's ``GET /v1/graphs/{g}/stats`` every
+    ``period``, over the graphs in turn (the owner answers 200, any other node 421; both
+    locate the graph through the catalog). One JSON line each: ``t_ns`` (sent), ``node``,
+    ``graph``, ``status`` (0 when no answer within ``timeout``), ``wait_ms``. One thread per
+    node, so a read that waits never delays another node's."""
+
+    def __init__(self, node: h.Node, graphs: Sequence[str], out: Path,
+                 period: float = GRAPH_READ_PERIOD_S,
+                 timeout: float = GRAPH_READ_TIMEOUT_S) -> None:
+        super().__init__(daemon=True)
+        self.node, self.graphs, self.out = node, list(graphs), out
+        self.period, self.client = period, h.ShortClient(node.port, timeout=timeout)
+        self.halt = threading.Event()
+
+    def run(self) -> None:
+        index = 0
+        with self.out.open("a") as handle:
+            while not self.halt.is_set():
+                graph = self.graphs[index % len(self.graphs)]
+                index += 1
+                t = time.time_ns()
+                status = self.client.get(f"/v1/graphs/{graph}/stats")[0] \
+                    if self.node.running() else 0
+                handle.write(json.dumps({"t_ns": t, "node": self.node.name, "graph": graph,
+                                         "status": status,
+                                         "wait_ms": round((time.time_ns() - t) / 1e6, 3)})
+                             + "\n")
+                handle.flush()
+                self.halt.wait(self.period)
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(timeout=GRAPH_READ_TIMEOUT_S + 5)
+
+
 class Observation:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
@@ -479,6 +731,8 @@ class Observation:
         self.import_graphs: List[str] = []
         self.import_steps: List[Dict[str, Any]] = []
         self.sampler: Optional[ImportSampler] = None
+        self.ready_sampler: Optional[ReadySampler] = None
+        self.graph_samplers: List[GraphReadSampler] = []
         run_id = f"knotrel-l2q-{args.scenario.lower()}-{args.seed}"
         self.etcd = h.Etcd(self.ev, args.knotrel_dir, args.etcd, args.base_port, run_id)
 
@@ -584,14 +838,27 @@ class Observation:
                 self.summaries.append(load.finish())
 
     # Faults.
-    def step(self, s: Dict[str, Any]) -> None:
+    def step(self, s: Dict[str, Any]) -> Dict[str, Any]:
         action = s["action"]
         record = {**s, "t_start_ns": time.time_ns()}
         if action == "leader-move":
-            record["out"] = self.etcd.hook("leader-move.sh")
+            # With ``member``, the leadership moves to that member (A4.1).
+            member = [str(s["member"])] if "member" in s else []
+            record["out"] = self.etcd.hook("leader-move.sh", *member)
+        elif action == "leader-away":
+            # A4.1: the member must not lead; moved away only when it leads.
+            lead = self.etcd.leader()
+            record["leader_before"] = lead
+            record["out"] = (self.etcd.hook("leader-move.sh") if lead == f"e{s['member']}"
+                             else f"e{s['member']} does not lead")
         elif action == "leader-kill":
             record["out"] = self.etcd.hook("leader-kill.sh")
         elif action == "partition":
+            if s["state"] in ("on", "peers"):
+                if s["state"] == "peers":
+                    record["leader"] = self.etcd.leader()
+                record["connections"] = self.connections()
+                record["t_start_ns"] = time.time_ns()
             record["out"] = self.etcd.hook("partition.sh", str(s["member"]), s["state"])
         elif action == "pause-leader":
             record["member"] = self.etcd.pause_leader(s["seconds"])
@@ -646,6 +913,21 @@ class Observation:
             raise ValueError(action)
         record["t_end_ns"] = time.time_ns()
         self.faults.append(record)
+        return record
+
+    def connections(self) -> Dict[str, Optional[str]]:
+        """A4.1: the etcd member each running node is connected to now (``e1``..``e3``), from
+        its established TCP connections; None when it has none to a member."""
+        endpoints = self.etcd.vars["KNOTREL_TEST_L2_ENDPOINTS"].split(",")
+        out: Dict[str, Optional[str]] = {}
+        for node in self.running():
+            done = subprocess.run(["lsof", "-nP", "-a", "-p", str(node.pid), "-iTCP",
+                                   "-sTCP:ESTABLISHED", "-Fn"],
+                                  capture_output=True, text=True, timeout=10)
+            members = members_from_lsof(done.stdout, endpoints)
+            out[node.name] = members[0] if len(members) == 1 else (
+                ",".join(members) if members else None)
+        return out
 
     def pick_owner(self, pick: int) -> Tuple[str, List[str]]:
         owners = {g: self.owner(g) for g in self.graphs}
@@ -1129,12 +1411,51 @@ class Observation:
         if self.args.scenario == "F10":
             self.sampler = ImportSampler(self, self.ev.root / "import-samples.jsonl")
             self.sampler.start()
+        if self.args.scenario in AVAILABILITY_SCENARIOS:
+            self.ready_sampler = ReadySampler(self, self.ev.root / "ready.jsonl")
+            self.ready_sampler.start()
+            self.graph_samplers = [GraphReadSampler(self.nodes[n], self.graphs,
+                                                    self.ev.root / "graph-reads.jsonl")
+                                   for n in NODES]
+            for sampler in self.graph_samplers:
+                sampler.start()
         try:
             self.start_load("main", self.running())
             time.sleep(self.p["warmup_s"])
+            # A4.1: whether every member is heard before a first cut that comes too soon for
+            # the probe below (F3's first cut, 0 to 5 s after the warm-up); records only.
+            first = self.etcd.heard() if self.args.scenario in AVAILABILITY_SCENARIOS else None
             t0 = self.mark("faults_start")
-            for s in plan:
+            for index, s in enumerate(plan):
+                if index == 0 and first is not None:
+                    s = {**s, "cluster_before": first}
                 wait = t0 + int(s["at_s"] * 1e9) - time.time_ns()
+                if s.get("probe_before"):
+                    # F7's cut (cut_in_order): a move seen (A5), the probe, the cut, then the
+                    # in-progress record; the schedule moves by the time before the cut.
+                    if wait > 0:
+                        time.sleep(wait / 1e9)
+                    due = t0 + int(s["at_s"] * 1e9)
+
+                    def cut(st: Dict[str, Any]) -> Dict[str, Any]:
+                        nonlocal t0
+                        slip = max(0, time.time_ns() - due)
+                        t0 += slip
+                        return self.step({**st, "slip_s": round(slip / 1e9, 3)})
+
+                    cut_in_order(s, self.drain_move_seen,
+                                 lambda: probe_cut(lambda: self.etcd.heard(
+                                     timeout=CUT_PROBE_CALL_S)),
+                                 cut, self.in_progress)
+                    continue
+                if s.get("wait_heard"):
+                    if wait > 0:
+                        time.sleep(wait / 1e9)
+                    s = {**s, "heard_wait": self.wait_heard()}
+                    # The schedule moves by the wait (A4.2).
+                    t0 += int(s["heard_wait"]["waited_s"] * 1e9)
+                    self.step(s)
+                    continue
                 if s["action"] in ETCD_FAULTS and wait > HEARD_PROBE_LEAD_S * 1e9:
                     # Recorded in the wait, so the schedule does not move.
                     time.sleep(wait / 1e9 - HEARD_PROBE_LEAD_S)
@@ -1164,7 +1485,98 @@ class Observation:
             poller.stop()
             if self.sampler is not None:
                 self.sampler.stop()
+            if self.ready_sampler is not None:
+                self.ready_sampler.stop()
+            for sampler in self.graph_samplers:
+                sampler.stop()
         return self.judge(progress, verification)
+
+    def drain_move_seen(self) -> Dict[str, Any]:
+        """A5: waits until a graph of the drained node is seen moving (``wait_for_moving``),
+        reading only the graphs the drained node owned when the wait began (one catalog read
+        each per poll). An unreadable catalog counts as nothing seen in that poll."""
+        moved = next((f.get("graph") for f in self.faults if f["action"] == "move"), None)
+        drained = next(f["node"] for f in self.faults if f["action"] == "drain")
+        def owned() -> Dict[str, Dict[str, Any]]:
+            out = {}
+            for g in self.graphs:
+                try:
+                    out[g] = self.detail(g)
+                except h.InfrastructureFailure:
+                    pass
+            return out
+        candidates = [g for g, d in owned().items() if d.get("owner") == drained and g != moved]
+        def read() -> Dict[str, Dict[str, Any]]:
+            out = {}
+            for g in candidates:
+                try:
+                    out[g] = self.detail(g)
+                except h.InfrastructureFailure:
+                    pass
+            return out
+        result = wait_for_moving(read, drained, moved)
+        return {**result, "drained": drained, "candidates": len(candidates)}
+
+    def in_progress(self) -> Dict[str, Any]:
+        """F7, right after the cut has started (``cut_in_order``): what is still in progress. Records only, never fails the
+        run (an unreadable part is recorded as an error):
+
+        * ``move_open``: the scenario's move still has a ``move`` in its graph's catalog entry;
+        * ``moving``: every graph whose catalog entry has a ``move`` (the drain's moves too),
+          with its owner;
+        * ``drained_owns``: the graphs the drained node still owns;
+        * ``drain``: the drained node's drain state from ``GET /v1/cluster/nodes`` (null once
+          the drain ended).
+
+        One catalog read per graph and one node list: O(graphs) requests."""
+        out: Dict[str, Any] = {"t_start_ns": time.time_ns()}
+        moved = next((f.get("graph") for f in self.faults if f["action"] == "move"), None)
+        drained = next((f["node"] for f in self.faults if f["action"] == "drain"), None)
+        try:
+            entries = {g: self.detail(g) for g in self.graphs}
+            out["moving"] = {g: {"owner": d.get("owner"), "move": d.get("move")}
+                             for g, d in entries.items() if d.get("move")}
+            out["move_open"] = moved in out["moving"] if moved else None
+            out["drained_owns"] = sorted(g for g, d in entries.items()
+                                         if drained and d.get("owner") == drained)
+        except h.InfrastructureFailure as error:
+            out["catalog_error"] = str(error)[:400]
+        if drained:
+            out["drained"] = drained
+            listed = None
+            for name in self.names:
+                if self.nodes[name].running():
+                    status, _, body = self.nodes[name].try_req("GET", "/v1/cluster/nodes")
+                    if status == 200 and isinstance(body, dict):
+                        listed = body
+                        break
+            if listed is None:
+                out["nodes_error"] = "no node listed the cluster nodes"
+            else:
+                row = next((n for n in listed.get("nodes", []) if n.get("node") == drained), {})
+                out["drain"] = row.get("drain")
+                out["drained_graphs"] = (row.get("capacity") or {}).get("graphs")
+        out["t_end_ns"] = time.time_ns()
+        return out
+
+    def wait_heard(self) -> Dict[str, Any]:
+        """A4.2: checks every ``HEARD_WAIT_PERIOD_S`` until every member is heard
+        (``Etcd.heard``) and returns the checks; not heard within ``HEARD_WAIT_LIMIT_S`` is an
+        infrastructure failure (the window is repeated once, section 6)."""
+        start = time.monotonic()
+        checks = []
+        while True:
+            check = self.etcd.heard()
+            checks.append({k: check[k] for k in ("t_ns", "heard", "health_exit", "leaders")})
+            waited = time.monotonic() - start
+            if check["heard"]:
+                return {"heard": True, "waited_s": round(waited, 3), "checks": checks}
+            if waited >= HEARD_WAIT_LIMIT_S:
+                self.faults.append({"action": "heard-wait", "heard": False, "checks": checks,
+                                    "t_end_ns": time.time_ns()})
+                raise h.InfrastructureFailure(
+                    f"the etcd cluster was not heard within {HEARD_WAIT_LIMIT_S:.0f} s")
+            time.sleep(HEARD_WAIT_PERIOD_S)
 
     def progress(self, bound_s: float = 31.0) -> Dict[str, Any]:
         """G6 data, sampled from the end of healing for ``bound_s`` while the load still runs:
@@ -1240,6 +1652,8 @@ class Observation:
                              h.read_jsonl(self.ev.root / "hints.jsonl")))
         calls = [c for load in self.loads
                  for c in transport_calls(load.requests, load.names, load.graphs)]
+        calls_all = [c for load in self.loads
+                     for c in request_calls(load.requests, load.names, load.graphs)]
         exchanges = merge_counts([s["all"]["exchanges"] for s in self.summaries])
         finals = merge_counts([s["all"]["final"] for s in self.summaries])
         verdicts.append(o.g5(exchanges, finals, calls, fault_windows(self.faults),
@@ -1277,23 +1691,32 @@ class Observation:
             if f["action"] == "adoption-race":
                 verdicts.append(o.g7_race(f["runs"], f["adopts"], f["owner_after"],
                                           f["claim_after"]))
-        not_applied = [{"action": f["action"], "status": f.get("status")} for f in self.faults
+        not_applied = [{"action": f["action"], "status": f.get("status"), "role": f.get("role"),
+                        "leader": f.get("leader")} for f in self.faults
                        if (f["action"] in ("move", "drain") and f.get("status") != 202)
                        or (f["action"] == "end-drain" and f.get("status") != 204)
                        or (f["action"] == "wait-drain" and not f.get("drained"))
+                       or (f["action"] == "partition" and f.get("role") is not None
+                           and (f.get("leader") == f"e{f['member']}") != (f["role"] == "leader"))
                        or (f["action"] == "move" and not any(
                            e["event"] == "move_takeover" and e["graph"] == f.get("graph")
                            and e["node"] == f.get("destination") for e in events))]
         if not_applied:
             # The schedule was not applied: the observation tested less than the plan says.
             verdicts.append(o.verdict("faults applied", None, {"not_applied": not_applied}))
+        if self.args.scenario == "F7":
+            # A5: the leader move fell during the move and the cut during the drain's moves.
+            verdicts.append(o.f7_overlap(self.faults, self.node_events()))
+        if self.args.scenario in AVAILABILITY_SCENARIOS:
+            verdicts.append(self.availability_verdict(calls_all))
         if self.args.scenario == "F10":
             verdicts.extend(self.import_verdicts(rows))
         if self.args.scenario in ("F11-S", "F11-D"):
             verdicts.extend(self.f11_verdicts(acks))
         result = o.summary(verdicts)
         self.ev.json("gates.json", {"summary": result, "verdicts": verdicts,
-                                    "g5_amendment": self.args.g5_amendment})
+                                    "g5_amendment": self.args.g5_amendment,
+                                    "availability_limit": availability_limit(self.args)})
         self.ev.json("record.json", {
             "schema": "l2q-l4-record-1", "scenario": self.args.scenario, "seed": self.args.seed,
             "etcd": self.args.etcd, "profile": self.args.profile,
@@ -1301,8 +1724,22 @@ class Observation:
             "faults": self.faults, "summaries": self.summaries, "progress": progress,
             "acked": sum(a["status"] == "acked" for a in acks),
             "unknown": sum(a["status"] == "unknown" for a in acks),
+            "availability_limit": availability_limit(self.args),
             "operator_runs": self.op.runs})
         return result["verdict"]
+
+    def availability_verdict(self, calls: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """A4.1's gate over this run's cuts (``availability_cuts``)."""
+        cuts = availability_cuts(self.faults)
+        self.ev.json("cuts.json", cuts)
+        lost = [e for node in self.nodes.values() if node.log.exists()
+                for e in o.lease_lost_from_log(node.log.read_text(errors="replace"))]
+        unknown = [a for load in self.loads for a in h.read_jsonl(load.ack)
+                   if a.get("status") == "unknown"]
+        verdict = o.availability(cuts, lost, h.read_jsonl(self.ev.root / "ready.jsonl"), calls,
+                                 unknown, list(NODES), limit_ns=availability_limit_ns(self.args))
+        verdict["detail"]["limit"] = availability_limit(self.args)
+        return verdict
 
     def teardown(self) -> None:
         for load in self.loads:
@@ -1316,6 +1753,31 @@ class Observation:
             self.etcd.stop()
         shutil.rmtree(self.ev.root / "work", ignore_errors=True)
         self.ev.seal()
+
+
+def positive_seconds(value: str) -> float:
+    """A finite, strictly positive number of seconds (argparse type)."""
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {value!r}")
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError(f"must be finite and above zero: {value!r}")
+    return seconds
+
+
+def availability_limit(args: argparse.Namespace) -> Dict[str, Any]:
+    """A4.1's limit for an excused call, with its two parts and whether they are the
+    qualification's defaults (a run with other values is non-conforming)."""
+    timeout, allowance = args.etcd_request_timeout_s, args.availability_allowance_s
+    return {"etcd_request_timeout_s": timeout, "allowance_s": allowance,
+            "limit_s": round(timeout + allowance, 9),
+            "conforming": (timeout, allowance) == (ETCD_REQUEST_TIMEOUT_S,
+                                                   AVAILABILITY_ALLOWANCE_S)}
+
+
+def availability_limit_ns(args: argparse.Namespace) -> int:
+    return round((args.etcd_request_timeout_s + args.availability_allowance_s) * 1e9)
 
 
 def parse(argv: Optional[List[str]]) -> argparse.Namespace:
@@ -1332,6 +1794,15 @@ def parse(argv: Optional[List[str]]) -> argparse.Namespace:
     p.add_argument("--g5-amendment", choices=("A1", "none"), default="A1",
                    help="A1: the plan as amended on 2026-12-24 (default); none: the plan as "
                         "first approved")
+    p.add_argument("--etcd-request-timeout-s", type=positive_seconds,
+                   default=ETCD_REQUEST_TIMEOUT_S,
+                   help="A4.1: the candidate's etcd request timeout, part of the availability "
+                        "limit (default 5.0, from the source; other values are recorded as "
+                        "non-conforming)")
+    p.add_argument("--availability-allowance-s", type=positive_seconds,
+                   default=AVAILABILITY_ALLOWANCE_S,
+                   help="A4.1: the declared allowance added to it (default 1.0; other values "
+                        "are recorded as non-conforming)")
     p.add_argument("--print-plan", action="store_true")
     args = p.parse_args(argv)
     if args.print_plan:
