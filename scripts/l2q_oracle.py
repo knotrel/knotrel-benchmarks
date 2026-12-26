@@ -888,6 +888,81 @@ def move_events_from_log(text: str) -> List[Dict[str, Any]]:
     return out
 
 
+def f7_overlap(faults: Sequence[Dict[str, Any]],
+               events: Sequence[Dict[str, Any]]) -> Verdict:
+    """``faults applied`` for F7, amendment A5 (approved 2026-12-26; the exact form of this
+    check is a clarification of the same day, not separately approved). From the run record
+    (``faults``, with each step's ``t_start_ns`` and ``t_end_ns``) and the nodes' audit events
+    (``move_events_from_log``):
+
+    * **Leader move during the move:** the leader move marked ``during: move`` started (its
+      hook's ``t_start_ns``) at or after the move was accepted (the move step's ``t_end_ns``,
+      its ``202``) and before the moved graph's ``move_takeover`` by the destination. One move,
+      so no gap can fall inside it.
+    * **Cut during the drain:** the cut marked ``during: drain`` started at or after the
+      drain's first ``move_start`` and its hook ended (the member surely cut off) before the
+      drain's last ``move_takeover``. The drain's moves are the move events of every graph but
+      the scenario's own, from the drain's request on. Any moment in between lies inside a
+      graph move or in a gap that ends with the next ``move_start``, so a graph move is in
+      progress at some moment while the member is cut off unless a gap outlasts the cut; a cut
+      that falls in a short gap between two moves passes.
+    * **Recorded, not judged:** the time from the cut to the drain's last ``move_takeover``,
+      the time at least one drain move was in progress while the member was cut off (to the
+      reconnection), and how many drain moves started or ended in that time.
+
+    PASS when both hold, INCONCLUSIVE otherwise (the fault did not fall during the moves, so
+    the run does not count and is repeated); never FAIL. Linear in the events, plus sorting."""
+    def step(pred: Callable[[Dict[str, Any]], bool]) -> Optional[Dict[str, Any]]:
+        return next((f for f in faults if pred(f)), None)
+    move = step(lambda f: f.get("action") == "move")
+    drain = step(lambda f: f.get("action") == "drain")
+    lead = step(lambda f: f.get("action") == "leader-move" and f.get("during") == "move")
+    cut = step(lambda f: f.get("action") == "partition" and f.get("during") == "drain")
+    off = (step(lambda f: f.get("action") == "partition" and f.get("state") == "off"
+                and cut is not None and f.get("t_start_ns", 0) > cut["t_start_ns"]))
+    detail: Dict[str, Any] = {}
+    if not (move and drain and lead and cut):
+        return verdict("faults applied", None, {"reason": "an F7 step of amendment A5 is missing"})
+    moved = move.get("graph")
+    takeover = min((e["t_ns"] for e in events if e["event"] == "move_takeover"
+                    and e["graph"] == moved and e["node"] == move.get("destination")
+                    and e["t_ns"] >= move["t_start_ns"]), default=None)
+    lead_ok = (takeover is not None and move["t_end_ns"] <= lead["t_start_ns"] < takeover)
+    detail["leader_move"] = {"ok": lead_ok, "accepted_ns": move["t_end_ns"],
+                             "hook_start_ns": lead["t_start_ns"], "takeover_ns": takeover}
+    spans: Dict[str, List[Optional[int]]] = {}
+    for e in sorted(events, key=lambda e: e["t_ns"]):
+        if e["graph"] == moved or e["t_ns"] < drain["t_start_ns"]:
+            continue
+        if e["event"] == "move_start" and e["graph"] not in spans:
+            spans[e["graph"]] = [e["t_ns"], None]
+        elif e["event"] == "move_takeover" and e["graph"] in spans \
+                and spans[e["graph"]][1] is None:
+            spans[e["graph"]][1] = e["t_ns"]
+    moves = sorted((a, b) for a, b in spans.values() if b is not None)
+    first = moves[0][0] if moves else None
+    last = max((b for _, b in moves), default=None)
+    cut_ok = (first is not None and last is not None
+              and first <= cut["t_start_ns"] and cut["t_end_ns"] < last)
+    until = off["t_end_ns"] if off else cut["t_end_ns"]
+    covered, start_at = 0, cut["t_end_ns"]
+    for a, b in moves:  # the union of the moves' spans inside [cut in place, reconnection]
+        a, b = max(a, start_at), min(b, until)
+        if b > a:
+            covered += b - a
+            start_at = b
+    detail["cut"] = {"ok": cut_ok, "hook_start_ns": cut["t_start_ns"],
+                     "hook_end_ns": cut["t_end_ns"], "first_move_start_ns": first,
+                     "last_move_takeover_ns": last, "drain_moves": len(moves),
+                     "cut_to_last_move_s": (round((last - cut["t_start_ns"]) / 1e9, 3)
+                                            if last is not None else None),
+                     "moving_while_cut_s": round(covered / 1e9, 3),
+                     "moves_starting_or_ending_while_cut": sum(
+                         (cut["t_end_ns"] <= a < until) + (cut["t_end_ns"] <= b < until)
+                         for a, b in moves)}
+    return verdict("faults applied", True if (lead_ok and cut_ok) else None, detail)
+
+
 def migration_view(value: Any) -> Optional[Dict[str, Any]]:
     """The public fields of a layout-2 migration value (``{"kind": "migration", "record":
     {...}, "token": ...}``): graph, source, destination, epoch, state, position. The transfer

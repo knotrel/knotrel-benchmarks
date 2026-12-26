@@ -127,6 +127,11 @@ HEARD_WAIT_LIMIT_S = 60.0
 #: two ``etcdctl`` calls may take at most ``CUT_PROBE_CALL_S``, so the probe adds at most
 #: about 4 s. A probe that fails or times out records the cut as not heard, never as heard.
 CUT_PROBE_CALL_S = 2.0
+#: Amendment A5: F7's cut waits until a graph of the drained node is seen moving in the
+#: catalog, read every ``F7_MOVE_SEEN_PERIOD_S``, at most ``F7_MOVE_SEEN_LIMIT_S``; none seen
+#: and the cut is made anyway, and ``faults applied`` is INCONCLUSIVE (``o.f7_overlap``).
+F7_MOVE_SEEN_PERIOD_S = 0.25
+F7_MOVE_SEEN_LIMIT_S = 30.0
 #: Scenarios judged by the availability gate of amendment A4.1 (both cut one member).
 AVAILABILITY_SCENARIOS = ("F3", "F7")
 #: How often the ``/ready`` sampler of those scenarios asks each node.
@@ -189,18 +194,23 @@ def fault_plan(scenario: str, seed: int, nodes: Sequence[str] = NODES) -> List[D
         return [{"at_s": jitter, "action": "pause-node", "node": rng.choice(list(nodes)),
                  "seconds": 15.0}]
     if scenario == "F7":
+        # Amendment A5 (approved 2026-12-26): the first leader move starts as soon as the move
+        # is accepted (same time as the move, so right after its 202); the cut starts once a
+        # graph of the drained node is seen moving (``during: drain``, ``F7_MOVE_SEEN_*``),
+        # with the check of A4.2 just before it, and later steps move by that wait; the second
+        # leader move comes 10 s after the reconnection. The seed draws the same targets.
         drained = rng.choice(list(nodes))
         member = rng.choice([1, 2, 3])
         return [{"at_s": jitter, "action": "move", "graph_index": rng.randrange(1 << 30),
                  "avoid": drained},
+                {"at_s": jitter, "action": "leader-move", "during": "move"},
                 {"at_s": jitter + 1, "action": "drain", "node": drained},
-                {"at_s": jitter + 2, "action": "leader-move"},
-                {"at_s": jitter + 12, "action": "leader-move"},
-                {"at_s": jitter + 14, "action": "partition", "member": member, "state": "on",
-                 "probe_before": True},
-                {"at_s": jitter + 34, "action": "partition", "member": member, "state": "off"},
-                {"at_s": jitter + 40, "action": "wait-drain", "node": drained},
-                {"at_s": jitter + 40, "action": "end-drain", "node": drained}]
+                {"at_s": jitter + 1, "action": "partition", "member": member, "state": "on",
+                 "probe_before": True, "during": "drain"},
+                {"at_s": jitter + 21, "action": "partition", "member": member, "state": "off"},
+                {"at_s": jitter + 31, "action": "leader-move"},
+                {"at_s": jitter + 37, "action": "wait-drain", "node": drained},
+                {"at_s": jitter + 37, "action": "end-drain", "node": drained}]
     if scenario == "F8":
         return [{"at_s": jitter, "action": "exclude-and-adopt", "pick": rng.randrange(1 << 30),
                  "target": "n4"}]
@@ -408,6 +418,31 @@ def probe_cut(heard: Callable[[], Dict[str, Any]]) -> Dict[str, Any]:
     t_end = time.time_ns()
     return {"t_start_ns": t_start, "t_end_ns": t_end,
             "duration_s": round((t_end - t_start) / 1e9, 3), **out}
+
+
+def wait_for_moving(read: Callable[[], Dict[str, Dict[str, Any]]], drained: str,
+                    exclude: Optional[str], period_s: float = F7_MOVE_SEEN_PERIOD_S,
+                    limit_s: float = F7_MOVE_SEEN_LIMIT_S,
+                    sleep: Callable[[float], None] = time.sleep,
+                    clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
+    """A5: reads the catalog (``read``: graph -> catalog entry) every ``period_s`` until a
+    graph that ``drained`` owns, other than ``exclude`` (the scenario's own move), has a
+    ``move`` in progress; returns ``seen`` with those graphs, the time waited and the number of
+    reads. Not seen within ``limit_s``: ``seen`` false. At most ``limit_s / period_s + 1``
+    reads."""
+    start = clock()
+    reads = 0
+    while True:
+        entries = read()
+        reads += 1
+        moving = sorted(g for g, d in entries.items() if g != exclude
+                        and d.get("owner") == drained and d.get("move"))
+        waited = round(clock() - start, 3)
+        if moving:
+            return {"seen": True, "graphs": moving, "waited_s": waited, "reads": reads}
+        if waited >= limit_s:
+            return {"seen": False, "graphs": [], "waited_s": waited, "reads": reads}
+        sleep(period_s)
 
 
 def availability_cuts(faults: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1377,6 +1412,8 @@ class Observation:
                     if wait > 0:
                         time.sleep(wait / 1e9)
                     due = t0 + int(s["at_s"] * 1e9)
+                    if s.get("during") == "drain":
+                        s = {**s, "trigger": self.drain_move_seen()}
                     probe = probe_cut(lambda: self.etcd.heard(timeout=CUT_PROBE_CALL_S))
                     running = self.in_progress()
                     slip = max(0, time.time_ns() - due)
@@ -1428,6 +1465,32 @@ class Observation:
             for sampler in self.graph_samplers:
                 sampler.stop()
         return self.judge(progress, verification)
+
+    def drain_move_seen(self) -> Dict[str, Any]:
+        """A5: waits until a graph of the drained node is seen moving (``wait_for_moving``),
+        reading only the graphs the drained node owned when the wait began (one catalog read
+        each per poll). An unreadable catalog counts as nothing seen in that poll."""
+        moved = next((f.get("graph") for f in self.faults if f["action"] == "move"), None)
+        drained = next(f["node"] for f in self.faults if f["action"] == "drain")
+        def owned() -> Dict[str, Dict[str, Any]]:
+            out = {}
+            for g in self.graphs:
+                try:
+                    out[g] = self.detail(g)
+                except h.InfrastructureFailure:
+                    pass
+            return out
+        candidates = [g for g, d in owned().items() if d.get("owner") == drained and g != moved]
+        def read() -> Dict[str, Dict[str, Any]]:
+            out = {}
+            for g in candidates:
+                try:
+                    out[g] = self.detail(g)
+                except h.InfrastructureFailure:
+                    pass
+            return out
+        result = wait_for_moving(read, drained, moved)
+        return {**result, "drained": drained, "candidates": len(candidates)}
 
     def in_progress(self) -> Dict[str, Any]:
         """F7, just before the cut: what is still in progress. Records only, never fails the
@@ -1616,6 +1679,9 @@ class Observation:
         if not_applied:
             # The schedule was not applied: the observation tested less than the plan says.
             verdicts.append(o.verdict("faults applied", None, {"not_applied": not_applied}))
+        if self.args.scenario == "F7":
+            # A5: the leader move fell during the move and the cut during the drain's moves.
+            verdicts.append(o.f7_overlap(self.faults, self.node_events()))
         if self.args.scenario in AVAILABILITY_SCENARIOS:
             verdicts.append(self.availability_verdict(calls_all))
         if self.args.scenario == "F10":

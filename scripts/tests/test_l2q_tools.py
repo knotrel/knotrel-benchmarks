@@ -46,7 +46,7 @@ class FaultPlans(unittest.TestCase):
         self.assertGreater(f6["seconds"], 10.1)
         self.assertIn(f6["node"], l4.NODES)
         f7 = [s["action"] for s in l4.fault_plan("F7", 7)]
-        self.assertEqual(f7[:2], ["move", "drain"])
+        self.assertEqual(f7[:3], ["move", "leader-move", "drain"])  # A5
         self.assertIn("partition", f7)
         self.assertEqual(l4.fault_plan("F9", 7)[0]["candidates"], ["n4", "n5"])
         with self.assertRaises(ValueError):

@@ -150,8 +150,9 @@ schedule moves by the time waited. A cluster not heard within 60 s ends the run 
 infrastructure failure (exit 1). F7 cuts once and does not wait.
 
 **F7's cut is checked just before (A4.2; how, a clarification of 2026-12-26, not separately
-approved).** F7's cut comes 2 s after a leader move, too soon for the check 6 s ahead, so the
-run checks once right before the cut. That check is kept in the step's `cut_probe`, with its
+approved).** F7's cut comes too soon after the step before it for the check 6 s ahead (2 s
+after a leader move before A5; right after a drain move is seen since A5), so the run checks
+once right before the cut. That check is kept in the step's `cut_probe`, with its
 start, end, duration and result, and gives the cut's `cluster_before`. Each of its two
 `etcdctl` calls may take at most 2 s, so it takes at most about 4 s. A check that fails or
 times out records the cut as not heard (INCONCLUSIVE for the availability gate), never as
@@ -162,7 +163,31 @@ heard. Right after it, the step's `in_progress` records what was still in progre
 - `drain`: the drained node's drain state from `GET /v1/cluster/nodes`.
 
 The cut and every later step move by the time both took, kept as `slip_s`. So F7 may take up
-to about 4 s longer. Nothing waits: whatever the check finds, the cut is made.
+to about 4 s longer. The check never waits: whatever it finds, the cut is made.
+
+### F7 (amendment A5)
+
+- **Schedule.** The move, then right after its `202` the first leader move (`during: move`),
+  then the drain. The cut (`during: drain`) comes next, then its end 20 s later, the second
+  leader move 10 s after the reconnection, and the drain's end 6 s after that. The seed picks
+  the same graph, drained node and member as before A5.
+- **When the cut starts.** After the drain's `202`, `wait_for_moving` reads the catalog every
+  0.25 s, at most 30 s. It reads only the graphs the drained node owned when the wait began,
+  leaving out the scenario's own graph. The cut starts once one of them has a `move`. The step
+  keeps the wait in `trigger` (`seen`, `graphs`, `waited_s`, `reads`). Then come the check
+  right before the cut (`cut_probe`), the `in_progress` record and the cut. The cut and every
+  later step move by the time all this took (`slip_s`). If nothing is seen within 30 s, the
+  cut is made anyway.
+- **`faults applied` (`f7_overlap`; its exact form is a clarification, not separately
+  approved).** From the nodes' audit events:
+  - the first leader move's hook started at or after the move's `202` and before the moved
+    graph's `move_takeover`;
+  - the cut's hook started at or after the drain's first `move_start` and ended before the
+    drain's last `move_takeover`. A cut that begins in a gap between two drain moves counts.
+
+  If either fails, the verdict is INCONCLUSIVE, never FAIL. The verdict also records the time
+  from the cut to the drain's last move, the time a drain move was in progress while the
+  member was cut off, and how many drain moves started or ended then.
 
 **The availability gate (A4.1), `availability` in `gates.json`, F3 and F7.** Each cut of one
 member (whole or peers only) is judged from the start of the cut to 11.1 s after the member is

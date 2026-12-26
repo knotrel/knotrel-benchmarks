@@ -493,20 +493,27 @@ class F7CutProbeTest(unittest.TestCase):
             self.assertFalse(any(s.get("probe_before") for i, s in enumerate(plan)
                                  if i != cuts[0]))
 
-    def test_f7_schedule_is_otherwise_unchanged(self):
-        """F7 seed 1801 before this change (2b1fbae0); only the cut's flag is new."""
-        before = [
+    def test_f7_schedule_of_amendment_a5(self):
+        """F7 seed 1801 under A5; the seed picks the same targets as before A5 (2b1fbae0:
+        move graph_index 144131534 avoiding n2, drain n2, cut of e3)."""
+        self.assertEqual(l4.fault_plan("F7", 1801), [
             {"at_s": 0.921, "action": "move", "graph_index": 144131534, "avoid": "n2"},
+            {"at_s": 0.921, "action": "leader-move", "during": "move"},
             {"at_s": 1.921, "action": "drain", "node": "n2"},
-            {"at_s": 2.9210000000000003, "action": "leader-move"},
-            {"at_s": 12.921, "action": "leader-move"},
-            {"at_s": 14.921, "action": "partition", "member": 3, "state": "on"},
-            {"at_s": 34.921, "action": "partition", "member": 3, "state": "off"},
-            {"at_s": 40.921, "action": "wait-drain", "node": "n2"},
-            {"at_s": 40.921, "action": "end-drain", "node": "n2"}]
-        plan = l4.fault_plan("F7", 1801)
-        self.assertEqual([{k: v for k, v in s.items() if k != "probe_before"} for s in plan],
-                         before)
+            {"at_s": 1.921, "action": "partition", "member": 3, "state": "on",
+             "probe_before": True, "during": "drain"},
+            {"at_s": 21.921, "action": "partition", "member": 3, "state": "off"},
+            {"at_s": 31.921, "action": "leader-move"},
+            {"at_s": 37.921, "action": "wait-drain", "node": "n2"},
+            {"at_s": 37.921, "action": "end-drain", "node": "n2"}])
+        for seed in range(1800, 1820):
+            plan = l4.fault_plan("F7", seed)
+            on = next(s for s in plan if s["action"] == "partition" and s["state"] == "on")
+            off = next(s for s in plan if s["action"] == "partition" and s["state"] == "off")
+            second = [s for s in plan if s["action"] == "leader-move"][1]
+            self.assertAlmostEqual(off["at_s"] - on["at_s"], 20)     # a 20 s cut
+            self.assertAlmostEqual(second["at_s"] - off["at_s"], 10) # 10 s after the reconnection
+            self.assertEqual(plan[1]["at_s"], plan[0]["at_s"])   # right after the move's 202
 
     def test_probe_that_finds_every_member_heard(self):
         probe = l4.probe_cut(lambda: {"t_ns": 1, "heard": True, "health_exit": 0,
@@ -540,3 +547,111 @@ class F7CutProbeTest(unittest.TestCase):
         def broken():
             raise h.InfrastructureFailure("docker: no such container")
         self.assertIs(l4.probe_cut(broken)["heard"], False)
+
+
+class F7MoveSeenTest(unittest.TestCase):
+    """A5: F7's cut waits until a graph of the drained node is seen moving."""
+
+    def fake(self, reads):
+        t = [0.0]
+        it = iter(reads)
+        return (lambda: next(it)), (lambda d: t.__setitem__(0, t[0] + d)), (lambda: t[0])
+
+    def test_cut_is_triggered_by_an_observed_move(self):
+        quiet = {"g1": {"owner": "n2", "move": None}, "g2": {"owner": "n2", "move": None}}
+        moving = {"g1": {"owner": "n2", "move": None},
+                  "g2": {"owner": "n2", "move": {"destination": "n3"}}}
+        read, sleep, clock = self.fake([quiet, quiet, quiet, moving])
+        r = l4.wait_for_moving(read, "n2", None, sleep=sleep, clock=clock)
+        self.assertEqual((r["seen"], r["graphs"], r["reads"]), (True, ["g2"], 4))
+        self.assertAlmostEqual(r["waited_s"], 0.75)
+
+    def test_the_scenario_move_and_other_owners_do_not_trigger(self):
+        entries = {"g0": {"owner": "n2", "move": {"destination": "n1"}},   # the scenario's move
+                   "g9": {"owner": "n3", "move": {"destination": "n1"}}}   # not the drained node
+        read, sleep, clock = self.fake([entries] * 200)
+        r = l4.wait_for_moving(read, "n2", "g0", sleep=sleep, clock=clock)
+        self.assertIs(r["seen"], False)
+
+    def test_no_move_seen_within_30_s(self):
+        read, sleep, clock = self.fake([{"g1": {"owner": "n2", "move": None}}] * 500)
+        r = l4.wait_for_moving(read, "n2", None, sleep=sleep, clock=clock)
+        self.assertIs(r["seen"], False)
+        self.assertEqual(r["reads"], int(l4.F7_MOVE_SEEN_LIMIT_S / l4.F7_MOVE_SEEN_PERIOD_S) + 1)
+        self.assertGreaterEqual(r["waited_s"], l4.F7_MOVE_SEEN_LIMIT_S)
+
+
+S = 10**9
+
+
+def f7_record(lead_start=0.05, cut_start=7.0, cut_end=7.3):
+    """F7 steps as the driver records them (seconds from the move), from the full-profile run
+    of 26 December (merge 14336fe, etcd 3.5.21): the move accepted at +0.04 s."""
+    return [{"action": "move", "graph": "g0", "destination": "n1", "status": 202,
+             "t_start_ns": 0, "t_end_ns": int(0.04 * S)},
+            {"action": "leader-move", "during": "move", "t_start_ns": int(lead_start * S),
+             "t_end_ns": int((lead_start + 1) * S)},
+            {"action": "drain", "node": "n2", "status": 202, "t_start_ns": int(1.05 * S),
+             "t_end_ns": int(1.06 * S)},
+            {"action": "partition", "member": 3, "state": "on", "during": "drain",
+             "t_start_ns": int(cut_start * S), "t_end_ns": int(cut_end * S)},
+            {"action": "partition", "member": 3, "state": "off",
+             "t_start_ns": int((cut_start + 20) * S), "t_end_ns": int((cut_start + 20.2) * S)}]
+
+
+def f7_events():
+    """The scenario's move (+0.54 to +0.99 s) and the drain's moves, one at a time with gaps
+    of 77 to 100 ms, as in that run (two at once there; one at a time is the harder case)."""
+    ev = [{"t_ns": int(0.54 * S), "event": "move_start", "graph": "g0", "node": "n1"},
+          {"t_ns": int(0.99 * S), "event": "move_takeover", "graph": "g0", "node": "n1"}]
+    t = 6.22
+    for i in range(5):
+        ev.append({"t_ns": int(t * S), "event": "move_start", "graph": f"d{i}", "node": "n3"})
+        ev.append({"t_ns": int((t + 0.4) * S), "event": "move_takeover", "graph": f"d{i}",
+                   "node": "n3"})
+        t += 0.4 + 0.08
+    return ev   # drain moves +6.22 to +8.54 s; gaps +6.62-6.70, +7.10-7.18, ...
+
+
+class F7OverlapTest(unittest.TestCase):
+    """A5's final check (its exact form a clarification): PASS only when the leader move began
+    during the move and the cut during the drain's moves; INCONCLUSIVE otherwise, never FAIL."""
+
+    def check(self, **kw):
+        return o.f7_overlap(f7_record(**kw), f7_events())
+
+    def test_both_overlaps_pass(self):
+        v = self.check()
+        self.assertEqual(v["verdict"], "PASS")
+        self.assertAlmostEqual(v["detail"]["cut"]["cut_to_last_move_s"], 1.54, places=2)
+        self.assertGreater(v["detail"]["cut"]["moving_while_cut_s"], 0)
+        self.assertEqual(v["detail"]["cut"]["drain_moves"], 5)
+
+    def test_a_cut_in_the_gap_between_two_moves_passes(self):
+        v = self.check(cut_start=6.64, cut_end=6.68)   # inside the 6.62-6.70 gap
+        self.assertEqual(v["verdict"], "PASS")
+
+    def test_a_cut_after_the_last_move_is_inconclusive(self):
+        self.assertEqual(self.check(cut_start=9.0, cut_end=9.3)["verdict"], "INCONCLUSIVE")
+
+    def test_a_cut_in_place_only_after_the_last_move_is_inconclusive(self):
+        self.assertEqual(self.check(cut_start=8.4, cut_end=8.6)["verdict"], "INCONCLUSIVE")
+
+    def test_a_cut_before_the_first_move_is_inconclusive(self):
+        self.assertEqual(self.check(cut_start=5.0, cut_end=5.3)["verdict"], "INCONCLUSIVE")
+
+    def test_a_leader_move_after_the_move_ended_is_inconclusive(self):
+        self.assertEqual(self.check(lead_start=1.2)["verdict"], "INCONCLUSIVE")
+
+    def test_a_leader_move_before_the_move_was_accepted_is_inconclusive(self):
+        self.assertEqual(self.check(lead_start=0.01)["verdict"], "INCONCLUSIVE")
+
+    def test_a_missing_step_is_inconclusive_never_fail(self):
+        record = [f for f in f7_record() if f["action"] != "drain"]
+        self.assertEqual(o.f7_overlap(record, f7_events())["verdict"], "INCONCLUSIVE")
+        for kw in ({}, {"cut_start": 9.0, "cut_end": 9.3}, {"lead_start": 3.0}):
+            self.assertNotEqual(self.check(**kw)["verdict"], "FAIL")
+
+    def test_no_drain_move_is_inconclusive(self):
+        events = [e for e in f7_events() if e["graph"] == "g0"]
+        self.assertEqual(o.f7_overlap(f7_record(), events)["verdict"], "INCONCLUSIVE")

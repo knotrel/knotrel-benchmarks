@@ -4,7 +4,8 @@
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
 approved as written by the maintainer on 2026-12-24 (section 10), then amended by
 amendment A1 of 2026-12-24 (section 11), amendment A2 of 2026-12-24 (section 12) and
-amendment A3 of 2026-12-25 (section 13) and amendment A4 of 2026-12-26 (section 15).
+amendment A3 of 2026-12-25 (section 13), amendment A4 of 2026-12-26 (section 15) and
+amendment A5 of 2026-12-26 (section 16).
 Nothing has been collected. The smoke, the freeze and each collection window still need their own
 go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
 labelled with its source; none is a result.
@@ -1028,3 +1029,66 @@ on 3.5.21 and 95 s on 3.6.5, so about 15.5 min. Together about 47.3 min, plus tw
 starts. Section 7's L2 figure ("W1: 36 min") does not say how many batches ran at a time;
 W2 runs L2 3 at a time, as measured (the ADR 0051 gate of 24 December ran 4 at a time: 61
 batches in 19 min).
+
+## 16. Amendment A5 (2026-12-26)
+
+**Status: approved by the maintainer on 2026-12-26.** Question, asked by the coordinator:
+"Approvi questa modifica al piano di prova della 1.8.0, cioè far capitare il cambio di leader
+e l'isolamento di un server etcd mentre i grafi si stanno spostando?" ("Do you approve this
+change to the 1.8.0 test plan, that is, making the leader change and the isolation of an etcd
+server happen while the graphs are moving?"). Answer: "approvo la modifica" ("I approve the
+change"). Described with it:
+- the leader move starts as soon as a graph's move is accepted, not 2 s after the start;
+- the member is cut as soon as a graph is seen moving, not at a fixed time;
+- the second leader move goes to 10 s after the reconnection;
+- if the records show that the fault did not fall during the moves, the run does not count
+  and is repeated;
+- no longer collection is expected, and the cap stays 630 min;
+- about an hour of tool work and 12 minutes of runs;
+- the margin is about 2 s, so some runs may need repeating.
+
+The approval covers neither the freeze nor any collection window.
+
+### A5.1 F7: the faults fall while the graphs move (approved)
+
+Section 3 says F7 is "a move and a drain started, then F1 and F3 during them". No F7
+development run before A5 had that. In all eight runs with readable audit events, from knotrel
+`4c8fae8` to the merge build of 26 December, the move ended before the first leader move (2 s
+after the start). The drain's graph moves (2 at the smoke profile, 10 at the full profile)
+ended 6 to 11 s before the cut (+14 to +15 s). The run record at the cut, added on 26 December,
+showed no graph moving. The records of those runs are kept unchanged.
+
+- **Leader move during the move:** the first leader move starts as soon as the move request
+  is accepted (`202`).
+- **Cut during the drain:** after the drain is accepted, the catalog of the graphs the drained
+  node owns is read every 0.25 s. The cut starts as soon as one of them, other than the
+  scenario's own graph, has a move in progress, with the check of A4.2 just before it. If no
+  move is seen within 30 s, the cut is made anyway, and the run does not count (below). The
+  later steps move by the time waited.
+- **Second leader move:** 10 s after the reconnection, instead of at +12 s, which would now
+  fall inside the cut. The drain ends 6 s after it, as it ended 6 s after the reconnection
+  before.
+- **Whether the faults fell during the moves** (verdict `faults applied`; this exact form is a
+  clarification of 2026-12-26, not separately approved). From the nodes' audit events:
+  - the first leader move started at or after the move's `202` and before the moved graph's
+    `move_takeover`;
+  - the cut started at or after the drain's first `move_start`, and the cut was in place (its
+    hook ended) before the drain's last `move_takeover`. Any moment in between is either inside
+    a graph move or in a gap that ends with the next `move_start`. So a graph move is in
+    progress at some moment while the member is cut off, unless a gap outlasts the 20 s cut.
+    A cut that begins in a short gap between two moves therefore counts. The drain moves
+    graphs one at a time per destination, and the development runs showed gaps of 66 to
+    102 ms between moves.
+
+  If either condition fails, the verdict is INCONCLUSIVE, never PASS or FAIL, and the run is
+  repeated under section 6. The verdict also records, without judging them: the time from the
+  cut to the drain's last `move_takeover`, the time at least one drain move was in progress
+  while the member was cut off, and how many drain moves started or ended in that time.
+- **Smoke profile:** it has only 2 drain moves within about 1 s, so a smoke run may miss the
+  overlap and come out INCONCLUSIVE. The smoke profile checks the tools only.
+- **Minutes:** none. F7 keeps a 20 s cut. It now ends 16 s after the reconnection (6 s
+  before A5), but its cut comes about 7 s earlier (after the drain's first move, about +6 s
+  at the full profile, instead of +14 s), so it takes about as long as before. W3b and W4b and the 630-minute cap of A4.4 are unchanged.
+- **Tools:** `run_l2q_l4.py` (`fault_plan`, `wait_for_moving`) and `l2q_oracle.py`
+  (`f7_overlap`); TOOLS.md, "F7 (amendment A5)".
+
