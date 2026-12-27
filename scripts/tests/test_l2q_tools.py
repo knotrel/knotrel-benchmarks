@@ -366,6 +366,130 @@ class F11Driver(unittest.TestCase):
             {"fault": "cutover-kill", "node": "n1", "start_ns": 10, "end_ns": 20},
             {"fault": "cutover-kill", "node": "n3", "start_ns": 30, "end_ns": 99}])
 
+
+class F11NextTry(unittest.TestCase):
+    """Amendment A6: the two driver defects behind the FAIL of F11-S seed 1801 on etcd 3.6.5
+    (27 December 2026). The driver took a kill in the cutover for a missed one, and then lost a
+    node that had just received the first try's graph without having it adopted."""
+
+    PENDING = {"source": "n1", "destination": "n2", "state": "pending", "reason": None}
+
+    def test_fired_is_set_after_the_kill_is_recorded(self):
+        watch = l4.MoveWatch.__new__(l4.MoveWatch)
+        l4.threading.Thread.__init__(watch, daemon=True)
+        t, seen = {}, []
+
+        def kill():
+            l4.time.sleep(0.05)  # the kill takes longer than the driver's 10 ms polling
+            seen.append(watch.fired.is_set())
+            t["t_kill_ns"] = 1
+
+        watch.proc = mock.Mock(stdout=["cutover", "cutover"])
+        watch.graph, watch.on_cutover, watch.file = "g1", kill, mock.Mock()
+        watch.events, watch.fired, watch.ended = [], l4.threading.Event(), l4.threading.Event()
+        event = {"graph": "g1", "key": "/m/g1", "state": "cutover", "revision": 9}
+        with mock.patch.object(l4, "watch_events", return_value=[event]):
+            watch.start()
+            self.assertTrue(watch.fired.wait(5))
+            self.assertIn("t_kill_ns", t)
+            watch.join(5)
+        self.assertEqual(seen, [False])  # once, and not yet announced while it runs
+
+    def test_a_pending_request_is_not_settled(self):
+        move = {"source": "n1", "destination": "n2", "epoch": "1", "state": "cutover"}
+        self.assertFalse(l4.move_settled({"move": move, "move_request": self.PENDING}))
+        # The gap of the failed run: the first move aborted, the second not begun.
+        self.assertFalse(l4.move_settled({"move": None, "move_request": self.PENDING}))
+        self.assertTrue(l4.move_settled({"move": None, "move_request": None}))
+        self.assertTrue(l4.move_settled(
+            {"move": None, "move_request": {**self.PENDING, "state": "failed"}}))
+
+    def observation(self, reads_until_moved):
+        """Two graphs on n1 and one on n2. The first try's kill misses; its request then stays
+        pending for ``reads_until_moved`` reads, after which the graph is on n2."""
+        obs = l4.Observation.__new__(l4.Observation)
+        obs.graphs, obs.etcd = ["a", "b", "c"], None
+        obs.ev = mock.Mock(root=Path("unused"))
+        obs.owners = {"a": "n1", "b": "n1", "c": "n2"}
+        obs.reads, obs.lost = 0, []
+
+        def detail(gid):
+            pending = None
+            if gid == "a" and obs.restarted:
+                obs.reads += 1
+                if obs.reads > reads_until_moved:
+                    obs.owners["a"] = "n2"
+                else:
+                    pending = self.PENDING
+            return {"owner": obs.owners[gid], "epoch": "1", "move": None,
+                    "move_request": pending}
+
+        obs.restarted = False
+        obs.detail = detail
+        obs.nodes = {n: mock.Mock(try_req=mock.Mock(return_value=(202, {}, {})))
+                     for n in l4.NODES}
+        for n in l4.NODES:
+            obs.nodes[n].name = n
+        obs.running = obs.start_extra = obs.stop_extra = mock.Mock()
+        obs.node_events, obs.migration_record = mock.Mock(), mock.Mock()
+        obs.restart = lambda node, t: setattr(obs, "restarted", True)
+        obs.source_lost = lambda t: obs.lost.append((t["graph"], t["source"], dict(obs.owners)))
+        return obs
+
+    def run_tries(self, obs):
+        class Watch:
+            def __init__(self, etcd, out, source, gid, kill):
+                self.kill, self.events = kill, []
+                self.fired, self.ended = l4.threading.Event(), l4.threading.Event()
+
+            def start(self):
+                self.kill()
+                self.fired.set()
+
+            def stop(self):
+                pass
+
+        landings = [{"landed": False, "reasons": ["missed"]}, {"landed": True, "reasons": []}]
+        record = {}
+        with mock.patch.object(l4, "MoveWatch", Watch), \
+                mock.patch.object(l4.time, "sleep"), \
+                mock.patch.object(l4.o, "f11_landing", side_effect=landings):
+            obs.cutover_kill({"case": "S", "picks": [0, 1, 0]}, record)
+        return record
+
+    def test_the_next_try_waits_for_the_move_that_starts_again(self):
+        obs = self.observation(reads_until_moved=5)
+        record = self.run_tries(obs)
+        self.assertTrue(record["tries"][0]["settled"])
+        # The second try (graph c, on n2) saw graph a already on n2.
+        self.assertEqual(obs.lost, [("c", "n2", {"a": "n2", "b": "n1", "c": "n2"})])
+
+    def test_no_next_try_while_the_request_stays_pending(self):
+        obs = self.observation(reads_until_moved=10 ** 9)
+        with mock.patch.object(l4, "CATALOG_SETTLE_S", 0.01):
+            record = self.run_tries(obs)
+        self.assertEqual([t["settled"] for t in record["tries"]], [False])
+        self.assertNotIn("landed", record)  # "faults applied" is then INCONCLUSIVE
+        self.assertEqual(obs.lost, [])
+
+    def test_every_graph_of_the_lost_source_is_adopted(self):
+        obs = self.observation(0)
+        obs.owners = {"a": "n2", "b": "n1", "c": "n2"}
+        obs.nodes["n4"] = mock.Mock(try_req=mock.Mock(return_value=(200, {}, {})))
+        obs.stop_load = obs.start_load = mock.Mock()
+        obs.extra = {}
+
+        def assign(command, gid, target, *_, **__):
+            obs.owners[gid] = target
+            return 0, {}, ""
+
+        obs.op = mock.Mock(run=mock.Mock(side_effect=assign))
+        t = {"graph": "c", "source": "n2", "destination": "n3"}
+        with mock.patch.object(l4.shutil, "rmtree"), mock.patch.object(l4.shutil, "copytree"):
+            l4.Observation.source_lost(obs, t)
+        self.assertEqual(t["source_graphs"], ["a"])
+        self.assertEqual(obs.owners, {"a": "n4", "b": "n1", "c": "n4"})
+
 if __name__ == "__main__":
     unittest.main()
 

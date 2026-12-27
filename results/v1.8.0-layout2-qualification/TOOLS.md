@@ -299,7 +299,10 @@ reads) writes to it.
 - **Did it land?** (`f11_landing`) The last transition before the kill is `cutover`, the
   record read 1 s after the kill is still in `cutover` (a commit already sent has applied by
   then), and no node logged the graph's `move_commit` or `move_takeover` before the kill.
-  If not, the killed node is restarted and another graph is tried, at most 3 times.
+  If not, the killed node is restarted and another graph is tried, at most 3 times. The
+  next try starts only once the graph has no move and no `pending` move request, because a
+  move that ended without a commit starts again after the restart. If that takes more than
+  10 s, there is no next try (amendment A6).
   `faults applied` (`f11_applied`) is inconclusive without a landed try, or without a write
   to the graph acknowledged in the 2 s before the cutover.
 - **F11-S** (`g7_source_lost`): `n4` starts on a copy of the source's data; `adopt` on `n4`
@@ -315,8 +318,8 @@ reads) writes to it.
   answering node by its index in `--nodes`). The adopter is judged by when its answer was
   read, since a call's start time is its first send, resends included; an answer of `n4`
   served just before the assignment's end and read just after it is not caught. No
-  answered call of the graph at all is inconclusive. The source's other graphs are
-  adopted by `n4` as in F8.
+  answered call of the graph at all is inconclusive. The source's other graphs,
+  read from the catalog after the kill (amendment A6), are adopted by `n4` as in F8.
 - **F11-D** (`g7_destination_lost`, amendment A3, plan section 13, approved 2026-12-25): no operator
   command; the destination is restarted 15 s after the kill, and the driver records when it
   starts the process (`t_restart_ns`). **Until the restart:** the source's applied

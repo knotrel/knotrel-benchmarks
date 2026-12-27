@@ -1108,3 +1108,44 @@ showed no graph moving. The records of those runs are kept unchanged.
 - **Tools:** `run_l2q_l4.py` (`fault_plan`, `wait_for_moving`) and `l2q_oracle.py`
   (`f7_overlap`); TOOLS.md, "F7 (amendment A5)".
 
+## 17. Amendment A6 (2026-12-27): two defects of the F11 driver, after the freeze
+
+Approved by the maintainer on 2026-12-27, after window W3b and before any later window. It
+changes the L4 driver only: the candidate, its binaries, the gates, the limits and the seeds
+stay as frozen.
+
+**What happened.** In W3b (etcd 3.6.5), F11-S with seed 1801 ended **FAIL**: G1 ("owner did
+not answer") and G6 (no recovery within 30 s), both for graph
+`g_fb874e41-bcc9-45bb-89e4-05d0db61f7ce`. The other 11 runs of the window passed. The night's
+chain of windows stopped there, as agreed, so W4a, W4b, W5 and W6 have not run.
+
+**Cause: two defects of the driver, `run_l2q_l4.py`.**
+
+1. *A kill in the cutover was taken for a missed one.* The watch thread announced the cutover
+   before it had recorded the kill. The main thread saw the announcement first, found no
+   kill recorded, and skipped the read of the migration record 1 s after the kill. The try
+   was judged "absent" and discarded, although the catalog polls show the record in
+   `cutover` for the next 35 s.
+2. *The next try did not wait for the first move to end.* The killed node was restarted. Its
+   move ended without a commit, its request stayed `pending`, and the destination started the
+   move again, as the HTTP API reference describes. The driver looked only at `move`, which is
+   `null` between the two attempts, and began the second try there. It had listed the graphs
+   of node n2 before n2 received the first graph, so when it lost n2 for good it had n2's ten
+   other graphs adopted, and not that one. Nobody asked for its adoption, so it had no owner.
+
+The candidate behaved as documented. The first graph's last acknowledged write is at position
+84583, and `n4` recovered its copy at position 84583. This is an explanation of the FAIL, not
+a new verdict: the graph's answers were not checked against the oracle.
+
+**What changes.**
+
+- The cutover is announced after the kill is recorded.
+- The next try waits until the graph has neither a move nor a `pending` request. If that
+  takes more than 10 s, there is no next try, and the run ends INCONCLUSIVE, never PASS.
+- The graphs to adopt are read from the catalog after the source is lost.
+
+**What is run again.** The four F11 runs of W3b (F11-S and F11-D, seeds 1801 and 1802), under
+new names, with the corrected driver. The first FAIL stays in the evidence and in the report.
+A FAIL in a repeated run is a FAIL of the qualification and is not repeated. The other
+scenarios do not use the changed code, and their results stand. Then the four remaining
+windows run with the corrected driver, within the 630-minute cap of A4.4 (227 minutes used).
