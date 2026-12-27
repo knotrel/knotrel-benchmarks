@@ -19,6 +19,39 @@
    "target": "the frozen test target (evidence/.v1.8.0-layout2-test-target); only knotrel-cluster compiled (8 s), its dependencies were the frozen builds",
    "unchanged": "every binary of FREEZE.json; the L1 and L3 test builds are still up to date",
    "requested_by": "the coordinator, 2026-12-26; FREEZE.json, as approved, announced that this hash is added before W2"
+  },
+  {
+   "date": "2026-12-27",
+   "added_utc": "2026-12-27T06:22:18Z",
+   "what": "the tools, from W3b-repeat on: amendment A6 (plan section 17), two defects of the F11 driver",
+   "tools_commit": {
+    "before": "f04314a468bf2be25518af73ff9ab614dfd20845",
+    "after": "be8410d3284f2aa4acb2406a862311db541dae4e"
+   },
+   "changed_files": {
+    "scripts/run_l2q_l4.py": "6517bd00ee792e609840e7d9cd2d354134a9081c20f04ecb7d6d0b29f3865e00"
+   },
+   "windows_with_the_first_tools": [
+    "W1a",
+    "W1b",
+    "W2",
+    "W3a",
+    "W3b"
+   ],
+   "runs_with_the_corrected_tools": [
+    "W3b-repeat (L4 v3.6.5 F11-S and F11-D, seeds 1801 and 1802)",
+    "W4a",
+    "W4b",
+    "W5",
+    "W6"
+   ],
+   "unchanged": "the candidate d22e07ab7535045ced8f9d5d40637b424e0d26c5, every binary, the gates, the limits, the seeds and every other tool",
+   "approval": {
+    "date": "2026-12-27",
+    "by": "the maintainer",
+    "question": "Approvi che corregga lo strumento di prova, registri la modifica, ripeta le quattro prove sul nodo perso durante lo spostamento e poi esegua le quattro finestre mancanti quando mi dici che il Mac è libero?",
+    "answer": "Approvo, procedi"
+   }
   }
  ]
 }
