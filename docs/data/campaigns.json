@@ -12,7 +12,7 @@
    "summary": [
     "Plan approved by the maintainer on 2026-12-24, amended the same day by amendment A1 (accepted answers during a fault; bulk import, F10) and amendment A2 (a node lost during a move's cutover, F11; eight windows), then on 2026-12-25 by amendment A3 (F11-D after the destination's restart; calls that run out while a graph has no owner), and on 2026-12-26 by amendment A4 (F3 cuts a member off its peers only and waits until every etcd member is heard before the next cut; an availability rule for F3 and F7; nine windows within 630 minutes) and amendment A5 (F7's leader move and cut fall while graphs move).",
     "Frozen on 2026-12-26 with the maintainer's approval: candidate knotrel d22e07a, tools at f04314a, seeds published in the freeze record.",
-    "No observation has been collected: each of the nine collection windows needs its own go-ahead."
+    "On 2026-12-27 a defect of the first candidate was fixed (knotrel#489) and amendment A7 froze a second one, knotrel 1e0826f. The results of W1 and W2 that ran only unchanged code stand; every other window runs on the second candidate. No verdict yet: the collection is not complete."
    ],
    "plans": [
     {
@@ -41,7 +41,7 @@
      "name": "Qualification",
      "candidate": "knotrel d22e07ab7535045ced8f9d5d40637b424e0d26c5, tools knotrel-benchmarks f04314a468bf2be25518af73ff9ab614dfd20845",
      "status": "frozen",
-     "outcome": "Frozen on 2026-12-26; not collected yet: each collection window needs the maintainer's go-ahead.",
+     "outcome": "Collection stopped after W3b on 2026-12-27: W1a, W1b, W2 and W3a passed; in W3b one of 12 runs failed (F11-S, seed 1801), explained by a defect of the test driver (plan section 17). Superseded by the second candidate (plan section 18), except the results that ran only unchanged code.",
      "documents": [
       {
        "label": "Freeze record, 2026-12-26",

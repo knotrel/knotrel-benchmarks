@@ -1,0 +1,101 @@
+{
+ "campaign": "v1.8.0-layout2-qualification",
+ "what": "second candidate, amendment A7 (plan section 18)",
+ "issue": "https://github.com/knotrel/knotrel/issues/489",
+ "frozen_utc": "2026-12-27T07:44:00Z",
+ "frozen_epoch": 1798357440,
+ "approval": {
+  "date": "2026-12-27",
+  "by": "the maintainer",
+  "question": "Approvi l'opzione A, cioè bloccare la nuova versione con la correzione, registrare la modifica nel piano di prova e rifare solo le misure che usano il codice cambiato, circa 5 ore e mezza, quando mi dici che il Mac è libero?",
+  "answer": "Approvo, procedi"
+ },
+ "first_candidate": {
+  "commit": "d22e07ab7535045ced8f9d5d40637b424e0d26c5",
+  "record": "FREEZE.json and FREEZE-ADDENDA.json",
+  "stands": [
+   "W1a and W1b: the knotrel-cluster layout-2 suite and the stall suite",
+   "W2: L2 and L3"
+  ],
+  "superseded": [
+   "W1a and W1b: the knotrel-server suite",
+   "W3a",
+   "W3b (F11-S 1801 FAIL, explained in plan section 17)"
+  ]
+ },
+ "candidate": {
+  "repository": "knotrel/knotrel",
+  "commit": "1e0826f809859f90f3ae516744afa979a90949ac",
+  "tree": "7046105ad9925629014886cc957cbf8bf24369da",
+  "clean_checkout": true,
+  "cargo_lock_sha256": "94e77a3fae004077671fb4f8621ae6c316942744c5377a05dfdedb36db83da2e",
+  "changed_in_crates": [
+   "crates/knotrel-server/src/cluster.rs",
+   "crates/knotrel-server/src/migration/destination.rs",
+   "crates/knotrel-server/src/migration/requests.rs",
+   "crates/knotrel-server/src/migration/requests_tests.rs"
+  ],
+  "unchanged_crates_git_tree": {
+   "knotrel-cluster": "09b56d756546054b844f8dc86694d443ba0eee6d",
+   "knotrel-storage": "5708bc7d96a4818e8a141f4b3438fa30177eff32",
+   "knotrel-runtime": "d0e58f3725592bcbdced23af8625e598c8fe6fbe",
+   "knotrel-core": "76f403c7719ac27685fc4b0deac9562eba0ece33",
+   "knotrel-client": "84987f5b1f6ffc4f8e4b63d52c17cbb726eaec78"
+  }
+ },
+ "tools": {
+  "repository": "knotrel/knotrel-benchmarks",
+  "commit": "be8410d3284f2aa4acb2406a862311db541dae4e",
+  "plan": "results/v1.8.0-layout2-qualification/PLAN.md, amendments A1 to A7 (A7 is recorded after that commit)",
+  "cluster_probe_pin": "d982ece917e86ee2943d262560172b87f52967c7",
+  "cluster_probe_cargo_lock_sha256": "b86d2c5fc63338f3312e0b9372f4534895975d480960ee0367c18fe5fd774837",
+  "python": "Python 3.12.10"
+ },
+ "toolchain": {
+  "rustc": [
+   "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+   "binary: rustc",
+   "commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a",
+   "commit-date: 2026-11-09",
+   "host: aarch64-apple-darwin",
+   "release: 1.100.0",
+   "LLVM version: 23.1.5"
+  ],
+  "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+  "target": "aarch64-apple-darwin"
+ },
+ "build": {
+  "environment": {
+   "CARGO_INCREMENTAL": "0",
+   "CARGO_PROFILE_DEV_DEBUG": "0",
+   "CARGO_BUILD_JOBS": "3"
+  },
+  "commands": {
+   "knotrel-server": "cargo build --release --locked -p knotrel-server",
+   "L1 server test binary": "cargo test -p knotrel-server --locked --features test-support --lib --no-run"
+  },
+  "reused": "v1.7.0 knotrel-server and cluster-probe: the files of the first freeze"
+ },
+ "binaries": {
+  "knotrel-server": "dbf15725883e26342355dca5f0edea4a03c9ae0d4f941b2943c9e5a5f037eb50",
+  "knotrel-server-v1.7.0": "abb1707388a308434182a719d9a53da5f73d620ab0b0f12c948c1ee41d4f85e9",
+  "cluster-probe": "331fc54c4daebed3f7f211f9a5e0879cd4950e10456899f4a7475e6bd19b9cdb",
+  "test: knotrel-server lib (test-support)": "652e73698471caafb5a9f8aa981160419d1a0913c03faffbc91326c0838e37f8",
+  "identity": "identified by SHA-256: a rebuild of the same commit differs in the build time mimalloc writes into its banner and in the Mach-O UUID (19 bytes); third parties compare the code and data sections"
+ },
+ "etcd_images": {
+  "gcr.io/etcd-development/etcd:v3.5.21": "sha256:fd158fbe55240e252947bbd2e8dddc217997ff43978071fac2bd202b6ad15c03",
+  "gcr.io/etcd-development/etcd:v3.6.5": "sha256:042ef9c02799eb9303abf1aa99b09f09d94b8ee3ba0c2dd3f42dc4e1d3dce534"
+ },
+ "seeds": "SEEDS.txt, unchanged",
+ "windows": {
+  "W1s": "L1, the knotrel-server suite, 3 repetitions on v3.6.5 and on v3.5.21, 40 min",
+  "W3a": "60 min",
+  "W3b": "60 min",
+  "W4a": "60 min",
+  "W4b": "60 min",
+  "W5": "80 min",
+  "W6": "75 min",
+  "rules": "a reboot before W1s; 30 GB free at each start, stop floor 15 GB; cap 630 min with W1a, W1b and W2 of the first candidate (154 min) counted"
+ }
+}

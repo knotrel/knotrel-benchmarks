@@ -1,14 +1,16 @@
 # v1.8.0 control-plane layout 2: qualification plan
 
-**Status: FROZEN, 2026-12-26** ([freeze record](FREEZE.json), [seeds](SEEDS.txt), [addenda](FREEZE-ADDENDA.json)): candidate
+**Status: FROZEN, 2026-12-26** ([freeze record](FREEZE.json), [second candidate](FREEZE-2.json), [seeds](SEEDS.txt), [addenda](FREEZE-ADDENDA.json)): candidate
 knotrel `d22e07a`, tools at knotrel-benchmarks `f04314a`. Drafted 2026-12-20 for
 [knotrel#409](https://github.com/knotrel/knotrel/issues/409) (work package W6) and
 approved as written by the maintainer on 2026-12-24 (section 10), then amended by
 amendment A1 of 2026-12-24 (section 11), amendment A2 of 2026-12-24 (section 12) and
 amendment A3 of 2026-12-25 (section 13), amendment A4 of 2026-12-26 (section 15) and
 amendment A5 of 2026-12-26 (section 16).
-The maintainer approved the freeze on 2026-12-26. Nothing has been collected: each collection
-window still needs its own go-ahead (section 9). Every time and disk figure here is an estimate from earlier runs,
+The maintainer approved the freeze on 2026-12-26. Amendment A6 of 2026-12-27 (section 17)
+corrected the F11 driver after window W3b, and amendment A7 of 2026-12-27 (section 18) freezes a
+**second candidate**, knotrel `1e0826f`, with the fix of
+[knotrel#489](https://github.com/knotrel/knotrel/issues/489). Every time and disk figure here is an estimate from earlier runs,
 labelled with its source; none is a result.
 
 This is a **correctness qualification** of control-plane layout 2 on real etcd. It has
@@ -1155,3 +1157,56 @@ new names, with the corrected driver. The first FAIL stays in the evidence and i
 A FAIL in a repeated run is a FAIL of the qualification and is not repeated. The other
 scenarios do not use the changed code, and their results stand. Then the four remaining
 windows run with the corrected driver, within the 630-minute cap of A4.4 (227 minutes used).
+
+## 18. Amendment A7 (2026-12-27): a second candidate, with the fix of knotrel#489
+
+Approved by the maintainer on 2026-12-27, before any further window. The question asked was
+"Approvi l'opzione A, cioè bloccare la nuova versione con la correzione, registrare la modifica
+nel piano di prova e rifare solo le misure che usano il codice cambiato, circa 5 ore e mezza,
+quando mi dici che il Mac è libero?" ("Do you approve option A: freeze the new version with the
+fix, record the change in the test plan, and repeat only the measurements that use the changed
+code, about five and a half hours, when you tell me the Mac is free?"). Answer: "Approvo,
+procedi" ("I approve, go ahead"). The alternative shown was to repeat every window, about eight
+hours.
+
+**Why.** Checking amendment A6 showed a defect of the first candidate, `d22e07a`: a move that
+starts again after its source restarted could fail with "the migration copy's directory already
+exists" ([knotrel#489](https://github.com/knotrel/knotrel/issues/489)). The graph stayed with
+its owner and no data was lost. The maintainer chose to fix it in 1.8.0
+([knotrel PR 491](https://github.com/knotrel/knotrel/pull/491)).
+
+**The second candidate** is knotrel `1e0826f809859f90f3ae516744afa979a90949ac`. In the crates it
+differs from `d22e07a` only in four files of `crates/knotrel-server`: `src/cluster.rs` and
+`src/migration/destination.rs`, `requests.rs` and `requests_tests.rs`. The other crates and
+`Cargo.lock` are identical (same Git trees and file hash, in the [freeze record of the second
+candidate](FREEZE-2.json)). The rest of
+the difference is documentation, examples and a CI step that runs them. The tools stay at
+`be8410d` (amendment A6); the gates, limits, seeds, etcd images, v1.7.0 and `cluster-probe` do not
+change.
+
+**What stands and what runs again.** A result stands only if the code it ran is identical in the
+two candidates.
+
+| Block | First candidate | Second candidate |
+| --- | --- | --- |
+| L1, layout-2 suite of `knotrel-cluster` and stall suite (W1a, W1b) | **Stands**: these test binaries contain no code of `knotrel-server` | Not run again |
+| L1, layout-2 suite of `knotrel-server` (17 tests; W1a, W1b) | Superseded | **Runs again**, 3 repetitions per etcd version (new window W1s) |
+| L2 and L3 (W2) | **Stands**: `knotrel-cluster` only | Not run again |
+| L4 on etcd 3.6.5 (W3a, W3b) | Superseded, kept in the evidence and in the report, the FAIL of F11-S 1801 included | **Runs again**, all 24 runs |
+| L4 on etcd 3.5.21, L5, L6, L7, L8 (W4a, W4b, W5, W6) | Never run | **Runs** |
+
+This departs from repeating everything after a code change. It is a judgement, not a
+measurement: it rests on the identical sources of `knotrel-cluster`, and the report says so. The
+four repeated F11 runs that amendment A6 planned are part of the new W3b and do not run apart.
+
+**Windows**, in this order: W1s (40 min), W3a (60), W3b (60), W4a (60), W4b (60), W5 (80), W6
+(75), after a reboot. W1s runs the second command of `etcd-layout2-check.sh` alone, on the members
+that script starts, as L3 does. The cap stays 630 minutes and counts the windows that stand (W1a,
+W1b and W2: 154 minutes) and every window of the second candidate; the superseded W3a and W3b
+(74 minutes) are reported and not counted. The limits above add up to 435 minutes, which leaves 41
+for repetitions. All other rules are unchanged: a FAIL stops the collection and is not repeated
+away, and an INCONCLUSIVE L4 run is repeated once.
+
+**Checked before the freeze** (development runs, smoke profile, not results), on builds of the
+fix's branch: F11-S seeds 31, 32 and 33 with the first try forced to count as missed, and F11-D
+seed 31, all PASS on etcd 3.6.5, and no move request failed.
