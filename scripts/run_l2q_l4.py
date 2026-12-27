@@ -543,7 +543,8 @@ class MoveWatch(threading.Thread):
     """F11: ``etcdctl watch`` as root on the source's migration records, from the revision
     read just before the move. Every transition of the moved graph's record is appended to
     ``move-watch.jsonl`` with its receipt time; ``on_cutover()`` runs once, in this thread,
-    as soon as the record reaches ``cutover``."""
+    as soon as the record reaches ``cutover``, and ``fired`` is set once it has returned: a
+    caller that sees ``fired`` sees what ``on_cutover`` recorded."""
 
     def __init__(self, etcd: h.Etcd, out: Path, source: str, graph: str,
                  on_cutover: Callable[[], None]) -> None:
@@ -575,8 +576,8 @@ class MoveWatch(threading.Thread):
                 self.file.write(json.dumps(record) + "\n")
                 self.file.flush()
                 if e["state"] == "cutover" and not self.fired.is_set():
-                    self.fired.set()
                     self.on_cutover()
+                    self.fired.set()
                 if e["state"] in ("committed", "aborted", None):
                     self.ended.set()
 
@@ -588,6 +589,14 @@ class MoveWatch(threading.Thread):
             self.proc.kill()
         self.join(timeout=10)
         self.file.close()
+
+
+def move_settled(detail: Dict[str, Any]) -> bool:
+    """Whether a catalog entry shows no move and none to come. A request stays ``pending``
+    after a move that ended without a commit, and the destination then starts the move again,
+    so ``move`` alone is ``null`` for a moment between the two."""
+    return not detail.get("move") and \
+        (detail.get("move_request") or {}).get("state") != "pending"
 
 
 class ImportSampler(threading.Thread):
@@ -1272,9 +1281,7 @@ class Observation:
             killed = self.nodes[source if case == "S" else destination]
             t: Dict[str, Any] = {"graph": gid, "source": source, "destination": destination,
                                  "killed": killed.name,
-                                 "epoch_move": int(self.detail(gid)["epoch"]),
-                                 "source_graphs": [g for g, o_ in owners.items()
-                                                   if o_ == source]}
+                                 "epoch_move": int(self.detail(gid)["epoch"])}
             record["tries"].append(t)
             self.start_extra(f"extra-{len(record['tries'])}", gid, self.running())
             time.sleep(2.0)
@@ -1312,11 +1319,15 @@ class Observation:
                     self.destination_lost(t)
                 return
             # Not in the cutover: the node comes back, the move ends, and another graph is
-            # tried (the observation stays INCONCLUSIVE if no try lands).
+            # tried (the observation stays INCONCLUSIVE if no try lands). The move may start
+            # again after the restart, so the next try waits for its request to end too; if it
+            # does not end in time, there is no next try.
             self.stop_extra()
             if "t_kill_ns" in t:
                 self.restart(killed, t)
-            self.settled(gid, lambda d: not d.get("move"))
+            t["settled"] = move_settled(self.settled(gid, move_settled))
+            if not t["settled"]:
+                return
 
     def source_lost(self, t: Dict[str, Any]) -> None:
         """F11-S after a kill in the cutover: ``n4`` on the source's data; ``adopt`` before
@@ -1347,7 +1358,9 @@ class Observation:
         t["second_adopt"] = {"status": status, "node": t["destination"],
                              "code": reply.get("code") if isinstance(reply, dict) else None}
         rest: Dict[str, Any] = {}
-        self.adopt_all([g for g in t["source_graphs"] if g != gid], "n4", source.name, rest)
+        # Every graph the catalog gives the lost source now, not when the try began.
+        t["source_graphs"] = [g for g in self.graphs if self.owner(g) == source.name]
+        self.adopt_all(t["source_graphs"], "n4", source.name, rest)
         t["other_adoptions"] = rest.get("adoptions", [])
         survivors = self.running(exclude=[source.name])
         self.start_load("after-adoption", survivors)
