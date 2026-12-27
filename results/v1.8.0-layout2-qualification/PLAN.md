@@ -1128,12 +1128,12 @@ chain of windows stopped there, as agreed, so W4a, W4b, W5 and W6 have not run.
    `cutover` for the next 35 s.
 2. *The next try did not wait for the first move to end.* The killed node was restarted. Its
    move ended without a commit, its request stayed `pending`, and the destination started the
-   move again, as the HTTP API reference describes. The driver looked only at `move`, which is
+   move again. The driver looked only at `move`, which is
    `null` between the two attempts, and began the second try there. It had listed the graphs
    of node n2 before n2 received the first graph, so when it lost n2 for good it had n2's ten
    other graphs adopted, and not that one. Nobody asked for its adoption, so it had no owner.
 
-The candidate behaved as documented. The first graph's last acknowledged write is at position
+No sign of a defect of the candidate was found in this run. The first graph's last acknowledged write is at position
 84583, and `n4` recovered its copy at position 84583. This is an explanation of the FAIL, not
 a new verdict: the graph's answers were not checked against the oracle.
 
@@ -1143,6 +1143,12 @@ a new verdict: the graph's answers were not checked against the oracle.
 - The next try waits until the graph has neither a move nor a `pending` request. If that
   takes more than 10 s, there is no next try, and the run ends INCONCLUSIVE, never PASS.
 - The graphs to adopt are read from the catalog after the source is lost.
+
+**Checked before the merge** with the frozen binaries (development runs, smoke profile, not
+results): F11-S seeds 31 and 32 with the first try forced to count as missed, and F11-D seed
+31, all PASS. In both F11-S runs the move that started again failed with "the migration
+copy's directory already exists" and the graph stayed with its owner: a separate finding about
+the candidate, reported to the maintainer. The driver waits correctly in that case too.
 
 **What is run again.** The four F11 runs of W3b (F11-S and F11-D, seeds 1801 and 1802), under
 new names, with the corrected driver. The first FAIL stays in the evidence and in the report.
