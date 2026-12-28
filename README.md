@@ -53,7 +53,18 @@ checks, trace interchange and further limitations.
 
 ## Evidence by release and purpose
 
-### Latest published release: v1.7.0
+### v1.8.0: correctness of cluster control-plane layout 2
+
+v1.8.0 has no performance qualification: the maintainer planned the next one for
+1.9.0. Its new cluster control-plane layout was qualified for **correctness**
+on etcd 3.6.5 and 3.5.21, on one Mac, and every gate passed. In 48 runs with
+faults under load, no acknowledged write was lost and no graph had two writers.
+Nothing was measured on Linux
+([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.8.0-layout2-qualification.html),
+[report](results/v1.8.0-layout2-qualification/REPORT.md),
+[decision record](results/v1.8.0-layout2-qualification/DECISION.md)).
+
+### Latest performance-qualified release: v1.7.0
 
 v1.7.0 is compared with v1.6.0 on its candidate `3b9ad2d`; the release commit
 `cc2883c` differs from it only by version numbers and documentation. Only the
