@@ -6,13 +6,17 @@
    "title": "v1.8.0 cluster layout 2 qualification",
    "kind": "release qualification",
    "release": "1.8.0",
-   "status": "planned",
+   "status": "complete",
    "scope": "Correctness and safety qualification of control-plane layout 2 for cluster mode (knotrel#409): model gate and trace replay, fault injection with a three-node cluster under load (scenarios F1-F11, gates G1-G8), the limits of a compromised node's etcd credentials, and the upgrade from layout 1 with v1.7.0 data. Not a performance comparison.",
-   "decision_url": "https://github.com/knotrel/knotrel/issues/409#issuecomment-8035680625",
+   "decision_url": "https://github.com/knotrel/knotrel-benchmarks/blob/7e08e783ec88b9a68582d09a2e6d1050885b9696/results/v1.8.0-layout2-qualification/DECISION.md",
    "summary": [
-    "Plan approved by the maintainer on 2026-12-24, amended the same day by amendment A1 (accepted answers during a fault; bulk import, F10) and amendment A2 (a node lost during a move's cutover, F11; eight windows), then on 2026-12-25 by amendment A3 (F11-D after the destination's restart; calls that run out while a graph has no owner), and on 2026-12-26 by amendment A4 (F3 cuts a member off its peers only and waits until every etcd member is heard before the next cut; an availability rule for F3 and F7; nine windows within 630 minutes) and amendment A5 (F7's leader move and cut fall while graphs move).",
-    "Frozen on 2026-12-26 with the maintainer's approval: candidate knotrel d22e07a, tools at f04314a, seeds published in the freeze record.",
-    "On 2026-12-27 a defect of the first candidate was fixed (knotrel#489) and amendment A7 froze a second one, knotrel 1e0826f. The results of W1 and W2 that ran only unchanged code stand; every other window runs on the second candidate. No verdict yet: the collection is not complete."
+    "Every gate passed on 2026-12-28, on knotrel 1e0826f, with etcd 3.6.5 and 3.5.21. Everything ran on one Apple M3 Mac, with all nodes and etcd members on the same machine. Nothing was measured on Linux.",
+    "Faults under load: 48 of 48 runs passed, over 12 scenarios (nodes and etcd members killed, paused or cut off, graphs moved, adopted and imported). None of the 2,320,669 acknowledged writes was lost, and no graph had two writers.",
+    "Stolen credentials: with the etcd credentials of one node, six attacks on other nodes' keys and on the operator's keys were all refused, on both etcd versions. Two known limits on leases were confirmed.",
+    "Upgrade from layout 1 written by v1.7.0: 11 of 11 runs passed, with up to 10,000 graphs. They cover finalize, abort and rollback, and six commands killed and run again.",
+    "Node limit and refused settings: 16 of 16 checks. Commands of the operator guide: 37 of 37.",
+    "A first candidate, knotrel d22e07a, failed 1 of 12 runs in window W3b. The cause was the test driver. Explaining it led to a defect of Knotrel (knotrel#489), fixed in the second candidate. Results of the first candidate stand only where the code they ran is identical. The exact path of knotrel#489 was checked by unit tests and development runs, not by a run of this campaign.",
+    "Performance was not measured. The maintainer planned it for 1.9.0."
    ],
    "plans": [
     {
@@ -34,13 +38,17 @@
     {
      "label": "Frozen plan with amendments A1 to A5, 2026-12-26",
      "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f04314a468bf2be25518af73ff9ab614dfd20845/results/v1.8.0-layout2-qualification/PLAN.md"
+    },
+    {
+     "label": "Plan as run, with amendments A1 to A7",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7e08e783ec88b9a68582d09a2e6d1050885b9696/results/v1.8.0-layout2-qualification/PLAN.md"
     }
    ],
    "attempts": [
     {
-     "name": "Qualification",
+     "name": "First candidate",
      "candidate": "knotrel d22e07ab7535045ced8f9d5d40637b424e0d26c5, tools knotrel-benchmarks f04314a468bf2be25518af73ff9ab614dfd20845",
-     "status": "frozen",
+     "status": "superseded",
      "outcome": "Collection stopped after W3b on 2026-12-27: W1a, W1b, W2 and W3a passed; in W3b one of 12 runs failed (F11-S, seed 1801), explained by a defect of the test driver (plan section 17). Superseded by the second candidate (plan section 18), except the results that ran only unchanged code.",
      "documents": [
       {
@@ -48,9 +56,33 @@
        "url": "https://github.com/knotrel/knotrel-benchmarks/blob/83a2710b2f237ed62172482eabb6437154edfdc3/results/v1.8.0-layout2-qualification/FREEZE.json"
       }
      ]
+    },
+    {
+     "name": "Second candidate",
+     "candidate": "knotrel 1e0826f809859f90f3ae516744afa979a90949ac, tools knotrel-benchmarks be8410d3284f2aa4acb2406a862311db541dae4e",
+     "status": "reported",
+     "outcome": "PASS: every gate of windows W1s, W3a, W3b, W4a, W4b, W5 and W6. No observation was repeated or inconclusive. The model gate, the trace replay and the cluster test suites stand from the first candidate.",
+     "documents": [
+      {
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7e08e783ec88b9a68582d09a2e6d1050885b9696/results/v1.8.0-layout2-qualification/REPORT.md"
+      },
+      {
+       "label": "Decision record",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7e08e783ec88b9a68582d09a2e6d1050885b9696/results/v1.8.0-layout2-qualification/DECISION.md"
+      },
+      {
+       "label": "Freeze record, 2026-12-27",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7e08e783ec88b9a68582d09a2e6d1050885b9696/results/v1.8.0-layout2-qualification/FREEZE-2.json"
+      },
+      {
+       "label": "Values of the report (JSON)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7e08e783ec88b9a68582d09a2e6d1050885b9696/results/v1.8.0-layout2-qualification/analysis/analysis.json"
+      }
+     ]
     }
    ],
-   "evidence": "Not collected yet. The plan stores the raw evidence of every observation with SHA-256 checksums."
+   "evidence": "The raw evidence is on the qualification host. The report's analysis folder publishes the SHA-256 of every file and the values computed from them."
   },
   {
    "id": "v1.7.0-qualification",
