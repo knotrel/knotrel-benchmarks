@@ -163,6 +163,7 @@ Fault times and targets follow from the seed; write counts and times vary from r
 
 [`analysis/analysis.json`](analysis/analysis.json) holds the values of this page, computed from the raw
 evidence by `python3 scripts/analyze_l2q.py EVIDENCE_DIR --first FIRST_EVIDENCE_DIR --out analysis.json`.
+Evidence outside this repository's parent directory needs `LIFECYCLE_QUALIFICATION_ROOTS`.
 The raw evidence is on the qualification host. The SHA-256 of every file is in
 [`analysis/evidence-second-candidate.sha256`](analysis/evidence-second-candidate.sha256) and
 [`analysis/evidence-first-candidate.sha256`](analysis/evidence-first-candidate.sha256).

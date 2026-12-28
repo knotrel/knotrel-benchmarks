@@ -14,6 +14,9 @@ load summaries) and judges nothing again: verdicts are copied. The descriptive v
 - before the fault: calls per second and the median latency of a write sent to its owner, from
   5 s after the load starts to the first fault (at most 25 s). No fault acts yet, so a change
   between runs is the host's.
+
+Paths must be under this repository's parent directory, or under a root named in
+LIFECYCLE_QUALIFICATION_ROOTS.
 """
 from __future__ import annotations
 
@@ -23,7 +26,9 @@ import json
 import re
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict
+
+from cli_paths import confined
 
 L4_NAME = re.compile(r"^(?P<scenario>F\d+(?:-[SD])?)-(?P<seed>\d+)$")
 
@@ -144,10 +149,11 @@ def main() -> None:
     parser.add_argument("--first", type=Path, help="evidence of the first candidate")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    result = {"schema": "l2q-analysis-1", "second_candidate": analyse(args.evidence)}
+    out = confined(args.out, "--out")
+    result = {"schema": "l2q-analysis-1", "second_candidate": analyse(confined(args.evidence, "evidence"))}
     if args.first:
-        result["first_candidate"] = analyse(args.first)
-    args.out.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
+        result["first_candidate"] = analyse(confined(args.first, "--first"))
+    out.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":
