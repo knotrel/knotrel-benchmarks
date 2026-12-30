@@ -81,29 +81,39 @@ as such.
 
 ## 6. Where
 
-**Proposed: the Linux server rented for the 1.9.0 campaign**
-([#181](https://github.com/knotrel/knotrel-benchmarks/issues/181)), three nodes on
-separate groups of cores and, if the server has them, separate drives.
+**On the Mac used so far**, as the maintainer decided on 2026-12-30: Apple M3 (4
+performance and 4 efficiency cores), 16 GB of memory, one internal drive, macOS 26.5.2.
+Nothing else runs during a measurement.
 
-On one machine the nodes share the drive and the loopback network. The network delay of
-a real cluster is missing, and copies compete for the same drive. To show what the network
-adds, C1 for `sync-1` is repeated with 0.5 ms and 2 ms of added delay (`tc netem`).
-Results are never presented as those of three separate machines.
+The three nodes, the three etcd members and the load generator share this machine. The
+report repeats these limits next to the results:
 
-If no server is rented, the plan can run on the Mac used so far, without the added delay.
-The report then says so next to each number.
+- **Shared cores.** With replicas, three nodes work on eight cores, and macOS cannot
+  reserve cores for a process. Three machines would have more processor for each node.
+- **One drive.** The copies of a write are synced on the same drive, so they compete.
+  Three machines would each have their own.
+- **No network.** The nodes talk over loopback, so the delay of a real network is missing.
+- **macOS only.** Nothing is measured on Linux.
+
+The numbers therefore compare configurations on one machine. They do not predict the
+latency of a cluster of three, and are never presented as such. Memory, disk use, bytes
+sent for each write and the checks of section 4 do not depend on the drive being shared.
+
+A cell in which the load generator sends late is reported without a result, as in earlier
+campaigns.
 
 ## 7. To do before the freeze
 
 - A driver for C1 to C9. `tools/cluster-probe` follows owner hints and generates the
   load, but does not set replication, promote or read lag.
 - A dry run of an hour, not used as a result, to fix the three rates of C1 and to
-  estimate the total time and disk space.
+  estimate the total time, memory and disk space. If the larger graph does not fit with
+  two replicas, its size is changed before the freeze, for every configuration.
 - Record commits, binary hashes, seeds, etcd image digests, settings and the host. The
   driver, the seeds and the raw data are published, so that others can repeat every number.
 
 ## 8. Decisions for the maintainer
 
-1. The rented server or the Mac.
+1. The machine: decided on 2026-12-30, the Mac. No server is rented.
 2. The 5 % limit of G3.
 3. The approval of this plan, and later of the freeze.
