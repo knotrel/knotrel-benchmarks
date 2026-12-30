@@ -1,8 +1,9 @@
 # v1.9.0 graph replication: measurement plan
 
-**Status: PROPOSED, 2026-12-30.** Not approved and not frozen: nothing has been
-measured. For [knotrel#162](https://github.com/knotrel/knotrel/issues/162). The
-maintainer approves the plan, then the freeze.
+**Status: APPROVED by the maintainer on 2026-12-30, with the measurements on the Mac and
+the 5 % limit of G3.** Not frozen: nothing has been measured. For
+[knotrel#162](https://github.com/knotrel/knotrel/issues/162). The formal measurements
+start after the maintainer approves the freeze.
 
 Knotrel 1.9.0 can keep copies of a durable graph on other nodes of a cluster. This
 plan says how to measure what the copies cost and how long the graph is away when an
@@ -115,5 +116,5 @@ campaigns.
 ## 8. Decisions for the maintainer
 
 1. The machine: decided on 2026-12-30, the Mac. No server is rented.
-2. The 5 % limit of G3.
-3. The approval of this plan, and later of the freeze.
+2. The 5 % limit of G3: approved on 2026-12-30.
+3. This plan: approved on 2026-12-30. The freeze is still to be approved.
