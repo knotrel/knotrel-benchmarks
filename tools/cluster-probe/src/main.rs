@@ -11,6 +11,7 @@
 //!     [--batch 64] [--read-batch 8] [--graph-seed 5000001] [--warmup-s 0]
 //!     [--request-log FILE] [--stop-file FILE] [--start cached|random]
 //!     [--no-follow --expect-owner NODE] [--deadline-s 30] [--max-resends 5]
+//!     [--write-rate CALLS/S] [--read-rate CALLS/S]
 //! ```
 //!
 //! Every subcommand prints one JSON line on stdout; errors go to stderr with
@@ -44,6 +45,9 @@
 //! its hint names `--expect-owner`. The load ends after `--duration-s` or as
 //! soon as `--stop-file` exists; calls in the first `--warmup-s` are logged
 //! but left out of the summary.
+//!
+//! `--write-rate` and `--read-rate` (new for the v1.9.0 replication campaign)
+//! make the writers or the readers send at a fixed total rate: module [`load`].
 //!
 //! - **Ack log** (JSON lines): every write batch acknowledged with 200, with
 //!   `status: "acked"`, the graph, worker, sequence, `Idempotency-Key`, the

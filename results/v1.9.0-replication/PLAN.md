@@ -105,8 +105,8 @@ campaigns.
 
 ## 7. To do before the freeze
 
-- A driver for C1 to C9. `tools/cluster-probe` follows owner hints and generates the
-  load, but does not set replication, promote or read lag.
+- The driver for C1 to C10: `scripts/run_v190r.py`, with its analysis in
+  `scripts/analyze_v190r.py`. Written and tried on small runs, which are not results.
 - A dry run of an hour, not used as a result, to fix the three rates of C1 and to
   estimate the total time, memory and disk space. If the larger graph does not fit with
   two replicas, its size is changed before the freeze, for every configuration.
@@ -118,3 +118,33 @@ campaigns.
 1. The machine: decided on 2026-12-30, the Mac. No server is rented.
 2. The 5 % limit of G3: approved on 2026-12-30.
 3. This plan: approved on 2026-12-30. The freeze is still to be approved.
+
+## 9. Details proposed for the freeze
+
+Found while writing and trying the driver. Two change a criterion of section 5, so they
+**need the maintainer's approval**, together with the freeze:
+
+- **G2.** The old owner reports the writes that *may* have been acknowledged. That includes
+  writes that it had on disk and had not answered yet when it was killed, which the clients
+  do not count as lost. So the two numbers cannot be equal. Proposed: the number reported is
+  at least the measured loss, and at most the measured loss plus the writes without an
+  answer at the kill (4, one for each client).
+- **G3.** C1 has ten loads, and testing each against 5 % would fail by chance. Proposed: each
+  pair of runs gives one ratio for each graph size, the geometric mean of the ratios of the
+  median latencies of its loads. G3 judges the interval of the median of these ratios. The
+  ratio of each load is published too.
+
+The others complete the plan:
+
+- **Lateness.** A load has no result if the 99th percentile of the delay with which the
+  generator sends is over 5 ms. A value needs at least 8 of 10 runs. The latency of a request
+  counts from the moment it was due if its client was still busy, and leaves out the time
+  that the generator takes to wake up.
+- **C7 at `sync-1`.** After the promotion one copy is left, and writes need two. The old owner
+  therefore starts again right after the promotion. In the other configurations it stays away
+  until the first write.
+- **C7 at `leader-1`.** In every second repetition the replica is paused for 0.2 s before the
+  kill, so that there is something to lose.
+- **C7 and C8.** With 30 repetitions the 99th percentile is the largest value.
+- **C3 in time.** Positions are read every 100 ms, so a shorter lag shows as 0.
+- **C9.** All graphs belong to one node, and the drained node is the one with the most replicas.
