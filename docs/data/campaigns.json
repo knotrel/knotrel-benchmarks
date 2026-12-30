@@ -2,6 +2,39 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.9.0-replication",
+   "title": "v1.9.0 graph replication",
+   "kind": "release qualification",
+   "release": "1.9.0",
+   "status": "planned",
+   "scope": "What the replicas of a durable graph cost in write latency, memory, disk, CPU and network, how long writes stop when an operator replaces or moves the owner, and whether any acknowledged write is lost (knotrel#162). Not a comparison with other databases.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/162",
+   "summary": [
+    "Proposed on 2026-12-30. The plan is not approved, and nothing has been measured."
+   ],
+   "plans": [
+    {
+     "label": "Measurement plan, proposed 2026-12-30 (not approved)",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/83c83a29640e1d6ddb69b26430ef3ab0484c89ad/results/v1.9.0-replication/PLAN.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "First attempt",
+     "candidate": "Not chosen yet",
+     "status": "planned",
+     "outcome": "Not started.",
+     "documents": [
+      {
+       "label": "Measurement plan, proposed 2026-12-30 (not approved)",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/83c83a29640e1d6ddb69b26430ef3ab0484c89ad/results/v1.9.0-replication/PLAN.md"
+      }
+     ]
+    }
+   ],
+   "evidence": "None yet."
+  },
+  {
    "id": "v1.8.0-layout2-qualification",
    "title": "v1.8.0 cluster layout 2 qualification",
    "kind": "release qualification",
