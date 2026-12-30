@@ -143,7 +143,8 @@ def provenance(ev: "Evidence", knotrel_dir: Path, binaries: Dict[str, Path],
     here = Path(__file__).resolve().parent
     lock = here.parent / "tools" / "cluster-probe" / "Cargo.lock"
     pin = here.parent / "tools" / "cluster-probe" / "KNOTREL_COMMIT"
-    scripts = sorted(here.glob("l2q_*.py")) + sorted(here.glob("run_l2q_*.py")) + [here / "cli_paths.py"]
+    scripts = sorted(here.glob("l2q_*.py")) + sorted(here.glob("run_l2q_*.py")) \
+        + sorted(here.glob("*v190r*.py")) + [here / "cli_paths.py"]
     return ev.json("provenance.json", {
         "argv": [str(a) for a in argv],
         "binaries": {name: {"path": str(path), "sha256": sha256_file(Path(path))}

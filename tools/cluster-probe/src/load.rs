@@ -8,6 +8,15 @@
 //! the acknowledged operations. A read is a batch of `connected` pairs drawn
 //! uniformly in `0..n`.
 //!
+//! With `--write-rate` or `--read-rate`, the workers of that kind send at a
+//! fixed total rate instead of back to back: call `j` of the kind is due at
+//! `j / rate` and belongs to worker `j mod workers`. A call that is due while
+//! its worker still waits for an answer is sent as soon as the worker is free,
+//! and its latency includes that wait, so a slow server is not measured less
+//! often. The latency does not include the worker's own delay in waking up,
+//! which is reported apart (`send_late_ns`). `not_sent` counts the calls that
+//! were due and never sent.
+//!
 //! Outputs: every acknowledged (or unresolved) write batch as one JSON line of
 //! the ack log; optionally every call as one CSV line of the request log; one
 //! JSON summary line on stdout.
@@ -52,6 +61,21 @@ pub struct LoadConfig {
     start: Start,
     deadline: Duration,
     max_resends: u32,
+    write_rate: Option<f64>,
+    read_rate: Option<f64>,
+}
+
+/// `--name` as a positive rate in calls per second, if given.
+fn rate(args: &Args, name: &str) -> Result<Option<f64>, String> {
+    if args.opt(name).is_none() {
+        return Ok(None);
+    }
+    let rate: f64 = args.parse(name)?;
+    if rate.is_finite() && rate > 0.0 {
+        Ok(Some(rate))
+    } else {
+        Err(format!("--{name} must be positive"))
+    }
 }
 
 impl LoadConfig {
@@ -85,7 +109,12 @@ impl LoadConfig {
             },
             deadline: Duration::from_secs_f64(args.parse_or("deadline-s", 30.0)?),
             max_resends: args.parse_or("max-resends", 5)?,
+            write_rate: rate(args, "write-rate")?,
+            read_rate: rate(args, "read-rate")?,
         };
+        if config.mixed > 0 && (config.write_rate.is_some() || config.read_rate.is_some()) {
+            return Err("--mixed clients have no rate: use --writers and --readers".into());
+        }
         if config.writers + config.readers + config.mixed == 0 {
             return Err("no worker: give --writers, --readers or --mixed".into());
         }
@@ -127,6 +156,9 @@ struct KindStats {
     applied_or_ok: u64,
     operations_ok: u64,
     latency: Vec<u64>,
+    /// How late paced calls were sent though their worker was free.
+    late: Vec<u64>,
+    not_sent: u64,
     by_final: BTreeMap<String, Vec<u64>>,
     exchanges: BTreeMap<String, (u64, u64)>,
     retry_after_s: BTreeMap<u64, u64>,
@@ -145,6 +177,8 @@ impl KindStats {
         self.applied_or_ok += other.applied_or_ok;
         self.operations_ok += other.operations_ok;
         self.latency.extend(other.latency);
+        self.late.extend(other.late);
+        self.not_sent += other.not_sent;
         for (class, values) in other.by_final {
             self.by_final.entry(class).or_default().extend(values);
         }
@@ -188,6 +222,8 @@ impl KindStats {
             "calls_per_s": self.calls as f64 / seconds,
             "operations_ok_per_s": self.operations_ok as f64 / seconds,
             "latency_ns": summary(&self.latency),
+            "send_late_ns": summary(&self.late),
+            "not_sent": self.not_sent,
             "final": by_final,
             "exchanges": exchanges,
             "retry_after_s": self.retry_after_s.iter().map(|(s, c)| (s.to_string(), *c)).collect::<BTreeMap<_, _>>(),
@@ -208,6 +244,33 @@ struct Worker {
     write_prob: f64,
     /// `(w, k)`: the write index and the number of write-capable workers.
     ownership: Option<(u64, u64)>,
+    pace: Option<Pace>,
+}
+
+/// When a paced worker's calls are due: at `first`, then every `every`, both
+/// since the start of the load.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pace {
+    first: Duration,
+    every: Duration,
+}
+
+impl Pace {
+    /// The pace of worker `index` of `workers` that send `rate` calls a second
+    /// together.
+    fn new(rate: Option<f64>, index: usize, workers: usize) -> Option<Self> {
+        let rate = rate?;
+        Some(Self {
+            first: Duration::from_secs_f64(index as f64 / rate),
+            every: Duration::from_secs_f64(workers as f64 / rate),
+        })
+    }
+
+    /// How many calls are due before `end`, from the one due at `next` on.
+    fn due_before(&self, next: Duration, end: Duration) -> u64 {
+        let left = end.saturating_sub(next).as_secs_f64();
+        (left / self.every.as_secs_f64()).ceil() as u64
+    }
 }
 
 /// A worker's own edges on one graph: a vector for uniform choice and a set
@@ -288,19 +351,21 @@ pub fn run(config: LoadConfig) -> Result<(), String> {
     let mut workers = Vec::new();
     let k = (config.writers + config.mixed) as u64;
     let mut w = 0u64;
-    for _ in 0..config.writers {
+    for index in 0..config.writers {
         workers.push(Worker {
             index: workers.len(),
             write_prob: 1.0,
             ownership: Some((w, k)),
+            pace: Pace::new(config.write_rate, index, config.writers),
         });
         w += 1;
     }
-    for _ in 0..config.readers {
+    for index in 0..config.readers {
         workers.push(Worker {
             index: workers.len(),
             write_prob: 0.0,
             ownership: None,
+            pace: Pace::new(config.read_rate, index, config.readers),
         });
     }
     for _ in 0..config.mixed {
@@ -308,6 +373,7 @@ pub fn run(config: LoadConfig) -> Result<(), String> {
             index: workers.len(),
             write_prob: 1.0 - config.read_pct / 100.0,
             ownership: Some((w, k)),
+            pace: None,
         });
         w += 1;
     }
@@ -376,6 +442,8 @@ pub fn run(config: LoadConfig) -> Result<(), String> {
         "follow": config.follow,
         "start": format!("{:?}", config.start).to_lowercase(),
         "seed": config.seed,
+        "write_rate": config.write_rate,
+        "read_rate": config.read_rate,
         "started_ns": started_ns,
         "wall_s": elapsed.as_secs_f64(),
         "warmup_s": config.warmup.as_secs_f64(),
@@ -412,9 +480,31 @@ async fn worker_loop(
     let end = t_start + config.duration;
     let method = http::Method::POST;
     let mut sequence = 0u64;
+    let mut due = worker.pace.map(|pace| pace.first);
+    let mut free = t_start;
     loop {
+        // How long the call has waited for this worker, and for its waking up.
+        let (mut waited, mut late) = (Duration::ZERO, None);
+        if let Some(due) = due {
+            let due = t_start + due;
+            if due < end {
+                tokio::time::sleep_until(due.into()).await;
+                waited = free.saturating_duration_since(due);
+                late = Some(Instant::now().saturating_duration_since(due.max(free)));
+            }
+        }
         let begin = Instant::now();
-        if begin >= end || config.stop_file.as_ref().is_some_and(|path| path.exists()) {
+        let stopped = config.stop_file.as_ref().is_some_and(|path| path.exists());
+        if begin >= end || stopped || due.is_some_and(|due| t_start + due >= end) {
+            if let (Some(pace), Some(due), false) = (worker.pace, due, stopped) {
+                let kind = if worker.ownership.is_some() {
+                    "write"
+                } else {
+                    "read"
+                };
+                let left = pace.due_before(due, config.duration);
+                report.kind_stats.entry(kind).or_default().not_sent += left;
+            }
             break;
         }
         let graph = rng.below(config.graphs.len() as u64) as usize;
@@ -474,9 +564,11 @@ async fn worker_loop(
                 is_write,
             )
             .await;
-        let lat = begin.elapsed().as_nanos() as u64;
+        free = Instant::now();
+        let lat = (free - begin + waited).as_nanos() as u64;
         let t_ack_ns = now_ns();
-        let measured = begin >= warm_end;
+        let measured = due.map_or(begin, |due| t_start + due) >= warm_end;
+        due = worker.pace.zip(due).map(|(pace, due)| due + pace.every);
         let kind = if is_write { "write" } else { "read" };
 
         // Validation of the final answer.
@@ -599,6 +691,7 @@ async fn worker_loop(
                 stats.operations_ok += ops.len() as u64;
             }
             stats.latency.push(lat);
+            stats.late.extend(late.map(|late| late.as_nanos() as u64));
             stats.by_final.entry(final_class).or_default().push(lat);
             for seen in &outcome.seen {
                 let entry = stats.exchanges.entry(seen.class.clone()).or_default();
@@ -668,4 +761,32 @@ fn ack_line(
         "resends": outcome.resends,
     })
     .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paced_workers_share_the_rate() {
+        assert_eq!(Pace::new(None, 0, 4), None);
+        let paces: Vec<Pace> = (0..4)
+            .map(|index| Pace::new(Some(8.0), index, 4).unwrap())
+            .collect();
+        let first = |index: usize| paces[index].first.as_millis();
+        assert_eq!([first(0), first(1), first(3)], [0, 125, 375]);
+        assert!(
+            paces
+                .iter()
+                .all(|pace| pace.every == Duration::from_millis(500))
+        );
+        // Eight calls a second for two seconds.
+        let end = Duration::from_secs(2);
+        let calls: u64 = paces
+            .iter()
+            .map(|pace| pace.due_before(pace.first, end))
+            .sum();
+        assert_eq!(calls, 16);
+        assert_eq!(paces[0].due_before(end, end), 0);
+    }
 }
