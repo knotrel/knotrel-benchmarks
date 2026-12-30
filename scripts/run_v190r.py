@@ -456,7 +456,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parse(argv)
     settings = json.loads(args.settings.read_text())
     runs = schedule(settings, args.only)
-    args.out.mkdir(parents=True, exist_ok=True)
     lock = take_lock(args.out)
     campaign = Campaign(args, settings)
     try:
@@ -467,7 +466,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "knotrel-server": args.server_bin, "knotrel-server-1.8.0": args.baseline_bin,
             "cluster-probe": args.cluster_probe_bin}, sys.argv)
         campaign.lab.start()
-        broken = execute(campaign, runs, args.out / "runs.jsonl")
+        broken = execute(campaign, runs, campaign.ev.root / "runs.jsonl")
     finally:
         campaign.lab.close()
         free_lock(lock)
