@@ -537,6 +537,193 @@
           "Where the load generator sent requests late, the paper draws no comparison."
         ]
       }
+    },
+    {
+      "id": "ext-connectivity-v1.9.0",
+      "title": "Knotrel 1.9.0, Neo4j and PostgreSQL: second round",
+      "status": "protocol under review",
+      "scope": "Pairwise connectivity with edge insertions and deletions, under the same durability contract: the Knotrel 1.9.0 candidate against PostgreSQL 18 and Neo4j Community 2026.11, and against Knotrel 1.8.0.",
+      "issue_url": "https://github.com/knotrel/knotrel-benchmarks/issues/181",
+      "approval": "Not approved yet. No formal run starts before the maintainer approves the plan.",
+      "host": "qualification Mac, Apple M3, 8 cores, 16 GB, internal SSD; every system native on macOS, one stack at a time",
+      "summary": [
+        "A smaller second round of the 1.7.0 comparison. It measures again the graphs on which another system was most often better than Knotrel 1.7.0, and one real graph.",
+        "It also checks that 1.9.0 is not slower than 1.8.0, and measures loading and restart with the bulk import."
+      ],
+      "protocol": [
+        {
+          "label": "Measurement plan (PLAN.md, proposed)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/9f95b77707c609d84da00acf4ed411975f7d38ae/results/ext-connectivity-v1.9.0/PLAN.md"
+        },
+        {
+          "label": "Hashes of every input (INPUTS.json)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/9f95b77707c609d84da00acf4ed411975f7d38ae/results/ext-connectivity-v1.9.0/INPUTS.json"
+        },
+        {
+          "label": "Protocol of the 1.7.0 comparison, which applies except where the plan differs",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/7f05294a3472245e9b7376dcfed4116efcecb32a/results/ext-connectivity-v1.7.0/PLAN.md"
+        }
+      ],
+      "systems": [
+        {
+          "name": "Knotrel server, candidate",
+          "version": "1.9.0 candidate (commit 575fe74), built from source",
+          "role": "compared with every other system",
+          "deployment": "native macOS, HTTP/JSON on loopback"
+        },
+        {
+          "name": "Knotrel server, previous release",
+          "version": "1.8.0 (tag v1.8.0), built from source",
+          "role": "comparison of the two versions",
+          "deployment": "native macOS, HTTP/JSON on loopback"
+        },
+        {
+          "name": "PostgreSQL",
+          "version": "18, the same files as in the 1.7.0 comparison",
+          "role": "recursive CTE arm",
+          "deployment": "native macOS, loopback"
+        },
+        {
+          "name": "Neo4j Community",
+          "version": "2026.11.0, the same files as in the 1.7.0 comparison",
+          "role": "Cypher reachability arm",
+          "deployment": "native macOS (a development platform for Neo4j), Bolt on loopback"
+        }
+      ],
+      "arms": [
+        {
+          "id": "K-CF-D",
+          "name": "Knotrel 1.9.0 candidate, cluster-forest, durable mode",
+          "strategy": "maintained dynamic connectivity; WAL synced with F_FULLFSYNC",
+          "durability": "durable"
+        },
+        {
+          "id": "K-CF-D-180",
+          "name": "Knotrel 1.8.0, cluster-forest, durable mode",
+          "strategy": "maintained dynamic connectivity; WAL synced with F_FULLFSYNC",
+          "durability": "durable"
+        },
+        {
+          "id": "PG-CTE",
+          "name": "PostgreSQL, recursive CTE",
+          "strategy": "indexed recursive CTE with early exit; fsync, synchronous_commit on, fsync_writethrough",
+          "durability": "durable"
+        },
+        {
+          "id": "N4J-CY",
+          "name": "Neo4j Community, Cypher",
+          "strategy": "reviewed bidirectional shortest-path reachability, chosen in exploration",
+          "durability": "durable"
+        }
+      ],
+      "groups": [
+        {
+          "id": "G1",
+          "name": "durable, synchronous",
+          "contract": "An acknowledged update is synced to stable storage and visible to every later query. Arms whose commit does not issue the same flush report write metrics separately (G1-w).",
+          "arms": [
+            "K-CF-D",
+            "K-CF-D-180",
+            "PG-CTE",
+            "N4J-CY"
+          ]
+        }
+      ],
+      "datasets": [
+        [
+          "Graph",
+          "Kind",
+          "Nodes",
+          "Edges"
+        ],
+        [
+          "sparse-d4-10000",
+          "uniform random",
+          "10,000",
+          "20,000"
+        ],
+        [
+          "fragmented-100000",
+          "components of 100 nodes",
+          "100,000",
+          "149,000"
+        ],
+        [
+          "hub-100000",
+          "power law, a few nodes with many edges",
+          "100,000",
+          "400,000"
+        ],
+        [
+          "sparse-d4-1000000",
+          "uniform random",
+          "1,000,000",
+          "2,000,000"
+        ],
+        [
+          "snap-webgoogle",
+          "real: links between web pages (SNAP)",
+          "875,713",
+          "4,322,051"
+        ]
+      ],
+      "workloads": [
+        [
+          "Stage",
+          "Load",
+          "Duration"
+        ],
+        [
+          "R1, R16: read-only",
+          "closed loop, 1 and 16 clients",
+          "15 s each"
+        ],
+        [
+          "U: updates",
+          "1 writer, batches of 1, 16 and 256; bridge cut and relink sequence",
+          "30 s plus the sequence"
+        ],
+        [
+          "M1: query-heavy, 95/5",
+          "open loop at R_low",
+          "20 s"
+        ],
+        [
+          "M2: balanced, 50/50",
+          "open loop at R_low",
+          "20 s"
+        ],
+        [
+          "M3: update-heavy, 10/90",
+          "open loop at R_low_u",
+          "20 s"
+        ],
+        [
+          "MH: query-heavy near saturation",
+          "open loop at R_high",
+          "20 s"
+        ]
+      ],
+      "metrics": [
+        "Latency p50, p95 and p99 per query class and stage, from the intended send time; maxima descriptive.",
+        "Successful throughput with offered load, errors, timeouts, requests not sent, wrong and stale answers.",
+        "Commit latency per batch size and update throughput.",
+        "CPU time per process and for the whole stack, CPU per successful operation; steady and peak memory per process and stack, heap apart from RSS.",
+        "Import, index or projection build, startup-to-ready and restart-to-ready times."
+      ],
+      "limits": [
+        "Native macOS on one Apple M3 Mac: not Linux, not server hardware, no network between client and server.",
+        "The graphs were chosen where Knotrel 1.7.0 was weak, so the counts are not comparable with those of the 1.7.0 comparison.",
+        "Durable, single-node Knotrel with the cluster-forest engine only; Neo4j Community only.",
+        "Boolean pairwise connectivity only: PostgreSQL and Neo4j answer many queries that Knotrel cannot."
+      ],
+      "budget": {
+        "windows": "5 windows against PostgreSQL and Neo4j, 2 against Knotrel 1.8.0, 3 for loading; at most 75 minutes each, 80 for the real graph",
+        "host_hours": "about 8 to 9 h in two sessions",
+        "fits_host": "datasets up to 1M nodes and 8M edges, one stack at a time within about 5 GB",
+        "needs_more": "10M nodes, a separate load machine with network, and a decisive durable comparison on Linux with equal flush semantics"
+      },
+      "no_results": "Nothing has been measured yet: the plan waits for approval."
     }
   ]
 }
