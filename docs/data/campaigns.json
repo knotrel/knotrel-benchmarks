@@ -6,33 +6,53 @@
    "title": "v1.9.0 client TLS cost",
    "kind": "descriptive measurement",
    "release": "1.9.0",
-   "status": "planned",
+   "status": "complete",
    "scope": "What TLS on the client listener adds to the latency of a request and to the server's CPU time, on kept and on new connections (knotrel#416). It has no pass or fail limit and is not a comparison with other databases.",
    "decision_url": "https://github.com/knotrel/knotrel/issues/416",
    "summary": [
-    "Planned on 2026-12-31. Nothing has been measured."
+    "Measured on 2026-12-31 on knotrel 575fe74, on one Apple M3 Mac with client and server on the same machine. A real network adds at least one more round trip to each new TLS connection. Nothing was measured on Linux.",
+    "Kept connections: TLS added 0.011 ms [0.008, 0.020] to the median of a small request at 1,000/s, 0.046 ms [0.034, 0.055] at 8,000/s, and 0.149 ms [0.123, 0.210] to a request of about 50 kB.",
+    "A new connection for each request: TLS added 1.89 ms [1.74, 2.10] to the median at 200/s and 0.98 ms [0.85, 1.01] at 400/s. More than half of the computing is the client's. The server's own CPU time grew by 0.80 and 0.36 ms per request. Resuming a session did not make it cheaper.",
+    "The advice: clients should keep their connections.",
+    "14 of 120 runs were repeated because services of macOS had disturbed them; without the repetitions the conclusions are the same."
    ],
    "plans": [
     {
      "label": "Measurement plan, proposed 2026-12-31",
      "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6a933e3ebb9d220c351dd4a5aba3175fef5e4eea/results/v1.9.0-client-tls/PLAN.md"
+    },
+    {
+     "label": "Frozen plan, 2026-12-31",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f7d303fd22d752476b712e873eefb7ce87a210f8/results/v1.9.0-client-tls/PLAN.md"
+    },
+    {
+     "label": "Plan as run, with amendment 1",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a29c9847edd59a116a7b14224acc939332b9fdb9/results/v1.9.0-client-tls/PLAN.md"
     }
    ],
    "attempts": [
     {
      "name": "First attempt",
      "candidate": "knotrel 575fe74366a539cbe910d84ab6036f23afbc32ae",
-     "status": "planned",
-     "outcome": "Not started.",
+     "status": "reported",
+     "outcome": "Descriptive: no limit to pass. All 120 runs ended at the first attempt; 14 disturbed ones were repeated.",
      "documents": [
       {
-       "label": "Measurement plan, proposed 2026-12-31",
-       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6a933e3ebb9d220c351dd4a5aba3175fef5e4eea/results/v1.9.0-client-tls/PLAN.md"
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a29c9847edd59a116a7b14224acc939332b9fdb9/results/v1.9.0-client-tls/REPORT.md"
+      },
+      {
+       "label": "Tables",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/a29c9847edd59a116a7b14224acc939332b9fdb9/results/v1.9.0-client-tls/analysis/tables.md"
+      },
+      {
+       "label": "Frozen plan, 2026-12-31",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f7d303fd22d752476b712e873eefb7ce87a210f8/results/v1.9.0-client-tls/PLAN.md"
       }
      ]
     }
    ],
-   "evidence": "None yet."
+   "evidence": "The runs, the settings and the digests of the raw evidence are in the repository, under results/v1.9.0-client-tls/analysis."
   },
   {
    "id": "v1.9.0-replication",
