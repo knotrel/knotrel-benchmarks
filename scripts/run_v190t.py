@@ -1,7 +1,9 @@
 """Driver of the client TLS cost measurement (``results/v1.9.0-client-tls/PLAN.md``).
 
     python3 scripts/run_v190t.py --server BIN --server-commit SHA --probe BIN --out DIR
-        [--settings FILE] [--case NAME ...] [--repetitions N]
+        [--case NAME ...] [--repetitions N]
+
+The settings are those of the plan (``settings.json`` next to it).
 
 Every run starts a new ``knotrel-server`` in memory only, builds the graph, sends one load and
 stops the server. A repetition runs every arm of every case once, in an order drawn from the
@@ -192,7 +194,6 @@ def parse(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for required in ("server", "server-commit", "probe", "out"):
         parser.add_argument(f"--{required}", required=True)
-    parser.add_argument("--settings", default=str(SETTINGS))
     parser.add_argument("--case", action="append")
     parser.add_argument("--repetitions", type=int)
     return parser.parse_args(argv)
@@ -203,7 +204,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args.server = cli_paths.confined_executable(args.server, "server")
     args.probe = cli_paths.confined_executable(args.probe, "probe")
     args.out = cli_paths.confined(args.out, "out")
-    settings = json.loads(cli_paths.confined(args.settings, "settings").read_text())
+    settings = json.loads(SETTINGS.read_text())
     args.out.mkdir(parents=True, exist_ok=True)
     now, kept = inputs(args, settings), args.out / "inputs.json"
     if kept.exists() and json.loads(kept.read_text()) != now:
