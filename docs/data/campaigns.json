@@ -2,6 +2,39 @@
  "schema_version": 1,
  "campaigns": [
   {
+   "id": "v1.9.0-client-tls",
+   "title": "v1.9.0 client TLS cost",
+   "kind": "descriptive measurement",
+   "release": "1.9.0",
+   "status": "planned",
+   "scope": "What TLS on the client listener adds to the latency of a request and to the server's CPU time, on kept and on new connections (knotrel#416). It has no pass or fail limit and is not a comparison with other databases.",
+   "decision_url": "https://github.com/knotrel/knotrel/issues/416",
+   "summary": [
+    "Planned on 2026-12-31. Nothing has been measured."
+   ],
+   "plans": [
+    {
+     "label": "Measurement plan, proposed 2026-12-31",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6a933e3ebb9d220c351dd4a5aba3175fef5e4eea/results/v1.9.0-client-tls/PLAN.md"
+    }
+   ],
+   "attempts": [
+    {
+     "name": "First attempt",
+     "candidate": "knotrel 575fe74366a539cbe910d84ab6036f23afbc32ae",
+     "status": "planned",
+     "outcome": "Not started.",
+     "documents": [
+      {
+       "label": "Measurement plan, proposed 2026-12-31",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/6a933e3ebb9d220c351dd4a5aba3175fef5e4eea/results/v1.9.0-client-tls/PLAN.md"
+      }
+     ]
+    }
+   ],
+   "evidence": "None yet."
+  },
+  {
    "id": "v1.9.0-replication",
    "title": "v1.9.0 graph replication",
    "kind": "release qualification",

@@ -1,0 +1,16 @@
+{
+ "seed": 190416,
+ "nodes": 10000,
+ "repetitions": 10,
+ "warmup_s": 2,
+ "seconds": 10,
+ "workers": 8,
+ "max_send_late_p99_ms": 5,
+ "cases": {
+  "kept-1000": {"rate": 1000, "pairs": 8, "arms": ["plain", "tls"]},
+  "kept-8000": {"rate": 8000, "pairs": 8, "arms": ["plain", "tls"]},
+  "kept-large": {"rate": 100, "pairs": 1000, "arms": ["plain", "tls"]},
+  "new-200": {"rate": 200, "pairs": 8, "arms": ["plain", "tls-full", "tls-resumed"]},
+  "new-400": {"rate": 400, "pairs": 8, "arms": ["plain", "tls-full", "tls-resumed"]}
+ }
+}
