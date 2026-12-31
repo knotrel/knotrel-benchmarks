@@ -1,6 +1,6 @@
 # v1.9.0 client TLS cost: measurement plan
 
-**Status: proposed on 2026-12-31.** Nothing has been measured. For
+**Status: approved by the maintainer and frozen on 2026-12-31**, before the first formal run. For
 [knotrel#416](https://github.com/knotrel/knotrel/issues/416); the cell comes from
 [ADR 0036](https://github.com/knotrel/knotrel/blob/575fe74366a539cbe910d84ab6036f23afbc32ae/docs/architecture/0036-client-listener-tls.md).
 
