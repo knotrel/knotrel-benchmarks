@@ -2,8 +2,10 @@ name: Qualification tools
 on:
   push:
     paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_*v190t.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_xcomp_v190_specs.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
   pull_request:
     paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_*v190t.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_xcomp_v190_specs.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
 permissions:
   contents: read
 jobs:

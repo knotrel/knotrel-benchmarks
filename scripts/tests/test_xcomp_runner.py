@@ -436,12 +436,12 @@ class PairingPreflightTests(unittest.TestCase):
 
 
 class BlockIDiskThresholdTests(unittest.TestCase):
-    """Addendum A5: block I starts at 30 GB free; every other block keeps 35 GB."""
+    """1.9.0 plan: every block starts at 23 GB free and stops below 20 GB."""
 
     def test_thresholds(self):
-        self.assertEqual(rw.min_disk_gb({"block": "I"}), 30.0)
+        self.assertEqual(rw.min_disk_gb({"block": "I"}), 23.0)
         for block in ("G1", "K", "G2", "G3", "SMOKE"):
-            self.assertEqual(rw.min_disk_gb({"block": block}), 35.0)
+            self.assertEqual(rw.min_disk_gb({"block": block}), 23.0)
         self.assertEqual(rw.FLOOR_DISK_GB, 20.0)
 
     def test_the_window_passes_the_threshold_to_the_preflight(self):
@@ -534,7 +534,7 @@ class BlockIAddendumA7Tests(unittest.TestCase):
         self.assertFalse(rw.feeder_synced(dict(ok, source_position=""), 4))
         self.assertFalse(rw.feeder_synced(None, 4))
 
-    def test_the_addenda_approve_the_current_runner_and_import_configuration(self):
+    def test_the_addenda_approve_the_last_1_7_0_runner_and_the_import_configuration(self):
         import xcomp_freeze_record as fr
         camp = REPO / "results/ext-connectivity-v1.7.0"
         addenda = json.loads((camp / "FREEZE-ADDENDA.json").read_text())
@@ -545,7 +545,9 @@ class BlockIAddendumA7Tests(unittest.TestCase):
         first = next(e for e in addenda["addenda"] if runner in e.get("files", {}))
         final, applied = fr.addenda_chain(first["files"][runner]["from"], runner, addenda)
         self.assertEqual(applied[-1], "A7")
-        self.assertEqual(final, hashlib.sha256((REPO / runner).read_bytes()).hexdigest())
+        # The runner of the 1.7.0 comparison, as commit 7f05294a3472245e9b7376dcfed4116efcecb32a holds it.
+        # Later versions run the 1.9.0 comparison and have their own identity (xcomp_v190_specs.py inputs).
+        self.assertEqual(final, "bb8f55e019b3926123c0c66a7c9ccf24ac3a2e8f111deef884a4c895b1f8b199")
         env = "results/ext-connectivity-v1.7.0/config/knotrel/pgk-f-import.env"
         self.assertEqual(fr.addenda_new_files(addenda)[env],
                          (hashlib.sha256((REPO / env).read_bytes()).hexdigest(), "A7"))

@@ -230,17 +230,17 @@ IMPORT_NOTE = ("Median and range of the repetitions, with no interval: three run
 
 #: Group of each arm (PLAN 5.1); K-BFS-D is the internal control of block K, in G1.
 GROUP_OF_ARM = {
-    "K-CF-D": "G1", "PG-CTE": "G1", "PG-BFS": "G1", "N4J-CY": "G1", "K-BFS-D": "G1",
+    "K-CF-D": "G1", "K-CF-D-180": "G1", "PG-CTE": "G1", "PG-BFS": "G1", "N4J-CY": "G1", "K-BFS-D": "G1",
     "K-CF-M": "G2", "PG-CTE-U": "G2",
     "PGK-F": "G3", "N4J-GDS": "G3",
 }
 #: Reference (``cluster-forest``) arm per group (PLAN 12.1).
 REFERENCE = {"G1": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
 #: Group of each block; SMOKE mixes every group (pairs then follow GROUP_OF_ARM).
-BLOCK_GROUP = {"G1": "G1", "G1-R": "G1", "K": "G1", "G2": "G2", "G3": "G3", "I": None,
+BLOCK_GROUP = {"G1": "G1", "V": "G1", "G1-R": "G1", "K": "G1", "G2": "G2", "G3": "G3", "I": None,
                "SMOKE": None}
 #: Planned paired rounds per block and dataset (PLAN 11.1, 11.3).
-PLANNED_ROUNDS = {"G1": 6, "G1-R": 6, "K": 8, "G2": 8, "G3": 8, "SMOKE": 1}
+PLANNED_ROUNDS = {"G1": 6, "G1-R": 6, "V": 8, "K": 8, "G2": 8, "G3": 8, "SMOKE": 1}
 #: Formal windows of two ABBA quartets, run in S4 before addendum A4 and rerun with four quartets
 #: under new names: descriptive evidence only, reported apart from the formal collections.
 SUPERSEDED_WINDOWS = frozenset({"f-k-sparse-d4-100000", "f-k-ring-100000", "f-k-hub-100000",

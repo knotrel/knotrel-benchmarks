@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Window runner of the external connectivity comparison (#15, ``results/ext-connectivity-v1.7.0``).
+"""Window runner of the external connectivity comparisons: 1.7.0 (#15, ``results/ext-connectivity-v1.7.0``,
+whose PLAN and addenda the comments cite) and 1.9.0 (#181, ``results/ext-connectivity-v1.9.0``).
 
     run_xcomp_window.py prepare  --camp DIR --dataset ID [--arms A,B]          pristine data per arm
     run_xcomp_window.py window   --camp DIR --spec window.json                 one window (PLAN 8, 11, 15);
@@ -126,12 +127,15 @@ REPO = SCRIPTS.parent
 CONFIG = REPO / "results/ext-connectivity-v1.7.0/config"
 EVIDENCE = Path("/Users/rt/workspace/knotrel/evidence")
 LOCK = EVIDENCE / ".qualification-host.lock"
-CAMPAIGN = "ext-connectivity-v1.7.0"
+CAMPAIGN = "ext-connectivity-v1.9.0"
+#: The databases and their JVM are the ones of the 1.7.0 comparison, already on the host.
+DATABASES = EVIDENCE / "ext-connectivity-v1.7.0" / "tools"
 
 PG_PORT, NEO4J_BOLT, KNOTREL_PORT = 55432, 57687, 58080
 #: Arm -> (stack kind, pristine kind, PostgreSQL group conf or None).
 ARMS: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {
     "K-CF-D": ("knotrel", "knotrel-durable", None),
+    "K-CF-D-180": ("knotrel", "knotrel-durable-180", None),
     "K-BFS-D": ("knotrel", "knotrel-durable-bfs", None),
     "K-CF-M": ("knotrel", None, None),
     "PG-CTE": ("pg", "pg-g1", "g1"),
@@ -154,21 +158,24 @@ IMPORT_SYSTEMS: Dict[str, Tuple[str, str]] = {
 #: The first verified query of a block I unit: one client on stage R1 (W0 mix, expected answers).
 FIRST_QUERY_PLAN = {"stages": [{"name": "first", "trace_stage": "R1", "mode": "closed", "clients": 1,
                                 "duration_s": 1}]}
-KNOTREL_ENV = {"K-CF-D": "k-cf-d.env", "K-BFS-D": "k-bfs-d.env", "K-CF-M": "k-cf-m.env", "PGK-F": "pgk-f.env"}
+#: Knotrel version of an arm: the directory of its server under the campaign's tools. Only block V
+#: compares two versions; every other arm runs the candidate.
+KNOTREL_BUILD = {"K-CF-D-180": "knotrel-1.8.0"}
+KNOTREL_CANDIDATE = "knotrel-1.9.0"
+KNOTREL_ENV = {"K-CF-D": "k-cf-d.env", "K-CF-D-180": "k-cf-d.env", "K-BFS-D": "k-bfs-d.env", "K-CF-M": "k-cf-m.env", "PGK-F": "pgk-f.env"}
 #: Added for PGK-F's block I units only, on the datasets whose feeder graph image exceeds Knotrel's
 #: default import limit of 64 MiB (addendum A6, approved 2026-12-22): the limit those images need,
 #: and (addendum A7) the product's default request time limit for their single-request import.
 KNOTREL_IMPORT_ENV = {"PGK-F": "pgk-f-import.env"}
 IMPORT_LIMIT_DATASETS = frozenset({"sparse-d4-1000000", "hub-1000000"})
 #: Reference arm per block (PLAN 12.1).
-REFERENCE = {"G1": "K-CF-D", "K": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
+REFERENCE = {"G1": "K-CF-D", "V": "K-CF-D", "K": "K-CF-D", "G2": "K-CF-M", "G3": "PGK-F"}
 
-#: Preflight values of PLAN 15: 35 GB start threshold and the extended process pattern.
-MIN_DISK_GB, FLOOR_DISK_GB = 35.0, 20.0
-#: Start threshold of block I windows, formal or not (addendum A5, approved 2026-12-22): block I runs
-#: no container, so the margin kept for the Docker disk image's growth does not apply. Every other
-#: block keeps ``MIN_DISK_GB``; the floor during a window is unchanged.
-MIN_DISK_GB_BLOCK_I = 30.0
+#: Free disk to start a window and to go on (1.9.0 plan: no window runs a container, so the 35 GB of
+#: the 1.7.0 comparison, which left room for Docker, are not needed), and the extended process pattern.
+MIN_DISK_GB, FLOOR_DISK_GB = 23.0, 20.0
+#: Start threshold of block I windows.
+MIN_DISK_GB_BLOCK_I = 23.0
 
 
 def min_disk_gb(spec: Dict[str, Any]) -> float:
@@ -223,6 +230,7 @@ class Tools:
 
     root: Path
     xcomp: Path
+    builds: Path = EVIDENCE / CAMPAIGN / "tools"
 
     @property
     def pgbin(self) -> Path:
@@ -236,9 +244,9 @@ class Tools:
     def java_home(self) -> Path:
         return next((self.root / "temurin-21.0.13.1/x").glob("*/Contents/Home"))
 
-    @property
-    def knotrel(self) -> Path:
-        return next((self.root / "knotrel-1.7.0/x").glob("*/knotrel-server"))
+    def knotrel(self, arm: str) -> Path:
+        """The server that ``arm`` runs (``KNOTREL_BUILD``)."""
+        return self.builds / KNOTREL_BUILD.get(arm, KNOTREL_CANDIDATE) / "knotrel-server"
 
     @property
     def feeder(self) -> Path:
@@ -250,7 +258,7 @@ class Tools:
 
 
 def default_tools() -> Tools:
-    root = Path(os.environ.get("XCOMP_TOOLS", EVIDENCE / CAMPAIGN / "tools"))
+    root = Path(os.environ.get("XCOMP_TOOLS", DATABASES))
     xcomp = Path(os.environ.get("XCOMP_BIN", REPO / "target/release/xcomp"))
     return Tools(root, xcomp)
 
@@ -516,13 +524,18 @@ class Products:
         return env
 
     def knotrel_start(self, st: Stack, arm: str, data: Optional[Path], import_dataset: Optional[str] = None) -> float:
-        p = st.spawn("knotrel", [self.t.knotrel], self.knotrel_env(arm, data, import_dataset))
+        p = st.spawn("knotrel", [self.t.knotrel(arm)], self.knotrel_env(arm, data, import_dataset))
         ready = wait_until(lambda: http_json("/v1/info") is not None, 120, "knotrel", p)
         st.info["knotrel_info"] = http_json("/v1/info")
         return ready
 
-    def knotrel_import(self, data_dir: Path, markers: Optional[Sequence[int]] = None) -> Dict[str, Any]:
+    def knotrel_import(self, data_dir: Path, markers: Optional[Sequence[int]] = None, bulk: bool = False
+                       ) -> Dict[str, Any]:
+        """Load a dataset: with ``bulk`` through the bulk import of a durable graph (new in 1.8), else
+        in batches."""
         argv = [str(self.t.xcomp), "import", "--dataset", str(data_dir), "--knotrel", f"127.0.0.1:{KNOTREL_PORT}"]
+        if bulk:
+            argv.append("--bulk")
         if markers:
             argv += ["--markers", ",".join(map(str, markers))]
         r = subprocess.run(argv, capture_output=True, text=True)
@@ -563,7 +576,7 @@ class Products:
                 rec["constraint_s"] = self.neo4j_constraint(home)
             else:
                 self.knotrel_start(st, arm, tmp / "knotrel")
-                rec.update(self.knotrel_import(dataset))
+                rec.update(self.knotrel_import(dataset, bulk=True))
         finally:
             rec["stop"] = st.stop()
         rec["prepared_unix"] = time.time()
@@ -663,7 +676,7 @@ class Products:
             elif procedure == "knotrel-load":
                 rec["server_start_s"] = self.knotrel_start(st, arm, work / "knotrel" if pristine else None, import_dataset=dataset.name)
                 t0 = time.monotonic()
-                rec["import"] = self.knotrel_import(dataset)
+                rec["import"] = self.knotrel_import(dataset, bulk=pristine is not None)
                 rec["load_s"] = rec["ready_s"] = time.monotonic() - t0
             elif procedure == "feeder-snapshot":
                 clone_tree(self.camp / "pristine" / pristine / dataset.name, work)
@@ -1102,7 +1115,7 @@ def schedule(block: str, arms: Sequence[str], rounds: int, seed: int) -> List[Di
             raise ValueError("G1 has three arms and six rounds")
         order = g1_order(arms, seed)
         return [{"arm": arm, "round": r, "position": i} for r, perm in enumerate(order) for i, arm in enumerate(perm)]
-    if block in ("K", "G2", "G3"):
+    if block in ("V", "K", "G2", "G3"):
         if len(arms) != 2 or rounds % 4:
             raise ValueError(f"{block} has two arms and whole quartets")
         seq = abba_order(arms, rounds // 4, seed)
@@ -1604,7 +1617,7 @@ def validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("window", "dataset"):
         if not isinstance(spec.get(key), str) or not NAME.match(spec[key]):
             raise SystemExit(f"spec: invalid {key} {spec.get(key)!r}")
-    if spec.get("block") not in ("G1", "K", "G2", "G3", "SMOKE", "I"):
+    if spec.get("block") not in ("G1", "V", "K", "G2", "G3", "SMOKE", "I"):
         raise SystemExit(f"spec: invalid block {spec.get('block')!r}")
     if spec["block"] == "I":
         if not spec.get("arms") or any(a not in IMPORT_SYSTEMS for a in spec["arms"]) or \
@@ -1639,7 +1652,7 @@ def validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
 #: Paired rounds a formal window must give each arm (addendum A4): the analyzer's planned rounds
 #: (``analyze_xcomp.PLANNED_ROUNDS``; a test keeps the two equal), each round pairing one
 #: observation of every arm of the window. Blocks absent here (I, SMOKE) have no paired analysis.
-PAIRS_REQUIRED = {"G1": 6, "K": 8, "G2": 8, "G3": 8}
+PAIRS_REQUIRED = {"G1": 6, "V": 8, "K": 8, "G2": 8, "G3": 8}
 #: Smallest coverage of the order-statistic interval ``[d(1), d(n)]`` of a median over ``n``
 #: paired rounds, ``1 - 2 * 0.5**n`` (PLAN 11.3, 12.1): 95 %.
 MIN_COVERAGE = 0.95

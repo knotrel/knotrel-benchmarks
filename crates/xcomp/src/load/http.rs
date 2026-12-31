@@ -54,9 +54,29 @@ impl HttpConn {
         path: &str,
         body: Option<&[u8]>,
     ) -> std::io::Result<Response> {
+        self.send(method, path, "application/json", body).await
+    }
+
+    /// Sends one `POST` whose body has the content type `kind`, and reads its response.
+    pub async fn request_as(
+        &mut self,
+        kind: &str,
+        path: &str,
+        body: &[u8],
+    ) -> std::io::Result<Response> {
+        self.send("POST", path, kind, Some(body)).await
+    }
+
+    async fn send(
+        &mut self,
+        method: &str,
+        path: &str,
+        kind: &str,
+        body: Option<&[u8]>,
+    ) -> std::io::Result<Response> {
         let mut head = format!("{method} {path} HTTP/1.1\r\nHost: {}\r\n", self.host);
         if let Some(b) = body {
-            head.push_str("Content-Type: application/json\r\n");
+            head.push_str(&format!("Content-Type: {kind}\r\n"));
             head.push_str(&format!("Content-Length: {}\r\n", b.len()));
         }
         head.push_str("\r\n");
