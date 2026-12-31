@@ -1,9 +1,9 @@
 name: Qualification tools
 on:
   push:
-    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_v190t.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
   pull_request:
-    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_v190t.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,7 @@ jobs:
           python-version: '3.12'
       - run: python3 -m unittest discover -s scripts/tests -p 'test_l2q_*.py' -v
       - run: python3 -m unittest discover -s scripts/tests -p 'test_v190r.py' -v
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_v190t.py' -v
   cluster-probe:
     # cluster-probe links the knotrel checkout next to this one (Cargo path dependency).
     # Built without --locked against knotrel main, to see early what the next refresh needs;
@@ -51,6 +52,25 @@ jobs:
         run: cargo +1.100.0 clippy --all-targets -- -D warnings
       - name: Tests
         run: cargo +1.100.0 test
+  tls-probe:
+    name: tls-probe build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/tls-probe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+      - name: Formatting
+        run: cargo +1.100.0 fmt -- --check
+      - name: Clippy
+        run: cargo +1.100.0 clippy --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo +1.100.0 test --locked
   cluster-probe-locked:
     # The Cargo.lock must resolve, with --locked, against the knotrel commit the qualification
     # pins in tools/cluster-probe/KNOTREL_COMMIT (plan section 2 builds with --release --locked).
