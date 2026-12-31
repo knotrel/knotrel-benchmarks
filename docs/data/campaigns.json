@@ -6,33 +6,54 @@
    "title": "v1.9.0 graph replication",
    "kind": "release qualification",
    "release": "1.9.0",
-   "status": "planned",
+   "status": "complete",
    "scope": "What the replicas of a durable graph cost in write latency, memory, disk, CPU and network, how long writes stop when an operator replaces or moves the owner, and whether any acknowledged write is lost (knotrel#162). Not a comparison with other databases.",
    "decision_url": "https://github.com/knotrel/knotrel/issues/162",
    "summary": [
-    "Proposed on 2026-12-30. The plan is not approved, and nothing has been measured."
+    "All three criteria are met, on 2026-12-31, on knotrel a3c92f6 with etcd 3.6.5. Everything ran on one Apple M3 Mac, with all nodes and etcd members on the same machine: the numbers compare configurations and do not predict a cluster of three machines. Nothing was measured on Linux.",
+    "No acknowledged write was lost with ack in_sync: 0 of 55,301 over 120 forced promotions. With ack leader, losses provoked on purpose were reported in 60 of 60 promotions, at most 4 writes above the real number.",
+    "Faults: 1,100 of 1,100 rounds passed, over 11 schedules on etcd 3.6.5 and 3.5.21, checked against the history that the clients saw.",
+    "Cost of a replica: with ack in_sync the median of a single write is a little over twice that of a graph without replicas, and with ack leader about 1.3 times. A replica takes as much graph memory as the owner.",
+    "Without replicas, 1.9.0 is as fast as 1.8.0: ratio 0.995 [0.941, 1.04] with 100,000 nodes and 1.00 [0.977, 1.02] with 1,000,000.",
+    "The candidate refused 7 planned moves without need, and nothing was changed by them. A later build with the correction was checked apart: 240 moves, none refused, none of 283,951 acknowledged writes lost, and 220 of 220 fault rounds on GitHub's Linux runners, repeated with the same result on the last build (575fe74)."
    ],
    "plans": [
     {
      "label": "Measurement plan, approved 2026-12-30 (not frozen)",
      "url": "https://github.com/knotrel/knotrel-benchmarks/blob/5f02c97658d128d770ebd05a8f64e36a5e8f70b4/results/v1.9.0-replication/PLAN.md"
+    },
+    {
+     "label": "Frozen plan, 2026-12-31",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/e94570c7cc166f37364ad915152c23620273e031/results/v1.9.0-replication/PLAN.md"
+    },
+    {
+     "label": "Plan as run, with the changes after the freeze",
+     "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f6d34df55a0da2f05431cf323faa9f974d98be94/results/v1.9.0-replication/PLAN.md"
     }
    ],
    "attempts": [
     {
      "name": "First attempt",
-     "candidate": "Not chosen yet",
-     "status": "planned",
-     "outcome": "Not started.",
+     "candidate": "knotrel a3c92f6fb683d85e2f57268dd53b70b9a291f956, tools knotrel-benchmarks e94570c7cc166f37364ad915152c23620273e031",
+     "status": "reported",
+     "outcome": "PASS: G1, G2 and G3. Seven of 197 runs, all planned moves, were repeated after a refused request.",
      "documents": [
       {
-       "label": "Measurement plan, approved 2026-12-30 (not frozen)",
-       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/5f02c97658d128d770ebd05a8f64e36a5e8f70b4/results/v1.9.0-replication/PLAN.md"
+       "label": "Report",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f6d34df55a0da2f05431cf323faa9f974d98be94/results/v1.9.0-replication/REPORT.md"
+      },
+      {
+       "label": "Tables",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/f6d34df55a0da2f05431cf323faa9f974d98be94/results/v1.9.0-replication/analysis/tables.md"
+      },
+      {
+       "label": "Frozen plan, 2026-12-31",
+       "url": "https://github.com/knotrel/knotrel-benchmarks/blob/e94570c7cc166f37364ad915152c23620273e031/results/v1.9.0-replication/PLAN.md"
       }
      ]
     }
    ],
-   "evidence": "None yet."
+   "evidence": "Every run, the count of the fault rounds and the digests of the raw evidence are in results/v1.9.0-replication/analysis. The raw evidence is kept on the measurement host."
   },
   {
    "id": "v1.8.0-layout2-qualification",
