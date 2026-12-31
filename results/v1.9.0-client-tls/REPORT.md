@@ -100,7 +100,7 @@ gap between kept and new connections, can be expected there.
 
 - [analysis/runs.jsonl.gz](analysis/runs.jsonl.gz): the 120 runs used, each with its seed;
   [analysis/runs-first.jsonl.gz](analysis/runs-first.jsonl.gz): the 120 first runs. Unpack either as
-  `runs.jsonl` in an empty directory, copy [analysis/inputs.json](analysis/inputs.json) there, then
+  `runs.jsonl` in an empty directory inside this checkout, copy [analysis/inputs.json](analysis/inputs.json) there, then
   `python3 scripts/analyze_v190t.py DIRECTORY` prints the tables.
 - [analysis/results.json](analysis/results.json): the same values for programs.
 - Section 5 of the [plan](PLAN.md): the commands to measure again. `scripts/repeat_v190t.py` finds the
