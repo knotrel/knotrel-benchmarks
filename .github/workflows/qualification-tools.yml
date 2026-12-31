@@ -1,9 +1,9 @@
 name: Qualification tools
 on:
   push:
-    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_v190t.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_*v190t.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
   pull_request:
-    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_v190t.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
+    paths: ['scripts/l2q_*.py', 'scripts/run_l2q_*.py', 'scripts/cli_paths.py', 'scripts/run_v130q_snapshot.py', 'scripts/run_v140q_storage.py', 'scripts/tests/test_l2q_*.py', 'scripts/*v190r*.py', 'scripts/tests/test_v190r.py', 'scripts/*v190t*.py', 'scripts/tests/test_*v190t.py', 'results/v1.9.0-client-tls/settings.json', 'tools/tls-probe/**', 'tools/cluster-probe/**', '.github/workflows/qualification-tools.yml']
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
           python-version: '3.12'
       - run: python3 -m unittest discover -s scripts/tests -p 'test_l2q_*.py' -v
       - run: python3 -m unittest discover -s scripts/tests -p 'test_v190r.py' -v
-      - run: python3 -m unittest discover -s scripts/tests -p 'test_v190t.py' -v
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_*v190t.py' -v
   cluster-probe:
     # cluster-probe links the knotrel checkout next to this one (Cargo path dependency).
     # Built without --locked against knotrel main, to see early what the next refresh needs;

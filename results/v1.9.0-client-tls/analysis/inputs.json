@@ -1,0 +1,67 @@
+{
+ "settings": {
+  "seed": 190416,
+  "nodes": 10000,
+  "repetitions": 10,
+  "warmup_s": 2,
+  "seconds": 10,
+  "workers": 8,
+  "max_send_late_p99_ms": 5,
+  "cases": {
+   "kept-1000": {
+    "rate": 1000,
+    "pairs": 8,
+    "arms": [
+     "plain",
+     "tls"
+    ]
+   },
+   "kept-8000": {
+    "rate": 8000,
+    "pairs": 8,
+    "arms": [
+     "plain",
+     "tls"
+    ]
+   },
+   "kept-large": {
+    "rate": 100,
+    "pairs": 1000,
+    "arms": [
+     "plain",
+     "tls"
+    ]
+   },
+   "new-200": {
+    "rate": 200,
+    "pairs": 8,
+    "arms": [
+     "plain",
+     "tls-full",
+     "tls-resumed"
+    ]
+   },
+   "new-400": {
+    "rate": 400,
+    "pairs": 8,
+    "arms": [
+     "plain",
+     "tls-full",
+     "tls-resumed"
+    ]
+   }
+  }
+ },
+ "server_commit": "575fe74366a539cbe910d84ab6036f23afbc32ae",
+ "server_sha256": "7f3f177160e4306b2d2826d9de366774faccd85080ed1fb18a8968f4f39996a5",
+ "probe_sha256": "22e60be15de54082dc23a9bf7c5657277853ece4bf8714315de2aa3481d4dff9",
+ "scripts_sha256": {
+  "scripts/run_v190t.py": "6cd35a6691c119e510ad316c3f19e7618626000054198d58a239b26cfe089b00",
+  "scripts/v190r_lab.py": "761b90d8b18592ea71f1b6445269a99d1ec2ebb8fe2b9c896e438fcae5cfc808"
+ },
+ "host": {
+  "system": "macOS-26.5.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "cores": 8
+ }
+}
