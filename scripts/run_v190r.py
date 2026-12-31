@@ -112,7 +112,9 @@ class Campaign:
                            args.etcd, args.base_port, "knotrel-v190r")
         self.lab.settings_env = {
             "KNOTREL_MEMORY_BUDGET": str(settings["memory_budget"]),
-            "KNOTREL_CLUSTER_CUTOVER_TIMEOUT_MS": str(settings["cutover_timeout_ms"])}
+            "KNOTREL_CLUSTER_CUTOVER_TIMEOUT_MS": str(settings["cutover_timeout_ms"]),
+            # C9 needs more graphs than a tenant may have by default.
+            "KNOTREL_TENANT_MAX_GRAPHS": str(max(100, 2 * settings["drain_graphs"]))}
         self.scratch = self.ev.root / "load"
 
     def probe(self, nodes: Sequence[h.Node], graph: str, n: int, load: Dict[str, Any], seed: int,
