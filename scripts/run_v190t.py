@@ -12,11 +12,11 @@ each run; started again on the same directory with the same inputs, it does the 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import http.client
 import json
 import os
 import platform
-import random
 import signal
 import socket
 import ssl
@@ -28,29 +28,33 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cli_paths  # noqa: E402
 import l2q_cluster as h  # noqa: E402
 import v190r_lab as lab  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "results" / "v1.9.0-client-tls" / "settings.json"
 #: The arms, with the flags they add to a load.
-ARMS: Dict[str, List[str]] = {"plain": [], "tls": [], "tls-full": ["--no-resumption"],
-                              "tls-resumed": []}
+ARMS: Dict[str, List[str]] = {"plain": [], "tls": [],
+                              "tls-full": ["--resumption", "off"], "tls-resumed": []}
 
 
 def schedule(settings: Dict[str, Any], cases: Optional[List[str]] = None,
              repetitions: Optional[int] = None) -> List[Dict[str, Any]]:
     """Every run, in order. The arms of a case share the seed of their repetition."""
-    rng = random.Random(settings["seed"])
+    def draw(*parts: Any) -> int:
+        """A number that depends only on the seed of the settings and on ``parts``."""
+        text = "/".join(map(str, (settings["seed"], *parts)))
+        return int.from_bytes(hashlib.sha256(text.encode()).digest()[:4], "big")
+
     out = []
     for repetition in range(settings["repetitions"]):
         runs = []
         for case, values in settings["cases"].items():
-            seed = rng.randrange(1, 2 ** 31)
+            seed = draw("requests", case, repetition)
             runs += [{"case": case, "arm": arm, "repetition": repetition, "seed": seed}
                      for arm in values["arms"]]
-        rng.shuffle(runs)
-        out += runs
+        out += sorted(runs, key=lambda run: draw("order", name(run)))
     return [run for run in out if (not cases or run["case"] in cases)
             and (repetitions is None or run["repetition"] < repetitions)]
 
@@ -157,7 +161,7 @@ def execute(run: Dict[str, Any], settings: Dict[str, Any], args: argparse.Namesp
                 "--duration-s", str(seconds), "--warmup-s", str(settings["warmup_s"]),
                 "--workers", str(settings["workers"]), *ARMS[run["arm"]]]
         if run["case"].startswith("new-"):
-            argv.append("--new-connections")
+            argv += ["--connections", "new"]
         before = lab.usage(server.process.pid)
         summary = probe(argv, seconds + 60)
         after = lab.usage(server.process.pid)
@@ -186,11 +190,14 @@ def finished(path: Path) -> set:
 
 def parse(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--server", type=Path, required=True)
+    for program in ("server", "probe"):
+        parser.add_argument(f"--{program}", required=True, type=lambda value, program=program:
+                            cli_paths.confined_executable(value, program))
     parser.add_argument("--server-commit", required=True)
-    parser.add_argument("--probe", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--settings", type=Path, default=SETTINGS)
+    parser.add_argument("--out", required=True,
+                        type=lambda value: cli_paths.confined(value, "out"))
+    parser.add_argument("--settings", default=SETTINGS,
+                        type=lambda value: cli_paths.confined(value, "settings"))
     parser.add_argument("--case", action="append")
     parser.add_argument("--repetitions", type=int)
     return parser.parse_args(argv)

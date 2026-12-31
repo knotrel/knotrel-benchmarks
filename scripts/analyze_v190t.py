@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cli_paths  # noqa: E402
 from analyze_v190r import MIN_SHARE, interval  # noqa: E402
 
 METRICS = {"p50_us": "median latency, µs", "p99_us": "p99 latency, µs",
@@ -93,8 +94,9 @@ def report(results: Dict[str, Any]) -> str:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("directory", type=Path)
-    parser.add_argument("--json", type=Path)
+    parser.add_argument("directory",
+                        type=lambda value: cli_paths.confined_directory(value, "directory"))
+    parser.add_argument("--json", type=lambda value: cli_paths.confined(value, "json"))
     args = parser.parse_args(argv)
     settings = json.loads((args.directory / "inputs.json").read_text())["settings"]
     runs = [json.loads(line) for line in

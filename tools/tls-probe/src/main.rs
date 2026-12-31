@@ -5,12 +5,12 @@
 //! tls-probe setup --addr 127.0.0.1:P [--ca FILE --name HOST] --nodes N
 //! tls-probe load  --addr 127.0.0.1:P [--ca FILE --name HOST] --nodes N --pairs K --seed S
 //!     --rate R --duration-s D [--warmup-s W] [--workers 8]
-//!     [--new-connections] [--no-resumption]
+//!     [--connections kept|new] [--resumption on|off]
 //! ```
 //!
 //! With `--ca` every connection is TLS and trusts only the certificates of that PEM file.
-//! `--new-connections` opens a connection for each request, with `connection: close`;
-//! `--no-resumption` makes each of its handshakes a full one.
+//! `--connections new` opens a connection for each request, with `connection: close`;
+//! `--resumption off` makes each of its handshakes a full one.
 //!
 //! `setup` links the nodes `0..N` into paths of [`BLOCK`] nodes. Two nodes are then connected
 //! exactly when they are in the same block: `load` checks every answer against that rule,
@@ -25,7 +25,12 @@
 //! `load` prints one JSON line. Errors go to stderr with status 2 (usage) or 1 (failure).
 #![warn(missing_docs)]
 
+// Shared with cluster-probe, which uses more of them.
+#[path = "../../cluster-probe/src/args.rs"]
+#[allow(dead_code)]
 mod args;
+#[path = "../../cluster-probe/src/stats.rs"]
+#[allow(dead_code)]
 mod stats;
 mod wire;
 
@@ -251,17 +256,13 @@ fn run() -> Result<(), (u8, String)> {
     let mut items = std::env::args().skip(1);
     let command = items.next().unwrap_or_default();
     let args = Args::parse_from(items).map_err(usage)?;
-    let new_connections = args.flag("new-connections");
+    let new_connections = choice(&args, "connections", ["kept", "new"]).map_err(usage)?;
+    let full = choice(&args, "resumption", ["on", "off"]).map_err(usage)?;
     let tls = match args.opt("ca") {
         Some(ca) => Some((ca, args.get("name").map_err(usage)?)),
         None => None,
     };
-    let target = Target::new(
-        args.get("addr").map_err(usage)?,
-        tls,
-        !args.flag("no-resumption"),
-    )
-    .map_err(usage)?;
+    let target = Target::new(args.get("addr").map_err(usage)?, tls, !full).map_err(usage)?;
     let nodes: u64 = args.parse("nodes").map_err(usage)?;
     if nodes < 2 {
         return Err(usage("--nodes must be at least 2".into()));
@@ -291,6 +292,18 @@ fn run() -> Result<(), (u8, String)> {
         other => return Err(usage(format!("unknown subcommand {other:?}"))),
     }
     .map_err(|error| (1, error))
+}
+
+/// Whether `--name` is the second of `values`; the first is the default.
+fn choice(args: &Args, name: &str, values: [&str; 2]) -> Result<bool, String> {
+    match args.opt(name) {
+        None => Ok(false),
+        Some(value) if values.contains(&value) => Ok(value == values[1]),
+        Some(value) => Err(format!(
+            "--{name} must be {} or {}, got {value:?}",
+            values[0], values[1]
+        )),
+    }
 }
 
 /// `--name` as a number of seconds, or `default` if it has one.
@@ -335,6 +348,16 @@ mod tests {
         }
         let connected = expected.iter().filter(|&&connected| connected).count();
         assert!((60..=140).contains(&connected), "{connected}");
+    }
+
+    #[test]
+    fn a_choice_has_a_default_and_refuses_other_values() {
+        let args = |value: &str| Args::parse_from(["--connections".into(), value.into()]).unwrap();
+        let new = |args: &Args| choice(args, "connections", ["kept", "new"]);
+        assert_eq!(new(&Args::default()), Ok(false));
+        assert_eq!(new(&args("kept")), Ok(false));
+        assert_eq!(new(&args("new")), Ok(true));
+        assert!(new(&args("other")).is_err());
     }
 
     #[test]
