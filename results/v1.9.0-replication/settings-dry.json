@@ -1,0 +1,36 @@
+{
+ "seed": 162190,
+ "sizes": [
+  100000,
+  1000000
+ ],
+ "runs": 1,
+ "seconds": 10,
+ "warmup_s": 2,
+ "writers": 16,
+ "rates": {
+  "1": [
+   50,
+   200,
+   500
+  ],
+  "64": [
+   20,
+   100,
+   300
+  ]
+ },
+ "read_rate": 200,
+ "readers": 8,
+ "max_send_late_p99_ms": 5,
+ "copy_runs": 1,
+ "blocks": 1,
+ "repetitions": 3,
+ "recovery_writers": 4,
+ "recovery_pairs": 4000,
+ "drain_runs": 1,
+ "drain_graphs": 100,
+ "drain_graph_nodes": 1000,
+ "memory_budget": 4294967296,
+ "cutover_timeout_ms": 60000
+}
