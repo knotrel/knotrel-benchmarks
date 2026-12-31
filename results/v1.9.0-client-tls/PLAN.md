@@ -88,3 +88,22 @@ python3 scripts/analyze_v190t.py EVIDENCE --json results.json > tables.md
 ```
 
 `EVIDENCE/inputs.json` records the settings and the digests of the programs and scripts used.
+
+## 6. Amendment 1 (2026-12-31): disturbed runs are repeated
+
+Asked for by the maintainer after the measurement had started. When this was written, no latency
+and no CPU time of a formal run had been read. Before the start, macOS's asset service had twice
+used about one core for a few seconds.
+
+- While the runs go on, the busiest processes of the host are recorded, every 20 s at first and
+  every 5 s from the moment of this amendment.
+- A run is **disturbed** if a process other than the server and the load generator uses 50 % of
+  a core or more in a sample taken during the run, or in the first sample after it. A run
+  without samples counts as disturbed. Results play no part in this.
+- After the 120 runs, every arm of a case and repetition with a disturbed run is done again,
+  with the same requests. This happens at most twice; what is still disturbed is left out, and
+  the rule of 8 pairs of 10 applies.
+- The first runs are kept. The report gives the result with the repeated runs and says what the
+  first runs alone would have given.
+
+`scripts/repeat_v190t.py` applies the rule.
