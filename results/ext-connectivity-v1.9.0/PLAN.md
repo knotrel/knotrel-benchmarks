@@ -115,6 +115,7 @@ datasets and traces and which files to download. Then:
 cargo +1.100.0 build --release --locked -p xcomp
 python3 scripts/run_xcomp_window.py prepare --camp DIR --dataset NAME --arms K-CF-D,K-CF-D-180,PG-CTE,N4J-CY
 python3 scripts/xcomp_v190_specs.py inputs --camp DIR --out FILE
+cp -R results/ext-connectivity-v1.9.0/windows/specs DIR/specs
 python3 scripts/xcomp_v190_specs.py run --camp DIR --session 1
 python3 scripts/analyze_xcomp.py --run DIR --out-json analysis.json --out-md analysis.md
 ```
@@ -128,3 +129,10 @@ databases. The servers are read from `evidence/ext-connectivity-v1.9.0/tools/kno
 On 2026-12-31, to test the tools, each of the four arms ran once on `fragmented-100000` with stages
 of 3 seconds, and each system loaded `sparse-d4-1000000` once. Every answer was correct. The Mac
 was in use, so these values are not results, and they changed neither the graphs nor the rates.
+
+## 9. After the freeze
+
+- **2027-01-01, first start of session 1.** The session stopped before its first window: the plans in
+  `windows/specs` had not been copied to the campaign folder. Nothing was measured. The copy was
+  added, its hashes were checked, and the session started again without another reboot, because no
+  memory had been swapped. Section 7 now has the missing command. No tool, plan or input changed.
