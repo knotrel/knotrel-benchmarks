@@ -86,8 +86,16 @@ pub struct Plan {
 }
 
 /// The arms of PLAN.md section 5.1.
-pub const ARMS: [&str; 8] = [
-    "K-CF-D", "K-BFS-D", "K-CF-M", "PG-CTE", "PG-CTE-U", "N4J-CY", "PGK-F", "N4J-GDS",
+pub const ARMS: [&str; 9] = [
+    "K-CF-D",
+    "K-CF-D-180",
+    "K-BFS-D",
+    "K-CF-M",
+    "PG-CTE",
+    "PG-CTE-U",
+    "N4J-CY",
+    "PGK-F",
+    "N4J-GDS",
 ];
 
 struct Setup {
@@ -108,7 +116,7 @@ fn endpoints(arm: &str, a: &Args) -> Result<Setup, String> {
     let db: String = a.opt("neo4j-db", "neo4j".to_string())?;
     let k = Endpoint::Knotrel(knotrel);
     Ok(match arm {
-        "K-CF-D" | "K-BFS-D" | "K-CF-M" => Setup {
+        "K-CF-D" | "K-CF-D-180" | "K-BFS-D" | "K-CF-M" => Setup {
             query: k.clone(),
             query_p2: None,
             update: k,
@@ -628,17 +636,22 @@ async fn gds_refresher(
 
 /// Entry point of `xcomp import`: loads a dataset into a running Knotrel server with
 /// `POST /v1/batch`, 1024 operations per request (the only supported path for durable and
-/// standalone graphs, PLAN.md 5.2): every node with `add_node`, then every edge with `link`.
-/// Optional `--markers a,b` registers the two G3 marker nodes too. Prints the elapsed time.
+/// standalone graphs in 1.7.0, PLAN.md 5.2): every node with `add_node`, then every edge with
+/// `link`. Optional `--markers a,b` registers the two G3 marker nodes too. With `--bulk` it sends
+/// the whole graph in one `POST /v1/import` (durable graphs, since Knotrel 1.8) and checks the
+/// counts of the answer. Prints the elapsed time, which does not include building the requests.
 ///
 /// # Errors
-/// Returns an error on a failed request or a result other than `changed`.
+/// Returns an error on a failed request, a result other than `changed`, or wrong counts.
 pub fn import(a: &Args) -> Result<(), String> {
     let addr: String = a.opt("knotrel", "127.0.0.1:58080".to_string())?;
     let dir = a.path("dataset")?;
     let markers: Option<String> = a.get("markers").map(String::from);
     let nodes = fs::read_to_string(dir.join("nodes.csv")).map_err(|e| e.to_string())?;
     let edges = fs::read_to_string(dir.join("edges.csv")).map_err(|e| e.to_string())?;
+    if a.flag("bulk") {
+        return bulk_import(&addr, &nodes, &edges, markers.as_deref());
+    }
     let mut ops: Vec<Value> = nodes
         .lines()
         .filter(|l| !l.is_empty())
@@ -690,6 +703,64 @@ pub fn import(a: &Args) -> Result<(), String> {
     println!(
         "{}",
         json!({"nodes": node_ops, "edges": ops.len() - node_ops, "seconds": t0.elapsed().as_secs_f64()})
+    );
+    Ok(())
+}
+
+/// The body of the bulk import, one JSON array of node IDs per line, and its numbers of nodes and
+/// edges. Time and memory: linear in the dataset.
+fn bulk_body(
+    nodes: &str,
+    edges: &str,
+    markers: Option<&str>,
+) -> Result<(String, u64, u64), String> {
+    let mut body = String::with_capacity(2 * (nodes.len() + edges.len()));
+    let (mut node_count, mut edge_count) = (0, 0);
+    let ids = nodes.lines().filter(|l| !l.is_empty());
+    for id in ids.chain(
+        markers
+            .into_iter()
+            .flat_map(|m| m.split(',').map(str::trim)),
+    ) {
+        body.push_str(&format!("[\"{id}\"]\n"));
+        node_count += 1;
+    }
+    for l in edges.lines().filter(|l| !l.is_empty()) {
+        let (s, t) = l
+            .split_once(',')
+            .ok_or_else(|| format!("bad edge line {l}"))?;
+        body.push_str(&format!("[\"{s}\",\"{t}\"]\n"));
+        edge_count += 1;
+    }
+    Ok((body, node_count, edge_count))
+}
+
+/// `xcomp import --bulk`.
+fn bulk_import(addr: &str, nodes: &str, edges: &str, markers: Option<&str>) -> Result<(), String> {
+    let (body, node_count, edge_count) = bulk_body(nodes, edges, markers)?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let t0 = Instant::now();
+    let r = rt
+        .block_on(async {
+            let mut c = http::HttpConn::connect(addr).await?;
+            c.request_as("application/x-ndjson", "/v1/import", body.as_bytes())
+                .await
+        })
+        .map_err(|e| e.to_string())?;
+    let seconds = t0.elapsed().as_secs_f64();
+    let v: Value = serde_json::from_slice(&r.body).map_err(|e| e.to_string())?;
+    if r.status != 201
+        || v["node_count"].as_u64() != Some(node_count)
+        || v["edge_count"].as_u64() != Some(edge_count)
+    {
+        return Err(format!("bulk import failed: {} {v}", r.status));
+    }
+    println!(
+        "{}",
+        json!({"nodes": node_count, "edges": edge_count, "seconds": seconds, "bulk": true})
     );
     Ok(())
 }
@@ -768,4 +839,17 @@ pub fn rtt(a: &Args) -> Result<(), String> {
                "mean_us": us.iter().sum::<f64>() / us.len() as f64})
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bulk_body;
+
+    #[test]
+    fn the_bulk_body_has_one_json_array_per_node_and_edge() {
+        let (body, nodes, edges) = bulk_body("1\n2\n\n", "1,2\n", Some("8, 9")).unwrap();
+        assert_eq!(body, "[\"1\"]\n[\"2\"]\n[\"8\"]\n[\"9\"]\n[\"1\",\"2\"]\n");
+        assert_eq!((nodes, edges), (4, 1));
+        assert!(bulk_body("1\n", "1;2\n", None).is_err());
+    }
 }

@@ -99,7 +99,7 @@ class Fixture:
             self.observation(wdir / "obs" / obs_name, name, block, dataset, spec)
         write(wdir / "window.json", {
             "window": name, "block": block, "dataset": dataset, "arms": arms,
-            "reference_arm": reference or {"G1": "K-CF-D", "K": "K-CF-D", "G2": "K-CF-M",
+            "reference_arm": reference or {"G1": "K-CF-D", "K": "K-CF-D", "V": "K-CF-D", "G2": "K-CF-M",
                                            "G3": "PGK-F"}.get(block),
             "order": order, "status": "COMPLETE" if runner_form else status,
             **({"conformity": status} if runner_form else {}),
@@ -895,6 +895,16 @@ class CommandLineTest(Base):
                        reference="PG-CTE-U")
         with self.assertRaises(ax.MalformedInput):
             ax.analyze(self.fx.run)
+
+
+class VersionBlock(Base):
+    def test_1_8_0_is_compared_with_the_candidate_over_eight_rounds(self):
+        for scale, expected in ((2.0, "SLOWER"), (0.5, "FASTER")):
+            fx = Fixture(Path(self.tmp.name) / expected)
+            fx.window("v", "V", "sparse-d4-1000000", ["K-CF-D", "K-CF-D-180"],
+                      order_for("K-CF-D-180", "K-CF-D"), two_arm("K-CF-D-180", "K-CF-D", scale))
+            pair = find(ax.analyze(fx.run), "R16", "Q+s", "latency_p50_us", "K-CF-D-180")
+            self.assertEqual(pair["class"], expected)
 
 
 if __name__ == "__main__":

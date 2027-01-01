@@ -273,7 +273,7 @@ def products(tools: rw.Tools) -> Dict[str, Any]:
     """Executables, tree hashes and downloaded archives of the products (module docstring)."""
     root = tools.root
     out: Dict[str, Any] = {"binaries": {}, "trees": {}, "archives": {}}
-    for name, path in (("knotrel-server", tools.knotrel), ("knotrel-pg-feeder", tools.feeder),
+    for name, path in (("knotrel-server", tools.knotrel("K-CF-D")), ("knotrel-pg-feeder", tools.feeder),
                        ("postgres", tools.pgbin / "postgres"), ("psql", tools.pgbin / "psql"),
                        ("initdb", tools.pgbin / "initdb"), ("pg_isready", tools.pgbin / "pg_isready"),
                        ("java", tools.java_home / "bin/java")):
