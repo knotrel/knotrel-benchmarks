@@ -1,6 +1,7 @@
 # Knotrel 1.9.0, PostgreSQL and Neo4j: measurement plan
 
-**Status: proposed.** No formal run starts before the maintainer approves this plan. For
+**Status: approved and frozen on 2027-01-01**, before any formal run. Later changes are listed here
+with their date. For
 [#181](https://github.com/knotrel/knotrel-benchmarks/issues/181).
 
 This is a smaller second round of the
