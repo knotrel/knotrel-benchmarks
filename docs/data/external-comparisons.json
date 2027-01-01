@@ -541,10 +541,10 @@
     {
       "id": "ext-connectivity-v1.9.0",
       "title": "Knotrel 1.9.0, Neo4j and PostgreSQL: second round",
-      "status": "approved",
+      "status": "reported",
       "scope": "Pairwise connectivity with edge insertions and deletions, under the same durability contract: the Knotrel 1.9.0 candidate against PostgreSQL 18 and Neo4j Community 2026.11, and against Knotrel 1.8.0.",
       "issue_url": "https://github.com/knotrel/knotrel-benchmarks/issues/181",
-      "approval": "Plan approved by the maintainer and frozen on 2027-01-01, before any formal run.",
+      "approval": "Plan approved by the maintainer and frozen on 2027-01-01, before any formal run. Measured the same day.",
       "host": "qualification Mac, Apple M3, 8 cores, 16 GB, internal SSD; every system native on macOS, one stack at a time",
       "summary": [
         "A smaller second round of the 1.7.0 comparison. It measures again the graphs on which another system was most often better than Knotrel 1.7.0, and one real graph.",
@@ -552,8 +552,8 @@
       ],
       "protocol": [
         {
-          "label": "Measurement plan (PLAN.md, approved)",
-          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/755d20cd8ca78a59941c6f1fd725cf92c8d35a00/results/ext-connectivity-v1.9.0/PLAN.md"
+          "label": "Measurement plan (PLAN.md, approved, with the events after the freeze)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/70386706740499c38f662574737cebe081536d6f/results/ext-connectivity-v1.9.0/PLAN.md"
         },
         {
           "label": "Hashes of every input (INPUTS.json)",
@@ -723,7 +723,67 @@
         "fits_host": "datasets up to 1M nodes and 8M edges, one stack at a time within about 5 GB",
         "needs_more": "10M nodes, a separate load machine with network, and a decisive durable comparison on Linux with equal flush semantics"
       },
-      "no_results": "Nothing has been measured yet: the plan waits for approval."
+      "results": {
+        "approval": "Formal results from the frozen analyzer. Loading and restart are descriptive: 3 repetitions, no interval.",
+        "statement": "On the graphs where Knotrel 1.7.0 was most often behind, 1.9.0 is ahead in most of the same comparisons, and it answers every request under high mixed load. PostgreSQL and Neo4j are still better in a few. No comparison shows 1.8.0 better than 1.9.0 beyond the margins. No statement of the analyzer prefers a system.",
+        "findings": [
+          {
+            "topic": "Queries only, with 1 or 16 clients",
+            "knotrel_ahead": "Ahead in most classified comparisons, on every graph.",
+            "other_ahead": "PostgreSQL's breadth-first-search function with 16 clients, for some queries on the two sparse graphs. On the fragmented graph both PostgreSQL arms also have a lower median for short queries with 16 clients, but one run is missing, so this has no class."
+          },
+          {
+            "topic": "Updates",
+            "knotrel_ahead": "Ahead in many of the classified comparisons. Most of the others with Neo4j are level or inconclusive.",
+            "other_ahead": "PostgreSQL uses less CPU for single updates on the smallest graph and for batches of 16 on the graph of 1M nodes, and reads a restored link sooner on the smallest graph. Neo4j has a lower 95th percentile for batches of 16 on the graph of 1M nodes."
+          },
+          {
+            "topic": "Moderate mixed load (same offered rate for every system)",
+            "knotrel_ahead": "Ahead in most classified comparisons. This is where 1.7.0 was often behind.",
+            "other_ahead": "None classified."
+          },
+          {
+            "topic": "High mixed load",
+            "knotrel_ahead": "Every request answered on all five graphs. Lower latency than Neo4j in most classified comparisons.",
+            "other_ahead": "None classified. Neo4j also answered every request on most graphs. PostgreSQL's recursive query did so on the fragmented graph; on the others the load tool sent late, so those runs are not evidence for a comparison."
+          },
+          {
+            "topic": "Memory and CPU",
+            "knotrel_ahead": "Less memory than Neo4j in every classified comparison, and less CPU per request in almost every one.",
+            "other_ahead": "PostgreSQL's CPU for some updates, as above. Its memory has no class, because the method failed its validation."
+          },
+          {
+            "topic": "Loading and restart (descriptive)",
+            "knotrel_ahead": "Durable Knotrel, with its bulk import, was the first to be ready on all five graphs.",
+            "other_ahead": "PostgreSQL is ready sooner after a restart on the hub graph and on the graph of 1M nodes, and gives the first answer sooner on the fragmented graph."
+          },
+          {
+            "topic": "Knotrel 1.9.0 against 1.8.0",
+            "knotrel_ahead": "Queries during updates are much faster in 1.9.0, and memory is lower in most stages.",
+            "other_ahead": "Not about Neo4j or PostgreSQL. 1.8.0 uses slightly less CPU and time in some stages, within the margins."
+          },
+          {
+            "topic": "Correctness",
+            "knotrel_ahead": "No wrong answer.",
+            "other_ahead": "No wrong answer in any other system."
+          }
+        ],
+        "cautions": [
+          "One Apple M3 Mac, every system native on macOS: nothing here extends to Linux, servers, networks or clusters.",
+          "The graphs were chosen where Knotrel 1.7.0 was weak, and the comparisons are correlated. Their counts are not a score and cannot be compared with those of the 1.7.0 comparison.",
+          "One PostgreSQL run on the fragmented graph was disturbed and could not be repeated in time, so the comparisons with PostgreSQL on that graph have no class. The report describes them.",
+          "PostgreSQL's first query after loading the real graph got no answer within 2 seconds, so its restart there was not measured.",
+          "Knotrel's developer ran this campaign. The cause of the results in which another system is better was not studied."
+        ],
+        "report": {
+          "label": "Final report (canonical: results, intervals and limits)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/70386706740499c38f662574737cebe081536d6f/results/ext-connectivity-v1.9.0/report/REPORT.md"
+        },
+        "cells": {
+          "label": "Every paired comparison (CELLS.md)",
+          "url": "https://github.com/knotrel/knotrel-benchmarks/blob/70386706740499c38f662574737cebe081536d6f/results/ext-connectivity-v1.9.0/report/CELLS.md"
+        }
+      }
     }
   ]
 }
