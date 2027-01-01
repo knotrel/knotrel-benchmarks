@@ -53,10 +53,30 @@ checks, trace interchange and further limitations.
 
 ## Evidence by release and purpose
 
+### v1.9.0: three campaigns, no performance qualification
+
+v1.9.0 has no release performance qualification. It was measured side by side with
+v1.8.0 inside the external comparison, and external comparisons never produce
+qualification data ([methodology](docs/methodology.md)). Everything ran on one
+Mac; nothing was measured on Linux. The campaigns measured development commits,
+named in each report.
+
+- **Comparison with v1.8.0, PostgreSQL and Neo4j:** no result shows v1.8.0 better
+  beyond the margins, and queries that run during updates are much faster. This is
+  not a general ranking of the three systems
+  ([page](https://knotrel.github.io/knotrel-benchmarks/external/ext-connectivity-v1.9.0.html),
+  [report](results/ext-connectivity-v1.9.0/report/REPORT.md)).
+- **Replication:** none of 55,301 acknowledged writes was lost in 120 forced
+  promotions at `in_sync`, and all 1,100 rounds of the fault tests passed
+  ([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.9.0-replication.html),
+  [report](results/v1.9.0-replication/REPORT.md)).
+- **TLS on the client listener:** what it costs on kept and on new connections
+  ([campaign page](https://knotrel.github.io/knotrel-benchmarks/campaigns/v1.9.0-client-tls.html),
+  [report](results/v1.9.0-client-tls/REPORT.md)).
+
 ### v1.8.0: correctness of cluster control-plane layout 2
 
-v1.8.0 has no performance qualification: the maintainer planned the next one for
-1.9.0. Its new cluster control-plane layout was qualified for **correctness**
+v1.8.0 has no performance qualification. Its new cluster control-plane layout was qualified for **correctness**
 on etcd 3.6.5 and 3.5.21, on one Mac, and every gate passed. In 48 runs with
 faults under load, no acknowledged write was lost and no graph had two writers.
 Nothing was measured on Linux
